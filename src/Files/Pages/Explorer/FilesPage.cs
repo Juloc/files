@@ -74,8 +74,8 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
     public override void Define(PageBody page)
     {
         page.Title("files.title").Sub("files.sub");
-        if (_admin) page.Action(new LinkButton("/files/settings", "files.settings", ButtonKind.Outline) { IconName = Ic.Sliders });
-        page.Action(new LinkButton("/files/history", "files.history", ButtonKind.Outline) { IconName = Ic.List });
+        // the two rare pages sit in one small menu, so the head keeps only what is done every day (upload, new folder)
+        page.Action(new Menu("files.more", _admin ? [MenuItem.Link("files.settings", "/files/settings", Ic.Sliders), MenuItem.Link("files.history", "/files/history", Ic.List)] : [MenuItem.Link("files.history", "/files/history", Ic.List)]));
         if (_places.Places.Count == 0)
         {
             page.Add(new Card(null, new EmptyState("folder", "files.no_places", "files.no_places_text")));
@@ -123,7 +123,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
         page.Add(FileCrumbs.Of(view.Place, folder));
         if (view.Writable)
         {
-            page.Action(new LinkButton(FileLinks.At("new-folder", place, folder, "dir"), "files.new_folder", ButtonKind.Outline) { IconName = Ic.Plus });
+            page.Action(new LinkButton(FileLinks.At("new-folder", place, folder, "dir"), "files.new_folder", ButtonKind.Quiet) { IconName = Ic.Plus });
             page.Action(new LinkButton(FileLinks.At("upload", place, folder, "dir"), "files.upload", ButtonKind.Primary) { IconName = "upload" });
         }
         if (view.Searchable) page.Add(SearchBar(place, folder, ""));

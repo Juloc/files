@@ -15,6 +15,7 @@ files.path = Path
 files.root_badge = root
 files.no_places = No place to show
 files.no_places_text = There is no place to show.
+files.more = More
 files.history = History
 files.history_sub = Every change and every read as root, newest first.
 files.settings = Settings

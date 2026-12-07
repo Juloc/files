@@ -26,6 +26,8 @@ public static class FilesHost
         Migrations = [Migrations],
         Description = new Localized("Your files: browse, upload, download and preview, on this server and later on your machines.", "Deine Dateien: durchsuchen, hochladen, herunterladen und ansehen, auf diesem Server und später auf deinen Rechnern."),
         Icon = "folder",
+        // a file manager is dense on a desktop (the owner's rule): compact rows, the tables in the dense look (decision 387)
+        Look = new Look(Radius.Round, Density.Compact, Elevation.Soft, Font.InterTight, Lists: ListVariant.Dense),
         // the colour of the app, the same as --accent-color in Assets/app.css (COLOR-01)
         AccentColor = "#141518",
         // the three instance settings of the explorer (decision 4, OPS-03)

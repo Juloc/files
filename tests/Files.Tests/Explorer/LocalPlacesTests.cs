@@ -62,6 +62,21 @@ public sealed class LocalPlacesTests : IDisposable
     }
 
     [Fact]
+    public async Task A_subfolder_with_a_file_lists_that_file_in_my_files_and_in_shared()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "Trip 2026/beach.png", "x");
+        h.SharedFile("Photos/team.png", "y");
+        var mine = await h.GetAsync("/files?place=mine&path=" + Uri.EscapeDataString("/Trip 2026"));
+        Assert.Equal(HttpStatusCode.OK, mine.Status);
+        Assert.Contains("beach.png", mine.Body);
+        Assert.DoesNotContain("team.png", mine.Body);
+        var shared = await h.GetAsync("/files?place=shared&path=%2FPhotos");
+        Assert.Equal(HttpStatusCode.OK, shared.Status);
+        Assert.Contains("team.png", shared.Body);
+    }
+
+    [Fact]
     public async Task The_places_are_my_files_then_shared_then_machines_and_the_explorer_opens_my_files()
     {
         await using var h = await ExplorerHost.StartAsync();
