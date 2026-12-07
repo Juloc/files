@@ -1,0 +1,106 @@
+using System.Collections.Concurrent;
+using Base.Core;
+using Base.Web;
+using Microsoft.Extensions.Logging;
+using Npgsql;
+
+namespace Files.Explorer;
+
+/// <summary>
+/// What every service of the explorer shares: the places of a person (the shared folder and what <see cref="IHostFiles"/> offers), opening one, the rate limits per person and minute, the streams that may be open at once, and the history in its two forms
+/// (the line "started" before a change, fail-closed; the result after). The services decide WHAT may happen; this only gives them the places and writes the lines.
+/// </summary>
+public sealed class PlaceAccess(IHostFiles hosts, FileBrowser shared, FilesSettings settings, FileAudit audit, RateLimit limits, ILogger<PlaceAccess> log)
+{
+    public const string SharedName = "Shared folder";
+    public const int MaxStreams = 3;
+
+    private static readonly FilePlace SharedPlace = new(FilePlaces.SharedId, SharedName);
+    private readonly ConcurrentDictionary<(Guid User, string Kind), int> _streams = new();
+
+    public FilesSettings Settings => settings;
+
+    public bool SharedEnabled => shared.Enabled;
+
+    /// <summary>The places of this person, the shared folder first (when its folder is there).</summary>
+    public async Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct)
+    {
+        var list = new List<FilePlace>();
+        if (shared.Enabled) list.Add(SharedPlace);
+        list.AddRange(await hosts.PlacesAsync(userId, ct));
+        return list;
+    }
+
+    /// <summary>Opens a place of this person. Throws <see cref="PlaceProblem"/> (a code the page has a text for); an id nobody has is <c>connection_not_found</c>.</summary>
+    public async Task<OpenedPlace> OpenAsync(Guid userId, string? placeId, string? typedPassword, string? acceptHostKey, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(placeId) || placeId.Length > 64) throw new PlaceProblem("connection_not_found", "No such place.");
+        if (placeId == FilePlaces.SharedId)
+        {
+            if (!shared.Enabled) throw new PlaceProblem("connection_not_found", "No such place.");
+            return new OpenedPlace(SharedPlace, new SharedFiles(shared));
+        }
+        if (typedPassword is { Length: > 256 }) throw new PlaceProblem("invalid_request", "The password is too long.");
+        return await hosts.OpenAsync(userId, placeId, typedPassword, acceptHostKey, ct);
+    }
+
+    /// <summary>The person is within <paramref name="perMinute"/> requests of this kind in this minute (counted).</summary>
+    public bool Within(Guid userId, string bucket, int perMinute) => limits.Allow("files-" + bucket, userId.ToString("N"), perMinute, out _);
+
+    /// <summary>Takes one of the streams a person may have open at once (<paramref name="kind"/> "transfer" or "preview"); false when they have that many. <see cref="Leave"/> gives it back.</summary>
+    public bool Enter(Guid userId, string kind, int max)
+    {
+        var ok = false;
+        _streams.AddOrUpdate((userId, kind), _ => { ok = true; return 1; }, (_, n) => { if (n < max) { ok = true; return n + 1; } return n; });
+        return ok;
+    }
+
+    public void Leave(Guid userId, string kind) => _streams.AddOrUpdate((userId, kind), 0, (_, n) => Math.Max(0, n - 1));
+
+    /// <summary>A line of the history; a failure to write it is logged and never stops what was already done.</summary>
+    public async Task AuditAsync(Guid userId, FilePlace place, string action, string? path, string result, string? detail = null, int? items = null, string? placeName = null)
+    {
+        try { await audit.AddAsync(userId, place.Id, placeName ?? place.Name, action, path, result, detail, items, CancellationToken.None); }
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogError("The history of the files could not be written ({Type}), action {Action}", e.GetType().Name, action); }
+    }
+
+    /// <summary>
+    /// The line "started" BEFORE the first changing step (and before a read of a root file): null when it is written, else <c>audit_failed</c> and nothing may be done (fail-closed, as the host actions). <paramref name="level"/> is the short word that
+    /// goes with it ("root" for a root place).
+    /// </summary>
+    public async Task<Error?> StartedAsync(Guid userId, FilePlace place, string action, string? path, int? items = null, string? level = null, string? placeName = null)
+    {
+        try { await audit.AddAsync(userId, place.Id, placeName ?? place.Name, action, path, "started", level, items, CancellationToken.None); return null; }
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException)
+        {
+            log.LogError("The history of the files was not written ({Type}): action {Action} was not done", e.GetType().Name, action);
+            return FileErrors.Of("audit_failed");
+        }
+    }
+
+    /// <summary>
+    /// The gate of every change: the place is not the shared folder (read only, <c>read_only</c>) and the switch "Write files" is on (<c>write_off</c>). A refusal because of the switch is written to the history (as in the old JulOS). Returns the error or null.
+    /// </summary>
+    public async Task<Error?> WriteGateAsync(Guid userId, FilePlace place, FilesConfig config, string action, string? path)
+    {
+        if (place.Id == FilePlaces.SharedId) return FileErrors.Of("read_only");
+        if (config.Write) return null;
+        await AuditAsync(userId, place, action, path, "denied", "write_off");
+        return FileErrors.Of("write_off");
+    }
+
+    public static string Describe(string[]? paths) => paths is { Length: > 0 } ? (paths.Length == 1 ? paths[0] : $"{paths[0]} (+{paths.Length - 1})") : "";
+
+    /// <summary>Normalises every path (absolute only); null when one is refused. Duplicates go.</summary>
+    public static string[]? NormalizeAll(string[] paths)
+    {
+        var list = new List<string>();
+        foreach (var p in paths)
+        {
+            var n = RemotePath.Normalize(p, null);
+            if (n is null) return null;
+            list.Add(n);
+        }
+        return [.. list.Distinct()];
+    }
+}

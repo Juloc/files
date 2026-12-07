@@ -1,0 +1,240 @@
+using Base.Core;
+using Base.Service;
+using Microsoft.AspNetCore.Http;
+
+namespace Files.Explorer;
+
+/// <summary>
+/// What every changing step of the explorer shares. The old JulOS asked in TWO steps (prepare, then run with a token of 60 seconds); the base's own pieces take the place of that (decision 3): a step-up (a fresh proof of the last minutes, one press, the post runs
+/// again after it), a question page before what cannot be undone (<c>Confirm</c>), the switch "Write files" (off by default) and the history, fail-closed: the line "started" is written before the first changing step and nothing is done when it cannot be. All these
+/// services are Execute services over places (a transfer holds no transaction) and every one is the person's own: they work on the person's places only.
+/// </summary>
+internal static class Changes
+{
+    public const string Purpose = "files.write";
+
+    public static bool Root(FilePlace place) => place.Root;
+
+    /// <summary>The word that goes with "started" in the history: "root" when the place works as root.</summary>
+    public static string? Level(FilePlace place) => place.Root ? "root" : null;
+}
+
+/// <summary>Makes a folder named <see cref="MakeFolderInput.Name"/> in <see cref="MakeFolderInput.Dir"/>; answers with its path.</summary>
+[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+public sealed class MakeFolder(PlaceAccess access) : Service<MakeFolderInput, string>
+{
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+
+    protected override async ValueTask<Result<string>> Run(Call<MakeFolderInput> c)
+    {
+        if (!access.Within(c.UserId, "write", 120)) return FileErrors.Of("rate_limited");
+        OpenedPlace opened;
+        try { opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
+        await using var session = opened.Session;
+        var place = opened.Place;
+        var config = await access.Settings.ReadAsync(c.Ct);
+        if (await access.WriteGateAsync(c.UserId, place, config, "mkdir", c.In.Dir) is { } denied) return denied;
+        if (!RemotePath.ValidName(c.In.Name)) return FileErrors.Of("invalid_name");
+        string? target = null;
+        try
+        {
+            var folder = RemotePath.Normalize(c.In.Dir, session.HomeDirectory);
+            if (folder is null) return FileErrors.Of("invalid_path");
+            target = RemotePath.Join(folder, c.In.Name!);
+            if (await access.StartedAsync(c.UserId, place, "mkdir", target, 1, Changes.Level(place)) is { } stopped) return stopped;
+            await session.CreateDirectoryAsync(target, c.Ct);
+            await access.AuditAsync(c.UserId, place, "mkdir", target, "ok", null, 1);
+            return target;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            await access.AuditAsync(c.UserId, place, "mkdir", target ?? c.In.Dir, "failed", FileErrors.Code(e));
+            return FileErrors.Of(e);
+        }
+    }
+}
+
+/// <summary>Renames inside the same folder (moving into another folder is <see cref="CopyEntries"/> with Move). A file may replace a file with <c>Overwrite</c>; a folder and a link are never replaced and never replace anything. Answers with the new path.</summary>
+[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+public sealed class RenameEntry(PlaceAccess access) : Service<RenameInput, string>
+{
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+
+    protected override async ValueTask<Result<string>> Run(Call<RenameInput> c)
+    {
+        if (!access.Within(c.UserId, "write", 120)) return FileErrors.Of("rate_limited");
+        OpenedPlace opened;
+        try { opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
+        await using var session = opened.Session;
+        var place = opened.Place;
+        var config = await access.Settings.ReadAsync(c.Ct);
+        if (await access.WriteGateAsync(c.UserId, place, config, "rename", c.In.Path) is { } denied) return denied;
+        if (!RemotePath.ValidName(c.In.Name)) return FileErrors.Of("invalid_name");
+        try
+        {
+            var from = RemotePath.Normalize(c.In.Path, null);
+            if (from is null || from == "/") return FileErrors.Of("invalid_path");
+            var to = RemotePath.Join(RemotePath.Parent(from), c.In.Name!);
+            if (to == from) return FileErrors.Of("same_place");
+            var source = await session.StatAsync(from, follow: false, c.Ct);
+            if (source is null) return FileErrors.Of("not_found");
+            var there = await session.StatAsync(to, follow: false, c.Ct);
+            // only a file replaces a file, and only with overwrite; a folder is never replaced; a link neither replaces nor is replaced
+            if (there is not null && (there.Kind == RemoteKind.Link || source.Kind == RemoteKind.Link)) return FileErrors.Of("target_is_link");
+            if (there is not null && !c.In.Overwrite) return FileErrors.Of("exists");
+            if (there is not null && (there.Kind == RemoteKind.Directory || source.Kind == RemoteKind.Directory)) return FileErrors.Of("type_mismatch");
+            var label = $"{from} → {c.In.Name}";
+            if (await access.StartedAsync(c.UserId, place, "rename", label, 1, Changes.Level(place)) is { } stopped) return stopped;
+            await session.RenameAsync(from, to, c.In.Overwrite, source.Kind == RemoteKind.Link, c.Ct);
+            await access.AuditAsync(c.UserId, place, "rename", label, "ok", there is not null ? "overwrite" : null, 1);
+            return to;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            await access.AuditAsync(c.UserId, place, "rename", c.In.Path, "failed", FileErrors.Code(e));
+            return FileErrors.Of(e);
+        }
+    }
+}
+
+/// <summary>
+/// Deletes entries as a JOB (at most two running per person; the page follows it and can cancel). A folder with content only with <c>Recursive</c> (the page says so and asks first); links go as links, never their target; "/" is never deleted; everything is counted
+/// BEFORE anything goes (at most 10 000 entries and 20 levels). Answers with the id of the job. There is no recycle bin.
+/// </summary>
+[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs) : Service<DeleteInput, Guid>
+{
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+
+    protected override async ValueTask<Result<Guid>> Run(Call<DeleteInput> c)
+    {
+        if (!access.Within(c.UserId, "write", 120)) return FileErrors.Of("rate_limited");
+        OpenedPlace opened;
+        try { opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
+        var place = opened.Place;
+        var config = await access.Settings.ReadAsync(c.Ct);
+        if (await access.WriteGateAsync(c.UserId, place, config, "delete", PlaceAccess.Describe(c.In.Paths)) is { } denied) { await opened.Session.DisposeAsync(); return denied; }
+        if (c.In.Paths is not { Length: > 0 and <= 500 }) { await opened.Session.DisposeAsync(); return FileErrors.Of("invalid_request"); }
+        var paths = PlaceAccess.NormalizeAll(c.In.Paths);
+        if (paths is null) { await opened.Session.DisposeAsync(); return FileErrors.Of("invalid_path"); }
+        var describe = PlaceAccess.Describe(paths);
+        var recursive = c.In.Recursive;
+        if (await access.StartedAsync(c.UserId, place, "delete", describe, null, Changes.Level(place)) is { } stopped) { await opened.Session.DisposeAsync(); return stopped; }
+        var limits = FileLimits.Default with { MaxBytes = config.MaxBytes };
+        var job = jobs.Start(c.UserId, "delete", place.Name, async (j, ct) =>
+        {
+            await using (opened.Session) j.Result = await FileTransfer.DeleteAsync(opened.Session, paths, recursive, limits, j.Progress, ct);
+        }, j => AuditJob(access, j, place, "delete", describe, recursive ? "recursive" : null));
+        if (job is null) { await opened.Session.DisposeAsync(); return FileErrors.Of("busy"); }
+        return job.Id;
+    }
+
+    internal static Task AuditJob(PlaceAccess access, FileJob j, FilePlace place, string action, string path, string? detail, string? placeName = null)
+    {
+        var result = j.Outcome switch { "done" => "ok", "cancelled" => "cancelled", _ => "failed" };
+        var items = j.Result is { } r ? r.Files + r.Directories : j.Progress.ItemsDone;
+        return access.AuditAsync(j.UserId, place, action, path, result, j.Outcome == "failed" ? j.Error : detail, items, placeName);
+    }
+}
+
+/// <summary>
+/// Copies or moves entries, also from one place to another (the server reads from the source place and writes to the target place in a stream, nothing is stored on it), as a JOB. Folders are merged, links and special files skipped; an existing file is never
+/// touched without <c>Overwrite</c> (the page shows which names would be replaced and asks). A move across places copies first and deletes only what arrived safely. Both places must allow writing (the shared folder is read only).
+/// </summary>
+[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+public sealed class CopyEntries(PlaceAccess access, FileJobs jobs) : Service<CopyInput, Guid>
+{
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+
+    protected override async ValueTask<Result<Guid>> Run(Call<CopyInput> c)
+    {
+        if (!access.Within(c.UserId, "write", 120)) return FileErrors.Of("rate_limited");
+        var action = c.In.Move ? "move" : "copy";
+        OpenedPlace src;
+        try { src = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
+        var config = await access.Settings.ReadAsync(c.Ct);
+        var same = string.IsNullOrEmpty(c.In.TargetPlace) || c.In.TargetPlace == c.In.Place;
+        OpenedPlace? dst = null;
+        async Task<Result<Guid>> Fail(Error e) { await src.Session.DisposeAsync(); if (dst is not null) await dst.Session.DisposeAsync(); return e; }
+        if (await access.WriteGateAsync(c.UserId, src.Place, config, action, PlaceAccess.Describe(c.In.Paths)) is { } denied) return await Fail(denied);
+        if (c.In.Paths is not { Length: > 0 and <= 500 }) return await Fail(FileErrors.Of("invalid_request"));
+        var paths = PlaceAccess.NormalizeAll(c.In.Paths);
+        if (paths is null) return await Fail(FileErrors.Of("invalid_path"));
+        if (!same)
+        {
+            try { dst = await access.OpenAsync(c.UserId, c.In.TargetPlace, null, null, c.Ct); }
+            catch (Exception e) when (e is not OperationCanceledException) { await access.AuditAsync(c.UserId, src.Place, action, PlaceAccess.Describe(paths), "failed", FileErrors.Code(e)); return await Fail(FileErrors.Of(e)); }
+            if (await access.WriteGateAsync(c.UserId, dst.Place, config, action, PlaceAccess.Describe(paths)) is { } deniedTarget) return await Fail(deniedTarget);
+        }
+        var target = dst ?? src;
+        var dir = RemotePath.Normalize(c.In.TargetDir, target.Session.HomeDirectory);
+        if (dir is null) return await Fail(FileErrors.Of("invalid_path"));
+        var place = src.Place.Name + (same ? "" : " → " + target.Place.Name);
+        var label = $"{PlaceAccess.Describe(paths)} → {dir}";
+        // the line "started" says "root" when the source or the target works as root (a copy TO a root place counts as root)
+        var level = src.Place.Root || target.Place.Root ? "root" : null;
+        if (await access.StartedAsync(c.UserId, src.Place, action, label, null, level, place) is { } stopped) return await Fail(stopped);
+        var move = c.In.Move;
+        var overwrite = c.In.Overwrite;
+        var limits = FileLimits.Default with { MaxBytes = config.MaxBytes };
+        var job = jobs.Start(c.UserId, action, place, async (j, ct) =>
+        {
+            await using (src.Session) await using (same ? null : dst!.Session)
+                j.Result = move ? await FileTransfer.MoveAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, j.Progress, ct)
+                                : await FileTransfer.CopyAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, j.Progress, ct);
+        }, j => DeleteEntries.AuditJob(access, j, src.Place, action, label, overwrite ? "overwrite" : null, place));
+        if (job is null) return await Fail(FileErrors.Of("busy"));
+        return job.Id;
+    }
+}
+
+/// <summary>
+/// An upload: the raw body is streamed under a temporary name (<c>.files-….part</c>) next to the target and renamed when all of it arrived; a failure or too large a body removes the temporary file. An existing target only with <c>Overwrite</c>
+/// (the page asks). At most 3 transfers at once per person, 60 per minute. The body is limited to the setting <c>files.max_mb</c> by the door before anything is read.
+/// </summary>
+[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+public sealed class UploadFile(PlaceAccess access) : Service<UploadInput, UploadedView>
+{
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+
+    protected override async ValueTask<Result<UploadedView>> Run(Call<UploadInput> c)
+    {
+        if (!access.Within(c.UserId, "transfer", 60)) return FileErrors.Of("rate_limited");
+        OpenedPlace opened;
+        try { opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
+        await using var session = opened.Session;
+        var place = opened.Place;
+        var config = await access.Settings.ReadAsync(c.Ct);
+        if (await access.WriteGateAsync(c.UserId, place, config, "upload", c.In.Dir) is { } denied) return denied;
+        if (!RemotePath.ValidName(c.In.Name)) return FileErrors.Of("invalid_name");
+        if (c.In.Length is > 0 and var len && len > config.MaxBytes) return FileErrors.Of("too_large");
+        if (!access.Enter(c.UserId, "transfer", PlaceAccess.MaxStreams)) return FileErrors.Of("busy");
+        string? target = null;
+        try
+        {
+            var folder = RemotePath.Normalize(c.In.Dir, session.HomeDirectory);
+            if (folder is null) return FileErrors.Of("invalid_path");
+            target = RemotePath.Join(folder, c.In.Name!);
+            var there = await session.StatAsync(folder, follow: true, c.Ct);
+            if (there is null) return FileErrors.Of("not_found");
+            if (there.Kind != RemoteKind.Directory) return FileErrors.Of("not_a_directory");
+            var existed = await session.StatAsync(target, follow: false, c.Ct) is not null;
+            if (await access.StartedAsync(c.UserId, place, "upload", target, 1, Changes.Level(place)) is { } stopped) return stopped;
+            var bytes = await FileTransfer.WriteAtomicAsync(session, target, c.In.Body, c.In.Overwrite, config.MaxBytes, FileLimits.Default.BufferSize, null, c.Ct);
+            await access.AuditAsync(c.UserId, place, "upload", target, "ok", existed ? "overwrite" : null, 1);
+            return new UploadedView(target, bytes, existed);
+        }
+        catch (BadHttpRequestException) { await access.AuditAsync(c.UserId, place, "upload", target ?? c.In.Dir, "failed", "too_large"); return FileErrors.Of("too_large"); }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            await access.AuditAsync(c.UserId, place, "upload", target ?? c.In.Dir, "failed", FileErrors.Code(e));
+            return FileErrors.Of(e);
+        }
+        finally { access.Leave(c.UserId, "transfer"); }
+    }
+}

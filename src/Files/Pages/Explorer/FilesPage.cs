@@ -1,0 +1,176 @@
+using Base.Core;
+using Base.Service;
+using Base.Ui;
+
+namespace Files.Explorer;
+
+/// <summary>
+/// The file explorer (decision 1): the places of the person (the shared folder, and the machines the host engine offers) and, in one of them, a folder. A WORKSPACE page (PAGE-01 names the file explorer as one of the four things that are script by nature),
+/// but its first state is the whole explorer, written by the server: browse, open a folder, choose entries and copy, move or delete them, make a folder, upload, search the shared folder; the optional script only adds the upload of files of any size
+/// (<c>FilesPage.js</c> sends the raw body to the upload door). Everything a person may do in a place is the place's and the switch "Write files" (decision 3); this page only offers it and shows a refusal in words.
+/// A place that asks for a password or a host key is asked here: the password is typed for this one listing and never kept (decision 7).
+/// </summary>
+[Page(FileLinks.Root, Permissions.Session, Workspace = Workspace.Files, MaxBody = 8192)]
+// the explorer's services are Execute services that open their own connections (a transfer holds no transaction): the places and the settings, the listing's settings, the history line of a refusal, and the second round of a retry (password, host key)
+[Budget(Calls = 3, Trips = 8, Kb = 100)]
+public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles search) : Page
+{
+    private const int PageRows = 100;
+
+    private PlacesView _places = new([], new FilesConfig(false, FilesSettings.DefaultMaxMb, FilesSettings.DefaultPreviewMb));
+    private string _place = "";
+    private string _path = "";
+    private string _query = "";
+    private int _from;
+    private FolderView? _folder;
+    private SearchView? _found;
+    private Error? _error;
+    private bool _admin;
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _admin = c.Allows(FilesPermissions.Admin);
+        var all = await c.Run(places, default);
+        if (!all.Ok) { c.Fail(all.Error!); return; }
+        _places = all.Value;
+        _place = c.Query("place") ?? "";
+        if (_place.Length == 0 && _places.Places.Count > 0) _place = _places.Places[0].Id;
+        _path = c.Query("path") ?? "";
+        _query = (c.Query("q") ?? "").Trim();
+        _from = Math.Max(0, c.QueryInt("from") ?? 0);
+        if (_place.Length == 0) return;
+        await Open(c, null, null);
+    }
+
+    /// <summary>Lists the folder (or searches it); a refusal of the place (a password, a key, an unknown place) is shown on the page, not as an error page.</summary>
+    private async Task Open(PageContext c, string? password, string? acceptKey)
+    {
+        if (_query.Length > 0 && _place == FilePlaces.SharedId)
+        {
+            var found = await c.Run(search, new SearchInput(_place, _path, _query));
+            if (found.Ok) { _found = found.Value; _folder = null; return; }
+            _error = found.Error;
+            return;
+        }
+        var result = await c.Run(list, new ListInput(_place, _path, password, acceptKey));
+        if (result.Ok) { _folder = result.Value; _error = null; return; }
+        if (result.Error!.Kind == ErrorKind.Unauthorized || result.Error.Code.StartsWith("stepup", StringComparison.Ordinal)) { c.Fail(result.Error); return; }
+        _error = result.Error;
+    }
+
+    /// <summary>The retry of a place that asked for a password or a key: the form of the card posts here with what was typed or the key that was confirmed.</summary>
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        _place = c.Query("place") ?? "";
+        _path = c.Query("path") ?? "";
+        await Open(c, form.Get("password") is { Length: > 0 } p ? p : null, form.Get("accept") is { Length: > 0 } k ? k : null);
+        if (_error is not null) return PageResult.Again(_error);
+        var all = await c.Run(places, default);
+        if (!all.Ok) return PageResult.Again(all.Error!);
+        _places = all.Value;
+        return PageResult.Render();
+    }
+
+    public override void Define(PageBody page)
+    {
+        page.Title("files.title").Sub("files.sub");
+        if (_admin) page.Action(new LinkButton("/files/settings", "files.settings", ButtonKind.Outline) { IconName = Ic.Sliders });
+        page.Action(new LinkButton("/files/history", "files.history", ButtonKind.Outline) { IconName = Ic.List });
+        if (_places.Places.Count == 0)
+        {
+            page.Add(new Card(null, new EmptyState("folder", "files.no_places", "files.no_places_text")));
+            return;
+        }
+        page.Add(new PlaceBar(_places.Places, _place));
+        if (_error is { } error) { page.Add(ProblemCard(error)); return; }
+        if (_found is { } found) { SearchResults(page, found); return; }
+        if (_folder is { } folder) Folder(page, folder);
+    }
+
+    /// <summary>What a place says when it cannot be listed: its words, and for a password or a key the form that goes on (the old JulOS asked in a dialog; a form on the page works without script).</summary>
+    private IComponent ProblemCard(Error error)
+    {
+        var here = FileLinks.Folder(_place, _path);
+        var code = error.Code.StartsWith("files.", StringComparison.Ordinal) ? error.Code[6..] : error.Code;
+        switch (code)
+        {
+            case "password_required":
+                return new Card("files.password_title",
+                    new ProblemNotice(Form.Problem),
+                    new Muted("files.password_text"),
+                    new Form(here, new FormControl("password", "files.password", Form, ControlKind.Password, maxLength: 256).Hints("off"), new Button("files.password_go") { IconName = Ic.Lock }));
+            case "host_key_new" or "host_key_changed":
+                var fields = error.Fields ?? new Dictionary<string, string>();
+                var changed = code == "host_key_changed";
+                return new Card(changed ? "files.key_changed_title" : "files.key_new_title",
+                    new ProblemNotice(Form.Problem),
+                    new Notice(changed ? "danger" : "info", new T(changed ? "files.key_changed_text" : "files.key_new_text")),
+                    new Facts(("files.key_algorithm", new Text(fields.GetValueOrDefault("algorithm") ?? "")), ("files.key_fingerprint", new Mono(fields.GetValueOrDefault("fingerprint") ?? "")),
+                        ("files.key_known", changed ? new Mono(fields.GetValueOrDefault("known") ?? "") : new Nothing())),
+                    new Form(here, new HiddenField("accept", fields.GetValueOrDefault("key") ?? ""), new Button(changed ? "files.key_accept_changed" : "files.key_accept", changed ? ButtonKind.Danger : ButtonKind.Primary) { IconName = Ic.Check }));
+            default:
+                return new Card(null, new Notice("danger", new ProblemText(error)));
+        }
+    }
+
+    private void Folder(PageBody page, FolderView view)
+    {
+        var place = view.Place.Id;
+        if (view.Place.Root) page.Add(new Notice("warn", new T("files.root_notice")));
+        if (view.Shared) page.Add(new Notice("info", new T("files.shared_notice")));
+        else if (!view.Config.Write) page.Add(new Notice("info", new T("files.write_off_notice")));
+        var folder = view.Path;
+        page.Add(FileCrumbs.Of(view.Place, folder));
+        if (view.Writable)
+        {
+            page.Action(new LinkButton(FileLinks.At("new-folder", place, folder, "dir"), "files.new_folder", ButtonKind.Outline) { IconName = Ic.Plus });
+            page.Action(new LinkButton(FileLinks.At("upload", place, folder, "dir"), "files.upload", ButtonKind.Primary) { IconName = "upload" });
+        }
+        if (view.Searchable) page.Add(SearchBar(place, folder, ""));
+        var rows = view.Entries.Skip(_from).Take(PageRows).ToList();
+        var columns = new Column<RemoteEntry>[]
+        {
+            new("files.col.name", (ref Html h, RemoteEntry e) => EntryName(ref h, e)) { Wrap = true, Link = (ref Html h, RemoteEntry e) => h.Set(Attr.Href, e.IsOpenable ? FileLinks.Folder(place, e.Path) : FileLinks.Entry(place, e.Path)) },
+            new("files.col.size", static (ref Html h, RemoteEntry e) => { if (e.Kind == RemoteKind.File) h.Bytes(e.Size); }) { End = true, From = ColumnFrom.M },
+            new("files.col.modified", static (ref Html h, RemoteEntry e) => h.At(e.Modified)) { From = ColumnFrom.M },
+        };
+        var table = new Table<RemoteEntry>(rows, columns, "files.empty_folder") { LabelKey = "files.title", Empty = new EmptyState("folder", "files.empty_folder", "files.empty_folder_text") };
+        if (view.Writable)
+        {
+            var choose = new TableSelection<RemoteEntry>($"/files/bulk?place={Uri.EscapeDataString(place)}&dir={Uri.EscapeDataString(folder)}", "p", static (ref Html h, RemoteEntry e) => h.Set(Attr.Value, e.Path),
+                new BulkAction("files.copy", "copy", "copy"), new BulkAction("files.move", "move", "arrows"), new BulkAction("files.delete", "delete", Ic.Trash, ButtonKind.QuietDanger));
+            table = new Table<RemoteEntry>(rows, columns, "files.empty_folder") { LabelKey = "files.title", Selection = choose, Empty = new EmptyState("folder", "files.empty_folder", "files.empty_folder_text") };
+        }
+        page.Add(new Card(null, table) { Flush = true });
+        if (view.Truncated) page.Add(new Notice("warn", new T("files.truncated")));
+        if (view.Hidden > 0) page.Add(new Muted("files.hidden"));
+        var next = _from + PageRows < view.Entries.Count ? FileLinks.Folder(place, folder, _from + PageRows) : null;
+        page.Add(new Pager(next));
+    }
+
+    private static Toolbar SearchBar(string place, string folder, string query) =>
+        new("files.search_label", FileLinks.Root) { SearchValue = query, SearchPlaceholderKey = "files.search_placeholder", Keep = [("place", place), ("path", folder)] };
+
+    private static void EntryName(ref Html h, RemoteEntry e)
+    {
+        Icon.Write(ref h, e.IsOpenable ? "folder" : "file");
+        h.Text(" ");
+        h.Text(e.Name);
+        if (e.Kind == RemoteKind.Link) { h.Text(" "); Badge.Write(ref h, "files.link", ""); }
+    }
+
+    private void SearchResults(PageBody page, SearchView found)
+    {
+        var place = found.Place.Id;
+        page.Add(FileCrumbs.Of(found.Place, found.Path));
+        page.Add(SearchBar(place, found.Path, found.Query));
+        var columns = new Column<RemoteEntry>[]
+        {
+            new("files.col.name", (ref Html h, RemoteEntry e) => EntryName(ref h, e)) { Wrap = true, Link = (ref Html h, RemoteEntry e) => h.Set(Attr.Href, e.IsDirectory ? FileLinks.Folder(place, e.Path) : FileLinks.Entry(place, e.Path)) },
+            new("files.col.where", (ref Html h, RemoteEntry e) => h.Text(FileLinks.Up(e.Path))) { From = ColumnFrom.M },
+            new("files.col.size", static (ref Html h, RemoteEntry e) => { if (e.Kind == RemoteKind.File) h.Bytes(e.Size); }) { End = true, From = ColumnFrom.M },
+        };
+        page.Add(new Card("files.search_results", new Table<RemoteEntry>(found.Results, columns, "files.search_none") { LabelKey = "files.search_results", Empty = new EmptyState("search", "files.search_none", "files.search_none_text") }) { Flush = true });
+        if (found.Truncated) page.Add(new Notice("warn", new T("files.search_truncated")));
+    }
+}
