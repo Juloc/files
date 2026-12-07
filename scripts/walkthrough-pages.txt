@@ -2,11 +2,6 @@
 # "{{select ...}}" is replaced by the first value of that query against the throwaway database, so a page of one entry needs no id written here.
 # "@start /path" names the page a signed-in person lands on when it is not "/" (an app whose home is elsewhere). "@behaviours" runs the behaviours of the start app's own pages (a list of rows with choosing, the head over a long list, a deferred part);
 # they are for the start app's pages, so an app with its own pages leaves it out (the base repository always runs them).
-/items/new
-/items/{{select id from sk_items order by id limit 1}}
-/items/{{select id from sk_items order by id limit 1}}/edit
-/items/{{select id from sk_items order by id limit 1}}/delete
-/about
 /base/catalog
 # the catalogue's demo desk: a whole desktop shell (SHELL-03), the launcher on a phone
 /base/catalog/desk
@@ -32,7 +27,6 @@
 /settings/installation
 # the connections and the AI (1.0 step 6b), as they look without a hub: the connections page empty, the question with the AI off, the person's card
 /settings/connections
-/ask
 /settings/ai
 # connect, the asking half (CONTRACT-03): the start page with two connections, how a connect ended (the way back lands here), the question before unlinking and the one before forgetting on purpose
 /settings/connect
@@ -47,5 +41,12 @@
 /settings/access-tokens/00000000-0000-7000-8000-0000000000e1/revoke
 # what an AI may do without asking and what it did (1.3, TOOL-03): the list of the write tools with their states, the choice of one tool (one with an undo), and the calls with an Undo button
 /settings/ai-tools
-/settings/ai-tools/set_item_done
 /settings/ai-activity
+# the file explorer (step 8): the start (the shared folder is not made here: its empty state), the history with a line of every state, the settings (the administrator's), and the questions that need no place to be shown (new folder, rename, upload, the read as root)
+/files
+/files/history
+/files/settings
+/files/new-folder?place=host-1&dir=%2Fhome%2Fpia
+/files/rename?place=host-1&path=%2Fhome%2Fpia%2Fa.txt
+/files/upload?place=host-1&dir=%2Fhome%2Fpia
+/files/root?place=host-1&path=%2Fetc%2Fhosts&do=download

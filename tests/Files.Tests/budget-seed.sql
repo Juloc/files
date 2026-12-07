@@ -1,6 +1,9 @@
 -- Rows for the page budget test (PageBudgetTests): run once, before the pages are asked, with the id of the test person as $1.
--- Made-up data only (SEC-06). Every list of the app should have 10 000 rows here, so a page that asks in a loop or draws everything is red.
--- The app replaces this file together with its example feature.
-insert into sk_items (id, user_id, title, note, done, created_at)
-select gen_random_uuid(), $1, 'Item ' || g || ' & more', 'Note ' || g, g % 3 = 0, now() - g * interval '1 minute'
-from generate_series(1, 10000) g;
+-- Made-up data only (SEC-06). Every list of the app has 10 000 rows here, so a page that asks in a loop or draws everything is red.
+with files as (
+  -- the history of the file explorer: the page shows the last 200 of a person's lines (the newest 2000 are kept; 10 000 here asks the query to stay on the index)
+  insert into files_audit (at, user_id, place_id, place_name, action, path, result, detail, items)
+  select now() - make_interval(secs => g), $1, 'host-' || (g % 5), 'Machine ' || (g % 5), (array['upload', 'rename', 'delete', 'copy', 'move', 'mkdir'])[1 + g % 6], '/home/user/folder-' || g || '/file-' || g || '.txt', (array['ok', 'started', 'failed'])[1 + g % 3], null, 1
+  from generate_series(1, 10000) g
+)
+select 1 where $1::uuid is not null;
