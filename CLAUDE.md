@@ -22,11 +22,11 @@ Built on the shared base of the app family. base version: **2.0.0-dev.21** (the 
 
 | Where | What |
 |---|---|
-| `src/Files/FilesHost.cs` | The app's definition (`BaseAppOptions`: the place `/files`, the three settings, the raw doors), the explorer's registrations (`AddFiles`: the shared folder is made at the start, `NoHostFiles` is the default `IHostFiles`) and the four calls: `AddBase`, `StartBaseAsync`, `UseBase`, `MapBase`. |
+| `src/Files/FilesHost.cs` | The app's definition (`BaseAppOptions`: the place `/files`, the three settings, the raw doors), the explorer's registrations (`AddFiles`: the own folders are made when missing, `NoHostFiles` is the default `IHostFiles`) and the four calls: `AddBase`, `StartBaseAsync`, `UseBase`, `MapBase`. |
 | `src/Files/Data/Explorer/` | Records and paths of the explorer (`FileRecords`, `FilePaths`: the raw doors' list). |
 | `src/Files/Logic/Explorer/` | The rules: `PlaceAccess` (what a place allows), `FilesSettings`, `FileAudit` (the history), `FileJobs`, `RootTickets`, `FilePreview`, `FileErrors`. |
 | `src/Files/Service/Explorer/` | One class per operation: `ReadServices`, `ChangeServices`, `OpenServices`, `JobServices`, `SettingsServices`, and `FileDoors` (download, preview and upload as raw doors). |
-| `src/Files/Integrations/Explorer/` | The places: `IHostFiles` (the seam for machines, `NoHostFiles` until they come), `FileBrowser` and `SharedFiles` (the shared folder), `RemoteFiles`, `FileTransfer` (copy, move, delete). |
+| `src/Files/Integrations/Explorer/` | The places: `IHostFiles` (the seam for machines, `NoHostFiles` until they come), `FileBrowser`, `LocalFiles` and `LocalRoots` (the own places: My files and Shared), `RemoteFiles`, `FileTransfer` (copy, move, delete). |
 | `src/Files/Pages/Explorer/` | The explorer's pages under `/files` (`FilesPage`, `EntryPage`, `EditPages`, `BulkPage`, `JobPage`, `ReadPages`, `HistoryPage`, settings), with `JobPage.js` and `UploadPage.js`. `Pages/Start/`: `/` (moves on to `/files`) and `/settings`. |
 | `src/Files/Texts/` | `de.txt` and `en.txt`: every text a person reads. |
 | `src/Files/Migrations/` | The app's numbered SQL scripts (`NNN_name.sql`): `001_files.sql`, the history. |
