@@ -64,14 +64,12 @@ public static class FilesHost
     }
 
     /// <summary>
-    /// The explorer (decisions 1 to 11): the shared folder (<c>shared</c> in the data folder, made at the start when it is missing, decision 11), the settings, the history, the jobs and the one seam to the machines
+    /// The explorer (decisions 1 to 11): the app's own places (<c>shared</c> and <c>people/&lt;id&gt;</c> in the data folder, made when missing, decisions 11 and 15), the settings, the history, the jobs and the one seam to the machines
     /// (<see cref="IHostFiles"/>: until a machine engine implements it there are no machine places; a test registers its own first).
     /// </summary>
     private static void AddFiles(IServiceCollection services, IConfiguration cfg)
     {
-        var shared = Path.Combine(cfg["BASE_DATA"] ?? "data", "shared");
-        Directory.CreateDirectory(shared);
-        services.AddSingleton(_ => new FileBrowser(shared));
+        services.AddSingleton(new LocalRoots(cfg["BASE_DATA"] ?? "data"));
         services.AddSingleton<FilesSettings>();
         services.AddSingleton<FileAudit>();
         services.AddSingleton<FileJobs>();

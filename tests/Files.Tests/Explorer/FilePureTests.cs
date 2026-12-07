@@ -101,17 +101,6 @@ public sealed class FilePureTests : IDisposable
         Assert.NotNull(browser.OpenRead("in-dir/file.txt"));
     }
 
-    [Fact]
-    public async Task The_shared_folder_is_a_read_only_place_through_the_session()
-    {
-        Make("root/a.txt", "x");
-        var session = new SharedFiles(new FileBrowser(Path.Combine(_dir, "root")));
-        await Assert.ThrowsAsync<RemoteFileException>(() => session.CreateDirectoryAsync("/new", default));
-        await Assert.ThrowsAsync<RemoteFileException>(() => session.DeleteFileAsync("/a.txt", false, default));
-        await Assert.ThrowsAsync<RemoteFileException>(() => session.RenameAsync("/a.txt", "/b.txt", false, false, default));
-        Assert.True(File.Exists(Path.Combine(_dir, "root", "a.txt")));
-    }
-
     // ---- trees ----
 
     [Fact]

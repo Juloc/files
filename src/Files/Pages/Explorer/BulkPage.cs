@@ -63,7 +63,7 @@ public sealed class BulkPage(ReadPlaces places, DeleteEntries delete, CopyEntrie
         if (_do == "delete") children.Add(new FormCheck("recursive", "files.bulk.recursive", Form));
         else
         {
-            var choices = _places.Places.Where(p => p.Id != FilePlaces.SharedId).Select(p => new Choice(p.Id, "", Text: p.Name + (p.Root ? " (root)" : ""))).ToArray();
+            var choices = _places.Places.Select(p => FilePlaces.NameKey(p.Id) is { } key ? new Choice(p.Id, key) : new Choice(p.Id, "", Text: p.Name + (p.Root ? " (root)" : ""))).ToArray();
             children.Add(new FormSelect("target_place", "files.bulk.target_place", Form, choices, _place));
             children.Add(new FormControl("target_dir", "files.bulk.target_dir", Form, maxLength: 4096, start: _dir).Hints("off").Raw());
             children.Add(new FormCheck("overwrite", "files.bulk.overwrite", Form));

@@ -45,7 +45,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
     /// <summary>Lists the folder (or searches it); a refusal of the place (a password, a key, an unknown place) is shown on the page, not as an error page.</summary>
     private async Task Open(PageContext c, string? password, string? acceptKey)
     {
-        if (_query.Length > 0 && _place == FilePlaces.SharedId)
+        if (_query.Length > 0 && FilePlaces.IsLocal(_place))
         {
             var found = await c.Run(search, new SearchInput(_place, _path, _query));
             if (found.Ok) { _found = found.Value; _folder = null; return; }
@@ -117,8 +117,8 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
     {
         var place = view.Place.Id;
         if (view.Place.Root) page.Add(new Notice("warn", new T("files.root_notice")));
-        if (view.Shared) page.Add(new Notice("info", new T("files.shared_notice")));
-        else if (!view.Config.Write) page.Add(new Notice("info", new T("files.write_off_notice")));
+        if (view.Place.Id == FilePlaces.SharedId) page.Add(new Notice("info", new T("files.shared_notice")));
+        else if (!view.Writable) page.Add(new Notice("info", new T("files.write_off_notice")));
         var folder = view.Path;
         page.Add(FileCrumbs.Of(view.Place, folder));
         if (view.Writable)

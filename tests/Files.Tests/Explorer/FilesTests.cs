@@ -31,8 +31,8 @@ public class FilesTests
         Assert.Equal("files", root.Headers["X-Base-Workspace"]);
         var sub = await h.GetAsync("/files?place=shared&path=%2Fdocs");
         Assert.Contains("readme.txt", sub.Body);
-        Assert.Contains("read only", sub.Body);
-        Assert.DoesNotContain("New folder", sub.Body);          // no change is offered on the shared folder
+        Assert.Contains("Everyone who is signed in", sub.Body);
+        Assert.Contains("New folder", sub.Body);                // the app's own storage is writable (decision 15)
     }
 
     [Theory]
@@ -248,7 +248,7 @@ public class FilesTests
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
         var page = await h.GetAsync("/files?place=host1");
-        Assert.Contains("Changing files is switched off", page.Body);
+        Assert.Contains("Changing files on machines is switched off", page.Body);
         Assert.DoesNotContain("New folder", page.Body);
         await h.ProofAsync(h.AdminId);
         var rename = await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", "b.txt"));
@@ -258,21 +258,6 @@ public class FilesTests
         Assert.Equal(HttpStatusCode.Forbidden, up.Status);
         Assert.False(File.Exists(h.HostPath("host1", "n.txt")));
         Assert.True(await h.CountAsync("select count(*) from files_audit where result = 'denied' and detail = 'write_off'") >= 2);
-    }
-
-    [Fact]
-    public async Task The_shared_folder_stays_read_only_even_with_writing_on()
-    {
-        await using var h = await ExplorerHost.StartAsync();
-        h.SharedFile("a.txt", "x");
-        await h.WriteOnAsync();
-        await h.ProofAsync(h.AdminId);
-        var up = await h.UploadAsync("shared", "/", "n.txt", [1]);
-        Assert.Equal(HttpStatusCode.Forbidden, up.Status);
-        Assert.Contains("read_only", up.Body);
-        var rename = await h.PostAsync("/files/rename?" + ExplorerHost.Q("shared", "/a.txt"), h.Admin, ("name", "b.txt"));
-        Assert.Contains("read only", rename.Body);
-        Assert.True(File.Exists(Path.Combine(h.Shared, "a.txt")));
     }
 
     [Fact]

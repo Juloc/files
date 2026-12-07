@@ -7,26 +7,23 @@ using Npgsql;
 namespace Files.Explorer;
 
 /// <summary>
-/// What every service of the explorer shares: the places of a person (the shared folder and what <see cref="IHostFiles"/> offers), opening one, the rate limits per person and minute, the streams that may be open at once, and the history in its two forms
+/// What every service of the explorer shares: the places of a person ("My files", the shared folder and what <see cref="IHostFiles"/> offers), opening one, the rate limits per person and minute, the streams that may be open at once, and the history in its two forms
 /// (the line "started" before a change, fail-closed; the result after). The services decide WHAT may happen; this only gives them the places and writes the lines.
 /// </summary>
-public sealed class PlaceAccess(IHostFiles hosts, FileBrowser shared, FilesSettings settings, FileAudit audit, RateLimit limits, ILogger<PlaceAccess> log)
+public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSettings settings, FileAudit audit, RateLimit limits, ILogger<PlaceAccess> log)
 {
-    public const string SharedName = "Shared folder";
+    public const string MineName = "My files", SharedName = "Shared";
     public const int MaxStreams = 3;
 
-    private static readonly FilePlace SharedPlace = new(FilePlaces.SharedId, SharedName);
+    private static readonly FilePlace MinePlace = new(FilePlaces.MineId, MineName), SharedPlace = new(FilePlaces.SharedId, SharedName);
     private readonly ConcurrentDictionary<(Guid User, string Kind), int> _streams = new();
 
     public FilesSettings Settings => settings;
 
-    public bool SharedEnabled => shared.Enabled;
-
-    /// <summary>The places of this person, the shared folder first (when its folder is there).</summary>
+    /// <summary>The places of this person: their own files, the shared folder, then the machines.</summary>
     public async Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct)
     {
-        var list = new List<FilePlace>();
-        if (shared.Enabled) list.Add(SharedPlace);
+        var list = new List<FilePlace> { MinePlace, SharedPlace };
         list.AddRange(await hosts.PlacesAsync(userId, ct));
         return list;
     }
@@ -35,11 +32,9 @@ public sealed class PlaceAccess(IHostFiles hosts, FileBrowser shared, FilesSetti
     public async Task<OpenedPlace> OpenAsync(Guid userId, string? placeId, string? typedPassword, string? acceptHostKey, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(placeId) || placeId.Length > 64) throw new PlaceProblem("connection_not_found", "No such place.");
-        if (placeId == FilePlaces.SharedId)
-        {
-            if (!shared.Enabled) throw new PlaceProblem("connection_not_found", "No such place.");
-            return new OpenedPlace(SharedPlace, new SharedFiles(shared));
-        }
+        // the folder of "mine" comes from the caller's id and nothing else (decision 15)
+        if (placeId == FilePlaces.MineId) return new OpenedPlace(MinePlace, new LocalFiles(roots.Mine(userId)));
+        if (placeId == FilePlaces.SharedId) return new OpenedPlace(SharedPlace, new LocalFiles(roots.Shared));
         if (typedPassword is { Length: > 256 }) throw new PlaceProblem("invalid_request", "The password is too long.");
         return await hosts.OpenAsync(userId, placeId, typedPassword, acceptHostKey, ct);
     }
@@ -79,12 +74,11 @@ public sealed class PlaceAccess(IHostFiles hosts, FileBrowser shared, FilesSetti
     }
 
     /// <summary>
-    /// The gate of every change: the place is not the shared folder (read only, <c>read_only</c>) and the switch "Write files" is on (<c>write_off</c>). A refusal because of the switch is written to the history (as in the old JulOS). Returns the error or null.
+    /// The gate of every change: the app's own places are always open (the step-up and the history still apply); a machine needs the switch "Write files" on (<c>write_off</c>, decision 15). A refusal because of the switch is written to the history (as in the old JulOS). Returns the error or null.
     /// </summary>
     public async Task<Error?> WriteGateAsync(Guid userId, FilePlace place, FilesConfig config, string action, string? path)
     {
-        if (place.Id == FilePlaces.SharedId) return FileErrors.Of("read_only");
-        if (config.Write) return null;
+        if (FilePlaces.IsLocal(place.Id) || config.Write) return null;
         await AuditAsync(userId, place, action, path, "denied", "write_off");
         return FileErrors.Of("write_off");
     }

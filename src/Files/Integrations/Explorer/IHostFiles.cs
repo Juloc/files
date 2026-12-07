@@ -51,6 +51,31 @@ public sealed class NoHostFiles : IHostFiles
 
 public static class FilePlaces
 {
-    /// <summary>The id of the shared folder, the one place that is JulOS's own.</summary>
+    /// <summary>The id of the folder every signed-in person shares (the app's own storage, decision 15).</summary>
     public const string SharedId = "shared";
+
+    /// <summary>The id of a person's own folder: whoever asks gets THEIR folder, derived from their id on the server (decision 15).</summary>
+    public const string MineId = "mine";
+
+    /// <summary>The app's own places (not a machine): writable without the switch "Write files", searchable, one class behind them (<see cref="LocalFiles"/>).</summary>
+    public static bool IsLocal(string? id) => id is MineId or SharedId;
+
+    /// <summary>The key of the text that names a local place (the name of a machine is data and written as it is); null for a machine.</summary>
+    public static string? NameKey(string? id) => id switch { MineId => "files.place_mine", SharedId => "files.place_shared", _ => null };
+}
+
+/// <summary>
+/// The folders of the app's own storage under <c>BASE_DATA</c>: <c>shared</c> for everybody and <c>people/&lt;userId&gt;</c> for one person (made on first use). The person's folder is derived from the id of the CALLER and from nothing else, so no request
+/// can name another person's folder (decision 15); the id is a <see cref="Guid"/>, so it can hold no path.
+/// </summary>
+public sealed class LocalRoots(string dataDirectory)
+{
+    private readonly string _shared = Path.Combine(dataDirectory, "shared"), _people = Path.Combine(dataDirectory, "people");
+
+    public FileBrowser Shared { get; } = Make(Path.Combine(dataDirectory, "shared"));
+
+    private static FileBrowser Make(string folder) { Directory.CreateDirectory(folder); return new FileBrowser(folder); }
+
+    /// <summary>The folder of this person, made when it is not there yet.</summary>
+    public FileBrowser Mine(Guid userId) => Make(Path.Combine(_people, userId.ToString("N")));
 }

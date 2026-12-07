@@ -101,9 +101,9 @@ public static class RemotePath
         return parts.Count == 0 ? "/" : "/" + string.Join('/', parts);
     }
 
-    /// <summary>A new name (make, rename, upload): not empty, at most 255 bytes, no "/", not "." or "..", no control characters.</summary>
+    /// <summary>A new name (make, rename, upload): not empty, at most 255 bytes, no "/", not "." or "..", no control characters, and not the temporary name of a write (<see cref="FileBrowser.IsTempName"/>: nobody makes one by hand).</summary>
     public static bool ValidName(string? name) =>
-        !string.IsNullOrEmpty(name) && name != "." && name != ".." && !name.Contains('/') && !name.Any(char.IsControl) && Encoding.UTF8.GetByteCount(name) <= MaxName && name.Trim().Length > 0;
+        !string.IsNullOrEmpty(name) && name != "." && name != ".." && !name.Contains('/') && !name.Any(char.IsControl) && Encoding.UTF8.GetByteCount(name) <= MaxName && name.Trim().Length > 0 && !FileBrowser.IsTempName(name);
 
     /// <summary>
     /// May a name that the PLACE reports in a folder list be used as one part of a path? A hijacked host can report "../x" or "a/b"; as part of a path (copy to another host, delete) that would leave the folder that was meant (like scp CVE-2019-6111).

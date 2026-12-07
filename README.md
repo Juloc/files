@@ -4,9 +4,9 @@ Files is a small self-hosted file explorer: browse, search, upload, download and
 
 ## What it does
 
-- **Browse.** Open folders, see sizes and dates, search the shared folder by name.
+- **Browse.** Open folders, see sizes and dates, search your files and the shared folder by name.
 - **Download and preview.** Look at images, read text files, open a PDF, a video or a sound in a tab of your browser, or download any file.
-- **Upload and tidy up.** Upload files of any size, make folders, rename, copy, move and delete. Changes are off until an administrator switches on "Write files", and each one asks you to confirm that it is you.
+- **Upload and tidy up.** Upload files of any size, make folders, rename, copy, move and delete. Every change asks you to confirm that it is you. In **My files** and **Shared** you can change things at once; on a machine, changes are off until an administrator switches on "Write files".
 - **Long jobs run in the background.** Copying or moving many files shows its progress on a page of its own, and you can cancel it.
 - **A history of your own.** Every change you made and every file you read from a machine as administrator is listed, so you can see what happened.
 - **Private by design.** People sign in with a password and an authenticator app; nobody sees another person's history; no file leaves the folder it is shown in.
@@ -27,7 +27,7 @@ docker compose logs app
 Open `http://localhost:8080`. At the first start the setup asks for the setup code from the log, then creates the first account
 (password, authenticator app, recovery codes). The settings live in the app.
 
-The folder you browse is `shared` inside the data volume (`/data/shared` in the container). Put files there with `docker compose cp ./photos app:/data/shared/`, or mount a folder of your server over it.
+**My files** is a folder of your own, only you see it; **Shared** is one folder for everyone who is signed in. Both live in the data volume (`/data/people/<id>` and `/data/shared` in the container), so you need nothing else to start: sign in and upload. You can also put files into Shared from the server with `docker compose cp ./photos app:/data/shared/`, or mount a folder of your server over it.
 
 For anything but this machine, put a reverse proxy with HTTPS in front and set its address in the app (Settings, Installation, trusted proxies).
 

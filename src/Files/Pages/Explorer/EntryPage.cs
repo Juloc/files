@@ -29,8 +29,7 @@ public sealed class EntryPage(ReadEntry read) : Page
         if (_problem is { } problem) { FileProblems.Show(page, problem, _back); return; }
         var (place, entry, config) = (_view.Place, _view.Entry, _view.Config);
         var parent = FileLinks.Up(entry.Path);
-        var shared = place.Id == FilePlaces.SharedId;
-        var writable = !shared && config.Write;
+        var writable = FilePlaces.IsLocal(place.Id) || config.Write;
         page.TitleOf(entry.Name).Back(FileLinks.Folder(place.Id, parent));
         page.Add(FileCrumbs.Of(place, parent));
         var kind = entry.IsOpenable ? "files.kind_folder" : entry.Kind switch { RemoteKind.File => "files.kind_file", RemoteKind.Link => "files.kind_link", _ => "files.kind_other" };
@@ -62,7 +61,7 @@ public sealed class EntryPage(ReadEntry read) : Page
                 new PostButton(bulk, "files.move") { Kind = ButtonKind.Outline, Mini = false, IconName = "arrows", Fields = [("do", "move"), ("p", entry.Path)] },
                 new PostButton(bulk, "files.delete") { Kind = ButtonKind.Danger, Mini = false, IconName = Ic.Trash, Fields = [("do", "delete"), ("p", entry.Path)] })));
         }
-        else if (!entry.IsOpenable && entry.Path != "/" && !writable) page.Add(new Muted(shared ? "files.shared_notice" : "files.write_off_notice"));
+        else if (!entry.IsOpenable && entry.Path != "/" && !writable) page.Add(new Muted("files.write_off_notice"));
     }
 
     /// <summary>The longest file the text view takes (the service says the same: 1 MiB, only text).</summary>

@@ -45,6 +45,17 @@ internal sealed class ExplorerHost : IAsyncDisposable
 
     public static string Cookie(string token) => Cookies.SessionName(new AppId(FilesHost.AppIdValue), https: false) + "=" + token;
 
+    /// <summary>The folder of a person's own files on disk (what the server derives from the id).</summary>
+    public string Mine(Guid user) => Path.Combine(Root, "data", "people", user.ToString("N"));
+
+    public string MineFile(Guid user, string relative, string content)
+    {
+        var p = Path.Combine(Mine(user), relative);
+        Directory.CreateDirectory(Path.GetDirectoryName(p)!);
+        File.WriteAllText(p, content);
+        return p;
+    }
+
     public string SharedFile(string relative, string content)
     {
         var p = Path.Combine(Shared, relative);

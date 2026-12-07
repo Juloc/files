@@ -3,7 +3,7 @@ using Base.Ui;
 
 namespace Files.Explorer;
 
-/// <summary>The places of the person as one bar of links (the shared folder first); the place that is open is marked. A place's name is data (a host's name), so it is written as text, never as markup (SEC-05).</summary>
+/// <summary>The places of the person as one bar of links (my files, the shared folder, then machines); the place that is open is marked. A place's name is data (a host's name), so it is written as text, never as markup (SEC-05).</summary>
 internal sealed class PlaceBar(IReadOnlyList<FilePlace> places, string current) : IComponent
 {
     public void Write(ref Html h)
@@ -12,8 +12,8 @@ internal sealed class PlaceBar(IReadOnlyList<FilePlace> places, string current) 
         foreach (var p in places)
         {
             h.Open(Tag.A); h.Class("capsule-item"u8); h.Set(Attr.Href, FileLinks.Folder(p.Id)); if (p.Id == current) h.Set(Attr.AriaCurrent, "page");
-            Icon.Write(ref h, p.Id == FilePlaces.SharedId ? "folder" : p.Root ? Ic.Shield : Ic.Monitor);
-            h.Text(p.Name);
+            Icon.Write(ref h, FilePlaces.IsLocal(p.Id) ? "folder" : p.Root ? Ic.Shield : Ic.Monitor);
+            if (FilePlaces.NameKey(p.Id) is { } key) h.T(key); else h.Text(p.Name);
             if (p.Root) { h.Text(" "); Badge.Write(ref h, "files.root_badge", "gone"); }
             h.Close(Tag.A);
         }
@@ -26,7 +26,7 @@ internal static class FileCrumbs
     /// <summary>The way to a folder or a file: the place, then every folder of the path (each a link), the last one the page the person is on.</summary>
     public static Breadcrumb Of(FilePlace place, string path)
     {
-        var steps = new List<Crumb> { new(FileLinks.Folder(place.Id, "/"), null, place.Name) };
+        var steps = new List<Crumb> { new(FileLinks.Folder(place.Id, "/"), FilePlaces.NameKey(place.Id), place.Name) };
         var built = "";
         foreach (var part in path.Split('/', StringSplitOptions.RemoveEmptyEntries))
         {

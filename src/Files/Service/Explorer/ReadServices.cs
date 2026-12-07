@@ -48,8 +48,8 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
             }
             var sorted = listing.Entries.OrderBy(e => e.IsOpenable ? 0 : 1).ThenBy(e => e.Name, Comparer<string>.Create(RemotePath.NaturalCompare)).ToList();
             var config = await access.Settings.ReadAsync(c.Ct);
-            var shared = opened.Place.Id == FilePlaces.SharedId;
-            return new FolderView(opened.Place, dir, sorted, listing.Truncated, listing.Hidden, shared, !shared && config.Write, shared, config);
+            var local = FilePlaces.IsLocal(opened.Place.Id);
+            return new FolderView(opened.Place, dir, sorted, listing.Truncated, listing.Hidden, local, local || config.Write, local, config);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -87,7 +87,7 @@ public sealed class ReadEntry(PlaceAccess access) : Service<FileInput, EntryView
     }
 }
 
-/// <summary>A name search below a folder of the SHARED folder (the one place that has it, as in the old JulOS): a piece of a name, case does not matter, at most 200 hits; links are not followed. Counted per person and minute (30).</summary>
+/// <summary>A name search below a folder of a LOCAL place (the app's own storage: the one kind of place that has it): a piece of a name, case does not matter, at most 200 hits; links are not followed. Counted per person and minute (30).</summary>
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
 public sealed class SearchFiles(PlaceAccess access) : Service<SearchInput, SearchView>
 {
@@ -96,15 +96,15 @@ public sealed class SearchFiles(PlaceAccess access) : Service<SearchInput, Searc
     protected override async ValueTask<Result<SearchView>> Run(Call<SearchInput> c)
     {
         if (!access.Within(c.UserId, "search", 30)) return FileErrors.Of("rate_limited");
-        if (c.In.Place != FilePlaces.SharedId) return FileErrors.Of("invalid_request");
+        if (!FilePlaces.IsLocal(c.In.Place)) return FileErrors.Of("invalid_request");
         try
         {
             var opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct);
             var dir = RemotePath.Normalize(c.In.Path, "/");
             if (dir is null) return FileErrors.Of("invalid_path");
-            var found = ((SharedFiles)opened.Session).Search(dir, c.In.Query, c.Ct);
+            var found = ((LocalFiles)opened.Session).Search(dir, c.In.Query, c.Ct);
             if (found is null) return FileErrors.Of("invalid_request");           // an empty or too long text, or a folder that is not there
-            var results = found.Results.Select(i => new RemoteEntry(i.Name, "/" + i.Path, i.IsDirectory ? RemoteKind.Directory : RemoteKind.File, i.Size ?? 0, i.Modified, "r--r--r--")).ToList();
+            var results = found.Results.Select(i => new RemoteEntry(i.Name, "/" + i.Path, i.IsDirectory ? RemoteKind.Directory : RemoteKind.File, i.Size ?? 0, i.Modified, "")).ToList();
             return new SearchView(opened.Place, dir, (c.In.Query ?? "").Trim(), results, found.Truncated);
         }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
