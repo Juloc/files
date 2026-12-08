@@ -156,6 +156,7 @@ files.audit.col.action = Was
 files.audit.col.place = Ort
 files.audit.col.path = Pfad
 files.audit.col.result = Ergebnis
+files.audit.col.detail = Einzelheit
 files.audit.action.list = Aufgelistet
 files.audit.action.mkdir = Neuer Ordner
 files.audit.action.rename = Umbenannt
