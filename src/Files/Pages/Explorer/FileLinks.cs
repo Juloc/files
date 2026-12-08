@@ -26,9 +26,9 @@ internal static class FileLinks
     public static string Job(Guid id, string place, string dir) => Root + "/job/" + id.ToString("D") + "?place=" + E(place) + "&path=" + E(dir);
 
     /// <summary>The door that sends the bytes of a file (an attachment, never shown).</summary>
-    public static string Download(string place, string path, string? ticket = null) => FilePaths.Download + "?place=" + E(place) + "&path=" + E(path) + (ticket is null ? "" : "&ticket=" + E(ticket));
+    public static string Download(string place, string path, string? ticket = null) => ExplorerPaths.Download + "?place=" + E(place) + "&path=" + E(path) + (ticket is null ? "" : "&ticket=" + E(ticket));
 
-    public static string Preview(string place, string path, string? ticket = null) => FilePaths.Preview + "?place=" + E(place) + "&path=" + E(path) + (ticket is null ? "" : "&ticket=" + E(ticket));
+    public static string Preview(string place, string path, string? ticket = null) => ExplorerPaths.Preview + "?place=" + E(place) + "&path=" + E(path) + (ticket is null ? "" : "&ticket=" + E(ticket));
 
     /// <summary>The folder above a path (the root stays the root).</summary>
     public static string Up(string path) => RemotePath.Parent(path);
