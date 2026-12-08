@@ -249,7 +249,7 @@ public class FilesTests
         h.HostFile("host1", "a.txt", "x");
         var page = await h.GetAsync("/files?place=host1");
         Assert.Contains("Changing files on machines is switched off", page.Body);
-        Assert.DoesNotContain("New folder", page.Body);
+        Assert.DoesNotContain("/files/new-folder", page.Body);       // the first state offers no change (the words of the script are in the page and are no offer)
         await h.ProofAsync(h.AdminId);
         var rename = await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", "b.txt"));
         Assert.Contains("switched off", rename.Body);

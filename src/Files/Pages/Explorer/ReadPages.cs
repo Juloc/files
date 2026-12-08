@@ -64,15 +64,39 @@ public sealed class ViewPage(ReadEntry read) : Page
     {
         if (_problem is { } problem) { FileProblems.Show(page, problem, FileLinks.Root); return; }
         var (place, entry, config) = (_view.Place, _view.Entry, _view.Config);
-        page.TitleOf(entry.Name).Back(FileLinks.Entry(place.Id, entry.Path));
-        page.Add(FileCrumbs.Of(place, FileLinks.Up(entry.Path)));
+        var parent = FileLinks.Up(entry.Path);
+        page.TitleOf(entry.Name).WithoutHead().Layout("stack fx-page");
         var type = FilePreview.ByName(entry.Name);
         var reason = type is null ? "preview_type" : FilePreview.Refuse(entry.Name, entry.Size, place.Root, config.PreviewBytes, config.MaxBytes);
         if (entry.Kind != RemoteKind.File && !(entry.Kind == RemoteKind.Link && entry.Resolved == RemoteKind.File)) reason = "not_a_file";
-        if (reason is not null || type is null) { page.Add(new Card(null, new Notice("danger", new ProblemText(FileErrors.Of(reason ?? "preview_type"))))); return; }
+        if (reason is not null || type is null) { page.Add(new Card(null, new Notice("danger", new ProblemText(FileErrors.Of(reason ?? "preview_type"))), new ActionRow(new LinkButton(FileLinks.Folder(place.Id, parent), "files.vw.back", ButtonKind.Primary) { IconName = Ic.Left }))); return; }
         var src = FileLinks.Preview(place.Id, entry.Path, _ticket);
-        if (type.Kind == PreviewKind.Image) page.Add(new Card(null, new PreviewImage(src, entry.Name)));
-        else page.Add(new Card("files.view_title", new Muted("files.view_hint"), new ActionRow(new LinkButton(src, "files.view_open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true })));
+        // the first state: an image is drawn, anything else is a link to the browser's own player or reader; with script the viewer takes over (ViewPage.js)
+        IComponent first = type.Kind == PreviewKind.Image
+            ? new PreviewImage(src, entry.Name)
+            : new Muted("files.view_hint");
+        page.Add(new VwRoot(place.Id, entry.Path, entry.Name, type.Kind.ToString().ToLowerInvariant(), src, FileLinks.Folder(place.Id, parent), FileLinks.Download(place.Id, entry.Path, _ticket), place.Root,
+            new ActionRow(new LinkButton(FileLinks.Folder(place.Id, parent), "files.vw.back", ButtonKind.Quiet) { IconName = Ic.Left }, new LinkButton(src, "files.view_open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }), first));
+    }
+}
+
+/// <summary>The root of the viewer: the first state inside it and, as attributes, what the script needs (where the file is, what it is, the folder to go back to, the words).</summary>
+internal sealed class VwRoot(string place, string path, string name, string kind, string src, string back, string download, bool root, params IComponent[] first) : IComponent
+{
+    private static readonly string[] Keys =
+    [
+        "files.vw.back", "files.vw.prev", "files.vw.next", "files.vw.zoom_in", "files.vw.zoom_out", "files.vw.fit", "files.vw.actual", "files.vw.download", "files.vw.open_tab", "files.vw.n_of", "files.vw.broken",
+        "files.vw.no_pdf", "files.vw.audio_label", "files.vw.video_label", "files.vw.zoom",
+    ];
+
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Div); h.Set(Attr.Id, "vw"); h.Class("vw"u8); h.Set(Attr.Data("vw"), "1"); h.Set(Attr.Data("icons"), h.Icons.File);
+        h.Set(Attr.Data("place"), place); h.Set(Attr.Data("path"), path); h.Set(Attr.Data("name"), name); h.Set(Attr.Data("kind"), kind); h.Set(Attr.Data("src"), src); h.Set(Attr.Data("back"), back); h.Set(Attr.Data("download"), download);
+        if (root) h.Set(Attr.Data("root"), "1");
+        FxTexts.Write(ref h, Keys);
+        foreach (var c in first) c.Write(ref h);
+        h.Close(Tag.Div);
     }
 }
 

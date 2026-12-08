@@ -25,11 +25,13 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
     private FolderView? _folder;
     private SearchView? _found;
     private Error? _error;
-    private bool _admin;
+    private bool _admin, _plain;
+    private readonly List<IComponent> _actions = [];
 
     public override async ValueTask Load(PageContext c)
     {
         _admin = c.Allows(FilesPermissions.Admin);
+        _plain = c.Query("plain") is { Length: > 0 };
         var all = await c.Run(places, default);
         if (!all.Ok) { c.Fail(all.Error!); return; }
         _places = all.Value;
@@ -73,18 +75,23 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
 
     public override void Define(PageBody page)
     {
-        page.Title("files.title").Sub("files.sub");
-        // the two rare pages sit in one small menu, so the head keeps only what is done every day (upload, new folder)
-        page.Action(new Menu("files.more", _admin ? [MenuItem.Link("files.settings", "/files/settings", Ic.Sliders), MenuItem.Link("files.history", "/files/history", Ic.List)] : [MenuItem.Link("files.history", "/files/history", Ic.List)]));
-        if (_places.Places.Count == 0)
+        // the explorer fills the page (decision 16): no head of its own; its first state is everything below, which the script replaces when it runs
+        page.Title("files.title").WithoutHead().Layout("stack fx-page");
+        var first = new List<IComponent>();
+        if (_places.Places.Count == 0) first.Add(new Card(null, new EmptyState("folder", "files.no_places", "files.no_places_text")));
+        else
         {
-            page.Add(new Card(null, new EmptyState("folder", "files.no_places", "files.no_places_text")));
-            return;
+            first.Add(new PlaceBar(_places.Places, _place));
+            if (_error is { } error) first.Add(ProblemCard(error));
+            else if (_found is { } found) SearchResults(first, found);
+            else if (_folder is { } folder) Folder(first, folder);
         }
-        page.Add(new PlaceBar(_places.Places, _place));
-        if (_error is { } error) { page.Add(ProblemCard(error)); return; }
-        if (_found is { } found) { SearchResults(page, found); return; }
-        if (_folder is { } folder) Folder(page, folder);
+        // the two rare pages sit in one small menu, so the head keeps only what is done every day (upload, new folder)
+        var actions = new List<IComponent> { new Menu("files.more", _admin ? [MenuItem.Link("files.settings", "/files/settings", Ic.Sliders), MenuItem.Link("files.history", "/files/history", Ic.List)] : [MenuItem.Link("files.history", "/files/history", Ic.List)]) };
+        actions.AddRange(_actions);
+        first.Insert(0, new ActionRow([.. actions]));
+        // a refusal of the place (a password, a key) or a plain page asked for (?plain=1) is the server's own: the script leaves it alone
+        page.Add(new FxRoot(_admin, plain: _error is not null || _plain || _places.Places.Count == 0, [.. first]));
     }
 
     /// <summary>What a place says when it cannot be listed: its words, and for a password or a key the form that goes on (the old JulOS asked in a dialog; a form on the page works without script).</summary>
@@ -113,7 +120,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
         }
     }
 
-    private void Folder(PageBody page, FolderView view)
+    private void Folder(List<IComponent> page, FolderView view)
     {
         var place = view.Place.Id;
         if (view.Place.Root) page.Add(new Notice("warn", new T("files.root_notice")));
@@ -123,8 +130,8 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
         page.Add(FileCrumbs.Of(view.Place, folder));
         if (view.Writable)
         {
-            page.Action(new LinkButton(FileLinks.At("new-folder", place, folder, "dir"), "files.new_folder", ButtonKind.Quiet) { IconName = Ic.Plus });
-            page.Action(new LinkButton(FileLinks.At("upload", place, folder, "dir"), "files.upload", ButtonKind.Primary) { IconName = "upload" });
+            _actions.Add(new LinkButton(FileLinks.At("new-folder", place, folder, "dir"), "files.new_folder", ButtonKind.Quiet) { IconName = Ic.Plus });
+            _actions.Add(new LinkButton(FileLinks.At("upload", place, folder, "dir"), "files.upload", ButtonKind.Primary) { IconName = "upload" });
         }
         if (view.Searchable) page.Add(SearchBar(place, folder, ""));
         var rows = view.Entries.Skip(_from).Take(PageRows).ToList();
@@ -159,7 +166,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
         if (e.Kind == RemoteKind.Link) { h.Text(" "); Badge.Write(ref h, "files.link", ""); }
     }
 
-    private void SearchResults(PageBody page, SearchView found)
+    private void SearchResults(List<IComponent> page, SearchView found)
     {
         var place = found.Place.Id;
         page.Add(FileCrumbs.Of(found.Place, found.Path));

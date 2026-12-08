@@ -1,0 +1,108 @@
+using System.Net;
+using System.Text.RegularExpressions;
+
+namespace Files.Tests.Explorer;
+
+/// <summary>
+/// The scripts of the explorer (decision 16) own no text and no markup of their own (I18N-01, SEC-05): every word a script asks for arrives as a data attribute of the page that links it, and no script makes nodes from text. The editor and the viewer
+/// are pages of the workspace, so they have a first state that works without script. Everything is made up (SEC-06).
+/// </summary>
+public sealed partial class ExplorerScriptTests
+{
+    private static string Source(string file)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Files.slnx"))) dir = dir.Parent;
+        return File.ReadAllText(Path.Combine(dir!.FullName, "src", "Files", "Pages", "Explorer", file));
+    }
+
+    [GeneratedRegex(@"files\.(?:fx|edit|vw)\.[a-z_]+")]
+    private static partial Regex Keys();
+
+    private static string Attribute(string key) => "data-t-" + key.Replace('.', '-').Replace('_', '-') + "=";
+
+    [Fact]
+    public async Task Every_word_a_script_asks_for_is_written_by_the_page_that_links_it_in_both_languages()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "docs/a.txt", "one");
+        h.MineFile(h.AdminId, "pic.png", "x");
+        var pages = new[]
+        {
+            ("FilesPage.js", "/files?place=mine"),
+            ("EditorPage.js", "/files/edit?" + ExplorerHost.Q("mine", "/docs/a.txt")),
+            ("ViewPage.js", "/files/view?" + ExplorerHost.Q("mine", "/pic.png")),
+        };
+        foreach (var (js, address) in pages)
+        {
+            var script = Source(js);
+            var keys = Keys().Matches(script).Select(m => m.Value).Where(k => !k.EndsWith("col_", StringComparison.Ordinal)).Distinct().ToList();
+            Assert.NotEmpty(keys);
+            foreach (var lang in new[] { "en", "de" })
+            {
+                var html = (await h.GetAsync(address, h.Admin, ("Accept-Language", lang))).Body;
+                foreach (var key in keys) Assert.True(html.Contains(Attribute(key), StringComparison.Ordinal), $"{js} asks for {key}, which {address} does not write ({lang}).");
+            }
+        }
+        // the column titles are built from a prefix
+        foreach (var c in new[] { "name", "mod", "type", "size" }) Assert.Contains(Attribute("files.fx.col_" + c), (await h.GetAsync("/files?place=mine")).Body);
+    }
+
+    [Fact]
+    public void No_script_of_the_explorer_makes_markup_from_text()
+    {
+        foreach (var js in new[] { "FilesPage.js", "EditorPage.js", "ViewPage.js", "JobPage.js", "UploadPage.js" })
+        {
+            var script = Source(js);
+            Assert.DoesNotContain("innerHTML", script);
+            Assert.DoesNotContain("insertAdjacentHTML", script);
+            Assert.DoesNotContain("outerHTML", script);
+            Assert.DoesNotMatch(@"\beval\(|new Function\(|document\.write\(", script);
+        }
+    }
+
+    [Fact]
+    public async Task The_explorer_page_keeps_its_first_state_for_a_browser_without_script_and_links_the_script()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "docs/a.txt", "one");
+        var page = await h.GetAsync("/files?place=mine&path=%2Fdocs");
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        Assert.Contains("id=\"fx\"", page.Body);
+        Assert.Contains("a.txt", page.Body);                       // the server's own table
+        Assert.Contains("FilesPage.js", page.Body);
+        Assert.Contains("FilesPage.css", page.Body);
+        Assert.Contains("data-plain", (await h.GetAsync("/files?place=mine&plain=1")).Body);
+    }
+
+    [Fact]
+    public async Task The_editor_saves_from_its_form_without_script_and_never_overwrites_a_changed_file_or_another_persons()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        await h.ProofAsync(h.AdminId);
+        await h.ProofAsync(h.MemberId);
+        var file = h.MineFile(h.AdminId, "n.txt", "line one\r\nline two\r\n");
+        var page = await h.GetAsync("/files/edit?" + ExplorerHost.Q("mine", "/n.txt"));
+        Assert.Equal(HttpStatusCode.OK, page.Status);
+        Assert.Contains("<textarea", page.Body);
+        Assert.Contains("line one", page.Body);
+        Assert.Contains("value=\"crlf\"", page.Body);
+        // a post as the form sends it (CRLF in a textarea); the line ends of the file stay what they were
+        var ok = await h.PostAsync("/files/edit?" + ExplorerHost.Q("mine", "/n.txt"), h.Admin, ("text", "line one\r\nline 2\r\n"), ("size", new FileInfo(file).Length.ToString()), ("eol", "crlf"));
+        Assert.Equal(HttpStatusCode.SeeOther, ok.Status);
+        Assert.Equal("line one\r\nline 2\r\n", File.ReadAllText(file));
+        // the size read is no more the size of the file: it was changed meanwhile
+        var stale = await h.PostAsync("/files/edit?" + ExplorerHost.Q("mine", "/n.txt"), h.Admin, ("text", "x"), ("size", "3"), ("eol", "lf"));
+        Assert.NotEqual(HttpStatusCode.SeeOther, stale.Status);
+        Assert.Equal("line one\r\nline 2\r\n", File.ReadAllText(file));
+        // B opens and posts the same path: B's own folder has no such file
+        Assert.NotEqual(HttpStatusCode.OK, (await h.GetAsync("/files/edit?" + ExplorerHost.Q("mine", "/n.txt"), h.Member)).Status);
+        var other = await h.PostAsync("/files/edit?" + ExplorerHost.Q("mine", "/n.txt"), h.Member, ("text", "hacked"), ("size", "18"), ("eol", "lf"));
+        Assert.NotEqual(HttpStatusCode.SeeOther, other.Status);
+        Assert.Equal("line one\r\nline 2\r\n", File.ReadAllText(file));
+        // a text that is no text has no editor, and the history says what was saved
+        File.WriteAllBytes(Path.Combine(h.Mine(h.AdminId), "bin.dat"), [0, 1, 2, 0]);
+        Assert.NotEqual(HttpStatusCode.OK, (await h.GetAsync("/files/edit?" + ExplorerHost.Q("mine", "/bin.dat"))).Status);
+        Assert.Equal(1, await h.CountAsync("select count(*) from files_audit where action = 'save' and result = 'ok' and user_id = $1", h.AdminId));
+    }
+}

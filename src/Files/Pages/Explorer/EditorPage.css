@@ -1,0 +1,31 @@
+/* EditorPage.css: the text editor (decision 16). Kit tokens only; fixed spacing steps; the editor fills the page and nothing moves when the script takes over (SHELL-02). */
+.fx-page { --ed-h: calc(100dvh - var(--s6) - var(--s5)); }
+.ed { height: var(--ed-h); min-height: 320px; display: flex; flex-direction: column; }
+/* the first state has the room of the script state, so nothing moves when the script takes over; a longer first state scrolls inside */
+.ed:not(.ed-on) { overflow: auto; }
+.ed-view { display: flex; flex-direction: column; gap: var(--s2); flex: 1; min-height: 0; }
+.ed-bar { display: flex; align-items: center; gap: var(--s2); }
+.ed .ed-bar .btn.icon-only { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; }
+.ed-bar .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+.ed-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s2); font-weight: 600; }
+.ed-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ed-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--warn); }
+.ed-tools { display: flex; align-items: center; gap: var(--s1); }
+.ed-flip .icon { transform: scaleX(-1); }
+.ed-find { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; padding: var(--s2); border-radius: var(--r-m); background: var(--surface-1); }
+.ed-find[hidden], .ed-note[hidden] { display: none; }
+.ed-find .input { height: 32px; width: 180px; }
+.ed-case { display: inline-flex; align-items: center; gap: var(--s1); font-size: var(--text-xs); color: var(--text-2); }
+.ed-count { min-width: 64px; font-size: var(--text-xs); color: var(--text-2); }
+.ed-note { padding: var(--s2) var(--s3); border-radius: var(--r-m); background: var(--danger-soft); color: var(--on-danger-soft); font-size: var(--text-s); }
+.ed-note.info { background: var(--warn-soft); color: var(--on-warn-soft); }
+.ed .ed-area { flex: 1; min-height: 0; width: 100%; resize: none; padding: var(--s3); border: 0; border-radius: var(--r-l); background: var(--surface); box-shadow: var(--shadow-card); color: var(--text); font-family: var(--font-mono); font-size: var(--text-s); line-height: 1.55; tab-size: 2; overflow: auto; }
+.ed .ed-area:focus, .ed .ed-area:focus-visible { outline: none; background: var(--surface); box-shadow: var(--shadow-card), 0 0 0 2px var(--accent-ink); }
+.ed-status { display: flex; gap: var(--s4); padding: 0 var(--s2); font-size: var(--text-xs); color: var(--text-2); }
+.ed-status.bad .ed-json { color: var(--danger); }
+.ed-status-r { margin-left: auto; color: var(--text-3); }
+@media (max-width: 720px) {
+  .fx-page { --ed-h: calc(100dvh - 56px - var(--pill-h) - var(--s6) - env(safe-area-inset-bottom)); }
+  .ed-tools .btn:not(.go) { width: 32px; }
+  .ed-find .input { width: 100%; flex: 1 1 100%; }
+}

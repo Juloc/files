@@ -1,0 +1,147 @@
+/* FilesPage.css: the scripted explorer (decision 16). Kit tokens only (A1): the colour of the app is the one variable in app.css; spacing steps 4, 8, 12, 16, 24, 32 (A4); no dividing lines, a tint on every second row (A7);
+ * rows of 32 px, or 36 when the person wants more room (C1). The explorer fills the page, so the space around it is fixed and nothing around it moves when the script has replaced the first state (SHELL-02). */
+.fx-page { --fx-h: calc(100dvh - var(--s6) - var(--s5)); }
+.fx { display: flex; flex-direction: column; gap: var(--s3); min-height: 320px; height: var(--fx-h); }
+/* the first state has the room of the script state, so nothing moves when the script takes over; a longer first state scrolls inside */
+.fx:not(.fx-on) { overflow: auto; }
+.fx-view { display: flex; flex-direction: column; gap: var(--s2); flex: 1; min-height: 0; }
+
+/* the bar: back, forward, up and refresh; the address; the tools */
+.fx-bar { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.fx-nav, .fx-tools { display: flex; align-items: center; gap: var(--s1); }
+.fx .fx-bar .btn.icon-only, .fx .fx-pill .btn { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; }
+.fx-bar .btn .icon { width: 20px; height: 20px; }
+.fx-bar .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+.fx-crumbs { flex: 1 1 240px; min-width: 0; display: flex; align-items: center; gap: var(--s1); height: 36px; padding: 0 var(--s2); background: var(--field); border-radius: var(--r-field); overflow: hidden; cursor: text; }
+.fx-crumb { display: inline-flex; align-items: center; gap: var(--s1); flex: none; max-width: 200px; height: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--r-s); background: transparent; color: var(--text); font: inherit; font-size: var(--text-s); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-crumb:hover { background: color-mix(in oklab, var(--text) 8%, transparent); }
+.fx-crumb:last-of-type { font-weight: 600; }
+.fx-crumb .icon { width: 16px; height: 16px; color: var(--text-2); }
+.fx-sep { width: 12px; height: 12px; flex: none; color: var(--text-3); }
+.fx-addr { height: 28px; width: 100%; background: transparent; }
+.fx-filter { width: 200px; height: 36px; }
+.fx-places { height: 36px; min-width: 0; }
+
+/* the body: the tree, then the table in a card */
+.fx-body { display: flex; gap: var(--s3); flex: 1; min-height: 0; }
+.fx-tree { flex: none; width: 224px; overflow: auto; padding: var(--s2) 0; background: var(--surface); border-radius: var(--r-l); box-shadow: var(--shadow-card); }
+.fx-tree-h { padding: var(--s2) var(--s3) var(--s1); font-size: var(--text-label); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); }
+.fx-node { display: flex; align-items: center; gap: var(--s1); height: 32px; padding: 0 var(--s2) 0 calc(var(--s2) + var(--d) * var(--s4)); margin: 0 var(--s1); border-radius: var(--r-s); font-size: var(--text-s); cursor: pointer; }
+.fx-node:hover { background: color-mix(in oklab, var(--text) 6%, transparent); }
+.fx-node[aria-current="true"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+.fx-node .icon { width: 18px; height: 18px; flex: none; color: var(--text-2); }
+.fx-node[aria-current="true"] .icon { color: inherit; }
+.fx-node-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-fold { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: var(--r-xs); background: transparent; color: var(--text-3); }
+button.fx-fold { cursor: pointer; }
+button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transparent); }
+.fx-fold .icon { width: 14px; height: 14px; }
+.fx-main { flex: 1; min-width: 0; display: flex; background: var(--surface); border-radius: var(--r-l); box-shadow: var(--shadow-card); overflow: hidden; }
+.fx-list { flex: 1; min-width: 0; overflow: auto; outline: none; --c-mod: 160px; --c-type: 110px; --c-size: 84px; --row: 32px; position: relative; }
+.fx-comfy .fx-list { --row: 36px; }
+
+.fx-thead, .fx-row { display: grid; grid-template-columns: minmax(0, 1fr) var(--c-mod) var(--c-type) var(--c-size); align-items: center; column-gap: var(--s3); padding: 0 var(--s3); }
+.fx-thead { position: sticky; top: 0; z-index: 1; height: 36px; background: var(--surface); font-size: var(--text-xs); font-weight: 600; color: var(--text-2); }
+.fx-th { position: relative; display: flex; align-items: center; gap: var(--s1); height: 100%; cursor: pointer; user-select: none; }
+.fx-th:hover { color: var(--text); }
+.fx-th .fx-sorticon { width: 12px; height: 12px; opacity: 0; }
+.fx-th.on .fx-sorticon { opacity: 1; }
+.fx-sorticon.flip { transform: rotate(180deg); }
+.fx-c-size { justify-content: flex-end; text-align: right; }
+.fx-th.fx-c-size { flex-direction: row-reverse; }
+.fx-grip { position: absolute; left: calc(var(--s2) * -1); top: 8px; bottom: 8px; width: 8px; cursor: col-resize; touch-action: none; }
+.fx-grip::after { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px; border-radius: 1px; background: var(--track); opacity: 0; }
+.fx-th:hover .fx-grip::after, .fx-grip:active::after { opacity: 1; }
+.fx-row { height: var(--row); font-size: var(--text-s); cursor: default; user-select: none; }
+.fx-row:nth-child(even) { background: var(--surface-1); }
+.fx-row:hover { background: var(--surface-2); }
+.fx-row.sel { background: var(--accent-soft); }
+.fx-row.cut, .fx-tile.cut { opacity: 0.5; }
+.fx-row.dim .fx-nm, .fx-tile.dim .fx-nm { color: var(--text-3); }
+.fx-row.drop, .fx-node.drop, .fx-crumb.drop, .fx-list.drop { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent-ink); }
+.fx-c { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.fx-c-name { display: flex; align-items: center; gap: var(--s2); color: var(--text); }
+.fx-ico { width: 20px; height: 20px; flex: none; color: var(--text-2); }
+.fx-name { min-width: 0; display: flex; flex-direction: column; }
+.fx-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-sub { display: none; color: var(--text-3); font-size: var(--text-xs); }
+.fx-check { display: none; place-items: center; width: 20px; height: 20px; flex: none; border-radius: 50%; background: var(--surface-3); color: transparent; }
+.fx-check .icon { width: 14px; height: 14px; }
+.sel > .fx-check, .sel .fx-check { background: var(--accent); color: var(--on-accent); }
+.fx-empty { display: grid; justify-items: center; gap: var(--s2); padding: var(--s7) var(--s4); color: var(--text-3); }
+.fx-empty .icon { width: 32px; height: 32px; }
+.fx-note { padding: var(--s3); font-size: var(--text-xs); color: var(--text-3); }
+
+/* tiles */
+.fx-tiles .fx-thead { display: none; }
+.fx-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--s2); padding: var(--s3); }
+.fx-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s2); padding: var(--s3) var(--s2); border-radius: var(--r-m); font-size: var(--text-s); text-align: center; user-select: none; }
+.fx-tile:hover { background: var(--surface-2); }
+.fx-tile.sel { background: var(--accent-soft); }
+.fx-tile .fx-nm { max-width: 100%; }
+.fx-ico-big { width: 40px; height: 40px; color: var(--text-2); }
+.fx-tile .fx-check { position: absolute; top: var(--s2); left: var(--s2); }
+.fx-tile.sel .fx-check { display: grid; }
+
+.fx-status { display: flex; justify-content: space-between; gap: var(--s3); padding: 0 var(--s2); font-size: var(--text-xs); color: var(--text-2); }
+.fx-status-r { color: var(--text-3); }
+.fx-chips { display: none; gap: var(--s2); overflow-x: auto; }
+.fx-chip { flex: none; height: 32px; padding: 0 var(--s3); border: 0; border-radius: var(--r-btn); background: var(--surface-2); color: var(--text); font: inherit; font-size: var(--text-s); }
+.fx-chip.on { background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+
+/* the context menu and the dialogs */
+.fx-menu { position: fixed; z-index: 30; min-width: 220px; max-width: 320px; padding: var(--s1); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow-float); }
+.fx-mi { display: flex; align-items: center; gap: var(--s2); width: 100%; height: 32px; padding: 0 var(--s2); border: 0; border-radius: var(--r-s); background: transparent; color: var(--text); font: inherit; font-size: var(--text-s); text-align: left; cursor: pointer; }
+.fx-mi:hover, .fx-mi:focus-visible { background: var(--accent-soft); outline: none; }
+.fx-mi:disabled { color: var(--text-3); cursor: default; background: transparent; }
+.fx-mi.danger { color: var(--danger); }
+.fx-mi .icon { width: 18px; height: 18px; flex: none; }
+.fx-mi kbd { font: inherit; font-size: var(--text-xs); color: var(--text-3); }
+.fx-sep-h { height: 8px; }
+.fx-dialog { width: min(440px, calc(100vw - var(--s5))); padding: var(--s5); border: 0; border-radius: var(--r-xl); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); }
+.fx-dialog::backdrop { background: oklch(0 0 0 / 0.35); }
+.fx-dialog h2 { margin: 0 0 var(--s3); font-size: var(--text-l); font-weight: 600; }
+.fx-dlg-text { margin: 0 0 var(--s3); color: var(--text-2); font-size: var(--text-s); }
+.fx-dlg-label { display: grid; gap: var(--s1); font-size: var(--text-xs); color: var(--text-2); }
+.fx-dlg-error { margin: var(--s2) 0 0; font-size: var(--text-s); color: var(--danger); }
+.fx-dlg-actions { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s4); }
+.fx-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--s2) var(--s4); margin: 0; font-size: var(--text-s); }
+.fx-facts dt { color: var(--text-2); }
+.fx-facts dd { margin: 0; overflow-wrap: anywhere; }
+.fx-toasts { position: fixed; z-index: 40; right: var(--s4); bottom: var(--s4); display: grid; gap: var(--s2); max-width: min(420px, calc(100vw - var(--s5))); }
+.fx-toast { padding: var(--s3) var(--s4); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow-float); font-size: var(--text-s); }
+.fx-toast.danger { background: var(--danger-soft); color: var(--on-danger-soft); }
+.fx-toast.warn { background: var(--warn-soft); color: var(--on-warn-soft); }
+
+/* the first state, before the script has run: the server's own page, and the place it will have */
+.fx:not(.fx-on) { gap: var(--s4); }
+
+/* a phone: the place chooser on top, crumbs, a list with two lines per entry (C7), sort chips and the pill for the selection (D2, D5) */
+@media (max-width: 720px) {
+  .fx-page { --fx-h: calc(100dvh - 56px - var(--pill-h) - var(--s6) - env(safe-area-inset-bottom)); }
+  .fx-tree, .fx-thead, .fx-c-mod, .fx-c-type, .fx-c-size, .fx-sorticon { display: none; }
+  .fx-bar { gap: var(--s2); }
+  .fx-nav { order: 1; }
+  .fx-nav button:nth-child(-n+2) { display: none; }
+  .fx-places { order: 0; flex: 1; width: auto; }
+  .fx-crumbs { order: 2; flex: 1 1 100%; }
+  .fx-tools { order: 3; flex: 1 1 100%; }
+  .fx-filter { flex: 1; min-width: 0; width: auto; }
+  .fx-tools .fx-admin, .fx-comfybtn { display: none; }
+  .fx-tools { gap: 0; }
+  .fx-tools { min-width: 0; }
+  .fx .fx-tools .btn.icon-only { width: 40px; min-width: 40px; }
+  .fx-chips { display: flex; }
+  .fx-row { grid-template-columns: minmax(0, 1fr); height: 56px; }
+  .fx-sub { display: block; }
+  .fx-list { --row: 56px; }
+  .fx-comfy .fx-list { --row: 56px; }
+  .fx-picking .fx-check { display: grid; }
+  .fx-pill { position: fixed; z-index: 20; left: var(--s3); right: var(--s3); bottom: calc(var(--pill-h) + var(--s4) + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: var(--s1); padding: var(--s2) var(--s3); border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--shadow-float); }
+  .fx-pill[hidden] { display: none; }
+  .fx-pill-n { flex: 1; min-width: 0; font-size: var(--text-s); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fx-pill .btn { flex: none; }
+  .fx-pill .dgo-i { color: var(--danger); }
+  .fx-list { padding-bottom: calc(var(--s7) + var(--s4)); }
+}
+@media (min-width: 721px) { .fx-pill, .fx-places { display: none; } }
