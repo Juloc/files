@@ -39,7 +39,7 @@ public sealed class HistoryPage(ReadFilesAudit read) : Page
                 if (e.Detail is { Length: > 0 }) { h.Text(" "); h.Text(e.Detail); }
             }),
         };
-        page.Add(new Card(null, new Table<FileAuditEntry>(_entries, columns, "files.audit.empty") { LabelKey = "files.history", Empty = new EmptyState("list", "files.audit.empty", "files.audit.empty_text") }) { Flush = true });
+        page.Add(new Table<FileAuditEntry>(_entries, columns, "files.audit.empty") { Explorer = true, LabelKey = "files.history", Empty = new EmptyState("list", "files.audit.empty", "files.audit.empty_text") });
     }
 }
 
