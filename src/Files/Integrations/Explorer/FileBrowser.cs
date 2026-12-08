@@ -1,0 +1,394 @@
+using System.Globalization;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
+
+namespace Files.Explorer;
+
+public sealed record FileItem(string Name, string Path, bool IsDirectory, long? Size, DateTimeOffset Modified, int? Items, bool IsLink = false);
+public sealed record FileListing(string Path, FileItem[] Entries, bool Truncated);
+public sealed record FileSearchResult(FileItem[] Results, bool Truncated);
+
+/// <summary>
+/// Access to exactly ONE folder (the root) and everything below it: a local place of the app (the shared folder or a person's own folder, decision 15; moved from the old JulOS, <c>docs/ARCHITECTURE.md</c> there). Promises:
+/// <list type="bullet">
+/// <item>Paths are always relative to the root ("a/b"); ".." is refused, a leading "/" means the root, not the file system.</item>
+/// <item>Every path is resolved step by step, symlinks included (chains and relative targets too). When the result lies outside the real root the entry is neither listed nor opened. A symlink to a target inside the root is allowed.</item>
+/// <item>Names with a dot at the start (.agent, .env, ...) are invisible and unreachable.</item>
+/// <item>After opening, a second check looks where the file descriptor really points (closes the window between check and open).</item>
+/// <item>A write resolves the PARENT through the same steps and never follows a link in the final component (a new file is made with O_CREAT|O_EXCL|O_NOFOLLOW, a delete removes the link and not its target, a rename moves the link). The one hidden name a write may
+/// touch is the temporary name of <see cref="FileTransfer"/> (<see cref="IsTempName"/>); it is never listed.</item>
+/// </list>
+/// Meant for Linux only (path separator "/"). Not detected: hard links (a second directory entry of the same file).
+/// </summary>
+public sealed partial class FileBrowser
+{
+    public const int MaxEntries = 2000, MaxResults = 200, MaxVisited = 50_000, MaxDepth = 16, MaxSegments = 64, MaxPathLength = 4096, MaxLinkHops = 40;
+
+    private readonly string? _root;
+
+    /// <param name="root">The folder; empty or "off" switches the place off.</param>
+    public FileBrowser(string? root)
+    {
+        root = root?.Trim();
+        if (string.IsNullOrEmpty(root) || root.Equals("off", StringComparison.OrdinalIgnoreCase)) return;
+        _root = Path.GetFullPath(root);
+    }
+
+    public bool Enabled => _root is not null;
+
+    /// <summary>Splits a user path. null = refused (".." , NUL, hidden name, too long).</summary>
+    public static string[]? Segments(string? relative)
+    {
+        relative ??= "";
+        if (relative.Length > MaxPathLength || relative.Contains('\0')) return null;
+        var list = new List<string>();
+        foreach (var s in relative.Split('/'))
+        {
+            if (s.Length == 0 || s == ".") continue;
+            if (s[0] == '.') return null;   // ".." and every hidden name
+            list.Add(s);
+        }
+        return list.Count > MaxSegments ? null : [.. list];
+    }
+
+    private static string Join(string parent, string name) => parent == "/" ? "/" + name : parent + "/" + name;
+    private static string JoinRel(string parent, string name) => parent.Length == 0 ? name : parent + "/" + name;
+
+    /// <summary>The real path without symlinks, or null after too many hops. The path need not exist.</summary>
+    public static string? RealPath(string absolute)
+    {
+        var pending = new Stack<string>();
+        foreach (var s in absolute.Split('/').Reverse()) pending.Push(s);
+        var current = "/";
+        var hops = 0;
+        while (pending.Count > 0)
+        {
+            var seg = pending.Pop();
+            if (seg.Length == 0 || seg == ".") continue;
+            if (seg == "..") { current = Path.GetDirectoryName(current) ?? "/"; continue; }
+            var next = Join(current, seg);
+            string? link;
+            try { link = new FileInfo(next).LinkTarget; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+            if (link is null) { current = next; continue; }
+            if (++hops > MaxLinkHops) return null;
+            if (link.StartsWith('/')) current = "/";
+            foreach (var s in link.Split('/').Reverse()) pending.Push(s);
+        }
+        return current;
+    }
+
+    private static bool Inside(string real, string root) =>
+        real == root || (root == "/" ? real.StartsWith('/') : real.StartsWith(root + "/", StringComparison.Ordinal));
+
+    /// <summary>The real root, when there is one.</summary>
+    private string? RealRoot()
+    {
+        if (_root is null) return null;
+        var real = RealPath(_root);
+        return real is not null && Directory.Exists(real) ? real : null;
+    }
+
+    /// <summary>Resolves a user path. null when refused, outside the root or there is nothing.</summary>
+    public string? Resolve(string? relative)
+    {
+        var root = RealRoot();
+        var parts = Segments(relative);
+        if (root is null || parts is null) return null;
+        var real = RealPath(parts.Aggregate(root, Join));
+        if (real is null || !Inside(real, root) || !(File.Exists(real) || Directory.Exists(real))) return null;
+        return real;
+    }
+
+    private static string Normalize(string[] parts) => string.Join('/', parts);
+
+    private static string? Safe(FileSystemInfo entry, string root)
+    {
+        var real = entry.LinkTarget is null ? entry.FullName : RealPath(entry.FullName);
+        return real is not null && Inside(real, root) ? real : null;
+    }
+
+    private static int CountItems(string real)
+    {
+        var n = 0;
+        try
+        {
+            foreach (var e in Directory.EnumerateFileSystemEntries(real))
+            {
+                if (Path.GetFileName(e).StartsWith('.')) continue;
+                if (++n >= 999) break;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return 0; }
+        return n;
+    }
+
+    private static FileItem? Describe(string name, string relPath, string real, bool isLink = false)
+    {
+        try
+        {
+            if (Directory.Exists(real)) { var d = new DirectoryInfo(real); return new FileItem(name, relPath, true, null, d.LastWriteTimeUtc, CountItems(real), isLink); }
+            if (File.Exists(real)) { var f = new FileInfo(real); return new FileItem(name, relPath, false, f.Length, f.LastWriteTimeUtc, null, isLink); }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* unreadable: not shown */ }
+        return null;
+    }
+
+    /// <summary>The content of a folder: folders first, then by name. null when it does not exist or is not allowed.</summary>
+    public FileListing? List(string? relative)
+    {
+        var root = RealRoot();
+        var parts = Segments(relative);
+        if (root is null || parts is null) return null;
+        var dir = Resolve(relative);
+        if (dir is null || !Directory.Exists(dir)) return null;
+        var rel = Normalize(parts);
+        var items = new List<FileItem>();
+        var truncated = false;
+        try
+        {
+            foreach (var entry in new DirectoryInfo(dir).EnumerateFileSystemInfos())
+            {
+                if (entry.Name.StartsWith('.')) continue;
+                if (Safe(entry, root) is not { } real) continue;     // a symlink to the outside, a loop or to nothing: invisible
+                if (Describe(entry.Name, JoinRel(rel, entry.Name), real, entry.LinkTarget is not null) is not { } item) continue;
+                if (items.Count >= MaxEntries) { truncated = true; break; }
+                items.Add(item);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        items.Sort((a, b) => a.IsDirectory != b.IsDirectory ? (a.IsDirectory ? -1 : 1) : string.Compare(a.Name, b.Name, CultureInfo.InvariantCulture, CompareOptions.IgnoreCase | CompareOptions.NumericOrdering));
+        return new FileListing(rel, [.. items], truncated);
+    }
+
+    /// <summary>Searches names (a piece, case does not matter) in a folder and all its subfolders. Symlinks are not followed.</summary>
+    public FileSearchResult? Search(string? relative, string? query, CancellationToken ct = default)
+    {
+        query = query?.Trim();
+        if (string.IsNullOrEmpty(query) || query.Length > 100) return null;
+        var parts = Segments(relative);
+        var start = Resolve(relative);
+        if (parts is null || start is null || !Directory.Exists(start)) return null;
+        var results = new List<FileItem>();
+        var truncated = false;
+        var visited = 0;
+        var queue = new Queue<(string Real, string Rel, int Depth)>();
+        queue.Enqueue((start, Normalize(parts), 0));
+        while (queue.Count > 0 && !truncated)
+        {
+            ct.ThrowIfCancellationRequested();
+            var (dir, rel, depth) = queue.Dequeue();
+            IEnumerable<FileSystemInfo> entries;
+            try { entries = new DirectoryInfo(dir).EnumerateFileSystemInfos().ToList(); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
+            foreach (var entry in entries)
+            {
+                if (entry.Name.StartsWith('.') || entry.LinkTarget is not null) continue;
+                if (++visited > MaxVisited || results.Count >= MaxResults) { truncated = true; break; }
+                var relPath = JoinRel(rel, entry.Name);
+                if (entry.Name.Contains(query, StringComparison.OrdinalIgnoreCase) && Describe(entry.Name, relPath, entry.FullName) is { } item) results.Add(item);
+                if (entry is DirectoryInfo && depth < MaxDepth) queue.Enqueue((entry.FullName, relPath, depth + 1));
+            }
+        }
+        results.Sort((a, b) => string.Compare(a.Path, b.Path, CultureInfo.InvariantCulture, CompareOptions.IgnoreCase | CompareOptions.NumericOrdering));
+        return new FileSearchResult([.. results], truncated);
+    }
+
+    /// <summary>Opens a file for reading. null when it is no allowed file. The caller closes the stream.</summary>
+    public FileStream? OpenRead(string? relative)
+    {
+        var root = RealRoot();
+        var real = Resolve(relative);
+        if (root is null || real is null || !File.Exists(real)) return null;
+        FileStream? stream = null;
+        try
+        {
+            if (OperatingSystem.IsLinux())
+            {
+                // Open with O_NONBLOCK: a named pipe (FIFO) in the folder would otherwise make open(2) wait forever and block a thread.
+                var fd = OpenNonBlocking(real, ReadOnly | NonBlocking | CloseOnExec);
+                if (fd < 0) return null;
+                var handle = new SafeFileHandle(fd, ownsHandle: true);
+                try { stream = new FileStream(handle, FileAccess.Read, bufferSize: 1, isAsync: false); }
+                catch { handle.Dispose(); throw; }
+                // Only ordinary files: pipes cannot be positioned
+                if (!stream.CanSeek) { stream.Dispose(); return null; }
+                // Where does the opened descriptor really point? Catches a folder replaced by a symlink between the check and the open.
+                var actual = new FileInfo("/proc/self/fd/" + stream.SafeFileHandle.DangerousGetHandle()).LinkTarget;
+                if (actual is null || !Inside(actual, root)) { stream.Dispose(); return null; }
+                return stream;
+            }
+
+            stream = new FileStream(real, new FileStreamOptions { Mode = FileMode.Open, Access = FileAccess.Read, Share = FileShare.ReadWrite, Options = FileOptions.Asynchronous | FileOptions.SequentialScan, BufferSize = 1 });
+            return stream;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            stream?.Dispose();
+            return null;
+        }
+    }
+
+    // ---------- writing (decision 15) ----------
+
+    /// <summary>The temporary name of a write (<c>.files-&lt;12 hex&gt;.part</c>): the one hidden name a write may touch; a listing never shows it.</summary>
+    public static bool IsTempName(string? name) =>
+        name is { Length: 24 } && name.StartsWith(".files-", StringComparison.Ordinal) && name.EndsWith(".part", StringComparison.Ordinal) && name.AsSpan(7, 12).IndexOfAnyExcept("0123456789abcdef") < 0;
+
+    /// <summary>Where an entry lies: its real parent folder (inside the root, a folder) and its name. The final component is NOT resolved. null when refused (".." , NUL, a hidden name other than the temporary one, no parent, the root itself).</summary>
+    private (string Full, string Rel, string Name)? Entry(string? relative, bool allowTemp)
+    {
+        relative ??= "";
+        if (relative.Length > MaxPathLength || relative.Contains('\0')) return null;
+        var parts = relative.Split('/').Where(s => s.Length > 0 && s != ".").ToList();
+        if (parts.Count == 0 || parts.Count > MaxSegments || parts.Contains("..")) return null;
+        var name = parts[^1];
+        if (name.StartsWith('.') && !(allowTemp && IsTempName(name))) return null;
+        var parentRel = string.Join('/', parts.Take(parts.Count - 1));
+        if (Resolve(parentRel) is not { } parent || !Directory.Exists(parent)) return null;
+        return (Join(parent, name), string.Join('/', parts), name);
+    }
+
+    /// <summary>What the entry is itself (a link is a link): null when there is nothing or it is refused or a link leads outside. The size is the target's for a link to a file.</summary>
+    public FileItem? Lstat(string? relative, bool allowTemp = false)
+    {
+        if (Entry(relative, allowTemp) is not { } e) return null;
+        var root = RealRoot();
+        if (root is null) return null;
+        try
+        {
+            var info = new FileInfo(e.Full);
+            if (info.LinkTarget is not null)
+            {
+                var real = RealPath(e.Full);
+                return real is not null && Inside(real, root) ? Describe(e.Name, e.Rel, real, isLink: true) : null;
+            }
+            return Describe(e.Name, e.Rel, e.Full);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>Makes a NEW file (never replaces, never follows a link) and opens it for writing. <see cref="RemoteFileError.Exists"/> when there is something with that name.</summary>
+    public FileStream CreateNew(string? relative)
+    {
+        var e = Entry(relative, allowTemp: true) ?? throw Refused(relative);
+        var root = RealRoot() ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
+        var fd = OpenCreate(e.Full, WriteOnly | Create | Exclusive | NoFollow | CloseOnExec, 420 /* 0644 */);
+        if (fd < 0) throw Errno("The file could not be made.");
+        var handle = new SafeFileHandle(fd, ownsHandle: true);
+        FileStream? stream = null;
+        try
+        {
+            stream = new FileStream(handle, FileAccess.Write, bufferSize: 1, isAsync: false);
+            // where did the descriptor land? A parent swapped for a link between the check and the open is caught here; the file is ours (O_EXCL), so it goes again.
+            var actual = new FileInfo("/proc/self/fd/" + stream.SafeFileHandle.DangerousGetHandle()).LinkTarget;
+            if (actual is null || !Inside(actual, root))
+            {
+                stream.Dispose();
+                if (actual is not null) Unlink(actual);
+                throw new RemoteFileException(RemoteFileError.Denied, "This place is not allowed.");
+            }
+            return stream;
+        }
+        catch { (stream as IDisposable ?? handle).Dispose(); throw; }
+    }
+
+    /// <summary>
+    /// Renames or moves inside the root; both parents are resolved, neither final component is followed (a link is moved as a link). Without <paramref name="overwrite"/> a target is <see cref="RemoteFileError.Exists"/> (and the kernel refuses to replace
+    /// it even when somebody was faster); with it only a file replaces a file: a folder or a link is never replaced and a folder never replaces anything.
+    /// </summary>
+    public void Rename(string? from, string? to, bool overwrite)
+    {
+        var f = Entry(from, allowTemp: true) ?? throw Refused(from);
+        var t = Entry(to, allowTemp: false) ?? throw Refused(to);
+        var source = Kind(f.Full) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
+        var target = Kind(t.Full);
+        if (target is not null)
+        {
+            if (!overwrite) throw new RemoteFileException(RemoteFileError.Exists, "This path exists.");
+            if (source != 'f' || target != 'f') throw new RemoteFileException(RemoteFileError.Denied, "Only a file replaces a file.");
+        }
+        var rc = target is null ? RenameNoReplace(f.Full, t.Full) : Rename(f.Full, t.Full);
+        if (rc != 0) throw Errno("The entry could not be moved.");
+    }
+
+    /// <summary>Removes a file or a link (a link goes, its target stays); a folder is refused.</summary>
+    public void DeleteFile(string? relative)
+    {
+        var e = Entry(relative, allowTemp: true) ?? throw Refused(relative);
+        if (Unlink(e.Full) != 0) throw Errno("The file could not be deleted.");
+    }
+
+    /// <summary>Removes an empty folder (<see cref="RemoteFileError.NotEmpty"/> otherwise); a link to a folder is not a folder here.</summary>
+    public void DeleteDirectory(string? relative)
+    {
+        var e = Entry(relative, allowTemp: false) ?? throw Refused(relative);
+        if (RemoveDirectory(e.Full) != 0) throw Errno("The folder could not be deleted.");
+    }
+
+    /// <summary>Makes a folder; <see cref="RemoteFileError.Exists"/> when the name is taken.</summary>
+    public void MakeDirectory(string? relative)
+    {
+        var e = Entry(relative, allowTemp: false) ?? throw Refused(relative);
+        if (MakeDir(e.Full, 493 /* 0755 */) != 0) throw Errno("The folder could not be made.");
+    }
+
+    private static RemoteFileException Refused(string? relative) =>
+        Segments(relative) is null || string.IsNullOrWhiteSpace(relative?.Trim('/'))
+            ? new RemoteFileException(RemoteFileError.Denied, "This name is not allowed.")
+            : new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
+
+    /// <summary>'f' a file, 'd' a folder, 'l' a link (to anything); null when there is nothing (a link is looked at, not followed).</summary>
+    private static char? Kind(string full)
+    {
+        var info = new FileInfo(full);
+        if (info.LinkTarget is not null) return 'l';
+        if (Directory.Exists(full)) return 'd';
+        return info.Exists ? 'f' : null;
+    }
+
+    private static RemoteFileException Errno(string message) => Marshal.GetLastPInvokeError() switch
+    {
+        2 => new(RemoteFileError.NotFound, "Path not found."),
+        17 => new(RemoteFileError.Exists, "This path exists."),
+        39 or 66 => new(RemoteFileError.NotEmpty, "The folder is not empty."),
+        20 => new(RemoteFileError.NotADirectory, "This is not a folder."),
+        1 or 13 or 21 or 30 or 40 => new(RemoteFileError.Denied, "Not allowed."),
+        _ => new(RemoteFileError.Failed, message),
+    };
+
+    private static int RenameNoReplace(string from, string to)
+    {
+        var rc = RenameAt2(-100, from, -100, to, 1 /* RENAME_NOREPLACE */);
+        if (rc == 0 || Marshal.GetLastPInvokeError() is not (22 or 38)) return rc;
+        return Kind(to) is null ? Rename(from, to) : SetExists();     // a file system without the flag: the check before it has to do
+    }
+
+    private static int SetExists() { Marshal.SetLastPInvokeError(17); return -1; }
+
+    private const int WriteOnly = 1, Create = 0x40, Exclusive = 0x80;
+    private static int NoFollow => RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? 0x8000 : 0x20000;      // the one flag that differs between x86-64 and arm64
+
+    [LibraryImport("libc", EntryPoint = "open", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int OpenCreate(string path, int flags, int mode);
+
+    [LibraryImport("libc", EntryPoint = "rename", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int Rename(string from, string to);
+
+    [LibraryImport("libc", EntryPoint = "renameat2", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int RenameAt2(int fromDir, string from, int toDir, string to, uint flags);
+
+    [LibraryImport("libc", EntryPoint = "unlink", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int Unlink(string path);
+
+    [LibraryImport("libc", EntryPoint = "rmdir", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int RemoveDirectory(string path);
+
+    [LibraryImport("libc", EntryPoint = "mkdir", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int MakeDir(string path, int mode);
+
+    private const int ReadOnly = 0, NonBlocking = 0x800, CloseOnExec = 0x80000;     // Linux (x86-64 and arm64)
+
+    [LibraryImport("libc", EntryPoint = "open", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int OpenNonBlocking(string path, int flags);
+}

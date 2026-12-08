@@ -1,0 +1,81 @@
+namespace Files.Explorer;
+
+/// <summary>
+/// A place the explorer shows besides the shared folder: the files of a host (SSH user over SFTP) or, where the host's agent allows it, of the same host as root. <see cref="Id"/> is the id the explorer carries in its addresses (for a host
+/// place the id of the connection, for its root place the id of the host, as in the old JulOS; the shared folder is <see cref="FilePlaces.SharedId"/>). <see cref="Root"/>: the place works as root through the agent, so every READ of a file needs a
+/// confirmation too and the page marks it (decision 3). The list itself is never confirmed.
+/// </summary>
+public sealed record FilePlace(string Id, string Name, bool Root = false);
+
+/// <summary>
+/// Why a place cannot be opened or used, as a short code the page has a text for: <c>password_required</c> (the page asks for it), <c>host_key_new</c>, <c>host_key_changed</c>, <c>logon_failed</c>, <c>unreachable</c>, <c>timeout</c>, <c>sftp_unavailable</c>,
+/// <c>too_many_sessions</c>, <c>root_off</c>, <c>root_not_permitted</c>, <c>root_offline</c>, <c>root_outdated</c>, <c>root_paused</c>, <c>root_helper</c>, <c>target_not_allowed</c>, <c>connection_not_found</c>. Never a password or a path in the message.
+/// </summary>
+public sealed class PlaceProblem(string code, string message, IReadOnlyDictionary<string, string>? detail = null) : Exception(message)
+{
+    public string Code { get; } = code;
+
+    /// <summary>For <c>host_key_new</c> and <c>host_key_changed</c>: <c>key</c> (the id the person confirms, passed back as <c>acceptHostKey</c>), <c>fingerprint</c>, <c>algorithm</c> and, for a changed key, <c>known</c> (the fingerprint known so far). Nothing else; never a secret.</summary>
+    public IReadOnlyDictionary<string, string>? Detail { get; } = detail;
+}
+
+/// <summary>
+/// THE SEAM between the explorer (services, pages, doors, limits, history) and the machines (step 6 and 7: connections, SSH.NET, the agent link). The explorer never opens an SSH session or talks to an agent itself; it asks this, per person.
+/// What an implementation takes over from the old JulOS: the SSH logon with the login of the host (or the connection's own), the strict host key check (the first key too must be confirmed), the pool of sessions (60 s idle, at most four per person: a lease that is
+/// disposed goes back to the pool), and for the root places the keys of the old FILES.md (agent online and 0.8.0 or later, level "full", pause off, the word <c>files-root</c>), checked again on EVERY <see cref="OpenAsync"/> and in the session's calls. Every method
+/// belongs to ONE person: a person sees and opens only the places of their own connections and of the hosts they may use.
+/// </summary>
+public interface IHostFiles
+{
+    /// <summary>The places of this person: the hosts with an SSH connection and the root places that exist at this moment. May be slow (it can read the agent's state); the page asks once.</summary>
+    Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>
+    /// Opens (or takes from the pool) a session at the place and says which place it is (its name goes into the history); the caller disposes the session. <paramref name="typedPassword"/> is a password typed for this one attempt (never stored by the explorer); <paramref name="acceptHostKey"/> is the id of the key the person
+    /// confirmed. Throws <see cref="PlaceProblem"/> with a code of the list above.
+    /// </summary>
+    Task<OpenedPlace> OpenAsync(Guid userId, string placeId, string? typedPassword, string? acceptHostKey, CancellationToken ct);
+}
+
+/// <summary>A place opened: which one it is and its session.</summary>
+public sealed record OpenedPlace(FilePlace Place, IFileSession Session);
+
+/// <summary>The default while no machine part is built: no host place at all, only the shared folder.</summary>
+public sealed class NoHostFiles : IHostFiles
+{
+    public Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct) => Task.FromResult<IReadOnlyList<FilePlace>>([]);
+
+    public Task<OpenedPlace> OpenAsync(Guid userId, string placeId, string? typedPassword, string? acceptHostKey, CancellationToken ct) =>
+        throw new PlaceProblem("connection_not_found", "No such place.");
+}
+
+public static class FilePlaces
+{
+    /// <summary>The id of the folder every signed-in person shares (the app's own storage, decision 15).</summary>
+    public const string SharedId = "shared";
+
+    /// <summary>The id of a person's own folder: whoever asks gets THEIR folder, derived from their id on the server (decision 15).</summary>
+    public const string MineId = "mine";
+
+    /// <summary>The app's own places (not a machine): writable without the switch "Write files", searchable, one class behind them (<see cref="LocalFiles"/>).</summary>
+    public static bool IsLocal(string? id) => id is MineId or SharedId;
+
+    /// <summary>The key of the text that names a local place (the name of a machine is data and written as it is); null for a machine.</summary>
+    public static string? NameKey(string? id) => id switch { MineId => "files.place_mine", SharedId => "files.place_shared", _ => null };
+}
+
+/// <summary>
+/// The folders of the app's own storage under <c>BASE_DATA</c>: <c>shared</c> for everybody and <c>people/&lt;userId&gt;</c> for one person (made on first use). The person's folder is derived from the id of the CALLER and from nothing else, so no request
+/// can name another person's folder (decision 15); the id is a <see cref="Guid"/>, so it can hold no path.
+/// </summary>
+public sealed class LocalRoots(string dataDirectory)
+{
+    private readonly string _shared = Path.Combine(dataDirectory, "shared"), _people = Path.Combine(dataDirectory, "people");
+
+    public FileBrowser Shared { get; } = Make(Path.Combine(dataDirectory, "shared"));
+
+    private static FileBrowser Make(string folder) { Directory.CreateDirectory(folder); return new FileBrowser(folder); }
+
+    /// <summary>The folder of this person, made when it is not there yet.</summary>
+    public FileBrowser Mine(Guid userId) => Make(Path.Combine(_people, userId.ToString("N")));
+}

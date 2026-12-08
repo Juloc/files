@@ -35,10 +35,13 @@ internal sealed class AppKit : IAsyncDisposable
 
     private readonly string _schema = "t_" + Guid.NewGuid().ToString("N");
     private NpgsqlDataSource _data = null!;
+    public NpgsqlDataSource Data => _data;
     public WebApplication App { get; private set; } = null!;
     public HttpClient Client { get; private set; } = null!;
 
-    public static async Task<AppKit> StartAsync(bool background = true)
+    /// <param name="services">More registrations of a test, made before the app's own (a stand-in for the machines).</param>
+    /// <param name="configure">More changes to the host builder (a setting such as the data folder), made after the test's own.</param>
+    public static async Task<AppKit> StartAsync(bool background = true, Action<IServiceCollection>? services = null, Action<WebApplicationBuilder>? configure = null)
     {
         var admin = Database();
         var kit = new AppKit();
@@ -51,6 +54,8 @@ internal sealed class AppKit : IAsyncDisposable
             b.Configuration["BASE_SECRET_KEY"] = Key;
             b.Configuration["BASE_SETUP_CODE"] = "TEST-CODE-0000";
             b.WebHost.UseTestServer();
+            services?.Invoke(b.Services);
+            configure?.Invoke(b);
             // the test server knows no client address: every request comes from the same made-up one, as it would from one browser
             b.Services.AddTransient<IStartupFilter, ClientFilter>();
             if (!background && BackgroundWork.Length > 0) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(BackgroundWork));

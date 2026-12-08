@@ -5,3 +5,10 @@
 @media (prefers-color-scheme: dark) { :root { --accent-color: #e8e8e8; } }
 :root[data-scheme="dark"] { --accent-color: #e8e8e8; }
 :root[data-scheme="light"] { --accent-color: #1f1f1f; }
+
+/* the explorer's table is as dense as a desktop file manager (the base's dense look sets the tint; the row height follows the density, which the base's table does not yet: stopgap, to hand over to the base, CODE-07) */
+:root[data-lists="dense"] .table.rich td { height: var(--row-h); vertical-align: middle; }
+:root[data-lists="dense"] .t-name { min-height: 0; }
+/* the icon of an entry stands left of its name on one line (the kit's .icon is a block; stopgap for the base, CODE-07) */
+.table .t-text a { display: inline-flex; align-items: center; gap: 8px; }
+.table .t-text a .icon { flex: none; }

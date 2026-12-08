@@ -1,0 +1,54 @@
+using Base.Core;
+
+namespace Files.Explorer;
+
+/// <summary>
+/// The fixed codes of the explorer and what kind of refusal each is. A code has a text in both languages, <c>err.files.&lt;code&gt;</c> (I18N-02); the message of an <see cref="Error"/> is English for programs and never shown. The code of an exception is
+/// never its text (that can hold paths or names of a library).
+/// </summary>
+public static class FileErrors
+{
+    private static readonly Dictionary<string, ErrorKind> Kinds = new()
+    {
+        ["not_found"] = ErrorKind.NotFound, ["denied"] = ErrorKind.Forbidden, ["exists"] = ErrorKind.Conflict, ["not_empty"] = ErrorKind.Conflict,
+        ["not_a_directory"] = ErrorKind.Invalid, ["not_a_file"] = ErrorKind.Invalid, ["connection_lost"] = ErrorKind.BadGateway, ["failed"] = ErrorKind.BadGateway,
+        ["too_many_items"] = ErrorKind.TooLarge, ["too_deep"] = ErrorKind.TooLarge, ["too_large"] = ErrorKind.TooLarge,
+        ["into_itself"] = ErrorKind.Invalid, ["same_place"] = ErrorKind.Invalid, ["type_mismatch"] = ErrorKind.Conflict, ["target_is_link"] = ErrorKind.Conflict,
+        ["root_forbidden"] = ErrorKind.Invalid, ["protected_path"] = ErrorKind.Forbidden,
+        ["root_off"] = ErrorKind.Forbidden, ["root_not_permitted"] = ErrorKind.Forbidden, ["root_offline"] = ErrorKind.Conflict, ["root_outdated"] = ErrorKind.Conflict, ["root_paused"] = ErrorKind.Forbidden, ["root_helper"] = ErrorKind.BadGateway,
+        ["invalid_name"] = ErrorKind.Invalid, ["invalid_path"] = ErrorKind.Invalid, ["invalid_request"] = ErrorKind.Invalid,
+        ["not_text"] = ErrorKind.Invalid, ["preview_type"] = ErrorKind.Invalid, ["preview_content"] = ErrorKind.Invalid, ["preview_too_large"] = ErrorKind.TooLarge, ["preview_root_type"] = ErrorKind.Invalid,
+        ["write_off"] = ErrorKind.Forbidden, ["root_ticket"] = ErrorKind.Forbidden, ["audit_failed"] = ErrorKind.Failed,
+        ["connection_not_found"] = ErrorKind.NotFound, ["target_not_allowed"] = ErrorKind.Forbidden, ["password_required"] = ErrorKind.Conflict, ["password_unreadable"] = ErrorKind.Conflict,
+        ["logon_failed"] = ErrorKind.Invalid, ["unreachable"] = ErrorKind.BadGateway, ["timeout"] = ErrorKind.GatewayTimeout, ["sftp_unavailable"] = ErrorKind.BadGateway,
+        ["host_key_new"] = ErrorKind.Conflict, ["host_key_changed"] = ErrorKind.Conflict, ["too_many_sessions"] = ErrorKind.TooMany,
+        ["refused"] = ErrorKind.Forbidden, ["rate_limited"] = ErrorKind.TooMany, ["busy"] = ErrorKind.TooMany, ["job_not_found"] = ErrorKind.NotFound, ["cancelled"] = ErrorKind.Invalid,
+    };
+
+    public static bool Known(string code) => Kinds.ContainsKey(code);
+
+    /// <summary>The error of a code (an unknown code is <c>failed</c>).</summary>
+    public static Error Of(string code)
+    {
+        if (!Kinds.TryGetValue(code, out var kind)) (code, kind) = ("failed", ErrorKind.BadGateway);
+        return new Error(kind, "files." + code, "The file operation was refused: " + code + ".");
+    }
+
+    /// <summary>The error of an exception; a problem with a host key carries what the page shows for the confirmation in the fields (<c>key</c>, <c>fingerprint</c>, <c>algorithm</c>, <c>known</c>).</summary>
+    public static Error Of(Exception e) => e is PlaceProblem { Detail: { } detail } p ? Of(Code(e)) with { Fields = detail } : Of(Code(e));
+
+    /// <summary>The code of an exception: a rule, a failure of the place, a problem opening it, or a cancel.</summary>
+    public static string Code(Exception e) => e switch
+    {
+        FileRuleException r => Known(r.Code) ? r.Code : "failed",
+        PlaceProblem p => Known(p.Code) ? p.Code : "failed",
+        RemoteFileException f => f.Error switch
+        {
+            RemoteFileError.NotFound => "not_found", RemoteFileError.Denied => "denied", RemoteFileError.Exists => "exists", RemoteFileError.NotEmpty => "not_empty",
+            RemoteFileError.NotADirectory => "not_a_directory", RemoteFileError.Closed => "connection_lost", _ => "failed",
+        },
+        OperationCanceledException => "cancelled",
+        IOException or InvalidOperationException => "connection_lost",
+        _ => "failed",
+    };
+}

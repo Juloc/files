@@ -1,0 +1,62 @@
+namespace Files.Explorer;
+
+/// <summary>
+/// A place of the app's own storage as an <see cref="IFileSession"/>: the shared folder or a person's own folder (decision 15), both a <see cref="FileBrowser"/> rooted at the place's folder, so every promise of the browser (nothing outside the root, no
+/// hidden names, links followed only inside, the descriptor checked) holds for writes too. Paths are the explorer's absolute ones ("/a/b"); "/" is the root of the folder. Which folder a session is rooted at is decided by <see cref="PlaceAccess"/> from
+/// the caller's id, never from a request.
+/// </summary>
+public sealed class LocalFiles(FileBrowser browser) : IFileSession
+{
+    public string HomeDirectory => "/";
+
+    private static string Relative(string path) => path.TrimStart('/');
+
+    private static string Absolute(string relative) => "/" + relative;
+
+    private static RemoteEntry Entry(FileItem i)
+    {
+        var kind = i.IsDirectory ? RemoteKind.Directory : RemoteKind.File;
+        return new(i.Name, Absolute(i.Path), i.IsLink ? RemoteKind.Link : kind, i.Size ?? 0, i.Modified, "", i.IsLink ? kind : null);
+    }
+
+    public Task<RemoteListing> ListAsync(string directory, int limit, CancellationToken ct)
+    {
+        var l = browser.List(Relative(directory));
+        if (l is null)
+        {
+            // a file is no folder; anything else (outside the root, hidden, there is nothing) is just "not found"
+            if (browser.Resolve(Relative(directory)) is { } real && File.Exists(real)) throw new RemoteFileException(RemoteFileError.NotADirectory, "This is not a folder.");
+            throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
+        }
+        var entries = l.Entries.Take(limit).Select(Entry).ToList();
+        return Task.FromResult(new RemoteListing(entries, l.Truncated || l.Entries.Length > limit, 0));
+    }
+
+    public Task<RemoteEntry?> StatAsync(string path, bool follow, CancellationToken ct)
+    {
+        var rel = Relative(path);
+        if (FileBrowser.Segments(rel) is { Length: 0 }) return Task.FromResult<RemoteEntry?>(browser.Resolve("") is null ? null : new RemoteEntry("/", "/", RemoteKind.Directory, 0, DateTimeOffset.UnixEpoch, ""));
+        if (browser.Lstat(rel, allowTemp: true) is not { } item) return Task.FromResult<RemoteEntry?>(null);
+        var entry = Entry(item);
+        // follow: what a link points to (it is inside the root, the browser saw to that)
+        return Task.FromResult<RemoteEntry?>(follow && item.IsLink ? entry with { Kind = entry.Resolved!.Value, Resolved = null } : entry);
+    }
+
+    public Task<Stream> OpenReadAsync(string path, CancellationToken ct) =>
+        Task.FromResult<Stream>(browser.OpenRead(Relative(path)) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found."));
+
+    /// <summary>Searches names below a folder: null when the text is empty or the folder is not there.</summary>
+    public FileSearchResult? Search(string directory, string? query, CancellationToken ct) => browser.Search(Relative(directory), query, ct);
+
+    public Task<Stream> CreateAsync(string path, CancellationToken ct) => Task.FromResult<Stream>(browser.CreateNew(Relative(path)));
+
+    public Task RenameAsync(string from, string to, bool overwrite, bool fromIsLink, CancellationToken ct) { browser.Rename(Relative(from), Relative(to), overwrite); return Task.CompletedTask; }
+
+    public Task DeleteFileAsync(string path, bool isLink, CancellationToken ct) { browser.DeleteFile(Relative(path)); return Task.CompletedTask; }
+
+    public Task DeleteDirectoryAsync(string path, CancellationToken ct) { browser.DeleteDirectory(Relative(path)); return Task.CompletedTask; }
+
+    public Task CreateDirectoryAsync(string path, CancellationToken ct) { browser.MakeDirectory(Relative(path)); return Task.CompletedTask; }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}

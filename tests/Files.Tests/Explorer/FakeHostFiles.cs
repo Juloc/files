@@ -1,0 +1,115 @@
+using Files.Explorer;
+
+namespace Files.Tests.Explorer;
+
+/// <summary>
+/// The stand-in for the machine engine behind the seam <see cref="IHostFiles"/> : every place is a folder of a throwaway directory of the test, "/" being that folder. It has what the engine will have to give: places per person,
+/// one that asks for a password, one whose host key must be confirmed, one that works as root. Nothing is real: the password and the key id are made up (SEC-06).
+/// </summary>
+internal sealed class FakeHostFiles(string baseDir) : IHostFiles
+{
+    public const string Password = "pw-made-up-1", KeyId = "key-made-up-1";
+    public static readonly string[] Names = ["host1", "host2", "locked", "keyed", "rootbox"];
+
+    public string Dir(string id) { var d = Path.Combine(baseDir, id); Directory.CreateDirectory(d); return d; }
+
+    public Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<FilePlace>>(Names.Select(n => new FilePlace(n, "Machine " + n, n == "rootbox")).ToList());
+
+    public Task<OpenedPlace> OpenAsync(Guid userId, string placeId, string? typedPassword, string? acceptHostKey, CancellationToken ct)
+    {
+        if (!Names.Contains(placeId)) throw new PlaceProblem("connection_not_found", "No such place.");
+        if (placeId == "locked" && typedPassword != Password) throw new PlaceProblem(typedPassword is null ? "password_required" : "logon_failed", "Password.");
+        if (placeId == "keyed" && acceptHostKey != KeyId)
+            throw new PlaceProblem("host_key_new", "Key.", new Dictionary<string, string> { ["key"] = KeyId, ["fingerprint"] = "SHA256:made-up-fingerprint", ["algorithm"] = "ssh-ed25519" });
+        return Task.FromResult(new OpenedPlace(new FilePlace(placeId, "Machine " + placeId, placeId == "rootbox"), new LocalSession(Dir(placeId))));
+    }
+}
+
+/// <summary>A place on the local disk below <c>root</c> (the fake of <see cref="IFileSession"/>): what a real session answers for a plain folder, errors included.</summary>
+internal sealed class LocalSession(string root) : IFileSession
+{
+    public string HomeDirectory => "/";
+
+    private string Real(string path) => Path.GetFullPath(root + path);
+
+    private static RemoteEntry Entry(FileSystemInfo info, string path)
+    {
+        var link = info.LinkTarget is not null;
+        var kind = link ? RemoteKind.Link : info is DirectoryInfo ? RemoteKind.Directory : RemoteKind.File;
+        RemoteKind? resolved = link ? (Directory.Exists(info.FullName) ? RemoteKind.Directory : File.Exists(info.FullName) ? RemoteKind.File : null) : null;
+        return new RemoteEntry(info.Name, path, kind, info is FileInfo f ? f.Length : 0, info.LastWriteTimeUtc, "rwxr-xr-x", resolved);
+    }
+
+    private static string Join(string dir, string name) => dir == "/" ? "/" + name : dir + "/" + name;
+
+    public Task<RemoteListing> ListAsync(string directory, int limit, CancellationToken ct)
+    {
+        var real = Real(directory);
+        if (!Directory.Exists(real)) throw new RemoteFileException(File.Exists(real) ? RemoteFileError.NotADirectory : RemoteFileError.NotFound, "no folder");
+        var all = new DirectoryInfo(real).EnumerateFileSystemInfos().Select(i => Entry(i, Join(directory, i.Name))).ToList();
+        return Task.FromResult(new RemoteListing(all.Take(limit).ToList(), all.Count > limit, 0));
+    }
+
+    public Task<RemoteEntry?> StatAsync(string path, bool follow, CancellationToken ct)
+    {
+        var real = Real(path);
+        FileSystemInfo info = Directory.Exists(real) ? new DirectoryInfo(real) : new FileInfo(real);
+        if (!info.Exists) return Task.FromResult<RemoteEntry?>(null);
+        if (follow && info.LinkTarget is not null)
+        {
+            var target = info.ResolveLinkTarget(true);
+            if (target is null || !target.Exists) return Task.FromResult<RemoteEntry?>(null);
+            info = target;
+        }
+        return Task.FromResult<RemoteEntry?>(Entry(info, path));
+    }
+
+    public Task<Stream> OpenReadAsync(string path, CancellationToken ct)
+    {
+        var real = Real(path);
+        if (!File.Exists(real)) throw new RemoteFileException(RemoteFileError.NotFound, "no file");
+        return Task.FromResult<Stream>(new FileStream(real, FileMode.Open, FileAccess.Read, FileShare.Read));
+    }
+
+    public Task<Stream> CreateAsync(string path, CancellationToken ct)
+    {
+        var real = Real(path);
+        if (File.Exists(real) || Directory.Exists(real)) throw new RemoteFileException(RemoteFileError.Exists, "exists");
+        return Task.FromResult<Stream>(new FileStream(real, FileMode.CreateNew, FileAccess.Write));
+    }
+
+    public Task RenameAsync(string from, string to, bool overwrite, bool fromIsLink, CancellationToken ct)
+    {
+        var (a, b) = (Real(from), Real(to));
+        if (!overwrite && (File.Exists(b) || Directory.Exists(b))) throw new RemoteFileException(RemoteFileError.Exists, "exists");
+        if (Directory.Exists(a) && !new FileInfo(a).Attributes.HasFlag(FileAttributes.ReparsePoint)) Directory.Move(a, b); else File.Move(a, b, overwrite);
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteFileAsync(string path, bool isLink, CancellationToken ct)
+    {
+        var real = Real(path);
+        if (!File.Exists(real) && new FileInfo(real).LinkTarget is null) throw new RemoteFileException(RemoteFileError.NotFound, "no file");
+        File.Delete(real);
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteDirectoryAsync(string path, CancellationToken ct)
+    {
+        var real = Real(path);
+        if (Directory.EnumerateFileSystemEntries(real).Any()) throw new RemoteFileException(RemoteFileError.NotEmpty, "not empty");
+        Directory.Delete(real);
+        return Task.CompletedTask;
+    }
+
+    public Task CreateDirectoryAsync(string path, CancellationToken ct)
+    {
+        var real = Real(path);
+        if (File.Exists(real) || Directory.Exists(real)) throw new RemoteFileException(RemoteFileError.Exists, "exists");
+        Directory.CreateDirectory(real);
+        return Task.CompletedTask;
+    }
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}

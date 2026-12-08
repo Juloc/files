@@ -5,11 +5,13 @@ using Base.Service;
 using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
+using Files.Explorer;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Files;
 
 /// <summary>
-/// The start app's own part of an app on 1.0: its definition (id, name, roles with their permissions, migrations) and the four calls of the base. Everything else (the data sources,
+/// The app's own part: its definition (id, name, roles with their permissions, migrations, settings, raw doors) and the four calls of the base, with the explorer's services. Everything else (the data sources,
 /// the accounts, the door, the guard, the headers, the texts and files) is the base's.
 /// </summary>
 public static class FilesHost
@@ -22,33 +24,28 @@ public static class FilesHost
     public static BaseAppOptions Options => new(AppIdValue, "Files", typeof(FilesHost).Assembly)
     {
         Migrations = [Migrations],
-        Description = new Localized("A small list of things to remember.", "Eine kleine Liste von Dingen, die man nicht vergessen will."),
-        Icon = "bookmark",
-        // the one setting of the list: the person's own filter, which is also the default of the "open only" choice
-        Settings = [SettingRule.Bool("items.hideDone", SettingScope.Person)],
-        // the menu: the list, and the settings at the foot (and in the person menu)
+        Description = new Localized("Your files: browse, upload, download and preview, on this server and later on your machines.", "Deine Dateien: durchsuchen, hochladen, herunterladen und ansehen, auf diesem Server und später auf deinen Rechnern."),
+        Icon = "folder",
+        // a file manager is dense on a desktop (the owner's rule): compact rows, the tables in the dense look (decision 387)
+        Look = new Look(Radius.Round, Density.Compact, Elevation.Soft, Font.InterTight, Lists: ListVariant.Dense),
+        // the colour of the app, the same as --accent-color in Assets/app.css (COLOR-01)
+        AccentColor = "#1f1f1f",
+        // the three instance settings of the explorer (decision 4, OPS-03)
+        Settings = [FilesSettings.WriteRule, FilesSettings.MaxRule, FilesSettings.PreviewRule],
+        // the explorer's doors for the bytes of a file (SEC-03, SEC-07): the base's ONE list, compared by a test with what the host maps
+        RawDoors = FilePaths.RawDoors,
+        // the menu: the explorer, and the settings at the foot (and in the person menu)
         Places =
         [
-            new("/", "nav.items", "list", "items.read"),
-            new("/ask", "nav.ask", "spark", "items.read"),
+            new("/files", "nav.files", "folder", Permissions.Session),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
         ],
         Roles =
         [
             new(Roles.Admin, new Localized("Administrator", "Administration")),
-            new("member", new Localized("Member", "Mitglied"), ["items.read", "items.write"]),
-            new("viewer", new Localized("Viewer", "Leser"), ["items.read"]),
+            new("member", new Localized("Member", "Mitglied")),
         ],
     };
-
-    /// <summary>The one demo right the start app may grant to a connected app (CONTRACT-03), behind the flag <see cref="ConnectDemoFlag"/>: it shows how an app declares its scopes; nothing in the start app reads what it allows.</summary>
-    public static ConnectOptions ConnectDemo => new() { Scopes = [new("demo.read", "connect.scope.demo")] };
-
-    /// <summary>The command-line flag that makes the start app offer connect with <see cref="ConnectDemo"/>. Off by default: without it <c>/connect</c> and <c>/api/connect/…</c> are not there.</summary>
-    public const string ConnectDemoFlag = "--connect-demo";
-
-    /// <summary>The flag that gives the start app a desk with three made-up apps (decision 398): the search of the desktop at <c>/desk/search</c>, shown in the catalogue's demo desk. It needs connect, so it turns that on too.</summary>
-    public const string DeskDemoFlag = "--desk-demo";
 
     /// <summary>
     /// Makes the app. The connection string comes from the setting BASE_DB. <paramref name="configure"/> lets a test change the host (for example the test server); <paramref name="options"/> lets it
@@ -59,25 +56,28 @@ public static class FilesHost
         var builder = WebApplication.CreateSlimBuilder(args);
         configure?.Invoke(builder);
         var definition = options is null ? Options : options(Options);
-        if (args.Contains(ConnectDemoFlag) || args.Contains(DeskDemoFlag)) definition = definition with { Connect = ConnectDemo };
-        if (args.Contains(DeskDemoFlag))
-            definition = definition with { Desk = new Base.Web.Desk.DeskOptions { Apps = _ => [new("todo", "Todo", "/icon.svg", "/"), new("calendar", "Calendar", "/icon.svg", "https://calendar.example.com/", "dates"), new("notes", "Notes", "/icon.svg", "https://notes.example.com/")] } };
         builder.AddBase(definition);
+        AddFiles(builder.Services, builder.Configuration);
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
-        // the live channel as an app uses it: a stream of "the list changed" for the person who asks, and a write that publishes it (the notification after a committed write, in this process)
-        app.MapLiveStream("/api/live/items", "items.read", caller => "items:" + caller.UserId);
-        var live = app.Services.GetRequiredService<LiveHub>();
-        app.Services.GetRequiredService<WriteNotifier>().Subscribe(done =>
-        {
-            if (done.UserId is { } user && done.Service.Namespace == typeof(FilesHost).Namespace + ".Items" && done.Service.Name is "CreateItem" or "UpdateItem" or "DeleteItem" or "SetItemDone" or "DeleteItems" or "ApiCreateItem")
-            {
-                live.Publish("items:" + user, "changed");
-                live.PublishRegion("items:" + user, "counts");
-            }
-        });
+        app.MapFileDoors();            // the explorer's upload, download and preview (FilePaths.RawDoors)
         return app;
+    }
+
+    /// <summary>
+    /// The explorer (decisions 1 to 11): the app's own places (<c>shared</c> and <c>people/&lt;id&gt;</c> in the data folder, made when missing, decisions 11 and 15), the settings, the history, the jobs and the one seam to the machines
+    /// (<see cref="IHostFiles"/>: until a machine engine implements it there are no machine places; a test registers its own first).
+    /// </summary>
+    private static void AddFiles(IServiceCollection services, IConfiguration cfg)
+    {
+        services.AddSingleton(new LocalRoots(cfg["BASE_DATA"] ?? "data"));
+        services.AddSingleton<FilesSettings>();
+        services.AddSingleton<FileAudit>();
+        services.AddSingleton<FileJobs>();
+        services.AddSingleton<RootTickets>();
+        services.AddSingleton<PlaceAccess>();
+        services.TryAddSingleton<IHostFiles, NoHostFiles>();
     }
 
     /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>

@@ -1,0 +1,79 @@
+namespace Files.Explorer;
+
+// The inputs and outputs of the services of the explorer (SVC-01). Paths are checked by RemotePath in the logic, never trusted here.
+
+/// <summary>A place and, inside it, a path (a folder to list). The password is typed for this one attempt and never kept; <see cref="AcceptHostKey"/> is the id of the key the person confirmed.</summary>
+public sealed record ListInput(string? Place, string? Path, string? Password = null, string? AcceptHostKey = null);
+
+public sealed record PlacesView(IReadOnlyList<FilePlace> Places, FilesConfig Config);
+
+/// <summary>A folder as the page shows it: the place, the absolute path, the entries (folders first, natural order), whether the list was cut and how many names were hidden.</summary>
+public sealed record FolderView(FilePlace Place, string Path, IReadOnlyList<RemoteEntry> Entries, bool Truncated, int Hidden, bool Shared, bool Writable, bool Searchable, FilesConfig Config);
+
+public sealed record SearchInput(string? Place, string? Path, string? Query);
+
+public sealed record SearchView(FilePlace Place, string Path, string Query, IReadOnlyList<RemoteEntry> Results, bool Truncated);
+
+/// <summary>A file to read. <see cref="Ticket"/> is only for a root place (<see cref="RootTickets"/>).</summary>
+public sealed record FileInput(string? Place, string? Path, string? Ticket = null);
+
+/// <summary>One entry of a place as the entry page shows it, with the settings that decide what is offered for it.</summary>
+public sealed record EntryView(FilePlace Place, RemoteEntry Entry, FilesConfig Config);
+
+public sealed record TextView(FilePlace Place, string Path, string Text, bool Truncated, long Size);
+
+/// <summary>An open file for the door to send: the stream, how long it is, its name, and (for a preview) the type and the start that was read. The session goes back when this is disposed.</summary>
+public sealed class OpenedFile(Stream stream, long length, string name, IAsyncDisposable lease, bool root, PreviewType? type = null, byte[]? head = null, Action? release = null, Func<string?, Task>? done = null) : IAsyncDisposable
+{
+    private int _done;
+
+    /// <summary>The door says how the sending ended (null: all of it went out, else a code); the history line of a root read is written here, once.</summary>
+    public async Task DoneAsync(string? failure)
+    {
+        if (Interlocked.Exchange(ref _done, 1) == 0 && done is not null) await done(failure);
+    }
+
+    public Stream Stream { get; } = stream;
+    public long Length { get; } = length;
+    public string Name { get; } = name;
+    public bool Root { get; } = root;
+    public PreviewType? Type { get; } = type;
+    public byte[] Head { get; } = head ?? [];
+
+    public async ValueTask DisposeAsync()
+    {
+        await Stream.DisposeAsync();
+        await lease.DisposeAsync();
+        release?.Invoke();
+    }
+}
+
+/// <summary>An upload: the raw body streamed to <see cref="Dir"/>/<see cref="Name"/>. <see cref="Length"/> is the announced length when there is one.</summary>
+public sealed record UploadInput(string? Place, string? Dir, string? Name, bool Overwrite, Stream Body, long? Length);
+
+public sealed record UploadedView(string Path, long Bytes, bool Replaced);
+
+public sealed record MakeFolderInput(string? Place, string? Dir, string? Name);
+
+public sealed record RenameInput(string? Place, string? Path, string? Name, bool Overwrite);
+
+public sealed record DeleteInput(string? Place, string[]? Paths, bool Recursive);
+
+public sealed record CopyInput(string? Place, string[]? Paths, string? TargetPlace, string? TargetDir, bool Move, bool Overwrite);
+
+/// <summary>The state of a job for the progress page.</summary>
+public sealed record JobView(Guid Id, string Kind, string State, string? Error, int Done, int Total, long Bytes, long BytesTotal, int Skipped, int SkippedExisting, string? Current, int ResultFiles, int ResultDirectories, string Place);
+
+public sealed record RootReadInput(string? Place, string? Path, string? Action);
+
+public sealed record AuditInput(int Limit);
+
+public sealed record FilesSettingsInput(bool Write, int? MaxMb, int? PreviewMb);
+
+/// <summary>The three reads of a root place (a ticket is for exactly one of them).</summary>
+public static class RootActions
+{
+    public const string Download = "download", Text = "text", Preview = "preview";
+
+    public static bool Ok(string? action) => action is Download or Text or Preview;
+}
