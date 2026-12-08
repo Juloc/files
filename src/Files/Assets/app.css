@@ -6,22 +6,13 @@
 :root[data-scheme="dark"] { --accent-color: #e8e8e8; }
 :root[data-scheme="light"] { --accent-color: #1f1f1f; }
 
-/* the icon of an entry stands left of its name on one line (the kit's .icon is a block; stopgap for the base, CODE-07) */
-.table .t-text a { display: inline-flex; align-items: center; gap: 8px; }
-.table .t-text a .icon { flex: none; }
-
 /* the script explorer has its own pill (.fx-pill); the page's action pill is for the page without script (D2) */
 body:has(.fx-on) .action-pill { display: none; }
 
-/* stopgap for the base (CODE-07): the kit's .badge.fixed is min-width 7em, which "Fehlgeschlagen" exceeds, so the tags differ and the longest is cut; one width that holds the longest word */
-.badge.fixed { min-width: 10.5em; }
-@container t-table (min-width: 640px) { .t-explorer .table.rich:has(.badge.fixed) th:nth-child(5) { width: 14em; } .t-explorer .table.rich:has(.badge.fixed) th.c-title { width: 24%; } .t-explorer .table.rich:has(.badge.fixed) td:last-child { white-space: normal; overflow-wrap: anywhere; } }     /* the history's Result column holds a whole tag, so the tags are not cut */
-
-/* without script the pill also carries the selection's actions (the base keeps them in the table, loose under it); they are buttons of the table's form, so they work without script (D2) */
+/* stopgap for the base (CODE-07): the base's no-script rule `b-pillsel.pill-sel[hidden] { display: flex }` loses to the kit's global `[hidden] { display: none !important }`, so the bulk actions never show; reported to the base chief (dev.36) */
 @media (scripting: none) {
-  .action-pill { flex-wrap: wrap; justify-content: center; }
-  .action-pill b-pillsel.pill-sel[hidden] { display: contents !important; }     /* the kit's [hidden] is !important */
-  .action-pill .pill-sel-count, .action-pill .pill-sel-clear { display: none; }
-  .t-explorer .bulk-actions { display: none; }
-  body:has(.action-pill) .shell-main { padding-bottom: calc(var(--pill-h) + var(--s3) + var(--s5) + 140px + env(safe-area-inset-bottom)); }
+  b-pillsel.pill-sel[hidden] { display: flex !important; }
+  .action-pill { flex-wrap: wrap; justify-content: center; }     /* the pill grows to its actions: they were cut at the phone's edge and stuck out of the pill when wide */
+  body:has(.action-pill) .shell-main { padding-bottom: calc(var(--pill-h) + var(--s3) + var(--s5) + 140px + env(safe-area-inset-bottom)); }     /* room for the taller pill */
+  .action-pill b-pillsel.pill-sel { flex-wrap: wrap; justify-content: center; }
 }
