@@ -238,3 +238,47 @@ public sealed class UploadFile(PlaceAccess access) : Service<UploadInput, Upload
         finally { access.Leave(c.UserId, "transfer"); }
     }
 }
+
+/// <summary>
+/// Saves the text of the editor over an EXISTING file (never creates one: a new file is an upload of nothing). At most 1 MiB (what the editor can read); a file that is no regular file, or that has a size other than the one the editor read, is not overwritten
+/// (<c>changed</c>: somebody changed it meanwhile). The bytes go under a temporary name and are renamed when all arrived, as an upload does, so a failure never leaves half a file.
+/// </summary>
+[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+public sealed class SaveText(PlaceAccess access) : Service<SaveTextInput, UploadedView>
+{
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+
+    protected override async ValueTask<Result<UploadedView>> Run(Call<SaveTextInput> c)
+    {
+        if (!access.Within(c.UserId, "transfer", 60)) return FileErrors.Of("rate_limited");
+        var bytes = new System.Text.UTF8Encoding(false).GetBytes(c.In.Text ?? "");
+        if (bytes.Length > FileLimits.Default.MaxPreview) return FileErrors.Of("too_large");
+        OpenedPlace opened;
+        try { opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
+        await using var session = opened.Session;
+        var place = opened.Place;
+        var config = await access.Settings.ReadAsync(c.Ct);
+        if (await access.WriteGateAsync(c.UserId, place, config, "save", c.In.Path) is { } denied) return denied;
+        string? target = null;
+        try
+        {
+            target = RemotePath.Normalize(c.In.Path, session.HomeDirectory);
+            if (target is null || target == "/") return FileErrors.Of("invalid_path");
+            var there = await session.StatAsync(target, follow: false, c.Ct);
+            if (there is null) return FileErrors.Of("not_found");
+            if (there.Kind != RemoteKind.File) return FileErrors.Of("not_a_file");
+            if (there.Size != c.In.Size) return FileErrors.Of("changed");
+            if (await access.StartedAsync(c.UserId, place, "save", target, 1, Changes.Level(place)) is { } stopped) return stopped;
+            await using var body = new MemoryStream(bytes);
+            var written = await FileTransfer.WriteAtomicAsync(session, target, body, overwrite: true, FileLimits.Default.MaxPreview, FileLimits.Default.BufferSize, null, c.Ct);
+            await access.AuditAsync(c.UserId, place, "save", target, "ok", null, 1);
+            return new UploadedView(target, written, true);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            await access.AuditAsync(c.UserId, place, "save", target ?? c.In.Path, "failed", FileErrors.Code(e));
+            return FileErrors.Of(e);
+        }
+    }
+}
