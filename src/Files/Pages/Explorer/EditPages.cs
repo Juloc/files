@@ -65,7 +65,7 @@ public sealed class RenamePage(RenameEntry rename) : Page
 
 /// <summary>
 /// Upload files into the folder that is open. The form (the base's file drop) posts the files to this page, which works without script and takes what a form can carry (at most 256 MiB in all); the script <c>UploadPage.js</c> sends a file of ANY size
-/// (up to the setting) as the raw body to the upload door instead (<see cref="FilePaths.Upload"/>), with a progress bar. Both end in <see cref="UploadFile"/>: the name is checked, the file arrives under a temporary name and is renamed when all of it is there.
+/// (up to the setting) as the raw body to the upload door instead (<see cref="ExplorerPaths.Upload"/>), with a progress bar. Both end in <see cref="UploadFile"/>: the name is checked, the file arrives under a temporary name and is renamed when all of it is there.
 /// </summary>
 [Page(FileLinks.Root + "/upload", Permissions.Session, MaxBody = 256 * 1024 * 1024)]
 [Budget(Calls = 3, Trips = 3, Kb = 100)]
@@ -113,7 +113,7 @@ internal sealed class UploadMeta(string place, string dir) : IComponent
 
     public void Write(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("upload-meta"u8); h.Flag(Attr.Hidden); h.Set(DataDoor, FilePaths.Upload); h.Set(DataPlace, place); h.Set(DataDir, dir); h.Set(DataBack, FileLinks.Folder(place, dir));
+        h.Open(Tag.Div); h.Class("upload-meta"u8); h.Flag(Attr.Hidden); h.Set(DataDoor, ExplorerPaths.Upload); h.Set(DataPlace, place); h.Set(DataDir, dir); h.Set(DataBack, FileLinks.Folder(place, dir));
         h.Set(DataConfirm, StepUpRule.ConfirmPath + "?purpose=" + Uri.EscapeDataString("files.write") + "&next=" + Uri.EscapeDataString(FileLinks.At("upload", place, dir, "dir")));
         h.Close(Tag.Div);
     }

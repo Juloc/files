@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.Http.Features;
 namespace Files.Explorer;
 
 /// <summary>
-/// The doors of the explorer that carry the BODY of a file (<see cref="FilePaths"/>): the download and the preview stream it out, the upload streams it in; nothing else (every rule is a service: <see cref="OpenDownload"/>, <see cref="OpenPreview"/>,
+/// The doors of the explorer that carry the BODY of a file (<see cref="ExplorerPaths"/>): the download and the preview stream it out, the upload streams it in; nothing else (every rule is a service: <see cref="OpenDownload"/>, <see cref="OpenPreview"/>,
 /// <see cref="UploadFile"/>, called through the request's scope with permission, step-up and counting). Downloads are ALWAYS an attachment of the type <c>application/octet-stream</c> with <c>nosniff</c>, so a stored HTML or SVG file never runs as a page
 /// of this address; the preview is the one narrow inline answer of <see cref="FilePreview"/>. The upload takes the raw body (no form: a file of gigabytes must not be buffered), limited to <c>files.max_mb</c> before the first byte is read.
 /// Errors are the base's <c>{"error": code}</c> with the status of their kind; a step-up that is due is the usual 403 <c>stepup.needed</c>.
@@ -18,9 +18,9 @@ internal static class FileDoors
 {
     public static void MapFileDoors(this IEndpointRouteBuilder app)
     {
-        app.MapGet(FilePaths.Download, ctx => Download(ctx)).ExcludeFromDescription();
-        app.MapGet(FilePaths.Preview, ctx => Preview(ctx)).ExcludeFromDescription();
-        app.MapPost(FilePaths.Upload, ctx => Upload(ctx)).ExcludeFromDescription();
+        app.MapGet(ExplorerPaths.Download, ctx => Download(ctx)).ExcludeFromDescription();
+        app.MapGet(ExplorerPaths.Preview, ctx => Preview(ctx)).ExcludeFromDescription();
+        app.MapPost(ExplorerPaths.Upload, ctx => Upload(ctx)).ExcludeFromDescription();
     }
 
     /// <summary>The guard the doors share (as the base's JSON doors): a GET comes from this site (or typed in; <c>Sec-Fetch-Site</c> says so), a POST carries the own Origin and <c>X-Base: 1</c>; then the session. Null after the refusal was written.</summary>

@@ -33,7 +33,7 @@ public static class FilesHost
         // the three instance settings of the explorer (decision 4, OPS-03)
         Settings = [FilesSettings.WriteRule, FilesSettings.MaxRule, FilesSettings.PreviewRule],
         // the explorer's doors for the bytes of a file (SEC-03, SEC-07): the base's ONE list, compared by a test with what the host maps
-        RawDoors = FilePaths.RawDoors,
+        RawDoors = ExplorerPaths.RawDoors,
         // the menu: the explorer, and the settings at the foot (and in the person menu)
         Places =
         [
@@ -61,7 +61,7 @@ public static class FilesHost
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
-        app.MapFileDoors();            // the explorer's upload, download and preview (FilePaths.RawDoors)
+        app.MapFileDoors();            // the explorer's upload, download and preview (ExplorerPaths.RawDoors)
         app.MapExplorerDoors();        // the JSON doors of the explorer's script, over the same services
         return app;
     }

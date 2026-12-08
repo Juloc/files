@@ -73,6 +73,9 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
         return PageResult.Render();
     }
 
+    private TableSelection<RemoteEntry>? _choose;
+    private ActionBar _bar = null!;
+
     public override void Define(PageBody page)
     {
         // the explorer fills the page (decision 16): no head of its own; its first state is everything below, which the script replaces when it runs
@@ -89,9 +92,11 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
         // the two rare pages sit in one small menu, so the head keeps only what is done every day (upload, new folder)
         var actions = new List<IComponent> { new Menu("files.more", _admin ? [MenuItem.Link("files.settings", "/files/settings", Ic.Sliders), MenuItem.Link("files.history", "/files/history", Ic.List)] : [MenuItem.Link("files.history", "/files/history", Ic.List)]) };
         actions.AddRange(_actions);
-        first.Insert(0, new ActionRow([.. actions]));
+        // D2: the actions of the page and of the selection are the base's action pill, at the bottom and never over content (D5); the script explorer has its own pill, so this one is hidden there (app.css)
+        _bar = new ActionBar(null, null, [.. actions]) { Pill = true, SelectionForm = _choose?.FormId, SelectionActions = _choose?.PillActions() };
         // a refusal of the place (a password, a key) or a plain page asked for (?plain=1) is the server's own: the script leaves it alone
         page.Add(new FxRoot(_admin, plain: _error is not null || _plain || _places.Places.Count == 0, [.. first]));
+        page.Add(_bar);
     }
 
     /// <summary>What a place says when it cannot be listed: its words, and for a password or a key the form that goes on (the old JulOS asked in a dialog; a form on the page works without script).</summary>
@@ -141,14 +146,14 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
             new("files.col.size", static (ref Html h, RemoteEntry e) => { if (e.Kind == RemoteKind.File) h.Bytes(e.Size); }) { End = true, From = ColumnFrom.M },
             new("files.col.modified", static (ref Html h, RemoteEntry e) => h.At(e.Modified)) { From = ColumnFrom.M },
         };
-        var table = new Table<RemoteEntry>(rows, columns, "files.empty_folder") { LabelKey = "files.title", Empty = new EmptyState("folder", "files.empty_folder", "files.empty_folder_text") };
+        var table = new Table<RemoteEntry>(rows, columns, "files.empty_folder") { Explorer = true, LabelKey = "files.title", Empty = new EmptyState("folder", "files.empty_folder", "files.empty_folder_text") };
         if (view.Writable)
         {
-            var choose = new TableSelection<RemoteEntry>($"/files/bulk?place={Uri.EscapeDataString(place)}&dir={Uri.EscapeDataString(folder)}", "p", static (ref Html h, RemoteEntry e) => h.Set(Attr.Value, e.Path),
+            var choose = _choose = new TableSelection<RemoteEntry>($"/files/bulk?place={Uri.EscapeDataString(place)}&dir={Uri.EscapeDataString(folder)}", "p", static (ref Html h, RemoteEntry e) => h.Set(Attr.Value, e.Path),
                 new BulkAction("files.copy", "copy", "copy"), new BulkAction("files.move", "move", "arrows"), new BulkAction("files.delete", "delete", Ic.Trash, ButtonKind.QuietDanger));
-            table = new Table<RemoteEntry>(rows, columns, "files.empty_folder") { LabelKey = "files.title", Selection = choose, Empty = new EmptyState("folder", "files.empty_folder", "files.empty_folder_text") };
+            table = new Table<RemoteEntry>(rows, columns, "files.empty_folder") { Explorer = true, LabelKey = "files.title", Selection = choose, Empty = new EmptyState("folder", "files.empty_folder", "files.empty_folder_text") };
         }
-        page.Add(new Card(null, table) { Flush = true });
+        page.Add(table);
         if (view.Truncated) page.Add(new Notice("warn", new T("files.truncated")));
         if (view.Hidden > 0) page.Add(new Muted("files.hidden"));
         var next = _from + PageRows < view.Entries.Count ? FileLinks.Folder(place, folder, _from + PageRows) : null;
@@ -177,7 +182,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
             new("files.col.where", (ref Html h, RemoteEntry e) => h.Text(FileLinks.Up(e.Path))) { From = ColumnFrom.M },
             new("files.col.size", static (ref Html h, RemoteEntry e) => { if (e.Kind == RemoteKind.File) h.Bytes(e.Size); }) { End = true, From = ColumnFrom.M },
         };
-        page.Add(new Card("files.search_results", new Table<RemoteEntry>(found.Results, columns, "files.search_none") { LabelKey = "files.search_results", Empty = new EmptyState("search", "files.search_none", "files.search_none_text") }) { Flush = true });
+        page.Add(new Table<RemoteEntry>(found.Results, columns, "files.search_none") { Explorer = true, LabelKey = "files.search_results", Empty = new EmptyState("search", "files.search_none", "files.search_none_text") });
         if (found.Truncated) page.Add(new Notice("warn", new T("files.search_truncated")));
     }
 }

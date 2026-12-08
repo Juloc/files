@@ -6,6 +6,7 @@ stepup.for.files.write = Das ändert Dateien. Bestätige zuerst, dass du es bist
 stepup.for.files.root = Eine Datei wird als root gelesen. Bestätige, dass du es bist, bevor sie gelesen wird.
 stepup.for.files.settings = Diese Einstellungen entscheiden, ob Dateien geändert werden können. Bestätige, dass du es bist, bevor du sie änderst.
 history.files.settings = Einstellungen der Dateien geändert
+#! override
 files.title = Dateien
 files.place_mine = Meine Dateien
 files.place_shared = Gemeinsam
@@ -30,7 +31,9 @@ files.setting.preview_mb_hint = Für ein Bild oder PDF, das angezeigt wird. 1 bi
 files.shared_notice = Alle, die angemeldet sind, sehen und ändern diesen Ordner.
 files.write_off_notice = Das Ändern von Dateien auf Rechnern ist ausgeschaltet. Ein Administrator kann es in den Einstellungen der Dateien einschalten.
 files.root_notice = Dieser Ort arbeitet als root: Er sieht alles auf dem Rechner. Jedes Lesen einer Datei fragt vorher und steht im Verlauf.
+#! override
 files.col.name = Name
+#! override
 files.col.size = Größe
 files.col.modified = Geändert
 files.col.where = Ordner
@@ -50,14 +53,18 @@ files.new_folder = Neuer Ordner
 files.name = Name
 files.make = Ordner anlegen
 files.folder_made = Ordner angelegt
+#! override
 files.upload = Hochladen
 files.upload_go = Hochladen
 files.upload_hint = Eine vorhandene Datei wird nie ersetzt.
 files.upload_into = In den Ordner {folder}.
 files.uploaded_one = Datei hochgeladen
 files.uploaded_many = Dateien hochgeladen
+#! override
 files.open = Öffnen
+#! override
 files.download = Herunterladen
+#! override
 files.view = Ansehen
 files.view_text = Als Text ansehen
 files.view_title = Datei öffnen
@@ -80,8 +87,10 @@ files.new_name = Neuer Name
 files.rename_overwrite = Eine Datei dieses Namens ersetzen
 files.rename_go = Umbenennen
 files.renamed = Umbenannt
+#! override
 files.copy = Kopieren
 files.move = Verschieben
+#! override
 files.delete = Löschen
 files.bulk.copy_title = Kopieren
 files.bulk.move_title = Verschieben
@@ -147,6 +156,7 @@ files.audit.col.action = Was
 files.audit.col.place = Ort
 files.audit.col.path = Pfad
 files.audit.col.result = Ergebnis
+files.audit.col.detail = Einzelheit
 files.audit.action.list = Aufgelistet
 files.audit.action.mkdir = Neuer Ordner
 files.audit.action.rename = Umbenannt
@@ -172,6 +182,7 @@ err.files.connection_lost = Die Verbindung zum Ort ist abgebrochen.
 err.files.failed = Das hat nicht funktioniert.
 err.files.too_many_items = Es sind zu viele Einträge (höchstens 10 000 auf einmal).
 err.files.too_deep = Die Ordner sind zu tief verschachtelt (höchstens 20 Ebenen).
+#! override
 err.files.too_large = Das ist größer, als die Einstellung erlaubt.
 err.files.into_itself = Ein Ordner kann nicht in sich selbst.
 err.files.same_place = Quelle und Ziel sind dasselbe.
@@ -299,6 +310,7 @@ files.fx.view_tiles = Als Kacheln zeigen
 err.files.changed = Die Datei wurde inzwischen geändert. Öffne sie neu.
 err.files.too_many_pins = Es sind zu viele Ordner angeheftet.
 # The text editor and the viewer (decision 16)
+#! override
 files.saved = Gespeichert
 files.audit.action.save = Text gespeichert
 files.edit.title = Text bearbeiten

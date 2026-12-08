@@ -1,6 +1,6 @@
 # Files: working rules
 
-Built on the shared base of the app family. base version: **2.0.0-dev.21** (the copy in `base/`).
+Built on the shared base of the app family. base version: **2.0.0-dev.35** (the copy in `base/`).
 
 0. **Read [docs/STATE.md](docs/STATE.md) first** (what is done, the next step, what is not verified); decisions are in [docs/DECISIONS.md](docs/DECISIONS.md). **The owner's ground rules apply on top** (the agent rules: English, the three-part summary, approvals, nothing private, look versions up live, lessons). On the owner's machine they load by themselves from `~/.claude/CLAUDE.md`.
 1. **The rulebook is [base/RULES.md](base/RULES.md).** Every rule there applies here; cite the numbers (`AUTH-03`) in comments and reviews. A SHOULD rule that this app does not follow is written down with its reason in `docs/DECISIONS.md`. How a page, a service and a component are written: [base/GUIDE.md](base/GUIDE.md).
@@ -23,7 +23,7 @@ Built on the shared base of the app family. base version: **2.0.0-dev.21** (the 
 | Where | What |
 |---|---|
 | `src/Files/FilesHost.cs` | The app's definition (`BaseAppOptions`: the place `/files`, the three settings, the raw doors), the explorer's registrations (`AddFiles`: the own folders are made when missing, `NoHostFiles` is the default `IHostFiles`) and the four calls: `AddBase`, `StartBaseAsync`, `UseBase`, `MapBase`. |
-| `src/Files/Data/Explorer/` | Records and paths of the explorer (`FileRecords`, `FilePaths`: the raw doors' list). |
+| `src/Files/Data/Explorer/` | Records and paths of the explorer (`FileRecords`, `ExplorerPaths`: the raw doors' list). |
 | `src/Files/Logic/Explorer/` | The rules: `PlaceAccess` (what a place allows), `FilesSettings`, `FileAudit` (the history), `FileJobs`, `RootTickets`, `FilePreview`, `FileErrors`. |
 | `src/Files/Service/Explorer/` | One class per operation (also `PinServices`, `SaveText` in `ChangeServices`, and `ExplorerDoors`, the JSON doors of the script over the same services): `ReadServices`, `ChangeServices`, `OpenServices`, `JobServices`, `SettingsServices`, and `FileDoors` (download, preview and upload as raw doors). |
 | `src/Files/Integrations/Explorer/` | The places: `IHostFiles` (the seam for machines, `NoHostFiles` until they come), `FileBrowser`, `LocalFiles` and `LocalRoots` (the own places: My files and Shared), `RemoteFiles`, `FileTransfer` (copy, move, delete). |

@@ -214,7 +214,7 @@ public class FilesTests
         var listed = RawDoors.Of(FilesHost.Options).Where(d => d.Path.StartsWith("/api/files/")).Select(d => (d.Method, d.Path)).OrderBy(d => d.Path).ThenBy(d => d.Method).ToList();
         Assert.Equal(15, listed.Count);
         Assert.Equal(listed, mapped);
-        Assert.All(FilePaths.RawDoors, d => Assert.Equal(DoorProof.Session, d.Proof));
+        Assert.All(ExplorerPaths.RawDoors, d => Assert.Equal(DoorProof.Session, d.Proof));
     }
 
     [Fact]

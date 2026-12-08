@@ -6,6 +6,7 @@ stepup.for.files.write = This changes files. Confirm that it is you first.
 stepup.for.files.root = A file is read as root. Confirm that it is you before it is read.
 stepup.for.files.settings = These settings decide whether files can be changed. Confirm that it is you before you change them.
 history.files.settings = Settings of the files changed
+#! override
 files.title = Files
 files.place_mine = My files
 files.place_shared = Shared
@@ -30,7 +31,9 @@ files.setting.preview_mb_hint = For an image or a PDF that is shown. 1 to 1024; 
 files.shared_notice = Everyone who is signed in can see and change this folder.
 files.write_off_notice = Changing files on machines is switched off. An administrator can turn it on in the settings of the files.
 files.root_notice = This place works as root: it sees everything on the machine. Every read of a file asks first and is written to the history.
+#! override
 files.col.name = Name
+#! override
 files.col.size = Size
 files.col.modified = Changed
 files.col.where = Folder
@@ -50,14 +53,18 @@ files.new_folder = New folder
 files.name = Name
 files.make = Make folder
 files.folder_made = Folder made
+#! override
 files.upload = Upload
 files.upload_go = Upload
 files.upload_hint = A file that is already there is never replaced.
 files.upload_into = Into the folder {folder}.
 files.uploaded_one = File uploaded
 files.uploaded_many = Files uploaded
+#! override
 files.open = Open
+#! override
 files.download = Download
+#! override
 files.view = View
 files.view_text = View as text
 files.view_title = Open the file
@@ -80,8 +87,10 @@ files.new_name = New name
 files.rename_overwrite = Replace a file of that name
 files.rename_go = Rename
 files.renamed = Renamed
+#! override
 files.copy = Copy
 files.move = Move
+#! override
 files.delete = Delete
 files.bulk.copy_title = Copy
 files.bulk.move_title = Move
@@ -147,6 +156,7 @@ files.audit.col.action = What
 files.audit.col.place = Place
 files.audit.col.path = Path
 files.audit.col.result = Result
+files.audit.col.detail = Detail
 files.audit.action.list = Listed
 files.audit.action.mkdir = New folder
 files.audit.action.rename = Renamed
@@ -172,6 +182,7 @@ err.files.connection_lost = The connection to the place was lost.
 err.files.failed = This did not work.
 err.files.too_many_items = There are too many entries (at most 10 000 at once).
 err.files.too_deep = The folders are nested too deeply (at most 20 levels).
+#! override
 err.files.too_large = This is larger than the setting allows.
 err.files.into_itself = A folder cannot go into itself.
 err.files.same_place = Source and target are the same.
@@ -299,6 +310,7 @@ files.fx.view_tiles = Show as tiles
 err.files.changed = The file was changed meanwhile. Open it again.
 err.files.too_many_pins = There are too many pinned folders.
 # The text editor and the viewer (decision 16)
+#! override
 files.saved = Saved
 files.audit.action.save = Saved text
 files.edit.title = Edit text

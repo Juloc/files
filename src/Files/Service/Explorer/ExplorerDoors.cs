@@ -19,22 +19,22 @@ internal static class ExplorerDoors
 
     public static void MapExplorerDoors(this IEndpointRouteBuilder app)
     {
-        app.MapGet(FilePaths.Places, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadPlaces>(), default, ctx.RequestAborted), Places)));
-        app.MapGet(FilePaths.List, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ListFolder>(), new ListInput(Q(ctx, "place"), Q(ctx, "path")), ctx.RequestAborted), Folder)));
-        app.MapGet(FilePaths.Text, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadFileText>(), new FileInput(Q(ctx, "place"), Q(ctx, "path"), Q(ctx, "ticket")), ctx.RequestAborted),
+        app.MapGet(ExplorerPaths.Places, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadPlaces>(), default, ctx.RequestAborted), Places)));
+        app.MapGet(ExplorerPaths.List, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ListFolder>(), new ListInput(Q(ctx, "place"), Q(ctx, "path")), ctx.RequestAborted), Folder)));
+        app.MapGet(ExplorerPaths.Text, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadFileText>(), new FileInput(Q(ctx, "place"), Q(ctx, "path"), Q(ctx, "ticket")), ctx.RequestAborted),
             t => new { text = t.Text, truncated = t.Truncated, size = t.Size, path = t.Path })));
-        app.MapGet(FilePaths.Job, ctx => Get(ctx, (s, c) => Guid.TryParse(Q(ctx, "id"), out var id)
+        app.MapGet(ExplorerPaths.Job, ctx => Get(ctx, (s, c) => Guid.TryParse(Q(ctx, "id"), out var id)
             ? Reply(ctx, s.Run(c.GetRequiredService<ReadJob>(), id, ctx.RequestAborted), j => j) : Fail(ctx, FileErrors.Of("job_not_found"))));
-        app.MapGet(FilePaths.Pins, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadPins>(), default, ctx.RequestAborted), p => p)));
+        app.MapGet(ExplorerPaths.Pins, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadPins>(), default, ctx.RequestAborted), p => p)));
 
-        app.MapPost(FilePaths.MakeFolder, ctx => Post<MakeFolderInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<MakeFolder>(), i, ctx.RequestAborted), path => new { path })));
-        app.MapPost(FilePaths.Rename, ctx => Post<RenameInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<RenameEntry>(), i, ctx.RequestAborted), path => new { path })));
-        app.MapPost(FilePaths.Delete, ctx => Post<DeleteInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<DeleteEntries>(), i, ctx.RequestAborted), job => new { job })));
-        app.MapPost(FilePaths.Copy, ctx => Post<CopyInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<CopyEntries>(), i, ctx.RequestAborted), job => new { job })));
-        app.MapPost(FilePaths.Save, ctx => Post<SaveTextInput>(ctx, TextBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<SaveText>(), i, ctx.RequestAborted), u => new { size = u.Bytes })));
-        app.MapPost(FilePaths.CancelJob, ctx => Post<JobId>(ctx, SmallBody, (s, c, i) => Guid.TryParse(i.Id, out var id)
+        app.MapPost(ExplorerPaths.MakeFolder, ctx => Post<MakeFolderInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<MakeFolder>(), i, ctx.RequestAborted), path => new { path })));
+        app.MapPost(ExplorerPaths.Rename, ctx => Post<RenameInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<RenameEntry>(), i, ctx.RequestAborted), path => new { path })));
+        app.MapPost(ExplorerPaths.Delete, ctx => Post<DeleteInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<DeleteEntries>(), i, ctx.RequestAborted), job => new { job })));
+        app.MapPost(ExplorerPaths.Copy, ctx => Post<CopyInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<CopyEntries>(), i, ctx.RequestAborted), job => new { job })));
+        app.MapPost(ExplorerPaths.Save, ctx => Post<SaveTextInput>(ctx, TextBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<SaveText>(), i, ctx.RequestAborted), u => new { size = u.Bytes })));
+        app.MapPost(ExplorerPaths.CancelJob, ctx => Post<JobId>(ctx, SmallBody, (s, c, i) => Guid.TryParse(i.Id, out var id)
             ? Reply(ctx, s.Run(c.GetRequiredService<CancelJob>(), id, ctx.RequestAborted), _ => new { ok = true }) : Fail(ctx, FileErrors.Of("job_not_found"))));
-        app.MapPost(FilePaths.Pin, ctx => Post<PinInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<SetPin>(), i, ctx.RequestAborted), _ => new { ok = true })));
+        app.MapPost(ExplorerPaths.Pin, ctx => Post<PinInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<SetPin>(), i, ctx.RequestAborted), _ => new { ok = true })));
     }
 
     private sealed record JobId(string? Id);
