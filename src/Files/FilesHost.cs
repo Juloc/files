@@ -29,7 +29,7 @@ public static class FilesHost
         // a file manager is dense on a desktop (the owner's rule): compact rows, the tables in the dense look (decision 387)
         Look = new Look(Radius.Round, Density.Compact, Elevation.Soft, Font.InterTight, Lists: ListVariant.Dense),
         // the colour of the app, the same as --accent-color in Assets/app.css (COLOR-01)
-        AccentColor = "#141518",
+        AccentColor = "#1f1f1f",
         // the three instance settings of the explorer (decision 4, OPS-03)
         Settings = [FilesSettings.WriteRule, FilesSettings.MaxRule, FilesSettings.PreviewRule],
         // the explorer's doors for the bytes of a file (SEC-03, SEC-07): the base's ONE list, compared by a test with what the host maps
