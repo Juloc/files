@@ -62,6 +62,7 @@ public static class FilesHost
         app.UseBase();
         app.MapBase();
         app.MapFileDoors();            // the explorer's upload, download and preview (FilePaths.RawDoors)
+        app.MapExplorerDoors();        // the JSON doors of the explorer's script, over the same services
         return app;
     }
 

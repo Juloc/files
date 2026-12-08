@@ -119,6 +119,16 @@ internal sealed class ExplorerHost : IAsyncDisposable
         return SendAsync(request);
     }
 
+    /// <summary>A JSON door as the script calls it: the own Origin, <c>X-Base: 1</c>, the session.</summary>
+    public Task<R> PostJsonAsync(string url, object body, string? token = null, bool withHeader = true)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent(System.Text.Json.JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json") };
+        request.Headers.Add("Cookie", Cookie(token ?? Admin));
+        request.Headers.Add("Origin", "http://localhost");
+        if (withHeader) request.Headers.Add("X-Base", "1");
+        return SendAsync(request);
+    }
+
     /// <summary>The upload door: the raw body, as the script sends it.</summary>
     public Task<R> UploadAsync(string place, string dir, string name, byte[] body, string? token = null, bool withHeader = true)
     {

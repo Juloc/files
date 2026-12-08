@@ -24,7 +24,7 @@ internal static class FileDoors
     }
 
     /// <summary>The guard the doors share (as the base's JSON doors): a GET comes from this site (or typed in; <c>Sec-Fetch-Site</c> says so), a POST carries the own Origin and <c>X-Base: 1</c>; then the session. Null after the refusal was written.</summary>
-    private static async Task<RequestScope?> EnterAsync(HttpContext ctx, bool post)
+    internal static async Task<RequestScope?> EnterAsync(HttpContext ctx, bool post)
     {
         var request = ctx.Request;
         ctx.Response.Headers.CacheControl = "no-store";

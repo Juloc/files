@@ -22,7 +22,7 @@ public static class FileErrors
         ["connection_not_found"] = ErrorKind.NotFound, ["target_not_allowed"] = ErrorKind.Forbidden, ["password_required"] = ErrorKind.Conflict, ["password_unreadable"] = ErrorKind.Conflict,
         ["logon_failed"] = ErrorKind.Invalid, ["unreachable"] = ErrorKind.BadGateway, ["timeout"] = ErrorKind.GatewayTimeout, ["sftp_unavailable"] = ErrorKind.BadGateway,
         ["host_key_new"] = ErrorKind.Conflict, ["host_key_changed"] = ErrorKind.Conflict, ["too_many_sessions"] = ErrorKind.TooMany,
-        ["refused"] = ErrorKind.Forbidden, ["rate_limited"] = ErrorKind.TooMany, ["busy"] = ErrorKind.TooMany, ["job_not_found"] = ErrorKind.NotFound, ["cancelled"] = ErrorKind.Invalid,
+        ["refused"] = ErrorKind.Forbidden, ["rate_limited"] = ErrorKind.TooMany, ["busy"] = ErrorKind.TooMany, ["job_not_found"] = ErrorKind.NotFound, ["cancelled"] = ErrorKind.Invalid, ["too_many_pins"] = ErrorKind.TooLarge, ["changed"] = ErrorKind.Conflict,
     };
 
     public static bool Known(string code) => Kinds.ContainsKey(code);

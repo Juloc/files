@@ -1,0 +1,55 @@
+using Base.Ui;
+
+namespace Files.Explorer;
+
+/// <summary>The words the explorer's script needs (I18N-01): they travel as <c>data-t-*</c> attributes of the explorer's root (the name of the attribute is the key with "." and "_" turned into "-"), so the script has no text of its own. A test keeps this list, the script and both text files the same.</summary>
+internal static class FxTexts
+{
+    public static readonly string[] Keys =
+    [
+        "files.place_mine", "files.place_shared",
+        "files.fx.address", "files.fx.address_hint", "files.fx.back", "files.fx.cancel", "files.fx.cancelled", "files.fx.clear", "files.fx.close", "files.fx.col_mod", "files.fx.col_name",
+        "files.fx.col_size", "files.fx.col_type", "files.fx.collapse", "files.fx.comfy", "files.fx.copied_n", "files.fx.copy", "files.fx.copy_path", "files.fx.copying", "files.fx.create",
+        "files.fx.cut", "files.fx.cut_n", "files.fx.delete", "files.fx.delete_final", "files.fx.delete_folders", "files.fx.delete_many", "files.fx.delete_one", "files.fx.deleting", "files.fx.done",
+        "files.fx.download", "files.fx.empty", "files.fx.expand", "files.fx.filter", "files.fx.forward", "files.fx.hidden_hide", "files.fx.hidden_show", "files.fx.history", "files.fx.items",
+        "files.fx.list", "files.fx.modified", "files.fx.more", "files.fx.moving", "files.fx.n_items", "files.fx.n_selected", "files.fx.name", "files.fx.name_required", "files.fx.new",
+        "files.fx.new_file", "files.fx.new_folder", "files.fx.no_match", "files.fx.of_n", "files.fx.ok", "files.fx.open", "files.fx.paste", "files.fx.path", "files.fx.path_copied", "files.fx.pin",
+        "files.fx.pinned", "files.fx.place", "files.fx.places", "files.fx.properties", "files.fx.read_only", "files.fx.refresh", "files.fx.rename", "files.fx.replace", "files.fx.replace_text",
+        "files.fx.replace_title", "files.fx.retry", "files.fx.same_name", "files.fx.settings", "files.fx.size", "files.fx.skipped", "files.fx.sort", "files.fx.tree", "files.fx.truncated",
+        "files.fx.type", "files.fx.type_file", "files.fx.type_folder", "files.fx.type_plain", "files.fx.unpin", "files.fx.up", "files.fx.upload", "files.fx.uploaded", "files.fx.uploading",
+        "files.fx.view_list", "files.fx.view_tiles"
+    ];
+
+    /// <summary>The codes of errors the script may show (<c>err.files.&lt;code&gt;</c>); any other code is shown as "failed".</summary>
+    public static readonly string[] ErrorCodes =
+    [
+        "exists", "not_found", "denied", "invalid_name", "invalid_path", "too_large", "write_off", "rate_limited", "busy", "not_text", "changed", "into_itself", "same_place", "not_empty",
+        "type_mismatch", "target_is_link", "connection_lost", "failed", "too_many_items", "protected_path", "not_a_file", "job_not_found", "cancelled", "audit_failed", "too_deep"
+    ];
+
+    /// <summary>The words of a scripted page as attributes of its root: one attribute per key.</summary>
+    public static void Write(ref Html h, IEnumerable<string> keys)
+    {
+        foreach (var key in keys) h.AttrT(Attr.Data(Attribute(key)), key);
+    }
+
+    public static string Attribute(string key) => "t-" + key.Replace('.', '-').Replace('_', '-');
+}
+
+/// <summary>
+/// The root of the scripted explorer. Its content is the explorer's first state, written by the server (the places, the folder, the table, the forms): it is what works without script and what a place's own refusal looks like. The script
+/// (<c>FilesPage.js</c>) replaces it. The attributes carry what the script needs and nothing private: where the icons are, whether the person administers, and the words.
+/// </summary>
+internal sealed class FxRoot(bool admin, bool plain, params IComponent[] first) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Div); h.Set(Attr.Id, "fx"); h.Class("fx"u8); h.Set(Attr.Data("fx"), "1"); h.Set(Attr.Data("icons"), h.Icons.File);
+        if (admin) h.Set(Attr.Data("admin"), "1");
+        if (plain) h.Set(Attr.Data("plain"), "1");
+        FxTexts.Write(ref h, FxTexts.Keys);
+        FxTexts.Write(ref h, FxTexts.ErrorCodes.Select(c => "err.files." + c));
+        foreach (var c in first) c.Write(ref h);
+        h.Close(Tag.Div);
+    }
+}

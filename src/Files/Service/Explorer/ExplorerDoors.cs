@@ -1,0 +1,81 @@
+using System.Text.Json;
+using Base.Core;
+using Base.Service;
+using Base.Web;
+
+namespace Files.Explorer;
+
+/// <summary>
+/// The JSON doors of the explorer's script (decision 16): the places, a folder, a make-folder, rename, delete and copy or move, the progress of a job, the text of a file and its save, and the pins. They hold no rule: each one reads its input, asks the SAME
+/// service the server pages ask (through the request's scope, so permission, step-up, the switch "Write files", the history and the limits are the services'), and writes the result as JSON or the error as the base's <c>{"error": code}</c>. They share the
+/// guard of <see cref="FileDoors"/> (a GET comes from this site, a POST carries the own Origin and <c>X-Base: 1</c>, then the session; SEC-07). A person only ever reaches their own places, jobs and pins, because the services take the person from the session.
+/// </summary>
+internal static class ExplorerDoors
+{
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>The largest body of a post: a list of paths or a few names; the save of a text may carry up to 1 MiB of text (escaped, so twice that).</summary>
+    private const int SmallBody = 256 * 1024, TextBody = 2 * 1024 * 1024 + 4096;
+
+    public static void MapExplorerDoors(this IEndpointRouteBuilder app)
+    {
+        app.MapGet(FilePaths.Places, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadPlaces>(), default, ctx.RequestAborted), Places)));
+        app.MapGet(FilePaths.List, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ListFolder>(), new ListInput(Q(ctx, "place"), Q(ctx, "path")), ctx.RequestAborted), Folder)));
+        app.MapGet(FilePaths.Text, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadFileText>(), new FileInput(Q(ctx, "place"), Q(ctx, "path"), Q(ctx, "ticket")), ctx.RequestAborted),
+            t => new { text = t.Text, truncated = t.Truncated, size = t.Size, path = t.Path })));
+        app.MapGet(FilePaths.Job, ctx => Get(ctx, (s, c) => Guid.TryParse(Q(ctx, "id"), out var id)
+            ? Reply(ctx, s.Run(c.GetRequiredService<ReadJob>(), id, ctx.RequestAborted), j => j) : Fail(ctx, FileErrors.Of("job_not_found"))));
+        app.MapGet(FilePaths.Pins, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadPins>(), default, ctx.RequestAborted), p => p)));
+
+        app.MapPost(FilePaths.MakeFolder, ctx => Post<MakeFolderInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<MakeFolder>(), i, ctx.RequestAborted), path => new { path })));
+        app.MapPost(FilePaths.Rename, ctx => Post<RenameInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<RenameEntry>(), i, ctx.RequestAborted), path => new { path })));
+        app.MapPost(FilePaths.Delete, ctx => Post<DeleteInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<DeleteEntries>(), i, ctx.RequestAborted), job => new { job })));
+        app.MapPost(FilePaths.Copy, ctx => Post<CopyInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<CopyEntries>(), i, ctx.RequestAborted), job => new { job })));
+        app.MapPost(FilePaths.Save, ctx => Post<SaveTextInput>(ctx, TextBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<SaveText>(), i, ctx.RequestAborted), u => new { size = u.Bytes })));
+        app.MapPost(FilePaths.CancelJob, ctx => Post<JobId>(ctx, SmallBody, (s, c, i) => Guid.TryParse(i.Id, out var id)
+            ? Reply(ctx, s.Run(c.GetRequiredService<CancelJob>(), id, ctx.RequestAborted), _ => new { ok = true }) : Fail(ctx, FileErrors.Of("job_not_found"))));
+        app.MapPost(FilePaths.Pin, ctx => Post<PinInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<SetPin>(), i, ctx.RequestAborted), _ => new { ok = true })));
+    }
+
+    private sealed record JobId(string? Id);
+
+    private static string Q(HttpContext ctx, string name) => ctx.Request.Query[name].ToString();
+
+    private static async Task Get(HttpContext ctx, Func<RequestScope, IServiceProvider, Task> run)
+    {
+        if (await FileDoors.EnterAsync(ctx, post: false) is { } scope) await run(scope, ctx.RequestServices);
+    }
+
+    private static async Task Post<TIn>(HttpContext ctx, int limit, Func<RequestScope, IServiceProvider, TIn, Task> run)
+    {
+        if (await FileDoors.EnterAsync(ctx, post: true) is not { } scope) return;
+        if (ctx.Request.ContentLength > limit) { await Fail(ctx, FileErrors.Of("too_large")); return; }
+        TIn? input;
+        try { input = await JsonSerializer.DeserializeAsync<TIn>(new LimitedBody(ctx.Request.Body, limit), Json, ctx.RequestAborted); }
+        catch (Exception e) when (e is JsonException or BadHttpRequestException or InvalidOperationException) { await Fail(ctx, FileErrors.Of("invalid_request")); return; }
+        if (input is null) { await Fail(ctx, FileErrors.Of("invalid_request")); return; }
+        await run(scope, ctx.RequestServices, input);
+    }
+
+    private static Task Fail(HttpContext ctx, Error error) => HttpErrors.WriteAsync(ctx, error);
+
+    private static async Task Reply<T, TOut>(HttpContext ctx, ValueTask<Result<T>> pending, Func<T, TOut> shape)
+    {
+        var result = await pending;
+        if (!result.Ok) { await Fail(ctx, result.Error!); return; }
+        ctx.Response.ContentType = "application/json; charset=utf-8";
+        await ctx.Response.WriteAsync(JsonSerializer.Serialize(shape(result.Value), Json));
+    }
+
+    private static object Places(PlacesView v) => new
+    {
+        places = v.Places.Select(p => new { id = p.Id, name = FilePlaces.NameKey(p.Id) is { } key ? (string?)null : p.Name, key = FilePlaces.NameKey(p.Id), root = p.Root, local = FilePlaces.IsLocal(p.Id) }),
+        write = v.Config.Write, maxMb = v.Config.MaxMb, previewMb = v.Config.PreviewMb,
+    };
+
+    private static object Folder(FolderView v) => new
+    {
+        place = v.Place.Id, path = v.Path, writable = v.Writable, truncated = v.Truncated, hidden = v.Hidden,
+        entries = v.Entries.Select(e => new { name = e.Name, path = e.Path, kind = e.Kind.ToString().ToLowerInvariant(), openable = e.IsOpenable, size = e.Size, modified = e.Modified }),
+    };
+}

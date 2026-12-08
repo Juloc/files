@@ -212,7 +212,7 @@ public class FilesTests
             .SelectMany(e => (e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["*"]).Select(m => (m, e.RoutePattern.RawText!)))
             .OrderBy(d => d.Item2).ThenBy(d => d.m).ToList();
         var listed = RawDoors.Of(FilesHost.Options).Where(d => d.Path.StartsWith("/api/files/")).Select(d => (d.Method, d.Path)).OrderBy(d => d.Path).ThenBy(d => d.Method).ToList();
-        Assert.Equal(3, listed.Count);
+        Assert.Equal(15, listed.Count);
         Assert.Equal(listed, mapped);
         Assert.All(FilePaths.RawDoors, d => Assert.Equal(DoorProof.Session, d.Proof));
     }
@@ -249,7 +249,7 @@ public class FilesTests
         h.HostFile("host1", "a.txt", "x");
         var page = await h.GetAsync("/files?place=host1");
         Assert.Contains("Changing files on machines is switched off", page.Body);
-        Assert.DoesNotContain("New folder", page.Body);
+        Assert.DoesNotContain("/files/new-folder", page.Body);       // the first state offers no change (the words of the script are in the page and are no offer)
         await h.ProofAsync(h.AdminId);
         var rename = await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", "b.txt"));
         Assert.Contains("switched off", rename.Body);

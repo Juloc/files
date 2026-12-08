@@ -4,9 +4,9 @@ Files is a small self-hosted file explorer: browse, search, upload, download and
 
 ## What it does
 
-- **Browse.** Open folders, see sizes and dates, search your files and the shared folder by name.
-- **Download and preview.** Look at images, read text files, open a PDF, a video or a sound in a tab of your browser, or download any file.
-- **Upload and tidy up.** Upload files of any size, make folders, rename, copy, move and delete. Every change asks you to confirm that it is you. In **My files** and **Shared** you can change things at once; on a machine, changes are off until an administrator switches on "Write files".
+- **Browse like a desktop.** A folder tree on the left (pin the folders you use), clickable path, a table you can sort and resize or tiles, hidden files on request, a filter for the folder, and a right-click menu. Select with the mouse or the keys (Ctrl and Shift, Ctrl+A), rename with F2, delete with Delete, copy and paste with Ctrl+C and Ctrl+V, and drag files onto a folder to move them. On a phone the list has two lines per file and a bar at the bottom for what you selected.
+- **Look at things and edit text.** Images open in a viewer (zoom, fit, 1:1, previous and next). Videos, sounds and PDFs play in your browser. Text files open in an editor with find and replace, undo, line wrapping and a check for JSON. Word and Excel files can be downloaded (a viewer is planned).
+- **Upload and tidy up.** Upload files of any size (drop them on the folder, with progress), make folders, rename, copy, move and delete. Every change asks you to confirm that it is you. In **My files** and **Shared** you can change things at once; on a machine, changes are off until an administrator switches on "Write files".
 - **Long jobs run in the background.** Copying or moving many files shows its progress on a page of its own, and you can cancel it.
 - **A history of your own.** Every change you made and every file you read from a machine as administrator is listed, so you can see what happened.
 - **Private by design.** People sign in with a password and an authenticator app; nobody sees another person's history; no file leaves the folder it is shown in.

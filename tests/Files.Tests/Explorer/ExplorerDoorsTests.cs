@@ -1,0 +1,134 @@
+using System.Net;
+using System.Text.Json;
+using Files.Explorer;
+
+namespace Files.Tests.Explorer;
+
+/// <summary>
+/// The JSON doors of the explorer's script (decision 16): they hold no rule of their own, so what is tested is the guard, that a change still needs the proof and the switch of the services, and (the rule of this family for a new way to read or
+/// write) two people against each other: B never reads, changes, pins or follows what is A's. Everything is made up (SEC-06).
+/// </summary>
+public sealed class ExplorerDoorsTests
+{
+    private static JsonElement J(ExplorerHost.R r) => JsonDocument.Parse(r.Body).RootElement;
+
+    private static string[] Names(ExplorerHost.R r) => J(r).GetProperty("entries").EnumerateArray().Select(e => e.GetProperty("name").GetString()!).ToArray();
+
+    [Fact]
+    public async Task A_folder_is_listed_as_json_and_the_other_person_sees_only_their_own()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "docs/a.txt", "one");
+        h.MineFile(h.AdminId, "b.png", "x");
+        var a = await h.GetAsync("/api/files/list?" + ExplorerHost.Q("mine", "/"), h.Admin);
+        Assert.Equal(HttpStatusCode.OK, a.Status);
+        Assert.Equal(["docs", "b.png"], Names(a));
+        Assert.Equal("directory", J(a).GetProperty("entries")[0].GetProperty("kind").GetString());
+        var b = await h.GetAsync("/api/files/list?" + ExplorerHost.Q("mine", "/"), h.Member);
+        Assert.Empty(Names(b));
+        Assert.NotEqual(HttpStatusCode.OK, (await h.GetAsync("/api/files/list?" + ExplorerHost.Q("mine", "/docs"), h.Member)).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await h.GetAsync("/api/files/text?" + ExplorerHost.Q("mine", "/docs/a.txt"), h.Member)).Status);
+        Assert.Equal("one", J(await h.GetAsync("/api/files/text?" + ExplorerHost.Q("mine", "/docs/a.txt"), h.Admin)).GetProperty("text").GetString());
+        var places = J(await h.GetAsync("/api/files/places", h.Admin));
+        Assert.Equal("mine", places.GetProperty("places")[0].GetProperty("id").GetString());
+    }
+
+    [Fact]
+    public async Task The_doors_refuse_a_stranger_a_post_without_the_header_and_a_change_without_a_proof()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.AnonymousGetAsync("/api/files/list?place=mine&path=%2F")).Status);
+        var body = new { place = "mine", dir = "/", name = "x" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostJsonAsync("/api/files/mkdir", body, withHeader: false)).Status);
+        var needed = await h.PostJsonAsync("/api/files/mkdir", body);
+        Assert.Equal(HttpStatusCode.Forbidden, needed.Status);
+        Assert.Equal("stepup.needed", J(needed).GetProperty("error").GetString());
+        Assert.False(Directory.Exists(Path.Combine(h.Mine(h.AdminId), "x")));
+        Assert.Equal(HttpStatusCode.BadRequest, (await h.PostJsonAsync("/api/files/mkdir", "not an object")).Status);
+    }
+
+    [Fact]
+    public async Task Make_folder_rename_copy_and_delete_work_over_the_doors_and_B_cannot_touch_As_things()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        await h.ProofAsync(h.AdminId);
+        await h.ProofAsync(h.MemberId);
+        h.MineFile(h.AdminId, "f.txt", "data");
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/mkdir", new { place = "mine", dir = "/", name = "box" })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/rename", new { place = "mine", path = "/f.txt", name = "g.txt" })).Status);
+        Assert.True(File.Exists(Path.Combine(h.Mine(h.AdminId), "g.txt")));
+        var copy = await h.PostJsonAsync("/api/files/copy", new { place = "mine", paths = new[] { "/g.txt" }, targetPlace = "mine", targetDir = "/box", move = false });
+        Assert.Equal(HttpStatusCode.OK, copy.Status);
+        var job = J(copy).GetProperty("job").GetString()!;
+        await Wait(h, job, h.Admin);
+        Assert.True(File.Exists(Path.Combine(h.Mine(h.AdminId), "box", "g.txt")));
+
+        // B names A's paths: they are paths in B's own empty folder, so nothing is found and nothing of A's changes
+        Assert.NotEqual(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/rename", new { place = "mine", path = "/g.txt", name = "stolen.txt" }, h.Member)).Status);
+        var del = await h.PostJsonAsync("/api/files/delete", new { place = "mine", paths = new[] { "/g.txt", "/box" }, recursive = true }, h.Member);
+        if (del.Status == HttpStatusCode.OK) await Wait(h, J(del).GetProperty("job").GetString()!, h.Member);
+        Assert.True(File.Exists(Path.Combine(h.Mine(h.AdminId), "g.txt")));
+        Assert.True(File.Exists(Path.Combine(h.Mine(h.AdminId), "box", "g.txt")));
+        // and A's job is not B's to read or cancel
+        Assert.Equal(HttpStatusCode.NotFound, (await h.GetAsync("/api/files/job?id=" + job, h.Member)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await h.PostJsonAsync("/api/files/job-cancel", new { id = job }, h.Member)).Status);
+
+        var gone = await h.PostJsonAsync("/api/files/delete", new { place = "mine", paths = new[] { "/box" }, recursive = true });
+        await Wait(h, J(gone).GetProperty("job").GetString()!, h.Admin);
+        Assert.False(Directory.Exists(Path.Combine(h.Mine(h.AdminId), "box")));
+    }
+
+    private static async Task Wait(ExplorerHost h, string job, string token)
+    {
+        for (var i = 0; i < 100; i++)
+        {
+            var state = J(await h.GetAsync("/api/files/job?id=" + job, token)).GetProperty("state").GetString();
+            if (state != "running" && state != "queued") return;
+            await Task.Delay(50);
+        }
+        Assert.Fail("The job did not end.");
+    }
+
+    [Fact]
+    public async Task Save_overwrites_only_an_existing_file_that_has_not_changed_and_never_another_persons()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        await h.ProofAsync(h.AdminId);
+        await h.ProofAsync(h.MemberId);
+        var file = h.MineFile(h.AdminId, "n.txt", "old");
+        var save = await h.PostJsonAsync("/api/files/save", new { place = "mine", path = "/n.txt", text = "new text ✓", size = 3 });
+        Assert.Equal(HttpStatusCode.OK, save.Status);
+        Assert.Equal("new text ✓", File.ReadAllText(file));
+        Assert.Empty(Directory.GetFiles(h.Mine(h.AdminId), ".files-*"));
+        // the size the editor read is no more the size of the file: somebody changed it meanwhile
+        var stale = await h.PostJsonAsync("/api/files/save", new { place = "mine", path = "/n.txt", text = "again", size = 3 });
+        Assert.Equal("files.changed", J(stale).GetProperty("error").GetString());
+        Assert.Equal("new text ✓", File.ReadAllText(file));
+        // no file is made by a save, and a folder is none
+        Assert.Equal(HttpStatusCode.NotFound, (await h.PostJsonAsync("/api/files/save", new { place = "mine", path = "/missing.txt", text = "x", size = 0 })).Status);
+        Assert.False(File.Exists(Path.Combine(h.Mine(h.AdminId), "missing.txt")));
+        // B names the same path: it is B's own folder, where there is no such file
+        Assert.Equal(HttpStatusCode.NotFound, (await h.PostJsonAsync("/api/files/save", new { place = "mine", path = "/n.txt", text = "hacked", size = 14 }, h.Member)).Status);
+        Assert.Equal("new text ✓", File.ReadAllText(file));
+        // too much text
+        Assert.NotEqual(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/save", new { place = "mine", path = "/n.txt", text = new string('a', 1024 * 1024 + 1), size = 14 })).Status);
+    }
+
+    [Fact]
+    public async Task Pins_are_the_persons_own_and_are_no_access()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/pin", new { place = "mine", path = "/docs", pinned = true })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/pin", new { place = "mine", path = "/docs", pinned = true })).Status);
+        var a = J(await h.GetAsync("/api/files/pins", h.Admin));
+        Assert.Equal(1, a.GetArrayLength());
+        Assert.Equal("/docs", a[0].GetProperty("path").GetString());
+        Assert.Equal(0, J(await h.GetAsync("/api/files/pins", h.Member)).GetArrayLength());
+        // B unpinning the same folder removes nothing of A's
+        await h.PostJsonAsync("/api/files/pin", new { place = "mine", path = "/docs", pinned = false }, h.Member);
+        Assert.Equal(1, J(await h.GetAsync("/api/files/pins", h.Admin)).GetArrayLength());
+        Assert.Equal(HttpStatusCode.BadRequest, (await h.PostJsonAsync("/api/files/pin", new { place = "mine", path = "../x", pinned = true })).Status);
+        await h.PostJsonAsync("/api/files/pin", new { place = "mine", path = "/docs", pinned = false });
+        Assert.Equal(0, J(await h.GetAsync("/api/files/pins", h.Admin)).GetArrayLength());
+    }
+}

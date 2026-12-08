@@ -3,10 +3,11 @@
 ## Done
 
 - Made from base 2.0.0-dev.21 (copy in `base/`, unchanged); the start app's example feature is gone.
+- **The script explorer** (decision 16, 2026-12-08): `/files` is a desktop-style explorer (tree with pins, address bar, table or tiles, menu, keys, drag and drop, upload, viewer `/files/view`, text editor `/files/edit`); the server-written pages stay as the first state without script. JSON doors `ExplorerDoors` over the same services; `SaveText` (new, step-up, history `save`); pins `002_pins.sql`. Left out: Word, Excel and PDF libraries (pending the owner's card), syntax colours (decision 17).
 - The file explorer carried over from JulOS (its step 8): the app's own places (decision 15: My files per person and Shared, both writable), download, preview, upload (raw door and form), make folder, rename, copy, move, delete as jobs, text and image view, history (`files_audit`, `001_files.sql`), settings (`files.write`, `files.max_mb`, `files.preview_mb`), step-up on every change, one-time ticket for root reads. Namespace `Files.Explorer`, code in `Data|Logic|Service|Integrations|Pages/Explorer/`.
 - `/` redirects to `/files` (decision 12); the shared folder is made at the start (decision 11); accent `#141518`.
 - Own storage writable (decision 15): `LocalFiles`/`LocalRoots`, writes in `FileBrowser`, `LocalPlacesTests` (two people, escapes, temp name).
-- Tests: 81 (80 of the explorer, `PageBudgetTests`) green against a throwaway PostgreSQL; `check-app.sh --head` clean.
+- Tests: 91 (`ExplorerDoorsTests`, `ExplorerScriptTests` are new) green against a throwaway PostgreSQL; `check-app.sh --head` clean.
 
 ## Next step
 
@@ -22,7 +23,7 @@ Machines through JulOS. `IHostFiles` is the seam (`NoHostFiles` is registered un
 ## Not verified
 
 - The walkthrough (Docker, pictures at 375/820/1440 px, light and dark) has not run; the seeds `scripts/walkthrough-*` were checked only by the page budget test and by hand.
-- `UploadPage.js` and `JobPage.js` were never run in a browser (as in JulOS).
+- Driven in headless Chromium against a throwaway instance on 2026-12-08: browse, selection, menu, keys, drag, upload, step-up round trip, viewer, editor, phone (375 px); not driven: the question before leaving an unsaved editor (`beforeunload` and `confirm`), a PDF in the viewer, a video, Firefox and Safari, a real touch screen (long press was simulated), the walkthrough pages for `/files/view` and `/files/edit` (they need files, the seed is SQL), dark mode of the desktop. `UploadPage.js` and `JobPage.js` were never run in a browser (as in JulOS).
 - The two own places were not looked at in a browser at 375 px / wide, light and dark by the walkthrough; the walkthrough seed is SQL only, so no file is seeded there and the lists of the own places show the empty state.
 - `O_NOFOLLOW` differs on arm64 (handled by the architecture, never run there); `renameat2` needs glibc 2.28.
 - No real machine, no SFTP: the machine places are tested only with `FakeHostFiles`.
