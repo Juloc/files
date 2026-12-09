@@ -93,6 +93,9 @@ public readonly record struct TableStatus(IComponent Text, string? ActionHref = 
 /// <summary>From which width of its own panel a column shows (a container query, as in 0.x: <c>m</c> 800 px, <c>l</c> 1000 px, <c>xl</c> 1200 px); below 640 px the rows have two lines.</summary>
 public enum ColumnFrom { Always, M, L, Xl }
 
+/// <summary>The width of a column on a wide explorer table (decision 431): <see cref="Auto"/> shares what is left (the title takes 44 % then); <see cref="Narrow"/> 8rem for a short value (a place, a number), <see cref="Medium"/> 12rem for a date and time or a short word. The title column with a width no longer takes 44 %; the columns left on Auto share the rest.</summary>
+public enum ColumnWidth { Auto, Narrow, Medium }
+
 /// <summary>
 /// A column: the key of its header text, and how a row writes its cell. <see cref="Link"/> turns the cell into a link to the row's page; <see cref="From"/> shows the column only from a width on;
 /// <see cref="End"/> aligns numbers to the right; <see cref="PhoneHide"/> keeps a column out of the second line of a phone row; <see cref="OwnLine"/> gives a column a line of its own there. The first column is the title of a phone row, the others its second line.
@@ -109,6 +112,9 @@ public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
 
     /// <summary>The column holds a <see cref="StateTag"/> (<c>StateTag.Write</c>): on a wide table it is as wide as the fixed tag plus the cell's padding, so a tag is never cut by a narrow column (UI-08, decision 429).</summary>
     public bool State { get; init; }
+
+    /// <summary>A fixed width on a wide explorer table (decision 431); the columns left on <see cref="ColumnWidth.Auto"/> share the rest. Also for the first column.</summary>
+    public ColumnWidth Width { get; init; }
 
     /// <summary>The key of this column in the sort (letters, digits, dashes): its header becomes a link that sorts by it (see <see cref="TableSort"/>). Null: not sortable.</summary>
     public string? SortKey { get; init; }
@@ -338,6 +344,7 @@ public sealed class Table<TRow> : IComponent
             if (col.End) h.Class("r"u8);
             if (col.PhoneHide) h.Class("m-hide"u8);
             if (col.State && c > 0) h.Class("c-state"u8);
+            if (col.Width == ColumnWidth.Narrow) h.Class("c-w-n"u8); else if (col.Width == ColumnWidth.Medium) h.Class("c-w-m"u8);
             if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); }
             if (col.SortKey is { } sortKey && Sort is { } sort)
             {
@@ -555,6 +562,7 @@ public sealed class Table<TRow> : IComponent
             h.Open(Tag.Td);
             if (c == 0) h.Class("c-title"u8); else h.Class("c-col"u8);
             if (col.End) h.Class("r"u8);
+            if (c > 0 && col.State) h.Class("c-state"u8);
             // on a two-line row the other columns stand in the second line of the first cell, so their own cells are hidden there
             if (c > 0) h.Class("m-hide"u8);
             if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); }
@@ -624,6 +632,7 @@ public sealed class Table<TRow> : IComponent
             }
             if (!opened) { h.Open(Tag.Div); h.Class("t-sub-m"u8); opened = true; }
             h.Open(Tag.Span);
+            if (columns[c].State) h.Class("c-state"u8);     // the tag keeps its word; the other parts give way (decision 430)
             WriteCell(ref h, columns[c], row, withLink: false);
             h.Close(Tag.Span);
         }

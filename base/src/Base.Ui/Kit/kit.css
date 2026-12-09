@@ -2149,6 +2149,8 @@ b-table { display: block; }
   .t-explorer .table.rich :is(th, td).c-sel { width: 40px; padding: 0 0 0 14px; }
   .t-explorer .table.rich :is(th, td).c-act { width: 92px; padding: 0 8px 0 0; }
   .t-explorer .table.rich :is(th, td).c-active { width: 84px; }
+  .t-explorer .table.rich th.c-w-n { width: 8rem; }     /* Column.Width (decision 431): a fixed width, also for the title; the Auto columns share the rest */
+  .t-explorer .table.rich th.c-w-m { width: 12rem; }
   .t-explorer .table.rich th.c-state { width: calc(9rem + 24px); }     /* a state column (Column.State) is as wide as the fixed tag plus the cell's padding (decision 429) */
   .t-explorer .table.rich td.c-title, .t-explorer .table.rich th.c-title { padding-left: 12px; --t-pad: 12px; }
   .t-explorer .t-name { min-height: 34px; }
@@ -2266,6 +2268,7 @@ b-table { display: block; }
   .t-explorer .table.rich tr.t-row:has(.t-acts .btn.sm:is(.tick, .done)) td.c-act { margin: 0; }
   .t-explorer .t-text, .t-explorer .t-sub-m { overflow-wrap: normal; word-break: normal; hyphens: none; }
   .t-explorer .t-sub-m > span { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .t-explorer .t-sub-m > span.c-state { flex: none; }     /* the state of a phone row is never cut to dots; the other parts shrink first (decision 430) */
   .t-explorer .t-sub-m code, .t-explorer .t-sub-m .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .t-explorer .table.rich tr.t-group { display: flex; align-items: center; margin: var(--s4) var(--s2) 0; padding-inline: var(--s2); }
   .t-explorer .table.rich tr.t-group:first-child { margin-top: 0; }
