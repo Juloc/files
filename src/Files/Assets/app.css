@@ -9,10 +9,5 @@
 /* the script explorer has its own pill (.fx-pill); the page's action pill is for the page without script (D2) */
 body:has(.fx-on) .action-pill { display: none; }
 
-/* stopgap for the base (CODE-07): the base's no-script rule `b-pillsel.pill-sel[hidden] { display: flex }` loses to the kit's global `[hidden] { display: none !important }`, so the bulk actions never show; reported to the base chief (dev.36) */
-@media (scripting: none) {
-  b-pillsel.pill-sel[hidden] { display: flex !important; }
-  .action-pill { flex-wrap: wrap; justify-content: center; }     /* the pill grows to its actions: they were cut at the phone's edge and stuck out of the pill when wide */
-  body:has(.action-pill) .shell-main { padding-bottom: calc(var(--pill-h) + var(--s3) + var(--s5) + 140px + env(safe-area-inset-bottom)); }     /* room for the taller pill */
-  .action-pill b-pillsel.pill-sel { flex-wrap: wrap; justify-content: center; }
-}
+/* stopgap for the base (CODE-07): `.badge.fixed` is 13em but also `max-width: 100%` of its cell, and the history's table (table-layout fixed) gives the Result column only about 124 px, so "Fehlgeschlagen" is still clipped; the column is widened (dev.37) */
+@container t-table (min-width: 640px) { .t-explorer .table.rich:has(.badge.fixed) th:nth-child(5) { width: 14em; } .t-explorer .table.rich:has(.badge.fixed) th.c-title { width: 24%; } }

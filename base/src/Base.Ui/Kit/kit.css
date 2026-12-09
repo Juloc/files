@@ -4001,14 +4001,14 @@ a.mg-day:focus-visible { outline: none; box-shadow: var(--ring); }
 .cat-demo .area-list { display: flex; }
 
 /* the action pill (ActionBar.Pill): a round soft box at the bottom centre of the content, every action in it; the folded pill of a wide screen stands there too */
-.action-pill { gap: var(--s1); padding: 6px; background: color-mix(in oklab, var(--surface) 97%, transparent); box-shadow: var(--shadow-float); }     /* nearly solid: a row behind it must not show through the words */
+.action-pill { flex-wrap: wrap; justify-content: center; gap: var(--s1); padding: 6px; background: color-mix(in oklab, var(--surface) 97%, transparent); box-shadow: var(--shadow-float); }     /* nearly solid: a row behind it must not show through the words */
 .action-pill .btn { min-height: 46px; border-radius: var(--r-btn); }
 .action-pill .btn.ghost, .action-pill .btn.quiet { border-color: transparent; }
-b-pillsel.pill-sel { display: flex; align-items: center; gap: var(--s1); }
+b-pillsel.pill-sel { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: var(--s1); min-width: 0; }     /* more actions than room: the pill wraps to a second row, never cut or sticking out (UI-06) */
 b-pillsel.pill-sel[hidden] { display: none; }
 /* without script the pill shows the bulk actions beside its own, no count and no clear button (UI-25); the table's buttons under it are hidden then */
 @media (scripting: none) {
-  b-pillsel.pill-sel[hidden] { display: flex; }
+  b-pillsel.pill-sel[hidden] { display: flex !important; }     /* must beat the kit's global [hidden] { display: none !important } */
   b-pillsel.pill-sel .pill-sel-count, b-pillsel.pill-sel .pill-sel-clear { display: none; }
   :root:has(b-pillsel .btn:not(.pill-sel-clear)) .bulk-actions { display: none; }
 }
@@ -4028,7 +4028,7 @@ b-pillsel.pill-sel[hidden] { display: none; }
 
 /* a tag has an icon of its kind (the colour is never the only sign, KIT-05); .fixed gives every tag of a column one width */
 .badge > .icon { width: 14px; height: 14px; flex: none; stroke-width: 2; }
-.badge.fixed { box-sizing: border-box; width: 11em; max-width: 100%; justify-content: center; overflow: hidden; }     /* one width wide enough for the longest word of a state column ("Fehlgeschlagen"); a longer word is cut, never wrapped, never wider (UI-06, UI-08) */
+.badge.fixed { box-sizing: border-box; width: 13em; max-width: 100%; justify-content: center; overflow: hidden; }     /* one width wide enough for the longest word of a state column ("Fehlgeschlagen"); a longer word is cut, never wrapped, never wider (UI-06, UI-08) */
 @container t-table (max-width: 799px) { .t-sub-m .badge.fixed { width: auto; } }     /* the second line of a phone row is plain text: no room kept for a column */
 
 /* ---------- the variants of cards and lists (COLOR-01, decision 387) ----------
