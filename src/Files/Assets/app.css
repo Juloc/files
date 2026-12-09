@@ -9,5 +9,6 @@
 /* the script explorer has its own pill (.fx-pill); the page's action pill is for the page without script (D2) */
 body:has(.fx-on) .action-pill { display: none; }
 
-/* stopgap for the base (CODE-07): `.badge.fixed` is 13em but also `max-width: 100%` of its cell, and the history's table (table-layout fixed) gives the Result column only about 124 px, so "Fehlgeschlagen" is still clipped; the column is widened (dev.37) */
-@container t-table (min-width: 640px) { .t-explorer .table.rich:has(.badge.fixed) th:nth-child(5) { width: 14em; } .t-explorer .table.rich:has(.badge.fixed) th.c-title { width: 24%; } }
+
+/* the history's first column is the time (the base gives the first column the rest of the row), so it keeps only what a date needs and the path gets the room */
+@container t-table (min-width: 640px) { .t-explorer .table.rich:has(.c-state) th.c-title { width: 12em; } }

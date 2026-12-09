@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Synced to base 2.0.0-dev.38 (decision 429): the history's Result column is a state column of the base, so the last stopgap in `app.css` is gone (decision 21).
 - Synced to base 2.0.0-dev.37 (decision 428): the base shows the pill's bulk actions without script and wraps the pill, and fixed tags are 13em, so the pill stopgap in `app.css` is gone; only the history's widened Result column stays (see decision 20).
 - Synced to base 2.0.0-dev.36 (decision 427): the base now carries the icon beside a name in a table link, fixed-width tags (11em) and the bulk actions inside the action pill without script, so the app's stopgaps for the icon and the tag (and the widened history columns) are gone; a small one for the no-script pill stays, see decision 19.
 - Synced to base 2.0.0-dev.35 (the owner's UI rules): the settings swap the side menu and put "back" at its top, the explorer's list without script, the search results and the history are the base's `Table.Explorer` (34 px rows, zebra, no lines). `FilePaths` is now `ExplorerPaths` (the base has its own `FilePaths`); the app's texts that the base also has carry `#! override`; the two package versions of the base's thumbnails stand in `Directory.Packages.props`. The row-height stopgap in `app.css` is gone.
