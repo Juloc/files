@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- **The viewer shows PDF, Word, Excel and csv** like the old JulOS explorer (decision 23): a PDF is drawn page by page with zoom (pdf.js), a Word file (.docx) as pages (docx-preview), a spreadsheet (.xlsx) or .csv as a table with a tab per sheet (read-excel-file). The libraries are copied into `src/Files/Vendor/` and load only when such a file is opened. The viewer page declares `StyleNonce` for the Word view.
 - Synced to base 2.0.0-dev.39 (decisions 430, 431): the history's state stays whole on the phone, and its columns use the base's widths (decision 22).
 - Synced to base 2.0.0-dev.38 (decision 429): the history's Result column is a state column of the base, so the last stopgap in `app.css` is gone (decision 21).
 - Synced to base 2.0.0-dev.37 (decision 428): the base shows the pill's bulk actions without script and wraps the pill, and fixed tags are 13em, so the pill stopgap in `app.css` is gone; only the history's widened Result column stays (see decision 20).

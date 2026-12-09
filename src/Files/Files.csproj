@@ -14,6 +14,8 @@
     <EmbeddedResource Include="Assets\app.css" LogicalName="assets/app.css" />
     <!-- the files beside a page or a part of the app (Pages/Explorer/JobPage.js, UploadPage.js): found by the name of the class and linked exactly when that page is shown (design 5.2) -->
     <EmbeddedResource Include="Pages\**\*.css;Pages\**\*.js" LogicalName="assets/p/%(Filename)%(Extension)" />
+    <!-- the browser libraries of someone else, vendored (base decision 420, CODE-06, SEC-02; their versions and sources: Vendor/<library>/VERSION) -->
+    <EmbeddedResource Include="Vendor\**\*.js;Vendor\**\*.css;Vendor\**\*.woff2" LogicalName="assets/v/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\base\src\Base.Ui\Base.Ui.csproj" />

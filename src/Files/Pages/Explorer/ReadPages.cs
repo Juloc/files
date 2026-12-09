@@ -41,10 +41,12 @@ internal sealed class TextBlock(string text) : IComponent
 }
 
 /// <summary>
-/// Look at a file in the browser: an image is drawn from the preview door; a video, a sound or a PDF is opened at the preview address in a tab of its own, where the browser's own player or reader shows it (the old JulOS carried a viewer made of vendored
-/// libraries; the new one has no package and no build step, decision 10). The door sends only the fixed list of types, with a type of its own choosing and a strict policy (<see cref="FilePreview"/>); it is no way to run a file as a page.
+/// Look at a file in the browser: an image, a PDF, a Word file (.docx), a spreadsheet (.xlsx, .csv), a video or a sound. Without script the page is a link to the preview address; with script ViewPage.js shows the file: an image is drawn,
+/// a PDF is drawn by pdf.js, a Word file by docx-preview, a spreadsheet by read-excel-file (vendored libraries, decision 23, loaded only when such a file is opened), video and sound play in the browser's own player. The door sends only
+/// the fixed list of types, with a type of its own choosing and a strict policy (<see cref="FilePreview"/>); it is no way to run a file as a page. <c>StyleNonce</c> is for the Word view: docx-preview's styles are made as a <c>&lt;style&gt;</c> element
+/// by the script (SEC-02, decision 420).
 /// </summary>
-[Page(FileLinks.Root + "/view", Permissions.Session, Workspace = Workspace.Files, MaxBody = 4096)]
+[Page(FileLinks.Root + "/view", Permissions.Session, Workspace = Workspace.Files, MaxBody = 4096, StyleNonce = true)]
 [Budget(Calls = 3, Trips = 3, Kb = 100)]
 public sealed class ViewPage(ReadEntry read) : Page
 {
@@ -86,7 +88,9 @@ internal sealed class VwRoot(string place, string path, string name, string kind
     private static readonly string[] Keys =
     [
         "files.vw.back", "files.vw.prev", "files.vw.next", "files.vw.zoom_in", "files.vw.zoom_out", "files.vw.fit", "files.vw.actual", "files.vw.download", "files.vw.open_tab", "files.vw.n_of", "files.vw.broken",
-        "files.vw.no_pdf", "files.vw.audio_label", "files.vw.video_label", "files.vw.zoom",
+        "files.vw.audio_label", "files.vw.video_label", "files.vw.zoom",
+        "files.vw.loading", "files.vw.fit_width", "files.vw.page_prev", "files.vw.page_next", "files.vw.page", "files.vw.pdf_failed", "files.vw.pdf_password", "files.vw.docx_failed", "files.vw.xlsx_failed",
+        "files.vw.unpacked", "files.vw.zip_invalid", "files.vw.sheets", "files.vw.sheet_info", "files.vw.sheet_cut", "files.vw.sheet_empty",
     ];
 
     public void Write(ref Html h)

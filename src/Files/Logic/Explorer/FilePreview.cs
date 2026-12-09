@@ -29,7 +29,7 @@ public static class FilePreview
         ("mp4", PreviewKind.Video, "video/mp4"), ("webm", PreviewKind.Video, "video/webm"),
         ("mp3", PreviewKind.Audio, "audio/mpeg"), ("ogg", PreviewKind.Audio, "audio/ogg"), ("wav", PreviewKind.Audio, "audio/wav"), ("flac", PreviewKind.Audio, "audio/flac"), ("m4a", PreviewKind.Audio, "audio/mp4"),
         ("pdf", PreviewKind.Pdf, "application/pdf"),
-        // Word, Excel and csv are shown by a script of the page from a fetch (not ported yet, decision 9): the server delivers them as an unknown type, never as a document
+        // Word, Excel and csv are shown by the script of the viewer from a fetch (vendored libraries, decision 23): the server delivers them as an unknown type, never as a document
         ("docx", PreviewKind.Word, "application/octet-stream"), ("xlsx", PreviewKind.Sheet, "application/octet-stream"), ("csv", PreviewKind.Sheet, "application/octet-stream"));
 
     private static Dictionary<string, PreviewType> Build(params (string Ext, PreviewKind Kind, string Type)[] all) => all.ToDictionary(t => t.Ext, t => new PreviewType(t.Ext, t.Kind, t.Type), StringComparer.Ordinal);
