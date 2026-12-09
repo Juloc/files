@@ -131,4 +131,35 @@ public sealed class ExplorerDoorsTests
         await h.PostJsonAsync("/api/files/pin", new { place = "mine", path = "/docs", pinned = false });
         Assert.Equal(0, J(await h.GetAsync("/api/files/pins", h.Admin)).GetArrayLength());
     }
+
+    [Fact]
+    public async Task The_start_page_lists_every_place_as_a_drive_and_the_recent_files_of_the_person_only()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        // a recent file is a note of the person's own; the same path of the other person is another row
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/opened", new { place = "mine", path = "/docs/a.txt" })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/opened", new { place = "shared", path = "/b.txt" })).Status);
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/opened", new { place = "mine", path = "/docs/a.txt" })).Status);     // again: one line, newest first
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/opened", new { place = "mine", path = "/secret.txt" }, h.Member)).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await h.PostJsonAsync("/api/files/opened", new { place = "mine", path = "../x" })).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await h.PostJsonAsync("/api/files/opened", new { place = "mine", path = "/" })).Status);
+
+        var a = J(await h.GetAsync("/api/files/start", h.Admin));
+        var recent = a.GetProperty("recent");
+        Assert.Equal(2, recent.GetArrayLength());
+        Assert.Equal("/docs/a.txt", recent[0].GetProperty("path").GetString());
+        Assert.Equal("/b.txt", recent[1].GetProperty("path").GetString());
+        var b = J(await h.GetAsync("/api/files/start", h.Member)).GetProperty("recent");
+        Assert.Equal(1, b.GetArrayLength());
+        Assert.Equal("/secret.txt", b[0].GetProperty("path").GetString());
+
+        // one drive per place: the own ones carry the disk of the data folder, a machine only what it gives
+        var drives = a.GetProperty("drives").EnumerateArray().ToDictionary(d => d.GetProperty("place").GetString()!);
+        Assert.Equal(2 + FakeHostFiles.Names.Length, drives.Count);
+        Assert.True(drives["mine"].GetProperty("totalBytes").GetInt64() > 0);
+        Assert.True(drives["shared"].GetProperty("freeBytes").GetInt64() >= 0);
+        Assert.Equal(8_000_000_000_000, drives["host1"].GetProperty("totalBytes").GetInt64());
+        Assert.Equal("2 drives, made up", drives["host1"].GetProperty("line").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, drives["host2"].GetProperty("totalBytes").ValueKind);
+    }
 }

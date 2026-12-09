@@ -1,6 +1,6 @@
-// FilesPage.js: the scripted file explorer (decision 16; PAGE-01 names the file explorer as a workspace that is script by nature). The server writes the first state, the whole explorer as plain
-// pages and forms; this script takes the page over when it runs: a folder tree, address bar, a table or tiles, a selection, a context menu, keys, drag and drop, upload with progress, and the
-// jobs of copy, move and delete. Every change goes through the JSON doors of ExplorerDoors, which ask the same services as the pages (step-up, the switch, the history, the limits are theirs).
+// FilesPage.js: the scripted file explorer (decisions 16 and 24; PAGE-01 names the file explorer as a workspace that is script by nature). The server writes the first state, the whole explorer as plain
+// pages and forms; this script takes the page over when it runs and builds the explorer of UI rules E2 to E5: tabs, a command bar, the address bar, a navigation pane, the details view, a details pane,
+// a status bar and the start page, with the action pill and bottom sheet on a phone. Selection, context menu, keys, drag and drop, upload with progress and the jobs of copy, move and delete are as before. Every change goes through the JSON doors of ExplorerDoors, which ask the same services as the pages (step-up, the switch, the history, the limits are theirs).
 // Plain module, no library (CODE-06). No markup is ever made from text (SEC-05): nodes are built with createElement and textContent only. Words come from data-t-* attributes the server wrote (I18N-01).
 (() => {
   const root = document.getElementById('fx');
@@ -63,19 +63,26 @@
   const kindOf = (e) => (e.openable ? 'folder' : IMAGE.has(extOf(e.name)) ? 'image' : MEDIA.has(extOf(e.name)) ? 'media' : TEXTY.has(extOf(e.name)) ? 'text' : 'file');
 
   // ---------- state ----------
+  // a tab is a place and a path, or the start page (place ''): they live in this browser only (decision 24), each with its own back and forward stacks
+  const START = { place: '', path: '' };
+  const isStart = (l) => !l.place;
+  const savedTabs = (() => { try { return JSON.parse(pref('tabs', 'null')); } catch { return null; } })();
   const S = {
-    places: [], write: false, place: '', path: '/', entries: [], writable: false, truncated: false,
+    places: [], write: false, place: '', path: '/', entries: [], writable: false, truncated: false, previewMb: 0,
     sel: new Set(), anchor: -1, cursor: -1, rows: [],
     sort: { key: pref('sort', 'name'), dir: Number(pref('dir', '1')) },
-    filter: '', view: pref('view', 'list'), comfy: pref('comfy', '0') === '1', hidden: pref('hidden', '0') === '1',
-    clip: null, pins: [], nav: { i: 0, max: 0 }, loading: 0,
+    filter: '', view: pref('view', 'list'), comfy: pref('comfy', '0') === '1', hidden: pref('hidden', '0') === '1', details: pref('details', '0') === '1',
+    favOpen: pref('fav', '1') === '1', searching: false, sheet: false,
+    clip: null, pins: [], loading: 0,
+    tabs: [], tab: 0, startData: null,
     expanded: new Set(), kids: new Map(),        // the tree: open nodes and the folders each has loaded
-    cols: JSON.parse(pref('cols', '{"mod":160,"type":110,"size":84}')),
+    cols: JSON.parse(pref('cols', '{"mod":160,"type":130,"size":96}')),
     touch: matchMedia('(hover: none)').matches,
   };
   const phone = () => matchMedia('(max-width: 720px)').matches;
   const placeName = (id) => { const p = S.places.find((x) => x.id === id); return p ? (p.key ? t(p.key) : p.name) : id; };
-  const canWrite = () => S.writable;
+  const canWrite = () => S.writable && !atStart();
+  const atStart = () => isStart(S.tabs[S.tab] ?? START);
 
   // ---------- the doors ----------
   async function api(path, body) {
@@ -104,39 +111,63 @@
   };
 
   // ---------- parts of the page ----------
-  const view = el('div', { class: 'fx-view' });
   const treeBox = el('nav', { class: 'fx-tree', 'aria-label': t('files.fx.tree') });
   const listBox = el('div', { class: 'fx-list', tabindex: '0', role: 'grid', 'aria-label': t('files.fx.list'), 'aria-multiselectable': 'true' });
   const headBox = el('div', { class: 'fx-thead', role: 'row' });
   const bodyBox = el('div', { class: 'fx-tbody' });
+  const startBox = el('div', { class: 'fx-start' });
+  const detailsBox = el('aside', { class: 'fx-details', 'aria-label': t('files.fx.details'), hidden: true });
   const status = el('div', { class: 'fx-status', role: 'status' });
   const crumbs = el('div', { class: 'fx-crumbs' });
+  const tabsRow = el('div', { class: 'fx-tabs', role: 'tablist', 'aria-label': t('files.fx.tabs_title') });
   const toasts = el('div', { class: 'fx-toasts', 'aria-live': 'polite' });
   const pill = el('div', { class: 'fx-pill', hidden: true });
-  const placeSel = el('select', { class: 'fx-places input', 'aria-label': t('files.fx.places'), onchange: () => go(placeSel.value, '/') });
-  const filterIn = el('input', { type: 'search', class: 'input fx-filter', placeholder: t('files.fx.filter'), 'aria-label': t('files.fx.filter'), autocomplete: 'off',
+  const filterIn = el('input', { type: 'search', class: 'fx-filter', 'aria-label': t('files.fx.filter'), autocomplete: 'off',
     oninput: () => { S.filter = filterIn.value.trim().toLowerCase(); renderList(); } });
   const fileIn = el('input', { type: 'file', multiple: true, hidden: true, onchange: () => { upload([...fileIn.files]); fileIn.value = ''; } });
-  const bBack = btn('left', t('files.fx.back'), () => history.back());
-  const bFwd = btn('right', t('files.fx.forward'), () => history.forward());
-  const bUp = btn('up', t('files.fx.up'), () => S.path !== '/' && go(S.place, parentOf(S.path)));
-  const bRefresh = btn('refresh', t('files.fx.refresh'), () => reload());
-  const bView = btn('grid', t('files.fx.view_tiles'), () => { S.view = S.view === 'list' ? 'tiles' : 'list'; setPref('view', S.view); paintChrome(); renderList(); });
-  const bComfy = btn('menu', t('files.fx.comfy'), () => { S.comfy = !S.comfy; setPref('comfy', S.comfy ? '1' : '0'); paintChrome(); }, 'fx-comfybtn');
-  const bHidden = btn('eye-off', t('files.fx.hidden_show'), () => { S.hidden = !S.hidden; setPref('hidden', S.hidden ? '1' : '0'); paintChrome(); renderList(); });
-  const bNew = btn('plus', t('files.fx.new'), (ev) => openMenu(newItems(), ev.currentTarget.getBoundingClientRect().left, ev.currentTarget.getBoundingClientRect().bottom + 4, ev.currentTarget));
-  const bUpload = btn('upload', t('files.fx.upload'), () => fileIn.click());
-  const bHistory = el('a', { class: 'btn ghost icon-only', href: '/files/history', title: t('files.fx.history'), 'aria-label': t('files.fx.history') }, icon('clock'));
-  const bonus = ADMIN ? el('a', { class: 'btn ghost icon-only fx-admin', href: '/files/settings', title: t('files.fx.settings'), 'aria-label': t('files.fx.settings') }, icon('sliders')) : null;
-  const sortChips = el('div', { class: 'fx-chips', role: 'group', 'aria-label': t('files.fx.sort') });
+  const tbtn = (ic, label, onclick, cls = '', after = null) => el('button', { type: 'button', class: `btn ${cls}`.trim(), onclick }, icon(ic), el('span', { text: label }), after);
+  const menuAt = (ev, items) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(items, r.left, r.bottom + 4, ev.currentTarget); };
 
-  const bar = el('div', { class: 'fx-bar' },
-    el('div', { class: 'fx-nav' }, bBack, bFwd, bUp, bRefresh), placeSel, crumbs,
-    el('div', { class: 'fx-tools' }, filterIn, bView, bComfy, bHidden, bNew, bUpload, bHistory, bonus));
+  const bBack = btn('left', t('files.fx.back'), () => navBack());
+  const bFwd = btn('right', t('files.fx.forward'), () => navForward());
+  const bUp = btn('up', t('files.fx.up'), () => goUp());
+  const bRefresh = btn('refresh', t('files.fx.refresh'), () => reload(), 'fx-refresh');
+  const tabChip = el('button', { type: 'button', class: 'fx-tabchip', onclick: () => tabsSheet() });
+  const cNew = tbtn('plus', t('files.fx.new'), (ev) => menuAt(ev, newItems()), 'go', icon('down', 'fx-caret'));
+  const cUpload = tbtn('upload', t('files.fx.upload'), () => fileIn.click());
+  const cCut = btn('arrows', t('files.fx.cut'), () => clipSet('cut'));
+  const cCopy = btn('copy', t('files.fx.copy'), () => clipSet('copy'));
+  const cPaste = btn('inbox', t('files.fx.paste'), () => paste(S.path));
+  const cRename = btn('edit', t('files.fx.rename'), () => rename(chosen()[0]));
+  const cDelete = btn('trash', t('files.fx.delete'), () => remove(chosen()));
+  const cSort = tbtn('filter', t('files.fx.sort_menu'), (ev) => menuAt(ev, sortItems()), 'ghost', icon('down', 'fx-caret'));
+  const cView = tbtn('list', t('files.fx.view_menu'), (ev) => menuAt(ev, viewItems()), 'ghost', icon('down', 'fx-caret'));
+  const cDetails = tbtn('info', t('files.fx.details'), () => toggleDetails(), 'ghost');
+  const gap = () => el('span', { class: 'fx-cmd-sep', 'aria-hidden': 'true' });
+  const cmd = el('div', { class: 'fx-cmd', role: 'toolbar' }, cNew, cUpload, gap(), cCut, cCopy, cPaste, cRename, cDelete, gap(), cSort, cView, el('span', { class: 'fx-grow' }), cDetails);
+  const addrRow = el('div', { class: 'fx-addrrow' },
+    el('div', { class: 'fx-nav' }, bBack, bFwd, bUp), el('div', { class: 'fx-addrbox' }, crumbs, bRefresh), tabChip,
+    el('label', { class: 'fx-search' }, icon('search'), filterIn));
+
+  // the phone's top bar (E3, E4): back, the name of the place, search and the menu; a selection turns it into "N selected" with its size
+  const pLeft = btn('left', t('files.fx.back'), () => (S.sel.size ? clearSel() : goUp()), 'fx-pleft');
+  const pOver = el('span', { class: 'fx-pover', text: t('files.fx.tab_start') });
+  const pName = el('span', { class: 'fx-pname' });
+  const pSearch = btn('search', t('files.fx.search_start'), () => { S.searching = !S.searching; root.classList.toggle('fx-searching', S.searching); if (S.searching) filterIn.focus(); else { filterIn.value = ''; S.filter = ''; renderList(); } }, 'fx-psearch');
+  const pMore = btn('more', t('files.fx.more'), (ev) => menuAt(ev, S.sel.size ? entryItems() : phoneItems()));
+  const ptop = el('div', { class: 'fx-ptop' }, pLeft, el('div', { class: 'fx-ptitle' }, pOver, pName), pSearch, pMore);
+  const pSort = el('button', { type: 'button', class: 'fx-psort', onclick: (ev) => menuAt(ev, sortItems()) });
+  const pView = btn('grid', t('files.fx.view_tiles'), () => setView(S.view === 'list' ? 'tiles' : 'list'));
+  const pmeta = el('div', { class: 'fx-pmeta' }, pSort, pView);
+  const bList = btn('list', t('files.fx.view_list'), () => setView('list'));
+  const bTiles = btn('grid', t('files.fx.view_tiles'), () => setView('tiles'));
+  const mainBox = el('div', { class: 'fx-main' }, listBox, startBox);
+
   headBox.append(
+    el('div', { class: 'fx-th fx-c-chk', role: 'columnheader', onclick: () => selectAll() }, el('span', { class: 'fx-check', title: t('files.fx.select_all') }, icon('check'))),
     headCell('name', t('files.fx.col_name')), headCell('mod', t('files.fx.col_mod')), headCell('type', t('files.fx.col_type')), headCell('size', t('files.fx.col_size')));
   listBox.append(headBox, bodyBox);
-  view.append(bar, sortChips, el('div', { class: 'fx-body' }, treeBox, el('div', { class: 'fx-main' }, listBox)), status);
+  const view = el('div', { class: 'fx-view' }, tabsRow, ptop, cmd, addrRow, pmeta, el('div', { class: 'fx-body' }, treeBox, mainBox, detailsBox), status);
   root.replaceChildren(view, fileIn, toasts, pill);
   root.classList.add('fx-on');
 
@@ -164,25 +195,108 @@
     listBox.style.setProperty('--c-size', S.cols.size + 'px');
   }
 
-  function sortBy(key) {
-    S.sort = S.sort.key === key ? { key, dir: -S.sort.dir } : { key, dir: 1 };
+  function sortBy(key, dir) {
+    S.sort = dir ? { key, dir } : S.sort.key === key ? { key, dir: -S.sort.dir } : { key, dir: 1 };
     setPref('sort', S.sort.key); setPref('dir', String(S.sort.dir));
     renderList();
   }
+  function setView(v) { S.view = v; setPref('view', v); paintChrome(); renderList(); }
+  function toggleDetails() {
+    if (phone()) S.sheet = !S.sheet; else { S.details = !S.details; setPref('details', S.details ? '1' : '0'); }
+    paintChrome(); paintDetails();
+  }
+  const sortItems = () => [
+    ...['name', 'mod', 'type', 'size'].map((k) => ({ label: t('files.fx.col_' + k), checked: S.sort.key === k, run: () => sortBy(k, S.sort.dir) })),
+    { sep: true },
+    { label: t('files.fx.sort_asc'), checked: S.sort.dir > 0, run: () => sortBy(S.sort.key, 1) },
+    { label: t('files.fx.sort_desc'), checked: S.sort.dir < 0, run: () => sortBy(S.sort.key, -1) },
+  ];
+  const viewItems = () => [
+    { label: t('files.fx.view_as_list'), checked: S.view === 'list', run: () => setView('list') },
+    { label: t('files.fx.view_as_tiles'), checked: S.view === 'tiles', run: () => setView('tiles') },
+    { sep: true },
+    { label: t('files.fx.comfy'), checked: S.comfy, run: () => { S.comfy = !S.comfy; setPref('comfy', S.comfy ? '1' : '0'); paintChrome(); } },
+    { label: t('files.fx.hidden_show'), checked: S.hidden, run: () => { S.hidden = !S.hidden; setPref('hidden', S.hidden ? '1' : '0'); renderList(); } },
+  ];
+  const phoneItems = () => [
+    ...newItems(), { sep: true }, ...sortItems(), { sep: true }, ...viewItems(), { sep: true },
+    { label: t('files.fx.details'), icon: 'info', disabled: atStart(), run: () => { S.sheet = true; paintChrome(); paintDetails(); } },
+    { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
+    { label: t('files.fx.history'), icon: 'clock', run: () => location.assign('/files/history') },
+    ...(ADMIN ? [{ label: t('files.fx.settings'), icon: 'sliders', run: () => location.assign('/files/settings') }] : []),
+  ];
 
   function paintChrome() {
+    const start = atStart(), tab = S.tabs[S.tab];
     root.classList.toggle('fx-comfy', S.comfy);
     root.classList.toggle('fx-tiles', S.view === 'tiles');
-    bView.title = bView.ariaLabel = S.view === 'list' ? t('files.fx.view_tiles') : t('files.fx.view_list');
-    bView.replaceChildren(icon(S.view === 'list' ? 'grid' : 'list'));
-    bHidden.replaceChildren(icon(S.hidden ? 'eye' : 'eye-off'));
-    bHidden.title = bHidden.ariaLabel = S.hidden ? t('files.fx.hidden_hide') : t('files.fx.hidden_show');
-    bHidden.setAttribute('aria-pressed', String(S.hidden));
-    bComfy.setAttribute('aria-pressed', String(S.comfy));
-    bUpload.hidden = bNew.hidden = !canWrite();
-    bBack.disabled = S.nav.i <= 0;
-    bFwd.disabled = S.nav.i >= S.nav.max;
-    bUp.disabled = S.path === '/';
+    root.classList.toggle('fx-at-start', start);
+    root.classList.toggle('fx-det-on', S.details && !start);
+    root.classList.toggle('fx-sheet-on', S.sheet && !start);
+    pView.replaceChildren(icon(S.view === 'list' ? 'grid' : 'list'));
+    pView.title = pView.ariaLabel = S.view === 'list' ? t('files.fx.view_tiles') : t('files.fx.view_list');
+    bList.setAttribute('aria-pressed', String(S.view === 'list'));
+    bTiles.setAttribute('aria-pressed', String(S.view === 'tiles'));
+    cDetails.setAttribute('aria-pressed', String(S.details));
+    cNew.disabled = cUpload.disabled = !canWrite();
+    cPaste.disabled = !canWrite() || !S.clip;
+    cSort.disabled = cView.disabled = start;
+    bBack.disabled = !tab?.back.length;
+    bFwd.disabled = !tab?.fwd.length;
+    bUp.disabled = start;
+    bRefresh.disabled = false;
+    filterIn.disabled = start;
+    filterIn.placeholder = start ? t('files.fx.search_start') : t('files.fx.search_in', nameOf(S.path) || placeName(S.place));
+    tabChip.replaceChildren(icon('copy'), el('span', { text: S.tabs.length === 1 ? t('files.fx.tab_one') : t('files.fx.tabs_n', S.tabs.length) }));
+    pLeft.hidden = start && !S.sel.size;
+  }
+
+  // ---------- tabs (E2): only here, in this browser ----------
+  const tabTitle = (tab) => (isStart(tab) ? t('files.fx.tab_start') : nameOf(tab.path) || placeName(tab.place));
+  const mkTab = (loc) => ({ place: loc.place || '', path: loc.path || '', back: [], fwd: [] });
+  const persistTabs = () => setPref('tabs', JSON.stringify({ i: S.tab, tabs: S.tabs.map(({ place, path }) => ({ place, path })) }));
+
+  function renderTabs() {
+    const items = S.tabs.map((tab, i) => {
+      const on = i === S.tab, name = tabTitle(tab);
+      const x = el('button', { type: 'button', class: 'fx-tab-x', tabindex: '-1', title: t('files.fx.tab_close'), 'aria-label': t('files.fx.tab_close'), onclick: (ev) => { ev.stopPropagation(); closeTab(i); } }, icon('x'));
+      const n = el('div', { class: 'fx-tab' + (on ? ' on' : ''), role: 'tab', 'aria-selected': String(on), tabindex: on ? '0' : '-1', title: name }, icon(isStart(tab) ? 'home' : 'folder'), el('span', { class: 'fx-tab-name', text: name }), x);
+      n.addEventListener('click', () => switchTab(i));
+      n.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); closeTab(i); } });
+      n.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); switchTab(i); } });
+      return n;
+    });
+    tabsRow.replaceChildren(...items, btn('plus', t('files.fx.tab_new'), () => newTab(START), 'fx-tab-add'));
+  }
+  async function newTab(loc, { background = false } = {}) {
+    S.tabs.push(mkTab(loc));
+    if (background) { persistTabs(); renderTabs(); paintChrome(); return; }
+    S.tab = S.tabs.length - 1;
+    await go(loc.place, loc.path, { push: false });
+  }
+  async function switchTab(i) {
+    if (i === S.tab || !S.tabs[i]) return;
+    S.tab = i;
+    const tab = S.tabs[i];
+    await go(tab.place, tab.path || '/', { push: false });
+  }
+  async function closeTab(i) {
+    S.tabs.splice(i, 1);
+    if (!S.tabs.length) S.tabs.push(mkTab(START));
+    if (i < S.tab) S.tab--;
+    else if (i === S.tab) { S.tab = Math.min(S.tab, S.tabs.length - 1); const tab = S.tabs[S.tab]; await go(tab.place, tab.path || '/', { push: false }); return; }
+    persistTabs(); renderTabs(); paintChrome();
+  }
+  /** The phone's list of tabs: a sheet, since there is no row of tabs on a small screen. */
+  function tabsSheet() {
+    const dlg = el('dialog', { class: 'fx-dialog fx-tabsheet', 'aria-label': t('files.fx.tabs_title') });
+    const list = el('div', { class: 'fx-tabsheet-list' }, S.tabs.map((tab, i) => el('div', { class: 'fx-tabsheet-row' + (i === S.tab ? ' on' : '') },
+      el('button', { type: 'button', class: 'fx-tabsheet-go', onclick: () => { dlg.close(); switchTab(i); } }, icon(isStart(tab) ? 'home' : 'folder'), el('span', { text: tabTitle(tab) })),
+      btn('x', t('files.fx.tab_close'), () => { dlg.close(); closeTab(i); }))));
+    dlg.append(el('h2', { text: t('files.fx.tabs_title') }), list,
+      el('div', { class: 'fx-dlg-actions' }, tbtn('plus', t('files.fx.tab_new'), () => { dlg.close(); newTab(START); }), el('button', { type: 'button', class: 'btn ghost', text: t('files.fx.close'), onclick: () => dlg.close() })));
+    dlg.addEventListener('close', () => dlg.remove());
+    root.append(dlg); dlg.showModal();
   }
 
   // ---------- toasts and dialogs ----------
@@ -230,20 +344,29 @@
     });
   }
 
-  // ---------- loading ----------
+  // ---------- loading and moving about ----------
   let loadToken = 0;
+  /** Opens a place and a folder in the ACTIVE tab (an empty place is the start page). A move is remembered for the tab's back button unless it is the back or forward itself. */
   async function go(place, path, { push = true } = {}) {
-    const token = ++loadToken;
+    const tab = S.tabs[S.tab], token = ++loadToken;
+    if (!place) {
+      if (push && !isStart(tab)) { tab.back.push({ place: tab.place, path: tab.path }); tab.fwd.length = 0; }
+      tab.place = tab.path = ''; S.place = ''; S.path = '/';
+      S.sel.clear(); S.anchor = S.cursor = -1; filterIn.value = ''; S.filter = '';
+      await loadStart();
+      if (token !== loadToken) return;
+      history.replaceState(null, '', '/files');
+      return render();
+    }
     S.loading++;
     try {
       const d = await api(`/api/files/list?${q(place, path)}`);
       if (token !== loadToken) return;
-      S.place = d.place; S.path = d.path; S.entries = d.entries; S.writable = d.writable; S.truncated = d.truncated;
+      if (push && !(tab.place === d.place && tab.path === d.path)) { tab.back.push({ place: tab.place, path: tab.path }); tab.fwd.length = 0; }
+      tab.place = S.place = d.place; tab.path = S.path = d.path;
+      S.entries = d.entries; S.writable = d.writable; S.truncated = d.truncated;
       S.sel.clear(); S.anchor = S.cursor = -1; filterIn.value = ''; S.filter = '';
-      if (push) {
-        S.nav.i++; S.nav.max = S.nav.i;
-        history.pushState({ i: S.nav.i }, '', url(S.place, S.path));
-      } else if (history.state?.i != null) S.nav.i = history.state.i;
+      history.replaceState(null, '', url(S.place, S.path));
       S.kids.set(key(S.place, S.path), dirsOf(S.entries));
       await openAncestors();
       render();
@@ -251,12 +374,16 @@
       if (token !== loadToken) return;
       if (['files.password_required', 'files.host_key_new', 'files.host_key_changed'].includes(e.code)) { location.assign(url(place, path) + '&plain=1'); return; }
       fail(e);
-      if (!S.place) { S.place = place; S.path = path; render(); }
-    } finally { S.loading--; }
+      // a tab that never loaded (its place is gone) falls back to the start page
+      if (!S.ready) { tab.place = tab.path = ''; await go('', '', { push: false }); }
+    } finally { S.loading--; S.ready = true; }
   }
   const reload = () => go(S.place, S.path, { push: false });
   const dirsOf = (entries) => entries.filter((e) => e.openable).map((e) => ({ name: e.name, path: e.path }));
   const key = (p, d) => p + '\n' + d;
+  const goUp = () => (atStart() ? null : S.path !== '/' ? go(S.place, parentOf(S.path)) : go('', ''));
+  async function navBack() { const tab = S.tabs[S.tab], to = tab.back.pop(); if (!to) return; tab.fwd.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false }); }
+  async function navForward() { const tab = S.tabs[S.tab], to = tab.fwd.pop(); if (!to) return; tab.back.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false }); }
 
   async function openAncestors() {
     S.expanded.add(key(S.place, '/'));
@@ -271,31 +398,38 @@
   async function loadKids(place, path) {
     try { S.kids.set(key(place, path), dirsOf((await api(`/api/files/list?${q(place, path)}`)).entries)); } catch { S.kids.set(key(place, path), []); }
   }
+  async function loadStart() {
+    try { S.startData = await api('/api/files/start'); } catch (e) { S.startData = { drives: [], recent: [] }; fail(e); }
+  }
 
   // ---------- rendering ----------
   function render() {
-    paintChrome(); paintCols(); renderCrumbs(); renderTree(); renderList();
+    persistTabs();
+    root.classList.toggle('fx-at-start', atStart());
+    paintChrome(); paintCols(); renderTabs(); renderCrumbs(); renderTree();
+    if (atStart()) renderStart(); else renderList();
+    paintSel();
   }
 
   function renderCrumbs() {
+    if (atStart()) { crumbs.replaceChildren(el('span', { class: 'fx-crumb here' }, icon('home'), t('files.fx.tab_start'))); return; }
     const parts = S.path.split('/').filter(Boolean);
     const items = [crumb(placeName(S.place), S.place, '/', true)];
     let built = '';
     for (const p of parts) { built += '/' + p; items.push(icon('right', 'fx-sep'), crumb(p, S.place, built, false)); }
     crumbs.replaceChildren(...items);
     crumbs.title = t('files.fx.address_hint');
-    placeSel.replaceChildren(...S.places.map((p) => el('option', { value: p.id, text: p.key ? t(p.key) : p.name, selected: p.id === S.place })));
-    placeSel.hidden = S.places.length < 2;
   }
   function crumb(label, place, path, first) {
     const c = el('button', { type: 'button', class: 'fx-crumb', text: label, 'data-path': path, onclick: (ev) => { ev.stopPropagation(); go(place, path); } });
-    if (first) c.prepend(icon('folder'));
+    if (first) c.prepend(icon(placeIcon(place)));
     dropTarget(c, () => ({ place, path }));
     return c;
   }
   crumbs.addEventListener('click', (ev) => { if (ev.target === crumbs) editAddress(); });
-  crumbs.addEventListener('dblclick', (ev) => { if (ev.target === crumbs || ev.target.closest('.fx-crumb')) editAddress(); });
+  crumbs.addEventListener('dblclick', (ev) => { if (!atStart() && (ev.target === crumbs || ev.target.closest('.fx-crumb'))) editAddress(); });
   function editAddress() {
+    if (atStart()) return;
     const input = el('input', { class: 'input fx-addr', type: 'text', value: S.path, 'aria-label': t('files.fx.address'), spellcheck: 'false' });
     crumbs.replaceChildren(input);
     input.focus(); input.select();
@@ -303,27 +437,46 @@
     input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') finish(true); else if (ev.key === 'Escape') finish(false); });
     input.addEventListener('blur', () => finish(false));
   }
+  const placeIcon = (id) => (id === 'mine' ? 'folder' : id === 'shared' ? 'user' : 'monitor');
 
-  // the tree: the places, their folders (loaded when opened), and the pinned folders first
+  // the navigation pane (E2): Start, the favourites (the pins), the own places with their folders, and the machines
   function renderTree() {
     const out = [];
-    if (S.pins.length) {
-      out.push(el('div', { class: 'fx-tree-h', text: t('files.fx.pinned') }));
-      for (const p of S.pins) out.push(node(p.place, p.path, nameOf(p.path) || placeName(p.place), 0, false, 'bookmark'));
-      out.push(el('div', { class: 'fx-tree-h', text: t('files.fx.places') }));
-    }
-    for (const pl of S.places) walk(out, pl.id, '/', 0, placeName(pl.id));
+    out.push(item('home', t('files.fx.nav_start'), () => go('', ''), atStart()));
+    out.push(foldHead('star', t('files.fx.nav_favorites')));
+    if (S.favOpen) for (const p of S.pins) out.push(node(p.place, p.path, nameOf(p.path) || placeName(p.place), 1, false, 'folder'));
+    out.push(el('div', { class: 'fx-tree-h', text: t('files.fx.nav_places') }));
+    for (const pl of S.places.filter((x) => x.local)) walk(out, pl.id, '/', 0, placeName(pl.id));
+    out.push(el('div', { class: 'fx-tree-h', text: t('files.fx.nav_machines') }));
+    const machines = S.places.filter((x) => !x.local);
+    for (const pl of machines) walk(out, pl.id, '/', 0, placeName(pl.id));
+    if (!machines.length) out.push(el('div', { class: 'fx-tree-none' }, icon('monitor'), t('files.fx.nav_no_machines')));
     treeBox.replaceChildren(...out);
     treeBox.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
   }
+  function item(ic, label, run, here) {
+    const row = el('div', { class: 'fx-node', role: 'treeitem', 'aria-current': here ? 'true' : false, tabindex: '-1' }, el('span', { class: 'fx-fold' }), icon(ic), el('span', { class: 'fx-node-name', text: label }));
+    row.style.setProperty('--d', 0);
+    row.addEventListener('click', run);
+    return row;
+  }
+  function foldHead(ic, label) {
+    const row = el('div', { class: 'fx-node', role: 'treeitem', 'aria-expanded': String(S.favOpen) },
+      el('button', { type: 'button', class: 'fx-fold', tabindex: '-1', 'aria-label': S.favOpen ? t('files.fx.collapse') : t('files.fx.expand'), onclick: (ev) => { ev.stopPropagation(); toggleFav(); } }, icon(S.favOpen ? 'down' : 'right')),
+      icon(ic), el('span', { class: 'fx-node-name', text: label }));
+    row.style.setProperty('--d', 0);
+    row.addEventListener('click', toggleFav);
+    return row;
+  }
+  function toggleFav() { S.favOpen = !S.favOpen; setPref('fav', S.favOpen ? '1' : '0'); renderTree(); }
   function walk(out, place, path, depth, label) {
     const k = key(place, path), open = S.expanded.has(k), kids = S.kids.get(k);
-    out.push(node(place, path, label, depth, true, 'folder', open));
+    out.push(node(place, path, label, depth, true, path === '/' ? placeIcon(place) : 'folder', open));
     if (open && kids) for (const c of kids) walk(out, place, c.path, depth + 1, c.name);
   }
   function node(place, path, label, depth, fold, ic, open = false) {
-    const here = place === S.place && path === S.path;
-    const row = el('div', { class: 'fx-node', role: 'treeitem', 'aria-current': here ? 'true' : false, 'aria-expanded': fold ? String(open) : false, style: false });
+    const here = !atStart() && place === S.place && path === S.path;
+    const row = el('div', { class: 'fx-node', role: 'treeitem', 'aria-current': here ? 'true' : false, 'aria-expanded': fold ? String(open) : false });
     row.style.setProperty('--d', depth);
     const k = key(place, path);
     row.append(
@@ -331,14 +484,15 @@
         onclick: async (ev) => { ev.stopPropagation(); if (open) S.expanded.delete(k); else { S.expanded.add(k); if (!S.kids.has(k)) await loadKids(place, path); } renderTree(); } }, icon(open ? 'down' : 'right')) : el('span', { class: 'fx-fold' }),
       icon(ic), el('span', { class: 'fx-node-name', text: label }));
     row.addEventListener('click', () => go(place, path));
+    row.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); newTab({ place, path }); } });
     row.addEventListener('contextmenu', (ev) => { ev.preventDefault(); openMenu(nodeItems(place, path), ev.clientX, ev.clientY, row); });
     dropTarget(row, () => ({ place, path }));
     return row;
   }
   function nodeItems(place, path) {
     const pinned = S.pins.some((p) => p.place === place && p.path === path);
-    const items = [{ label: t('files.fx.open'), icon: 'folder', run: () => go(place, path) }];
-    if (path !== '/' || pinned) items.push({ label: pinned ? t('files.fx.unpin') : t('files.fx.pin'), icon: 'bookmark', run: () => pin(place, path, !pinned) });
+    const items = [{ label: t('files.fx.open'), icon: 'folder', run: () => go(place, path) }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place, path }) }];
+    if (path !== '/' || pinned) items.push({ label: pinned ? t('files.fx.unpin') : t('files.fx.pin'), icon: 'star', run: () => pin(place, path, !pinned) });
     return items;
   }
 
@@ -357,25 +511,28 @@
   const typeLabel = (e) => (e.openable ? t('files.fx.type_folder') : extOf(e.name) ? t('files.fx.type_file', extOf(e.name).toUpperCase()) : t('files.fx.type_plain'));
 
   function renderList() {
+    if (atStart()) return;
     S.rows = visible();
     for (const th of headBox.children) {
+      if (!th.dataset.key) continue;
       const on = th.dataset.key === S.sort.key;
       th.setAttribute('aria-sort', on ? (S.sort.dir > 0 ? 'ascending' : 'descending') : 'none');
       th.classList.toggle('on', on);
       th.querySelector('.fx-sorticon').classList.toggle('flip', on && S.sort.dir < 0);
     }
-    sortChips.replaceChildren(...['name', 'mod', 'size', 'type'].map((k) => el('button', { type: 'button', class: 'fx-chip' + (S.sort.key === k ? ' on' : ''), 'aria-pressed': String(S.sort.key === k),
-      text: t('files.fx.col_' + k) + (S.sort.key === k ? (S.sort.dir > 0 ? ' ↑' : ' ↓') : ''), onclick: () => sortBy(k) })));
     const out = S.rows.map((e, i) => (S.view === 'tiles' ? tile(e, i) : row(e, i)));
     if (!out.length) out.push(el('div', { class: 'fx-empty' }, icon('folder'), el('p', { text: S.filter ? t('files.fx.no_match') : t('files.fx.empty') })));
     bodyBox.className = 'fx-tbody' + (S.view === 'tiles' ? ' fx-grid' : '');
     bodyBox.replaceChildren(...out);
     if (S.truncated) bodyBox.append(el('div', { class: 'fx-note', text: t('files.fx.truncated') }));
+    pSort.textContent = `${t('files.fx.col_' + S.sort.key)} ${S.sort.dir > 0 ? '↑' : '↓'} · ${t('files.fx.n_items', S.rows.length)}`;
     paintSel();
   }
+  const check = () => el('span', { class: 'fx-check', 'aria-hidden': 'true' }, icon('check'));
   function row(e, i) {
     const r = el('div', { class: 'fx-row' + (e.name.startsWith('.') ? ' dim' : ''), role: 'row', 'data-i': i, draggable: canWrite() ? 'true' : false },
-      el('div', { class: 'fx-c fx-c-name', role: 'gridcell' }, el('span', { class: 'fx-check', 'aria-hidden': 'true' }, icon('check')), icon(e.openable ? 'folder' : 'file', 'fx-ico'),
+      check(),
+      el('div', { class: 'fx-c fx-c-name', role: 'gridcell' }, el('span', { class: 'fx-ico' }, icon(e.openable ? 'folder' : 'file')),
         el('span', { class: 'fx-name' }, el('span', { class: 'fx-nm', text: e.name, title: e.name }), el('span', { class: 'fx-sub', text: [e.openable ? '' : bytes(e.size), when(e.modified)].filter(Boolean).join(' · ') }))),
       el('div', { class: 'fx-c fx-c-mod', role: 'gridcell', text: when(e.modified) }),
       el('div', { class: 'fx-c fx-c-type', role: 'gridcell', text: typeLabel(e) }),
@@ -385,7 +542,7 @@
   }
   function tile(e, i) {
     const r = el('div', { class: 'fx-tile' + (e.name.startsWith('.') ? ' dim' : ''), role: 'row', 'data-i': i, draggable: canWrite() ? 'true' : false },
-      el('span', { class: 'fx-check', 'aria-hidden': 'true' }, icon('check')), icon(e.openable ? 'folder' : 'file', 'fx-ico-big'), el('span', { class: 'fx-nm', text: e.name, title: e.name }));
+      check(), icon(e.openable ? 'folder' : 'file', 'fx-ico-big'), el('span', { class: 'fx-nm', text: e.name, title: e.name }));
     wireEntry(r, e, i);
     return r;
   }
@@ -395,6 +552,7 @@
       if (!S.sel.has(e.path)) { S.sel = new Set([e.path]); S.anchor = S.cursor = i; paintSel(); }
       openMenu(entryItems(), ev.clientX, ev.clientY, r);
     });
+    r.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); openInTab(e); } });
     r.addEventListener('dragstart', (ev) => {
       if (!S.sel.has(e.path)) { S.sel = new Set([e.path]); paintSel(); }
       ev.dataTransfer.setData('application/x-fx', JSON.stringify({ place: S.place, paths: [...S.sel] }));
@@ -424,6 +582,8 @@
     S.cursor = i;
   }
   const chosen = () => S.rows.filter((e) => S.sel.has(e.path));
+  const clearSel = () => { S.sel.clear(); paintSel(); };
+  function selectAll() { S.sel = S.sel.size === S.rows.length ? new Set() : new Set(S.rows.map((e) => e.path)); S.anchor = 0; paintSel(); }
 
   function paintSel() {
     for (const r of bodyBox.children) {
@@ -433,47 +593,167 @@
       r.setAttribute('aria-selected', String(on));
       r.classList.toggle('cur', Number(r.dataset.i) === S.cursor);
     }
-    root.classList.toggle('fx-picking', S.sel.size > 0);
-    const files = chosen().filter((e) => !e.openable);
-    const total = files.reduce((n, e) => n + e.size, 0);
-    const shown = S.rows.length, all = S.entries.length;
-    status.replaceChildren(
-      el('span', { text: S.sel.size ? t('files.fx.n_selected', S.sel.size) + (files.length ? ` · ${bytes(total)}` : '') : t('files.fx.n_items', shown) + (shown < all ? ` (${t('files.fx.of_n', all)})` : '') }),
-      el('span', { class: 'fx-status-r', text: `${placeName(S.place)}${S.writable ? '' : ' · ' + t('files.fx.read_only')}` }));
-    paintPill();
+    const sel = chosen(), n = sel.length;
+    root.classList.toggle('fx-picking', n > 0);
+    headBox.querySelector('.fx-c-chk .fx-check').classList.toggle('on', n > 0 && n === S.rows.length);
+    const files = sel.filter((e) => !e.openable);
+    const total = files.reduce((s, e) => s + e.size, 0);
+    const size = files.length ? bytes(total) : '';
+    // the command bar knows what the selection allows
+    const w = canWrite();
+    cCut.disabled = !w || !n; cCopy.disabled = !n; cRename.disabled = !w || n !== 1; cDelete.disabled = !w || !n; cPaste.disabled = !w || !S.clip;
+    cNew.disabled = cUpload.disabled = !w;
+    // the status bar (the start page says what it holds)
+    if (atStart()) {
+      const d = S.startData;
+      status.replaceChildren(el('span', { text: t('files.fx.start_counts', S.places.length, S.pins.length, d?.recent.length ?? 0) }), el('span'));
+    } else {
+      const shown = S.rows.length, all = S.entries.length;
+      status.replaceChildren(
+        el('span', { class: 'fx-status-l' }, el('span', { text: t('files.fx.n_items', shown) + (shown < all ? ` (${t('files.fx.of_n', all)})` : '') }),
+          n ? el('strong', { text: t('files.fx.n_selected', n) }) : null, n && size ? el('span', { class: 'fx-status-r', text: size }) : null,
+          S.writable ? null : el('span', { class: 'fx-status-r', text: t('files.fx.read_only') })),
+        el('span', { class: 'fx-views' }, bList, bTiles));
+    }
+    // the phone's top bar and pill
+    pOver.textContent = n ? size : t('files.fx.phone_title');
+    pName.textContent = n ? t('files.fx.n_selected', n) : atStart() ? t('files.fx.tab_start') : nameOf(S.path) || placeName(S.place);
+    pLeft.replaceChildren(icon(n ? 'x' : 'left')); pLeft.hidden = atStart() && !n;
+    pLeft.title = pLeft.ariaLabel = n ? t('files.fx.clear') : t('files.fx.back');
+    pSearch.hidden = !!n || atStart();
+    paintPill(sel, size);
+    paintDetails();
   }
-  function paintPill() {
-    const n = S.sel.size;
+  function paintPill(sel, size) {
+    const n = sel.length;
     pill.hidden = !(n > 0 && phone());
     if (pill.hidden) return;
-    pill.replaceChildren(el('span', { class: 'fx-pill-n', text: t('files.fx.n_selected', n) }),
-      ...entryItems().filter((i) => i.pill).map((i) => btn(i.icon, i.label, () => i.run(), i.danger ? 'dgo-i' : '')),
-      btn('more', t('files.fx.more'), (ev) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(entryItems(), r.left, r.top - 8, ev.currentTarget, true); }),
-      btn('x', t('files.fx.clear'), () => { S.sel.clear(); paintSel(); }));
+    const b = (ic, label, run, cls = '') => el('button', { type: 'button', class: `fx-pillbtn ${cls}`.trim(), onclick: run, disabled: false }, icon(ic), el('span', { text: label }));
+    const w = canWrite();
+    pill.replaceChildren(el('span', { class: 'fx-pill-n' }, el('strong', { text: String(n) }), el('span', { text: t('files.fx.n_selected', '').trim() })),
+      b('copy', t('files.fx.copy'), () => clipSet('copy')),
+      ...(w ? [b('arrows', t('files.fx.cut'), () => clipSet('cut')), b('trash', t('files.fx.delete'), () => remove(sel), 'danger')] : []),
+      b('more', t('files.fx.more'), (ev) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(entryItems(), r.left, r.top - 8, ev.currentTarget, true); }));
+  }
+
+  // ---------- the details pane (E2): a column on a computer, a bottom sheet on a phone ----------
+  let detailsKey = '';
+  function paintDetails() {
+    const shown = !atStart() && (phone() ? S.sheet : S.details);
+    detailsBox.hidden = !shown;
+    if (!shown) { detailsKey = ''; return; }
+    const sel = chosen();
+    const k = [S.place, S.path, ...sel.map((e) => e.path), phone()].join('\n');
+    if (k === detailsKey) return;
+    detailsKey = k;
+    const close = btn('x', t('files.fx.details_close'), () => { if (phone()) S.sheet = false; else { S.details = false; setPref('details', '0'); } paintChrome(); paintDetails(); });
+    const props = (rows) => el('div', { class: 'fx-props' }, rows.filter((r) => r[1]).map(([a, b]) => el('div', { class: 'fx-prop' }, el('span', { text: a }), el('span', { text: b }))));
+    const head = el('div', { class: 'fx-d-head' }, el('span', { class: 'fx-d-h', text: t('files.fx.details') }), close);
+    let body;
+    if (sel.length === 1) {
+      const e = sel[0], kind = kindOf(e);
+      const thumb = kind === 'image' && !e.openable && e.size <= S.previewMb * 1048576
+        ? el('img', { class: 'fx-d-thumb', alt: '', src: `/api/files/preview?${q(S.place, e.path)}` }) : el('div', { class: 'fx-d-icon' }, icon(e.openable ? 'folder' : 'file', 'fx-d-big'));
+      body = [thumb, el('h3', { class: 'fx-d-name', text: e.name }), el('p', { class: 'fx-d-sub', text: [typeLabel(e), e.openable ? '' : bytes(e.size)].filter(Boolean).join(' · ') }),
+        el('h4', { class: 'fx-d-sec', text: t('files.fx.details_props') }),
+        props([[t('files.fx.type'), typeLabel(e)], [t('files.fx.size'), e.openable ? '' : e.size < 1024 ? bytes(e.size) : `${bytes(e.size)} (${e.size.toLocaleString(lang)} B)`], [t('files.fx.modified'), when(e.modified)], [t('files.fx.place'), [placeName(S.place), ...parentOf(e.path).split('/').filter(Boolean)].join(' › ')]]),
+        el('div', { class: 'fx-d-actions' }, tbtn(e.openable ? 'folder' : 'eye', t('files.fx.open'), () => open(e), 'go'), e.openable ? null : tbtn('download', t('files.fx.download'), () => download(e), 'ghost'))];
+    } else if (sel.length > 1) {
+      const total = sel.filter((e) => !e.openable).reduce((s, e) => s + e.size, 0);
+      body = [el('div', { class: 'fx-d-icon' }, icon('file', 'fx-d-big')), el('h3', { class: 'fx-d-name', text: t('files.fx.n_selected', sel.length) }), el('p', { class: 'fx-d-sub', text: t('files.fx.details_sum', bytes(total)) }),
+        el('h4', { class: 'fx-d-sec', text: t('files.fx.details_selection') }),
+        el('div', { class: 'fx-props' }, sel.slice(0, 8).map((e) => el('div', { class: 'fx-prop' }, el('span', { text: e.name }), el('span', { text: e.openable ? '' : bytes(e.size) })))),
+        el('div', { class: 'fx-d-actions' }, tbtn('copy', t('files.fx.copy'), () => clipSet('copy'), 'ghost'), canWrite() ? tbtn('trash', t('files.fx.delete'), () => remove(sel), 'ghost danger') : null)];
+    } else {
+      body = [el('div', { class: 'fx-d-icon' }, icon('folder', 'fx-d-big')), el('h3', { class: 'fx-d-name', text: nameOf(S.path) || placeName(S.place) }), el('p', { class: 'fx-d-sub', text: t('files.fx.n_items', S.entries.length) }),
+        props([[t('files.fx.place'), [placeName(S.place), ...S.path.split('/').filter(Boolean)].join(' › ')]]), el('p', { class: 'fx-d-none', text: t('files.fx.details_none') })];
+    }
+    detailsBox.replaceChildren(head, el('div', { class: 'fx-d-body' }, body));
+  }
+
+  // ---------- the start page (E5): the places as drives, the favourites, what was opened lately ----------
+  const when2 = (iso) => {
+    const d = new Date(iso), now = new Date(), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const time = d.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
+    const diff = Math.round((day(now) - day(d)) / 86400000);
+    return diff === 0 ? t('files.fx.today', time) : diff === 1 ? t('files.fx.yesterday', time) : d.toLocaleDateString(lang, { weekday: 'short', day: '2-digit', month: '2-digit' });
+  };
+  function renderStart() {
+    const d = S.startData ?? { drives: [], recent: [] };
+    const section = (title, count, hint, ...kids) => el('section', { class: 'fx-s-sec' }, el('h2', { class: 'fx-s-h' }, el('span', { text: title }), count != null ? el('span', { class: 'fx-s-n', text: String(count) }) : null, hint ? el('span', { class: 'fx-s-hint', text: hint }) : null), ...kids);
+    const drives = S.places.map((p) => driveCard(p, d.drives.find((x) => x.place === p.id)));
+    const favs = S.pins.map((p) => {
+      const tileEl = el('div', { class: 'fx-fav', role: 'button', tabindex: '0', title: nameOf(p.path) },
+        el('span', { class: 'fx-ico' }, icon(p.place === 'shared' ? 'user' : 'folder')),
+        el('span', { class: 'fx-fav-t' }, el('span', { class: 'fx-fav-n', text: nameOf(p.path) || placeName(p.place) }), el('span', { class: 'fx-fav-s', text: placeName(p.place) })),
+        btn('star', t('files.fx.unpin'), (ev) => { ev.stopPropagation(); pin(p.place, p.path, false); }, 'fx-fav-x'));
+      tileEl.addEventListener('click', () => go(p.place, p.path));
+      tileEl.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); newTab({ place: p.place, path: p.path }); } });
+      tileEl.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') go(p.place, p.path); });
+      return tileEl;
+    });
+    const recent = d.recent.map((r) => {
+      const name = nameOf(r.path), where = [placeName(r.place), ...parentOf(r.path).split('/').filter(Boolean)].join(' › ');
+      const row2 = el('div', { class: 'fx-rec', role: 'button', tabindex: '0' },
+        el('span', { class: 'fx-ico' }, icon('file')),
+        el('span', { class: 'fx-rec-n' }, el('span', { class: 'fx-nm', text: name, title: name }), el('span', { class: 'fx-sub', text: `${where} · ${when2(r.at)}` })),
+        el('span', { class: 'fx-rec-w', text: where, title: where }), el('span', { class: 'fx-rec-t', text: when2(r.at) }));
+      row2.addEventListener('click', () => open({ name, path: r.path, openable: false, size: 0 }, r.place));
+      row2.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') open({ name, path: r.path, openable: false, size: 0 }, r.place); });
+      return row2;
+    });
+    startBox.replaceChildren(
+      section(t('files.fx.start_places'), drives.length, null, el('div', { class: 'fx-drives' }, drives)),
+      section(t('files.fx.start_favorites'), favs.length, null, favs.length ? el('div', { class: 'fx-favs' }, favs) : el('p', { class: 'fx-s-empty', text: t('files.fx.start_no_favorites') })),
+      section(t('files.fx.start_recent'), null, t('files.fx.start_recent_hint'), recent.length
+        ? el('div', { class: 'fx-recs' }, el('div', { class: 'fx-rec fx-rec-h' }, el('span'), el('span', { text: t('files.fx.col_name') }), el('span', { class: 'fx-rec-w', text: t('files.fx.col_where') }), el('span', { class: 'fx-rec-t', text: t('files.fx.col_opened') })), recent)
+        : el('p', { class: 'fx-s-empty', text: t('files.fx.start_no_recent') })));
+  }
+  function driveCard(p, u) {
+    const sub = p.id === 'mine' ? t('files.fx.drive_mine') : p.id === 'shared' ? t('files.fx.drive_shared') : t('files.fx.drive_machine');
+    const known = u?.totalBytes > 0 && u.freeBytes != null;
+    const used = known ? Math.min(100, Math.max(0, (u.totalBytes - u.freeBytes) / u.totalBytes * 100)) : 0;
+    const fill = el('span', { class: 'fx-bar-fill' });
+    fill.style.setProperty('--pct', used.toFixed(1) + '%');
+    const card = el('button', { type: 'button', class: 'fx-drive' + (used > 90 ? ' low' : '') },
+      el('span', { class: 'fx-drive-top' }, el('span', { class: 'fx-ico big' }, icon(placeIcon(p.id))), el('span', { class: 'fx-drive-t' }, el('span', { class: 'fx-drive-n', text: placeName(p.id) }), el('span', { class: 'fx-drive-s', text: sub }))),
+      known ? el('span', { class: 'fx-bar-track', role: 'img', 'aria-label': t('files.fx.free_of', bytes(u.freeBytes), bytes(u.totalBytes)) }, fill) : null,
+      known ? el('span', { class: 'fx-drive-free', text: t('files.fx.free_of', bytes(u.freeBytes), bytes(u.totalBytes)) }) : null,
+      u?.line ? el('span', { class: 'fx-drive-line', text: u.line }) : null);
+    card.addEventListener('click', () => go(p.id, '/'));
+    card.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); newTab({ place: p.id, path: '/' }); } });
+    return card;
   }
 
   // ---------- actions ----------
-  function open(e) {
-    if (e.openable) return go(S.place, e.path);
-    const k = kindOf(e);
-    const target = k === 'image' || k === 'media' ? '/files/view' : k === 'text' && e.size <= 1048576 ? '/files/edit' : '/files/entry';
-    location.assign(`${target}?${q(S.place, e.path)}`);
+  const target = (e, place) => `${(() => { const k = kindOf(e); return k === 'image' || k === 'media' ? '/files/view' : k === 'text' && e.size <= 1048576 ? '/files/edit' : '/files/entry'; })()}?${q(place, e.path)}`;
+  /** Opens a folder here or a file in its viewer; a file is noted for the start page's "recent" first (the note never holds the opening up for long). */
+  async function open(e, place = S.place) {
+    if (e.openable) return go(place, e.path);
+    await api('/api/files/opened', { place, path: e.path }).catch(() => { /* a missing note changes nothing */ });
+    location.assign(target(e, place));
+  }
+  /** A folder in a new tab of the explorer, a file in a new browser tab. */
+  function openInTab(e) {
+    if (e.openable) return newTab({ place: S.place, path: e.path }, { background: true });
+    window.open(target(e, S.place), '_blank', 'noopener');
   }
   function entryItems() {
     const sel = chosen(), one = sel.length === 1 ? sel[0] : null, w = canWrite(), any = sel.length > 0;
     const items = [];
-    if (one) items.push({ label: t('files.fx.open'), icon: one.openable ? 'folder' : 'eye', run: () => open(one) });
-    if (one && !one.openable) items.push({ label: t('files.fx.download'), icon: 'download', pill: true, run: () => download(one) });
-    items.push({ label: t('files.fx.cut'), icon: 'arrows', disabled: !w || !any, pill: true, run: () => clipSet('cut') });
-    items.push({ label: t('files.fx.copy'), icon: 'copy', disabled: !any, pill: true, run: () => clipSet('copy') });
-    items.push({ label: t('files.fx.paste'), icon: 'inbox', disabled: !w || !S.clip, run: () => paste(one?.openable ? one.path : S.path) });
-    items.push({ sep: true });
+    if (one) { items.push({ label: t('files.fx.open'), icon: one.openable ? 'folder' : 'eye', key: 'Enter', run: () => open(one) }); items.push({ label: t('files.fx.open_tab'), icon: 'external', key: 'Ctrl+Enter', run: () => openInTab(one) }); items.push({ sep: true }); }
+    items.push({ label: t('files.fx.cut'), icon: 'arrows', disabled: !w || !any, key: 'Ctrl+X', run: () => clipSet('cut') });
+    items.push({ label: t('files.fx.copy'), icon: 'copy', disabled: !any, key: 'Ctrl+C', run: () => clipSet('copy') });
+    items.push({ label: t('files.fx.paste'), icon: 'inbox', disabled: !w || !S.clip, key: 'Ctrl+V', run: () => paste(one?.openable ? one.path : S.path) });
     items.push({ label: t('files.fx.rename'), icon: 'edit', disabled: !w || !one, key: 'F2', run: () => rename(one) });
-    items.push({ label: t('files.fx.delete'), icon: 'trash', disabled: !w || !any, danger: true, pill: true, key: 'Del', run: () => remove(sel) });
     items.push({ sep: true });
+    if (one?.openable) { const p = S.pins.some((x) => x.place === S.place && x.path === one.path); items.push({ label: p ? t('files.fx.unpin') : t('files.fx.pin'), icon: 'star', run: () => pin(S.place, one.path, !p) }); }
+    if (one && !one.openable) items.push({ label: t('files.fx.download'), icon: 'download', run: () => download(one) });
     items.push({ label: t('files.fx.copy_path'), icon: 'copy', disabled: !one, run: () => copyPath(one) });
-    if (one?.openable) { const p = S.pins.some((x) => x.place === S.place && x.path === one.path); items.push({ label: p ? t('files.fx.unpin') : t('files.fx.pin'), icon: 'bookmark', run: () => pin(S.place, one.path, !p) }); }
-    items.push({ label: t('files.fx.properties'), icon: 'info', disabled: !any, run: () => properties(sel) });
+    items.push({ sep: true });
+    items.push({ label: t('files.fx.delete'), icon: 'trash', disabled: !w || !any, danger: true, key: 'Del', run: () => remove(sel) });
+    items.push({ sep: true });
+    items.push({ label: t('files.fx.properties'), icon: 'info', disabled: !any, key: 'Alt+Enter', run: () => showDetails() });
     items.push({ sep: true });
     items.push(...newItems());
     return items;
@@ -566,18 +846,12 @@
     await refreshAfter();
   }
   async function pin(place, path, on) {
-    try { await api('/api/files/pin', { place, path, pinned: on }); S.pins = await api('/api/files/pins'); renderTree(); } catch (e) { fail(e); }
+    try { await api('/api/files/pin', { place, path, pinned: on }); S.pins = await api('/api/files/pins'); renderTree(); if (atStart()) renderStart(); } catch (e) { fail(e); }
   }
-  function properties(sel) {
-    const one = sel.length === 1 ? sel[0] : null;
-    const rows = one
-      ? [[t('files.fx.name'), one.name], [t('files.fx.path'), one.path], [t('files.fx.type'), typeLabel(one)], [t('files.fx.size'), one.openable ? '' : `${bytes(one.size)} (${one.size.toLocaleString(lang)} B)`], [t('files.fx.modified'), when(one.modified)], [t('files.fx.place'), placeName(S.place)]]
-      : [[t('files.fx.items'), String(sel.length)], [t('files.fx.size'), bytes(sel.filter((e) => !e.openable).reduce((n, e) => n + e.size, 0))], [t('files.fx.place'), placeName(S.place)]];
-    const dl = el('dl', { class: 'fx-facts' }, rows.filter((r) => r[1]).flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]));
-    const dlg = el('dialog', { class: 'fx-dialog' }, el('h2', { text: t('files.fx.properties') }), dl,
-      el('div', { class: 'fx-dlg-actions' }, el('button', { type: 'button', class: 'btn go', text: t('files.fx.close'), onclick: () => dlg.close() })));
-    dlg.addEventListener('close', () => dlg.remove());
-    root.append(dlg); dlg.showModal();
+  /** "Properties": the details pane on a computer (open and kept open), the bottom sheet on a phone. */
+  function showDetails() {
+    if (phone()) S.sheet = true; else { S.details = true; setPref('details', '1'); }
+    detailsKey = ''; paintChrome(); paintDetails();
   }
 
   // ---------- upload ----------
@@ -652,8 +926,8 @@
     menu = el('div', { class: 'fx-menu', role: 'menu' });
     for (const it of items) {
       if (it.sep) { menu.append(el('div', { class: 'fx-sep-h', role: 'separator' })); continue; }
-      menu.append(el('button', { type: 'button', role: 'menuitem', class: 'fx-mi' + (it.danger ? ' danger' : ''), disabled: it.disabled, onclick: () => { closeMenu(); it.run(); } },
-        icon(it.icon), el('span', { class: 'grow', text: it.label }), it.key ? el('kbd', { text: it.key }) : null));
+      menu.append(el('button', { type: 'button', role: it.checked != null ? 'menuitemradio' : 'menuitem', 'aria-checked': it.checked != null ? String(it.checked) : false, class: 'fx-mi' + (it.danger ? ' danger' : ''), disabled: it.disabled, onclick: () => { closeMenu(); it.run(); } },
+        it.icon ? icon(it.icon) : icon('check', 'fx-mi-check' + (it.checked ? ' on' : '')), el('span', { class: 'grow', text: it.label }), it.key ? el('kbd', { text: it.key }) : null));
     }
     root.append(menu);
     const r = menu.getBoundingClientRect();
@@ -663,7 +937,7 @@
   }
   document.addEventListener('pointerdown', (ev) => { if (menu && !menu.contains(ev.target)) closeMenu(); }, true);
   addEventListener('blur', closeMenu);
-  addEventListener('resize', () => { closeMenu(); paintPill(); });
+  addEventListener('resize', () => { closeMenu(); paintChrome(); paintSel(); });
   bodyBox.addEventListener('contextmenu', (ev) => { if (ev.target === bodyBox || ev.target.closest('.fx-empty')) { ev.preventDefault(); S.sel.clear(); paintSel(); openMenu(emptyItems(), ev.clientX, ev.clientY, listBox); } });
   bodyBox.addEventListener('click', (ev) => { if (ev.target === bodyBox && S.sel.size) { S.sel.clear(); paintSel(); } });
 
@@ -680,6 +954,7 @@
       if (ev.target === filterIn && ev.key === 'Escape') { filterIn.value = ''; S.filter = ''; renderList(); listBox.focus(); }
       return;
     }
+    if (atStart()) return;
     const mod = ev.ctrlKey || ev.metaKey, n = S.rows.length;
     const moveTo = (i) => {
       i = Math.max(0, Math.min(n - 1, i));
@@ -693,8 +968,10 @@
       case ev.key === 'ArrowUp' && n > 0: ev.preventDefault(); moveTo(S.cursor < 0 ? 0 : S.cursor - 1); break;
       case ev.key === 'Home' && n > 0: ev.preventDefault(); moveTo(0); break;
       case ev.key === 'End' && n > 0: ev.preventDefault(); moveTo(n - 1); break;
+      case ev.key === 'Enter' && sel.length === 1 && ev.altKey: ev.preventDefault(); showDetails(); break;
+      case ev.key === 'Enter' && sel.length === 1 && mod: ev.preventDefault(); openInTab(sel[0]); break;
       case ev.key === 'Enter' && sel.length === 1: ev.preventDefault(); open(sel[0]); break;
-      case ev.key === 'Backspace': ev.preventDefault(); if (S.path !== '/') go(S.place, parentOf(S.path)); break;
+      case ev.key === 'Backspace': ev.preventDefault(); goUp(); break;
       case ev.key === 'Delete' && sel.length > 0 && canWrite(): ev.preventDefault(); remove(sel); break;
       case ev.key === 'F2' && sel.length === 1 && canWrite(): ev.preventDefault(); rename(sel[0]); break;
       case mod && ev.key.toLowerCase() === 'a': ev.preventDefault(); S.sel = new Set(S.rows.map((e) => e.path)); S.anchor = 0; paintSel(); break;
@@ -708,21 +985,21 @@
   });
 
   // ---------- start ----------
-  addEventListener('popstate', (ev) => {
-    const p = new URLSearchParams(location.search);
-    S.nav.i = ev.state?.i ?? 0;
-    go(p.get('place') || S.place, p.get('path') || '/', { push: false });
-  });
-
+  addEventListener('resize', () => { detailsKey = ''; paintChrome(); paintDetails(); });
   (async () => {
-    paintChrome();
     try {
       const [pl, pins] = await Promise.all([api('/api/files/places'), api('/api/files/pins')]);
-      S.places = pl.places; S.write = pl.write; S.pins = pins;
+      S.places = pl.places; S.write = pl.write; S.previewMb = pl.previewMb; S.pins = pins;
     } catch (e) { fail(e); return; }
+    // the tabs of this browser; an address with a place (the way back from the viewer or the editor) takes over the open one
+    const known = (l) => l && typeof l.place === 'string' && typeof l.path === 'string' && (!l.place || S.places.some((p) => p.id === l.place));
+    S.tabs = (savedTabs?.tabs ?? []).filter(known).slice(0, 12).map(mkTab);
+    if (!S.tabs.length) S.tabs.push(mkTab(START));
+    S.tab = Math.max(0, Math.min(S.tabs.length - 1, Number(savedTabs?.i) || 0));
     const p = new URLSearchParams(location.search);
-    history.replaceState({ i: 0 }, '');
-    await go(p.get('place') || S.places[0]?.id || '', p.get('path') || '/', { push: false });
+    if (p.get('place')) S.tabs[S.tab] = mkTab({ place: p.get('place'), path: p.get('path') || '/' });
+    const tab = S.tabs[S.tab];
+    await go(tab.place, tab.path || '/', { push: false });
     // a change that waited for the proof of the person is done now (a stored request, at most two minutes old)
     try {
       const pending = JSON.parse(sessionStorage.getItem('files.pending') || 'null');

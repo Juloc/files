@@ -74,6 +74,14 @@ public sealed record PinView(string Place, string Path);
 
 public sealed record PinInput(string? Place, string? Path, bool Pinned);
 
+/// <summary>A file the person opened lately (the start page); <see cref="NoteOpenedInput"/> records one.</summary>
+public sealed record RecentView(string Place, string Path, DateTimeOffset At);
+
+public sealed record NoteOpenedInput(string? Place, string? Path);
+
+/// <summary>A place as a drive on the start page: the free and total bytes of its storage and one line, each only when known (<see cref="PlaceUsage"/>).</summary>
+public sealed record UsageView(string Place, long? FreeBytes, long? TotalBytes, string? Line);
+
 public sealed record AuditInput(int Limit);
 
 public sealed record FilesSettingsInput(bool Write, int? MaxMb, int? PreviewMb);

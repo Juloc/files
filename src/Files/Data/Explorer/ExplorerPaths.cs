@@ -8,8 +8,8 @@ public static class ExplorerPaths
     public const string Download = "/api/files/download", Preview = "/api/files/preview", Upload = "/api/files/upload";
 
     /// <summary>The JSON doors of the explorer's script (decision 16): they ask the same services as the pages.</summary>
-    public const string Places = "/api/files/places", List = "/api/files/list", Text = "/api/files/text", Job = "/api/files/job", Pins = "/api/files/pins",
-        MakeFolder = "/api/files/mkdir", Rename = "/api/files/rename", Delete = "/api/files/delete", Copy = "/api/files/copy", Save = "/api/files/save", CancelJob = "/api/files/job-cancel", Pin = "/api/files/pin";
+    public const string Places = "/api/files/places", List = "/api/files/list", Text = "/api/files/text", Job = "/api/files/job", Pins = "/api/files/pins", Start = "/api/files/start",
+        MakeFolder = "/api/files/mkdir", Rename = "/api/files/rename", Delete = "/api/files/delete", Copy = "/api/files/copy", Save = "/api/files/save", CancelJob = "/api/files/job-cancel", Pin = "/api/files/pin", Opened = "/api/files/opened";
 
     public static readonly IReadOnlyList<RawDoor> RawDoors =
     [
@@ -21,6 +21,7 @@ public static class ExplorerPaths
         new("GET", Text, DoorProof.Session),
         new("GET", Job, DoorProof.Session),
         new("GET", Pins, DoorProof.Session),
+        new("GET", Start, DoorProof.Session),
         new("POST", MakeFolder, DoorProof.Session),
         new("POST", Rename, DoorProof.Session),
         new("POST", Delete, DoorProof.Session),
@@ -28,5 +29,6 @@ public static class ExplorerPaths
         new("POST", Save, DoorProof.Session),
         new("POST", CancelJob, DoorProof.Session),
         new("POST", Pin, DoorProof.Session),
+        new("POST", Opened, DoorProof.Session),
     ];
 }
