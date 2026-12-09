@@ -77,7 +77,7 @@ internal static partial class CatalogueExamples
         [
             new("catalog.p7d.table.name", static (ref Html h, Route r) => h.Text(r.Name)) { Link = static (ref Html h, Route r) => h.SetUrl(Attr.Href, "/base/catalog#", r.Id), SortKey = "name" },
             new("catalog.p7d.table.target", static (ref Html h, Route r) => { h.Open(Tag.Code); h.Text(r.Target); h.Close(Tag.Code); }) { SortKey = "target" },
-            new("catalog.p7d.table.state", static (ref Html h, Route r) => StateTag.Write(ref h, StateOf(r), r.On ? "catalog.p7d.table.online" : "catalog.p7d.table.off")) { From = ColumnFrom.M },
+            new("catalog.p7d.table.state", static (ref Html h, Route r) => StateTag.Write(ref h, StateOf(r), r.On ? "catalog.p7d.table.online" : "catalog.p7d.table.off")) { From = ColumnFrom.M, State = true },
         ];
         TableGroup<Route>[] groups =
         [

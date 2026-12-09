@@ -2149,6 +2149,7 @@ b-table { display: block; }
   .t-explorer .table.rich :is(th, td).c-sel { width: 40px; padding: 0 0 0 14px; }
   .t-explorer .table.rich :is(th, td).c-act { width: 92px; padding: 0 8px 0 0; }
   .t-explorer .table.rich :is(th, td).c-active { width: 84px; }
+  .t-explorer .table.rich th.c-state { width: calc(9rem + 24px); }     /* a state column (Column.State) is as wide as the fixed tag plus the cell's padding (decision 429) */
   .t-explorer .table.rich td.c-title, .t-explorer .table.rich th.c-title { padding-left: 12px; --t-pad: 12px; }
   .t-explorer .t-name { min-height: 34px; }
   .t-explorer .table.rich tr.t-row:nth-child(even) > td { background: var(--surface-1); }
@@ -4028,7 +4029,7 @@ b-pillsel.pill-sel[hidden] { display: none; }
 
 /* a tag has an icon of its kind (the colour is never the only sign, KIT-05); .fixed gives every tag of a column one width */
 .badge > .icon { width: 14px; height: 14px; flex: none; stroke-width: 2; }
-.badge.fixed { box-sizing: border-box; width: 13em; max-width: 100%; justify-content: center; overflow: hidden; }     /* one width wide enough for the longest word of a state column ("Fehlgeschlagen"); a longer word is cut, never wrapped, never wider (UI-06, UI-08) */
+.badge.fixed { box-sizing: border-box; width: 9rem; max-width: 100%; justify-content: center; overflow: hidden; }     /* one width wide enough for the longest word of a state column ("Fehlgeschlagen"); a longer word is cut, never wrapped, never wider (UI-06, UI-08) */
 @container t-table (max-width: 799px) { .t-sub-m .badge.fixed { width: auto; } }     /* the second line of a phone row is plain text: no room kept for a column */
 
 /* ---------- the variants of cards and lists (COLOR-01, decision 387) ----------

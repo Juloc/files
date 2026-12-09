@@ -107,6 +107,9 @@ public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
     public bool End { get; init; }
     public bool PhoneHide { get; init; }
 
+    /// <summary>The column holds a <see cref="StateTag"/> (<c>StateTag.Write</c>): on a wide table it is as wide as the fixed tag plus the cell's padding, so a tag is never cut by a narrow column (UI-08, decision 429).</summary>
+    public bool State { get; init; }
+
     /// <summary>The key of this column in the sort (letters, digits, dashes): its header becomes a link that sorts by it (see <see cref="TableSort"/>). Null: not sortable.</summary>
     public string? SortKey { get; init; }
 
@@ -334,6 +337,7 @@ public sealed class Table<TRow> : IComponent
             if (c == 0) h.Class("c-title"u8);
             if (col.End) h.Class("r"u8);
             if (col.PhoneHide) h.Class("m-hide"u8);
+            if (col.State && c > 0) h.Class("c-state"u8);
             if (c > 0) { var from = FromClass(col.From); if (!from.IsEmpty) h.Class(from); }
             if (col.SortKey is { } sortKey && Sort is { } sort)
             {
