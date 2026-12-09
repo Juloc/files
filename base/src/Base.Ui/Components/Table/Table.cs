@@ -69,6 +69,9 @@ public readonly record struct TablePanel<TRow>(string Start, string End, Func<TR
 
     /// <summary>Which row is open now (a static lambda); null: none is marked.</summary>
     public Func<TRow, bool>? IsOpen { get; init; }
+
+    /// <summary>Which rows have a panel (a static lambda); null: all. A row without one (a placeholder row of a group, a row of a kind that has no details) has no panel address and a click follows its link, as in a table without a panel (decision 432).</summary>
+    public Func<TRow, bool>? Has { get; init; }
 }
 
 /// <summary>
@@ -87,8 +90,15 @@ public sealed record TableMenu<TRow>(Func<TRow, Guid> Id, params MenuItem[] Item
 
 /// <summary>
 /// What the app says at the right end of an explorer's one bar (decision 424): a short status (<c>"26 changes"</c>, a <see cref="Say"/> or any component) and, beside it, one action (<c>"Review"</c>) as a link. Plain text and a link, no card of its own.
+/// <paramref name="TextCh"/> reserves the width of the text in characters (a multiple of 4, 4 to 60; 0 = as wide as it is; a deferred status that brings its own button counts the button's word too, and the height of a small button is always kept): a text that comes later (a <see cref="Deferred"/>) fills the room and the bar does not move (SHELL-02); the text stands at the right, against the action.
 /// </summary>
-public readonly record struct TableStatus(IComponent Text, string? ActionHref = null, string? ActionKey = null);
+public readonly record struct TableStatus(IComponent Text, string? ActionHref = null, string? ActionKey = null, int TextCh = 0)
+{
+    public const int ChStep = 4, ChMin = 4, ChMax = 60;
+
+    /// <summary>Whether a reserved width of the text is allowed: a multiple of 4 from 4 to 60 characters (a class of the stylesheet; a page may not write a style, SEC-02), or 0 for none.</summary>
+    public static bool IsCh(int ch) => ch == 0 || (ch is >= ChMin and <= ChMax && ch % ChStep == 0);
+}
 
 /// <summary>From which width of its own panel a column shows (a container query, as in 0.x: <c>m</c> 800 px, <c>l</c> 1000 px, <c>xl</c> 1200 px); below 640 px the rows have two lines.</summary>
 public enum ColumnFrom { Always, M, L, Xl }
@@ -426,7 +436,8 @@ public sealed class Table<TRow> : IComponent
         if (Status is { } status)
         {
             h.Open(Tag.Div); h.Class("table-status"u8);
-            h.Open(Tag.Span); h.Class("table-status-text"u8); status.Text.Write(ref h); h.Close(Tag.Span);
+            if (!TableStatus.IsCh(status.TextCh)) throw new ArgumentOutOfRangeException(nameof(status), "A reserved width is a multiple of 4 characters from 4 to 60.");
+            h.Open(Tag.Span); h.Class("table-status-text"u8); if (status.TextCh > 0) h.Class("tsw-" + status.TextCh); status.Text.Write(ref h); h.Close(Tag.Span);
             if (status.ActionHref is not null && status.ActionKey is not null)
             { h.Open(Tag.A); h.Class("btn"u8); h.Class("sm"u8); h.Set(Attr.Href, status.ActionHref); h.T(status.ActionKey); h.Close(Tag.A); }
             h.Close(Tag.Div);
@@ -449,19 +460,34 @@ public sealed class Table<TRow> : IComponent
     /// </summary>
     private bool _acts, _switch;      // the end columns of this write: set by Write, read by the heads and the rows
 
+    private int FromColumns()
+    {
+        var n = 0;
+        for (var c = 1; c < columns.Length; c++) if (columns[c].From != ColumnFrom.Always) n++;
+        return n;
+    }
+
     private void WriteGroupHead(ref Html h, TableGroup<TRow> group, int cells)
     {
         // the head has the cells of the rows' own columns at its right end, so a group's buttons and switch stand in the same columns as the switch and the "⋯" of its rows (decision 424, C5)
         var hasActs = _acts;
         var tail = (hasActs ? 1 : 0) + (_switch ? 1 : 0);
         h.Open(Tag.Tr); h.Class("t-group"u8); if (group.Off) h.Class("off"u8); if (group.Open && group.Rows.Count > 0) h.Class("t-open"u8);
-        var lead = cells - tail;
+        // the name spans only the columns that are always there; each column that shows only from a width gets an empty cell of its own with the same class,
+        // so a container query hides it with the column and the buttons and the switch stay in the last visible cells at every width (decision 432)
+        var lead = cells - tail - FromColumns();
         h.Open(Tag.Td); h.Class("c-gname"u8); h.Set(Attr.Colspan, lead < Levels.Length ? Levels[lead] : "9");
         h.Open(Tag.Div); h.Class("t-ghead"u8);
         FoldButton(ref h, group.Open, group.Title);
         h.Open(Tag.Span); h.Class("t-gname"u8); h.Text(group.Title); h.Close(Tag.Span);
         if (group.Count is { } count) { h.Open(Tag.Span); h.Class("t-gcount"u8); h.Number(count); h.Close(Tag.Span); }
         h.Close(Tag.Div); h.Close(Tag.Td);
+        for (var c = 1; c < columns.Length; c++)
+        {
+            var from = FromClass(columns[c].From);
+            if (from.IsEmpty) continue;
+            h.Open(Tag.Td); h.Class(from); h.Close(Tag.Td);
+        }
         if (hasActs)
         {
             h.Open(Tag.Td); h.Class("c-act"u8); h.Open(Tag.Div); h.Class("t-acts"u8);
@@ -534,7 +560,8 @@ public sealed class Table<TRow> : IComponent
     {
         h.Open(Tag.Tr); h.Class("t-row"u8);
         if (off) h.Class("off"u8);
-        if (Panel is { IsOpen: { } isOpen } && isOpen(row)) h.Class("opened"u8);
+        var panelOf = Panel is { } p && (p.Has is not { } hasPanel || hasPanel(row)) ? Panel : null;
+        if (panelOf is { IsOpen: { } isOpen } && isOpen(row)) h.Class("opened"u8);
         if (level > 0)
         {
             h.Class("t-child"u8);
@@ -545,7 +572,7 @@ public sealed class Table<TRow> : IComponent
             if (l > 1 && a < 1) h.Class("t-end1"u8);
             h.Set(DataLevel, Levels[Math.Min(level, Levels.Length - 1)]);
         }
-        if (Panel is { } panel) { var id = panel.Id(row); h.SetUrl(DataPanel, panel.Start, id, panel.End); h.SetValue(DataId, id); }
+        if (panelOf is { } panel) { var id = panel.Id(row); h.SetUrl(DataPanel, panel.Start, id, panel.End); h.SetValue(DataId, id); }
         else if (RowMenu is { } menuOf) h.SetValue(DataId, menuOf.Id(row));
         if (Selection is { } choose)
         {
