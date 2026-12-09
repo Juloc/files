@@ -17,7 +17,8 @@ internal static class FxTexts
         "files.fx.pinned", "files.fx.place", "files.fx.places", "files.fx.properties", "files.fx.read_only", "files.fx.refresh", "files.fx.rename", "files.fx.replace", "files.fx.replace_text",
         "files.fx.replace_title", "files.fx.retry", "files.fx.same_name", "files.fx.settings", "files.fx.size", "files.fx.skipped", "files.fx.sort", "files.fx.tree", "files.fx.truncated",
         "files.fx.type", "files.fx.type_file", "files.fx.type_folder", "files.fx.type_plain", "files.fx.unpin", "files.fx.up", "files.fx.upload", "files.fx.uploaded", "files.fx.uploading",
-        "files.fx.view_list", "files.fx.view_tiles"
+        "files.fx.view_list", "files.fx.view_tiles",
+        "files.fx.col_opened", "files.fx.col_where", "files.fx.details", "files.fx.details_close", "files.fx.details_none", "files.fx.details_props", "files.fx.details_selection", "files.fx.details_sum", "files.fx.drive_machine", "files.fx.drive_mine", "files.fx.drive_shared", "files.fx.free_of", "files.fx.nav_favorites", "files.fx.nav_machines", "files.fx.nav_no_machines", "files.fx.nav_places", "files.fx.nav_start", "files.fx.open_tab", "files.fx.search_in", "files.fx.search_start", "files.fx.select_all", "files.fx.sort_asc", "files.fx.sort_desc", "files.fx.sort_menu", "files.fx.start_counts", "files.fx.start_favorites", "files.fx.start_no_favorites", "files.fx.start_no_recent", "files.fx.start_places", "files.fx.start_recent", "files.fx.start_recent_hint", "files.fx.tab_close", "files.fx.tab_new", "files.fx.phone_title", "files.fx.tab_one", "files.fx.tab_start", "files.fx.tabs_n", "files.fx.tabs_title", "files.fx.today", "files.fx.view_as_list", "files.fx.view_as_tiles", "files.fx.view_menu", "files.fx.yesterday"
     ];
 
     /// <summary>The codes of errors the script may show (<c>err.files.&lt;code&gt;</c>); any other code is shown as "failed".</summary>

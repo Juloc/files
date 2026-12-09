@@ -26,6 +26,12 @@ internal static class ExplorerDoors
         app.MapGet(ExplorerPaths.Job, ctx => Get(ctx, (s, c) => Guid.TryParse(Q(ctx, "id"), out var id)
             ? Reply(ctx, s.Run(c.GetRequiredService<ReadJob>(), id, ctx.RequestAborted), j => j) : Fail(ctx, FileErrors.Of("job_not_found"))));
         app.MapGet(ExplorerPaths.Pins, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadPins>(), default, ctx.RequestAborted), p => p)));
+        app.MapGet(ExplorerPaths.Start, ctx => Get(ctx, async (s, c) =>
+        {
+            var usage = await s.Run(c.GetRequiredService<ReadUsage>(), default, ctx.RequestAborted);
+            if (!usage.Ok) { await Fail(ctx, usage.Error!); return; }
+            await Reply(ctx, s.Run(c.GetRequiredService<ReadRecent>(), default, ctx.RequestAborted), recent => new { drives = usage.Value, recent });
+        }));
 
         app.MapPost(ExplorerPaths.MakeFolder, ctx => Post<MakeFolderInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<MakeFolder>(), i, ctx.RequestAborted), path => new { path })));
         app.MapPost(ExplorerPaths.Rename, ctx => Post<RenameInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<RenameEntry>(), i, ctx.RequestAborted), path => new { path })));
@@ -34,6 +40,7 @@ internal static class ExplorerDoors
         app.MapPost(ExplorerPaths.Save, ctx => Post<SaveTextInput>(ctx, TextBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<SaveText>(), i, ctx.RequestAborted), u => new { size = u.Bytes })));
         app.MapPost(ExplorerPaths.CancelJob, ctx => Post<JobId>(ctx, SmallBody, (s, c, i) => Guid.TryParse(i.Id, out var id)
             ? Reply(ctx, s.Run(c.GetRequiredService<CancelJob>(), id, ctx.RequestAborted), _ => new { ok = true }) : Fail(ctx, FileErrors.Of("job_not_found"))));
+        app.MapPost(ExplorerPaths.Opened, ctx => Post<NoteOpenedInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<NoteOpened>(), i, ctx.RequestAborted), _ => new { ok = true })));
         app.MapPost(ExplorerPaths.Pin, ctx => Post<PinInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<SetPin>(), i, ctx.RequestAborted), _ => new { ok = true })));
     }
 

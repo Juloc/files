@@ -35,7 +35,16 @@ public interface IHostFiles
     /// confirmed. Throws <see cref="PlaceProblem"/> with a code of the list above.
     /// </summary>
     Task<OpenedPlace> OpenAsync(Guid userId, string placeId, string? typedPassword, string? acceptHostKey, CancellationToken ct);
+
+    /// <summary>
+    /// OPTIONAL: what the start page may say about a place as a drive (decision 24): free and total bytes and one free line ("2 drives, RAID 1"). The default knows nothing, so a machine part adds it when it can (a Synology or an agent later); the page shows
+    /// only what is given. Must not open a password or host key question: a place that cannot be asked quietly answers null.
+    /// </summary>
+    Task<PlaceUsage?> UsageAsync(Guid userId, string placeId, CancellationToken ct) => Task.FromResult<PlaceUsage?>(null);
 }
+
+/// <summary>What a place can tell about its storage: any part may be missing. <see cref="Line"/> is one short free text (never a secret).</summary>
+public sealed record PlaceUsage(long? FreeBytes, long? TotalBytes, string? Line);
 
 /// <summary>A place opened: which one it is and its session.</summary>
 public sealed record OpenedPlace(FilePlace Place, IFileSession Session);
@@ -70,6 +79,9 @@ public static class FilePlaces
 /// </summary>
 public sealed class LocalRoots(string dataDirectory)
 {
+    /// <summary>The data folder: the start page asks the file system that holds it for its free and total space.</summary>
+    public string DataDirectory => dataDirectory;
+
     private readonly string _shared = Path.Combine(dataDirectory, "shared"), _people = Path.Combine(dataDirectory, "people");
 
     public FileBrowser Shared { get; } = Make(Path.Combine(dataDirectory, "shared"));

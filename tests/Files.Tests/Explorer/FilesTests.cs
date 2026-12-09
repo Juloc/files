@@ -212,7 +212,7 @@ public class FilesTests
             .SelectMany(e => (e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["*"]).Select(m => (m, e.RoutePattern.RawText!)))
             .OrderBy(d => d.Item2).ThenBy(d => d.m).ToList();
         var listed = RawDoors.Of(FilesHost.Options).Where(d => d.Path.StartsWith("/api/files/")).Select(d => (d.Method, d.Path)).OrderBy(d => d.Path).ThenBy(d => d.Method).ToList();
-        Assert.Equal(15, listed.Count);
+        Assert.Equal(17, listed.Count);
         Assert.Equal(listed, mapped);
         Assert.All(ExplorerPaths.RawDoors, d => Assert.Equal(DoorProof.Session, d.Proof));
     }

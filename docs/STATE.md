@@ -3,12 +3,13 @@
 ## Done
 
 - Made from base 2.0.0-dev.40 (copy in `base/`, unchanged; see decisions 18 to 22; no stopgap left in `app.css`); the start app's example feature is gone.
+- **The explorer in the Windows 11 look** (decision 24, 2026-12-09, owner approved the mockups): tabs, command bar, address row, navigation pane, details view, details pane, status bar and the start page (drives with free space, favourites, recent files); phone with top bar, tabs sheet, selection cards, pill and bottom sheet. New: `003_recent.sql`, `StartServices.cs` (`ReadUsage`, `ReadRecent`, `NoteOpened`), the doors `/api/files/start` and `/api/files/opened`, `IHostFiles.UsageAsync` (optional, default none).
 - **The script explorer** (decision 16, 2026-12-08): `/files` is a desktop-style explorer (tree with pins, address bar, table or tiles, menu, keys, drag and drop, upload, viewer `/files/view`, text editor `/files/edit`); the server-written pages stay as the first state without script. JSON doors `ExplorerDoors` over the same services; `SaveText` (new, step-up, history `save`); pins `002_pins.sql`. Left out: Word, Excel and PDF libraries (pending the owner's card), syntax colours (decision 17).
 - The file explorer carried over from JulOS (its step 8): the app's own places (decision 15: My files per person and Shared, both writable), download, preview, upload (raw door and form), make folder, rename, copy, move, delete as jobs, text and image view, history (`files_audit`, `001_files.sql`), settings (`files.write`, `files.max_mb`, `files.preview_mb`), step-up on every change, one-time ticket for root reads. Namespace `Files.Explorer`, code in `Data|Logic|Service|Integrations|Pages/Explorer/`.
 - `/` redirects to `/files` (decision 12); the shared folder is made at the start (decision 11); accent `#141518`.
 - Own storage writable (decision 15): `LocalFiles`/`LocalRoots`, writes in `FileBrowser`, `LocalPlacesTests` (two people, escapes, temp name).
 - **Viewer previews** (decision 23, 2026-12-09): PDF, Word (.docx), Excel (.xlsx) and .csv in the viewer with the old JulOS libraries vendored in `src/Files/Vendor/` (`ViewPage.js`, `ViewOffice.js`); Word needs `StyleNonce` on the viewer page.
-- Tests: 94 (`VendorTests` is new) (`ExplorerDoorsTests`, `ExplorerScriptTests` are new) green against a throwaway PostgreSQL; `check-app.sh --head` clean.
+- Tests: 95 (the start page test is new; `VendorTests`) (`ExplorerDoorsTests`, `ExplorerScriptTests` are new) green against a throwaway PostgreSQL; `check-app.sh --head` clean.
 
 ## Next step
 
@@ -22,6 +23,8 @@ Machines through JulOS. `IHostFiles` is the seam (`NoHostFiles` is registered un
 - Publish: not done; release and push are the orchestrator's with the owner's yes.
 
 ## Not verified
+
+- The Windows 11 explorer (decision 24) was driven in headless Chromium on 2026-12-09 at 1440 and 375 px (light PC, dark phone) with made-up files: tabs (new, switch, close, middle click, reload), back and forward, up to Start, favourites, sort and view menus, new folder, rename, delete, upload, open and the recent list, the selection on the phone, the sheet, the no-script page; pictures in `design/bilder/files-win11-built/`. Not checked: a real device, dark mode of the PC, Firefox and Safari, the used size of an own place (left out), a machine drive (only `FakeHostFiles`), drag and drop onto a tab (not built), the tabs row inside the top bar (needs the base's frame option, E3), the phone without the base's bottom bar. The page still shows the base's app frame, so the phone has two top bars until E3 arrives.
 
 - The office previews (decision 23) were driven in headless Chromium on 2026-12-09 with made-up files (3-page PDF, small .docx, two-sheet .xlsx, .csv) at 1440 and 375 px, no console or policy errors; not tried: big files (5000 rows, a PDF of hundreds of pages), password PDFs, images and tables inside a .docx, a hostile .docx, the .csv code pages, Firefox and Safari, a real device.
 

@@ -16,6 +16,10 @@ internal sealed class FakeHostFiles(string baseDir) : IHostFiles
     public Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct) =>
         Task.FromResult<IReadOnlyList<FilePlace>>(Names.Select(n => new FilePlace(n, "Machine " + n, n == "rootbox")).ToList());
 
+    /// <summary>What a machine part may tell about a drive (the start page): made-up numbers for one place, nothing for the others.</summary>
+    public Task<PlaceUsage?> UsageAsync(Guid userId, string placeId, CancellationToken ct) =>
+        Task.FromResult<PlaceUsage?>(placeId == "host1" ? new PlaceUsage(600_000_000_000, 8_000_000_000_000, "2 drives, made up") : null);
+
     public Task<OpenedPlace> OpenAsync(Guid userId, string placeId, string? typedPassword, string? acceptHostKey, CancellationToken ct)
     {
         if (!Names.Contains(placeId)) throw new PlaceProblem("connection_not_found", "No such place.");
