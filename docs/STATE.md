@@ -2,7 +2,7 @@
 
 ## Done
 
-- Made from base 2.0.0-dev.39 (copy in `base/`, unchanged; see decisions 18 to 22; no stopgap left in `app.css`); the start app's example feature is gone.
+- Made from base 2.0.0-dev.40 (copy in `base/`, unchanged; see decisions 18 to 22; no stopgap left in `app.css`); the start app's example feature is gone.
 - **The script explorer** (decision 16, 2026-12-08): `/files` is a desktop-style explorer (tree with pins, address bar, table or tiles, menu, keys, drag and drop, upload, viewer `/files/view`, text editor `/files/edit`); the server-written pages stay as the first state without script. JSON doors `ExplorerDoors` over the same services; `SaveText` (new, step-up, history `save`); pins `002_pins.sql`. Left out: Word, Excel and PDF libraries (pending the owner's card), syntax colours (decision 17).
 - The file explorer carried over from JulOS (its step 8): the app's own places (decision 15: My files per person and Shared, both writable), download, preview, upload (raw door and form), make folder, rename, copy, move, delete as jobs, text and image view, history (`files_audit`, `001_files.sql`), settings (`files.write`, `files.max_mb`, `files.preview_mb`), step-up on every change, one-time ticket for root reads. Namespace `Files.Explorer`, code in `Data|Logic|Service|Integrations|Pages/Explorer/`.
 - `/` redirects to `/files` (decision 12); the shared folder is made at the start (decision 11); accent `#141518`.
