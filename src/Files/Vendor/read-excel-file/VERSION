@@ -1,0 +1,3 @@
+read-excel-file 9.3.20, MIT, with saxen 11.2.0 and fflate 0.8.3 inlined (licences in LICENSE.txt). Source: built by JulOS (tools/vendor-read-excel-file.sh, esbuild 0.28.2, one ES module that exports readXlsx;
+it uses the synchronous unzipSync because the package's own bundle starts a Web Worker from a blob: URL, which the policy forbids), copied from src/JulOS.Frontend/wwwroot/vendor/read-excel-file, 2026-12-09.
+Content unchanged, only RENAMED read-excel-file.mjs to read-excel-file.js (the base embeds .js only).

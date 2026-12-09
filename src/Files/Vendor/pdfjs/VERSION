@@ -1,0 +1,4 @@
+pdf.js (pdfjs-dist) 6.5.438, Apache-2.0. Source: the npm package pdfjs-dist, copied through JulOS (src/JulOS.Frontend/wwwroot/vendor/pdfjs, SHA-256 in its README), 2026-12-09.
+pdf.min.js = build/pdf.min.mjs and pdf.worker.min.js = build/pdf.worker.min.mjs, content unchanged, only RENAMED .mjs to .js (the base embeds .js only; both are ES modules).
+wasm/: only the plain-JavaScript fallbacks for JBIG2 and JPEG 2000 (the page policy has no wasm; the viewer sets useWasm: false), with their licence texts.
+Left out: .wasm files, cmaps/, standard_fonts/, iccs/, web/ (viewer widgets), the scripting sandbox, source maps.
