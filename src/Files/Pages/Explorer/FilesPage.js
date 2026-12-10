@@ -172,6 +172,13 @@
   const view = el('div', { class: 'fx-view' }, ...(tabsSlot ? [] : [tabsRow]), ptop, cmd, addrRow, pmeta, el('div', { class: 'fx-body' }, treeBox, mainBox, detailsBox), status);
   root.replaceChildren(view, fileIn, toasts, pill);
   root.classList.add('fx-on');
+  // the first paint already knows whether the open tab is Start (from this browser's tabs and the address), so the phone's top bar does not move when the places arrive (SHELL-02)
+  root.classList.toggle('fx-at-start', (() => {
+    if (new URLSearchParams(location.search).get('place')) return false;
+    const list = savedTabs?.tabs ?? [];
+    const open = list[Math.max(0, Math.min(list.length - 1, Number(savedTabs?.i) || 0))];
+    return !open || !open.place;
+  })());
 
   function headCell(key, label) {
     const c = el('div', { class: `fx-th fx-c-${key}`, role: 'columnheader', 'data-key': key, tabindex: '-1' }, el('span', { text: label }), icon('up', 'fx-sorticon'));
