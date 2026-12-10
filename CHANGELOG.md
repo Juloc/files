@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Synced to base 2.0.0-dev.53 (decision 442): the base keeps the content beside the side menu itself, so the stopgap in `app.css` is gone; cards without a title get room above their first line.
 - **Settings: tags and one save** (base 2.0.0-dev.52, decisions 440 and 441): areas only administrators see carry the tag "Admin"; Files and History have a one-line summary ("Limits and writing to machines", "Who changed what"); the save of the Files settings sits in the pill at the bottom (it still asks for the proof first and works without script). A stopgap in `app.css` keeps the content beside the side menu when a switch hint is long.
 
 - **Top bar instead of side menu** (decision 25, base 2.0.0-dev.50): one bar with the tabs, the bell, the gear and you; no side menu, no bottom bar on the phone. The gear opens the settings with the areas Files, History and People (administrators). New icons for cut, sort and details.
