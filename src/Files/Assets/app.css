@@ -12,3 +12,8 @@ body:has(.fx-on) .action-pill { display: none; }
 /* a wide screen has the settings areas in its side menu; this page there only asks for a choice (the phone shows the list of areas instead) */
 @media (max-width: 899px) { .settings-pick { display: none; } }
 
+
+/* stopgap: belongs in base (CODE-07, C-14). Since base 2.0.0-dev.53 (decision 442) the top bar's body has flex-basis 0 on a wide screen, so it fits on the
+ * top bar's own line with no width: the page shows only the top bar in the middle. The body takes the whole second line and may still shrink below its
+ * content. Remove when the base has the fix. */
+@media (min-width: 900px) { .shell.topbar > .shell-body { flex: 1 1 100%; min-width: 0; } }

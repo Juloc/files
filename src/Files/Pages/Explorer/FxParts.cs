@@ -51,6 +51,8 @@ internal sealed class FxRoot(bool plain, params IComponent[] first) : IComponent
 {
     public void Write(ref Html h)
     {
+        // the page has no head of its own (decision 16), so its heading is for screen readers only and stays outside the part the script replaces (PAGE-01)
+        h.Open(Tag.H1); h.Class("sr-only"u8); h.T("files.title"); h.Close(Tag.H1);
         h.Open(Tag.Div); h.Set(Attr.Id, "fx"); h.Class("fx"u8); h.Set(Attr.Data("fx"), "1"); h.Set(Attr.Data("icons"), h.Icons.File);
         if (plain) h.Set(Attr.Data("plain"), "1");
         FxTexts.Write(ref h, FxTexts.Keys);
