@@ -46,7 +46,7 @@ public static class FilesHost
             // the settings areas (decision 422): the explorer's own, the history, and People (the base's page, only for who holds the permission) in the group System
             new("/files/settings", "files.area_files", "folder", FilesPermissions.Admin, SettingsGroup: "files.group", SubKey: "files.area_files_sub") { TagKey = "shell.tag_admin" },
             new("/files/history", "files.history", "list", Permissions.Session, SettingsGroup: "files.group", SubKey: "files.history_sub"),
-            new("/people", "people.title", Ic.User, BasePermissions.People, SettingsGroup: "settings.group.system", SubKey: "files.people_sub"),
+            new("/people", "people.title", Ic.User, BasePermissions.People, SettingsGroup: "settings.group.system", SubKey: "files.people_sub") { TagKey = "shell.tag_admin" },
         ],
         Roles =
         [
