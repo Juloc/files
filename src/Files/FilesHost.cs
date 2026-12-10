@@ -26,6 +26,8 @@ public static class FilesHost
         Migrations = [Migrations],
         Description = new Localized("Your files: browse, upload, download and preview, on this server and later on your machines.", "Deine Dateien: durchsuchen, hochladen, herunterladen und ansehen, auf diesem Server und später auf deinen Rechnern."),
         Icon = "folder",
+        // no side menu and no phone tab bar (decision 438, UI-RULES E3): one bar at the top; the settings are behind its gear
+        Frame = AppFrame.TopBar,
         // a file manager is dense on a desktop (the owner's rule): compact rows, the tables in the dense look (decision 387)
         Look = new Look(Radius.Round, Density.Compact, Elevation.Soft, Font.InterTight, Lists: ListVariant.Dense),
         // the colour of the app, the same as --accent-color in Assets/app.css (COLOR-01)
@@ -39,6 +41,10 @@ public static class FilesHost
         [
             new("/files", "nav.files", "folder", Permissions.Session),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
+            // the settings areas (decision 422): the explorer's own, the history, and People (the base's page, only for who holds the permission) in the group System
+            new("/files/settings", "files.area_files", "folder", FilesPermissions.Admin, SettingsGroup: "files.group", SubKey: "files.area_files_sub"),
+            new("/files/history", "files.history", "list", Permissions.Session, SettingsGroup: "files.group", SubKey: "files.history_sub"),
+            new("/people", "people.title", Ic.User, BasePermissions.People, SettingsGroup: "settings.group.system", SubKey: "files.people_sub"),
         ],
         Roles =
         [

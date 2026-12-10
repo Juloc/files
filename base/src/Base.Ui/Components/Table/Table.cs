@@ -86,6 +86,9 @@ public sealed record TableMenu<TRow>(Func<TRow, Guid> Id, params MenuItem[] Item
 
     /// <summary>Where the page the person is on stands in a value (the <c>next</c> field of a form).</summary>
     public const string HereMark = "{here}";
+
+    /// <summary>Whether script puts a "⋯" button at the end of every row (default: yes). Set it to false when every action of the row is visible in its fixed place (<see cref="RowAction"/>, <see cref="RowAction.Gap"/>): the row still has its menu, opened by a right click, a long press or the menu key.</summary>
+    public bool Button { get; init; } = true;
 }
 
 /// <summary>
@@ -166,7 +169,7 @@ public sealed class TableGroup<TRow>(string title, IReadOnlyList<TRow> rows)
     /// <summary>The group's own switch (its address, its state); null for a group without one.</summary>
     public TableSwitch? Active { get; init; }
 
-    /// <summary>The buttons at the right of the head (an add link, a menu), written by the page.</summary>
+    /// <summary>The buttons at the right of the head (an add link, a menu), written by the page. They stand at the places of the rows' same actions: write a <see cref="RowAction.Gap"/> before them for every action of the rows that comes first, so the group's "+" is exactly above the rows' "+".</summary>
     public GroupCell? Actions { get; init; }
 
     public bool Off => Active is { On: false };
@@ -278,7 +281,7 @@ public sealed class Table<TRow> : IComponent
     /// <summary>The foot of an explorer's card: what the page says about the rows (how many are shown) and its <see cref="Pager"/>.</summary>
     public IComponent? Foot { get; init; }
 
-    /// <summary>Writes the row buttons of a row (<see cref="RowAction"/>); the column has no header text but "Actions" for a screen reader.</summary>
+    /// <summary>Writes the row buttons of a row (<see cref="RowAction"/>); the column has no header text but "Actions" for a screen reader. Write every action of the column in the same order in every row, and a <see cref="RowAction.Gap"/> where a row lacks one: the same icon then stands exactly above the same icon in every row (UI-19). A group head writes its actions at the places of the rows' same actions (a Gap before them).</summary>
     public Cell<TRow>? Actions { get; init; }
 
     /// <summary>Choosing several rows and acting on them together (see <see cref="TableSelection{TRow}"/>); null for a table whose rows are not chosen.</summary>
@@ -615,7 +618,7 @@ public sealed class Table<TRow> : IComponent
             h.Open(Tag.Div); h.Class("t-acts"u8);
             Actions?.Invoke(ref h, row);
             // the place of the "⋯", which script fills in (a link per row would cost 300 bytes a row, PERF-04): without script the row's title is the link to the row's own page, which has the same actions
-            if (RowMenu is not null) { h.Open(Tag.Span); h.Class("t-more"u8); h.Close(Tag.Span); }
+            if (RowMenu is { Button: true }) { h.Open(Tag.Span); h.Class("t-more"u8); h.Close(Tag.Span); }
             h.Close(Tag.Div);
             h.Close(Tag.Td);
         }
@@ -695,6 +698,9 @@ public static class RowAction
         Icon.Write(ref h, icon);
         if (kind == RowKind.Main) { h.Open(Tag.Span); h.Class("btn-text"u8); h.T(labelKey); h.Close(Tag.Span); }
     }
+
+    /// <summary>The empty place of an action that a row lacks: as wide and as high as one small icon button, so the other icons of the row keep their places and nothing shifts. Hidden on a phone, where the quiet buttons are hidden too. A group head writes it for the actions of the rows that come before its own.</summary>
+    public static void Gap(ref Html h) { h.Open(Tag.Span); h.Class("t-gap"u8); h.Set(Attr.AriaHidden, "true"); h.Close(Tag.Span); }
 
     /// <summary>A button that leads to another page (a way to the row's edit page); <paramref name="newTab"/> opens it in a new tab.</summary>
     public static void Link(ref Html h, string start, Guid id, string end, string labelKey, string icon, RowKind kind = RowKind.Quiet, bool newTab = false)

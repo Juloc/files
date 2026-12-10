@@ -81,7 +81,7 @@ internal static partial class CatalogueExamples
         ];
         TableGroup<Route>[] groups =
         [
-            new("example.com", [Plain[0], Plain[1]]) { Count = 2, Active = new TableSwitch("/base/catalog", true, "table.active", "/base/catalog") },
+            new("example.com", [Plain[0], Plain[1]]) { Count = 2, Active = new TableSwitch("/base/catalog", true, "table.active", "/base/catalog"), Actions = static (ref Html h) => { RowAction.Gap(ref h); RowAction.Gap(ref h); RowAction.Link(ref h, "/base/catalog#", "new", "", "table.add", Ic.Plus); } },
             new("example.net", [Plain[2]]) { Count = 1, Active = new TableSwitch("/base/catalog", false, "table.active", "/base/catalog") },
         ];
         // ONE bar: the search and the chips as the page writes them, the status with its action at the right end; the table adds the "Select" toggle of a phone
@@ -96,8 +96,15 @@ internal static partial class CatalogueExamples
             Status = new TableStatus(new Say("catalog.p7d.table.changes", ("n", "26")), "/base/catalog", "catalog.p7d.table.review", 16),
             Sort = new TableSort("name", false, "/base/catalog"),
             Selection = new TableSelection<Route>("/base/catalog", "route", static (ref Html h, Route r) => h.SetValue(Attr.Value, r.Id), new BulkAction("common.delete", "delete", Ic.Trash, ButtonKind.QuietDanger)),
-            // one "⋯" in every row holds the actions (a right click opens it too); an app that needs one inline action writes it with Actions
-            RowMenu = new TableMenu<Route>(static r => r.Id, MenuItem.Link("common.edit", "/base/catalog#" + TableMenu<Route>.IdMark, Ic.Edit), MenuItem.Separator(), MenuItem.Link("common.delete", "/base/catalog#" + TableMenu<Route>.IdMark, Ic.Trash, danger: true)),
+            // the actions are icons in fixed places (UI-19): open, edit, add a child; a row without a child place has a Gap, and the group head's "+" stands above the rows' "+"
+            Actions = static (ref Html h, Route r) =>
+            {
+                RowAction.Link(ref h, "/base/catalog#", r.Id, "", "table.open", Ic.External, RowKind.Quiet, newTab: true);
+                RowAction.Link(ref h, "/base/catalog#", r.Id, "", "common.edit", Ic.Edit);
+                if (r.Target.Contains(".11:", StringComparison.Ordinal)) RowAction.Gap(ref h); else RowAction.Link(ref h, "/base/catalog#", r.Id, "", "table.add", Ic.Plus);
+            },
+            // the "⋯" is dropped because every action is visible; the menu holds the same actions and delete (UI-19), and a right click, a long press or the menu key still opens the row's menu
+            RowMenu = new TableMenu<Route>(static r => r.Id, MenuItem.Link("table.open", "/base/catalog#" + TableMenu<Route>.IdMark, Ic.External), MenuItem.Link("common.edit", "/base/catalog#" + TableMenu<Route>.IdMark, Ic.Edit), MenuItem.Link("table.add", "/base/catalog#" + TableMenu<Route>.IdMark, Ic.Plus), MenuItem.Separator(), MenuItem.Link("common.delete", "/base/catalog#" + TableMenu<Route>.IdMark, Ic.Trash, danger: true)) { Button = false },
         };
         // end
     }

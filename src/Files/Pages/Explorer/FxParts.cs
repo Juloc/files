@@ -11,11 +11,11 @@ internal static class FxTexts
         "files.fx.address", "files.fx.address_hint", "files.fx.back", "files.fx.cancel", "files.fx.cancelled", "files.fx.clear", "files.fx.close", "files.fx.col_mod", "files.fx.col_name",
         "files.fx.col_size", "files.fx.col_type", "files.fx.collapse", "files.fx.comfy", "files.fx.copied_n", "files.fx.copy", "files.fx.copy_path", "files.fx.copying", "files.fx.create",
         "files.fx.cut", "files.fx.cut_n", "files.fx.delete", "files.fx.delete_final", "files.fx.delete_folders", "files.fx.delete_many", "files.fx.delete_one", "files.fx.deleting", "files.fx.done",
-        "files.fx.download", "files.fx.empty", "files.fx.expand", "files.fx.filter", "files.fx.forward", "files.fx.hidden_hide", "files.fx.hidden_show", "files.fx.history", "files.fx.items",
+        "files.fx.download", "files.fx.empty", "files.fx.expand", "files.fx.filter", "files.fx.forward", "files.fx.hidden_hide", "files.fx.hidden_show", "files.fx.items",
         "files.fx.list", "files.fx.modified", "files.fx.more", "files.fx.moving", "files.fx.n_items", "files.fx.n_selected", "files.fx.name", "files.fx.name_required", "files.fx.new",
         "files.fx.new_file", "files.fx.new_folder", "files.fx.no_match", "files.fx.of_n", "files.fx.ok", "files.fx.open", "files.fx.paste", "files.fx.path", "files.fx.path_copied", "files.fx.pin",
         "files.fx.pinned", "files.fx.place", "files.fx.places", "files.fx.properties", "files.fx.read_only", "files.fx.refresh", "files.fx.rename", "files.fx.replace", "files.fx.replace_text",
-        "files.fx.replace_title", "files.fx.retry", "files.fx.same_name", "files.fx.settings", "files.fx.size", "files.fx.skipped", "files.fx.sort", "files.fx.tree", "files.fx.truncated",
+        "files.fx.replace_title", "files.fx.retry", "files.fx.same_name", "files.fx.size", "files.fx.skipped", "files.fx.sort", "files.fx.tree", "files.fx.truncated",
         "files.fx.type", "files.fx.type_file", "files.fx.type_folder", "files.fx.type_plain", "files.fx.unpin", "files.fx.up", "files.fx.upload", "files.fx.uploaded", "files.fx.uploading",
         "files.fx.view_list", "files.fx.view_tiles",
         "files.fx.col_opened", "files.fx.col_where", "files.fx.details", "files.fx.details_close", "files.fx.details_none", "files.fx.details_props", "files.fx.details_selection", "files.fx.details_sum", "files.fx.drive_machine", "files.fx.drive_mine", "files.fx.drive_shared", "files.fx.free_of", "files.fx.nav_favorites", "files.fx.nav_machines", "files.fx.nav_no_machines", "files.fx.nav_places", "files.fx.nav_start", "files.fx.open_tab", "files.fx.search_in", "files.fx.search_start", "files.fx.select_all", "files.fx.sort_asc", "files.fx.sort_desc", "files.fx.sort_menu", "files.fx.start_counts", "files.fx.start_favorites", "files.fx.start_no_favorites", "files.fx.start_no_recent", "files.fx.start_places", "files.fx.start_recent", "files.fx.start_recent_hint", "files.fx.tab_close", "files.fx.tab_new", "files.fx.phone_title", "files.fx.tab_one", "files.fx.tab_start", "files.fx.tabs_n", "files.fx.tabs_title", "files.fx.today", "files.fx.view_as_list", "files.fx.view_as_tiles", "files.fx.view_menu", "files.fx.yesterday"
@@ -41,12 +41,17 @@ internal static class FxTexts
 /// The root of the scripted explorer. Its content is the explorer's first state, written by the server (the places, the folder, the table, the forms): it is what works without script and what a place's own refusal looks like. The script
 /// (<c>FilesPage.js</c>) replaces it. The attributes carry what the script needs and nothing private: where the icons are, whether the person administers, and the words.
 /// </summary>
-internal sealed class FxRoot(bool admin, bool plain, params IComponent[] first) : IComponent
+/// <summary>The place in the top bar (decision 438) that the explorer's script fills with its tabs; empty (and flat) without script.</summary>
+internal sealed class FxTabsSlot : IComponent
+{
+    public void Write(ref Html h) { h.Open(Tag.Div); h.Set(Attr.Id, "fx-tabs-slot"); h.Class("fx-tabs-slot"u8); h.Close(Tag.Div); }
+}
+
+internal sealed class FxRoot(bool plain, params IComponent[] first) : IComponent
 {
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Set(Attr.Id, "fx"); h.Class("fx"u8); h.Set(Attr.Data("fx"), "1"); h.Set(Attr.Data("icons"), h.Icons.File);
-        if (admin) h.Set(Attr.Data("admin"), "1");
         if (plain) h.Set(Attr.Data("plain"), "1");
         FxTexts.Write(ref h, FxTexts.Keys);
         FxTexts.Write(ref h, FxTexts.ErrorCodes.Select(c => "err.files." + c));

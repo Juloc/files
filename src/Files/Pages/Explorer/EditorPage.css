@@ -25,7 +25,7 @@
 .ed-status.bad .ed-json { color: var(--danger); }
 .ed-status-r { margin-left: auto; color: var(--text-3); }
 @media (max-width: 720px) {
-  .fx-page { --ed-h: calc(100dvh - 56px - var(--pill-h) - var(--s6) - env(safe-area-inset-bottom)); }
+  .fx-page { --ed-h: calc(100dvh - 56px - var(--s6) - env(safe-area-inset-bottom)); }
   .ed-tools .btn:not(.go) { width: 32px; }
   .ed-find .input { width: 100%; flex: 1 1 100%; }
 }
