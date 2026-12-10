@@ -2,7 +2,7 @@
 
 ## Done
 
-- Made from base 2.0.0-dev.40 (copy in `base/`, unchanged; see decisions 18 to 22; no stopgap left in `app.css`); the start app's example feature is gone.
+- Synced to base 2.0.0-dev.50 (top bar frame, decision 25); made from base 2.0.0-dev.40 (copy in `base/`, unchanged; see decisions 18 to 22; no stopgap left in `app.css`); the start app's example feature is gone.
 - **The explorer in the Windows 11 look** (decision 24, 2026-12-09, owner approved the mockups): tabs, command bar, address row, navigation pane, details view, details pane, status bar and the start page (drives with free space, favourites, recent files); phone with top bar, tabs sheet, selection cards, pill and bottom sheet. New: `003_recent.sql`, `StartServices.cs` (`ReadUsage`, `ReadRecent`, `NoteOpened`), the doors `/api/files/start` and `/api/files/opened`, `IHostFiles.UsageAsync` (optional, default none).
 - **The script explorer** (decision 16, 2026-12-08): `/files` is a desktop-style explorer (tree with pins, address bar, table or tiles, menu, keys, drag and drop, upload, viewer `/files/view`, text editor `/files/edit`); the server-written pages stay as the first state without script. JSON doors `ExplorerDoors` over the same services; `SaveText` (new, step-up, history `save`); pins `002_pins.sql`. Left out: Word, Excel and PDF libraries (pending the owner's card), syntax colours (decision 17).
 - The file explorer carried over from JulOS (its step 8): the app's own places (decision 15: My files per person and Shared, both writable), download, preview, upload (raw door and form), make folder, rename, copy, move, delete as jobs, text and image view, history (`files_audit`, `001_files.sql`), settings (`files.write`, `files.max_mb`, `files.preview_mb`), step-up on every change, one-time ticket for root reads. Namespace `Files.Explorer`, code in `Data|Logic|Service|Integrations|Pages/Explorer/`.
@@ -23,6 +23,8 @@ Machines through JulOS. `IHostFiles` is the seam (`NoHostFiles` is registered un
 - Publish: not done; release and push are the orchestrator's with the owner's yes.
 
 ## Not verified
+
+- The top bar and the settings areas (decision 25) were driven in headless Chromium on 2026-12-10 at 1440 (light) and 375 px (dark), no console errors; not checked: a real device, a non-admin person's settings, the viewer and editor pages with the top bar, the walkthrough (`base/tools/check.sh`, needs Docker). Base gaps: the foot place "Einstellungen" stands inside the group System of the wide settings menu (the base puts own areas before the foot place); the list of areas on a phone has no group titles; the first settings entry on a wide screen is an empty "choose an area" page.
 
 - The Windows 11 explorer (decision 24) was driven in headless Chromium on 2026-12-09 at 1440 and 375 px (light PC, dark phone) with made-up files: tabs (new, switch, close, middle click, reload), back and forward, up to Start, favourites, sort and view menus, new folder, rename, delete, upload, open and the recent list, the selection on the phone, the sheet, the no-script page; pictures in `design/bilder/files-win11-built/`. Not checked: a real device, dark mode of the PC, Firefox and Safari, the used size of an own place (left out), a machine drive (only `FakeHostFiles`), drag and drop onto a tab (not built), the tabs row inside the top bar (needs the base's frame option, E3), the phone without the base's bottom bar. The page still shows the base's app frame, so the phone has two top bars until E3 arrives.
 

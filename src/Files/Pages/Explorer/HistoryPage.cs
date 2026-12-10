@@ -26,7 +26,7 @@ public sealed class HistoryPage(ReadFilesAudit read) : Page
 
     public override void Define(PageBody page)
     {
-        page.Title("files.history").Sub("files.history_sub").Back(FileLinks.Root);
+        page.Title("files.history").Sub("files.history_sub").Back("/settings");
         var columns = new Column<FileAuditEntry>[]
         {
             new("files.audit.col.at", static (ref Html h, FileAuditEntry e) => h.At(e.At)) { Width = ColumnWidth.Medium },
@@ -64,7 +64,7 @@ public sealed class FilesSettingsPage(ReadFilesSettings read, SetFilesSettings s
         var (preview, previewBad) = Number(form.Get("preview_mb"));
         if (maxBad || previewBad) return PageResult.Again(new Error(ErrorKind.Invalid, "invalid", "Not a number.", new Dictionary<string, string> { [maxBad ? "max_mb" : "preview_mb"] = Validator.NotValid }));
         var result = await c.Run(set, new FilesSettingsInput(form.Get("write") == "1", max, preview));
-        return result.Ok ? PageResult.Redirect(FileLinks.Root, "files.settings_saved") : PageResult.Again(result.Error!);
+        return result.Ok ? PageResult.Redirect("/files/settings", "files.settings_saved") : PageResult.Again(result.Error!);
     }
 
     /// <summary>An empty field forgets the value; text that is no whole number is the person's mistake at that field.</summary>
@@ -73,17 +73,14 @@ public sealed class FilesSettingsPage(ReadFilesSettings read, SetFilesSettings s
 
     public override void Define(PageBody page)
     {
-        const string id = "files-settings-form";
-        var back = FileLinks.Root;
-        page.Title("files.settings").AddDialog(new DialogCard("files.settings", back,
-            [
+        page.Title("files.area_files").Sub("files.area_files_sub").Back("/settings");
+        page.Add(new Card(null,
                 new Muted("files.settings_text"),
                 new ProblemNotice(Form.Problem),
                 new Form("/files/settings",
                     new FormSwitch("write", "files.setting.write", Form, _config.Write, "files.setting.write_hint"),
                     new FormControl("max_mb", "files.setting.max_mb", Form, ControlKind.Number, start: _config.MaxMb.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.setting.max_mb_hint").Hints(inputmode: "numeric"),
-                    new FormControl("preview_mb", "files.setting.preview_mb", Form, ControlKind.Number, start: _config.PreviewMb.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.setting.preview_mb_hint").Hints(inputmode: "numeric")) { Id = id },
-            ],
-            [], [new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("common.save", ButtonKind.Primary) { FormId = id, IconName = Ic.Check }]));
+                    new FormControl("preview_mb", "files.setting.preview_mb", Form, ControlKind.Number, start: _config.PreviewMb.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.setting.preview_mb_hint").Hints(inputmode: "numeric"),
+                    new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check })));
     }
 }

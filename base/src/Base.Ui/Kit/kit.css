@@ -911,6 +911,10 @@ a.chip:hover, button.chip:hover { background: var(--surface-1); }
 .table.rich .c-sel { width: 44px; padding-right: 0; }
 .table.rich .c-act { width: 1%; text-align: right; }
 .t-acts, .t-acts-m { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.t-acts { flex-wrap: nowrap; }
+.t-acts > * { flex: none; }
+.t-gap { display: block; flex: none; width: 34px; height: 1px; }     /* the empty place of an action a row lacks (RowAction.Gap, UI-19): one small icon button wide and high */
+.table.rich td.c-act > b-menu > details > summary { display: none; }     /* a row menu without its "⋯" (TableMenu.Button = false): only the pointer opens it */
 .t-acts-m { display: none; }
 .btn.sm.quiet.danger-ink { color: var(--danger); }
 .table.rich .c-active { width: 1%; }
@@ -977,7 +981,7 @@ a.chip:hover, button.chip:hover { background: var(--surface-1); }
   /* the main action is its icon on a phone (MOBILE-02): a text button took 90 px or more of the row and cut the first line of the row (a long address) short; the text stays for a screen reader, the title says it to a long press */
   .t-acts .btn.sm:not(.quiet) { padding: 0; min-width: var(--control-h); justify-content: center; }
   .t-acts .btn.sm:not(.quiet) .btn-text { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .t-acts .btn.quiet { display: none; }     /* on a phone only the main action of a row stays beside it (0.x: the rest in a menu; here they are reached on the row's own page, MOBILE-02) */
+  .t-acts .btn.quiet, .t-acts .t-gap { display: none; }     /* on a phone only the main action of a row stays beside it (0.x: the rest in a menu; here they are reached on the row's own page, MOBILE-02) */
   .t-acts-m { display: inline-flex; }
   .table.rich tr.t-row.off > td:not(.c-active):not(.c-sel) > * { opacity: 0.45; }
   .table.rich tr.t-detail > td { padding: 4px 14px 14px; }
@@ -2277,6 +2281,15 @@ b-table { display: block; }
 .t-explorer .table.rich tr.t-group.off > td { color: var(--text-3); }
 .t-explorer .table.rich tr.t-group .t-acts .menu-wrap > summary, .t-explorer .table.rich tr.t-group .t-acts .btn.sm { width: 28px; height: 28px; min-height: 0; padding: 0; }
 .t-explorer .table.rich tr.t-group .t-acts .icon { width: 18px; height: 18px; }
+/* fixed places of the row actions (UI-19, RowAction.Gap): in rows and group heads every icon button and every gap is one slot wide, and the head's cell ends where the rows' cell ends, so the same icon stands exactly above the same icon */
+.t-explorer .t-acts { --t-slot: 28px; }
+.t-explorer .table.rich :is(tr.t-row, tr.t-group) .t-acts > :is(.btn.sm.icon-only, .t-gap), .t-explorer .table.rich :is(tr.t-row, tr.t-group) .t-acts > form > .btn.sm.icon-only { width: var(--t-slot); min-width: var(--t-slot); }
+.t-explorer .table.rich tr.t-group > td.c-act { padding: 0 8px 0 0; }
+.t-explorer .table.rich :is(tr.t-row, tr.t-group) .t-acts > *, .t-explorer .table.rich :is(tr.t-row, tr.t-group) .t-acts > form > .btn.sm { margin: 0; }
+/* the column is as wide as its slots (a fixed table layout does not grow it): 3, 4 or 5 slots of 28 px, 4 px apart, and the cell's 8 px */
+.t-explorer .table.rich:has(.t-acts > :nth-child(3)) :is(th, td).c-act { width: 100px; }
+.t-explorer .table.rich:has(.t-acts > :nth-child(4)) :is(th, td).c-act { width: 132px; }
+.t-explorer .table.rich:has(.t-acts > :nth-child(5)) :is(th, td).c-act { width: 164px; }
 /* a child row (a tree) is a row with one more step of indent: no block, no corner, no colour of its own beyond the zebra */
 .t-explorer .table.rich tr.t-child > td { --t-own: transparent; background: transparent !important; box-shadow: none !important; }
 .t-explorer .table.rich tr.t-child:nth-child(even) > td { --t-own: var(--surface-1); background: var(--surface-1) !important; }
@@ -2620,6 +2633,14 @@ a.chip.on:hover, button.chip.on:hover { background: var(--accent-soft); color: v
 .badge.no { background-color: var(--accent-soft); color: var(--text-2); box-shadow: none; }
 .badge.no::before { opacity: 0.5; }
 .badge:has(.icon)::before, .t-sub-m .badge::before, .badge.cat-soft::before { display: none; }
+/* a state tag is strong, with a slight shadow in its own colour (the owner, 9 Dec: "the colours must be stronger, maybe a minimally coloured shadow"; decision 437) */
+.badge.ok { background-color: color-mix(in oklab, var(--ok) 24%, transparent); }
+.badge.danger, .badge.fail { background-color: color-mix(in oklab, var(--danger) 22%, transparent); }
+.badge.warn { background-color: color-mix(in oklab, var(--warn) 26%, transparent); }
+.badge.gone { background-color: color-mix(in oklab, var(--amber) 24%, transparent); }
+.badge.wait, .badge.accent { background-color: color-mix(in oklab, var(--accent-ink) 20%, transparent); color: var(--accent-ink); }
+.badge:is(.ok, .danger, .fail, .warn, .gone, .wait, .accent) { box-shadow: 0 2px 8px -3px color-mix(in oklab, currentColor 50%, transparent); }
+.t-sub-m .badge:is(.ok, .danger, .fail, .warn, .gone, .wait, .accent) { box-shadow: none; }     /* the second line of a phone row is plain coloured text */
 .t-sub-m .badge { background-image: none; }
 
 /* ---- rows of a list in a card: a round tile (.dot), the name (.rn) and its second line (.rm) in .g, a tag at the right; a row that acts is a soft tint under the finger or the mouse ---- */
@@ -4066,6 +4087,38 @@ b-pillsel.pill-sel[hidden] { display: none; }
 .badge.fixed { box-sizing: border-box; width: 9rem; max-width: 100%; justify-content: center; overflow: hidden; }     /* one width wide enough for the longest word of a state column ("Fehlgeschlagen"); a longer word is cut, never wrapped, never wider (UI-06, UI-08) */
 @container t-table (max-width: 799px) { .t-sub-m .badge.fixed { width: auto; } }     /* the second line of a phone row is plain text: no room kept for a column */
 
+/* InfoTip (decision 436, UI-RULES D7): the (i) beside a field opens its help as a popover under it, right edges together; the button is its anchor (a popover's invoker) */
+.info-tip { inset: auto; position-area: bottom span-left; margin: var(--s2) 0 0 var(--s3); max-width: min(360px, calc(100vw - var(--s6))); padding: var(--s3) var(--s4); border: 0; border-radius: var(--r-card); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); font-size: var(--text-s); line-height: 1.45; }
+/* a form in one line (Layout = "line", UI-RULES D7): the field takes the room, and a button beside it is exactly as high as the field, so top and bottom are level */
+form.line > .field { flex: 1 1 auto; min-width: 0; }
+form.line > .btn { height: var(--input-h); min-height: 0; }
+form.line > .btn.icon-only { width: var(--input-h); min-width: 0; }
+
+/* the top bar frame (decision 438, AppFrame.TopBar): no menu of places; one bar at the top on every width (the app, the page's slot, the bell, the gear, the person); under the settings the menu of the areas stands below it */
+.top-slot { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--s2); overflow: hidden; }
+.shell.topbar > .shell-head { position: sticky; top: 0; z-index: 20; background: var(--surface); }
+.top-gear[aria-current="page"] { background: var(--accent-soft); color: var(--on-accent-soft); }
+.shell.topbar .shell-main { padding-bottom: calc(var(--s5) + env(safe-area-inset-bottom)); }
+@media (max-width: 899px) {
+  .shell.topbar:has(> .shell-head.has-back) .shell-main .page-head .page-title { display: none; }     /* B4: the head carries the title of a deep page */
+  .shell.topbar:has(> .shell-head.has-back) .shell-main .page-head:not(:has(.page-sub, .page-actions)) { display: none; }
+}
+body:has(.shell.topbar .pill-act, .shell.topbar .action-bar) .shell.topbar .shell-main { padding-bottom: calc(var(--s7) + var(--s7) + var(--s5) + env(safe-area-inset-bottom)); }
+.shell.topbar .action-bar, .shell.topbar .float-bar, .shell.topbar .selection-bar { bottom: calc(var(--s3) + env(safe-area-inset-bottom)); }
+@media (min-width: 900px) {
+  .shell.topbar { flex-wrap: wrap; align-content: flex-start; }
+  .shell.topbar > .shell-head { display: flex; flex: 0 0 100%; justify-content: flex-start; min-height: var(--head-h); padding: var(--s2) var(--s4); }
+  .shell.topbar > .shell-head > .head-brand { display: flex; }
+  .shell.topbar > .shell-head > .btn:first-child, .shell.topbar > .shell-head .shell-title { display: none; }     /* a wide screen's way back is the first line of the settings menu (B4) */
+  .shell.topbar > .shell-head > :is(.head-bell, .top-gear, .person-button) { display: grid; }
+  .shell.topbar > .shell-head > .top-slot { display: flex; }
+  .shell.topbar .side { top: calc(var(--head-h) + var(--s4)); height: calc(100dvh - var(--head-h) - var(--s4)); }
+  .shell.topbar .shell-body { min-height: calc(100dvh - var(--head-h) - var(--s4)); }
+  .shell.topbar .shell-main { padding-top: var(--s4); }
+  .shell.topbar .shell-main .page-head { padding-right: 0; }
+  .shell.topbar:not(.settings-mode) :is(.action-bar, .float-bar, .selection-bar, .pill-act) { left: 0; max-width: min(560px, calc(100vw - var(--s5))); }
+}
+
 /* ---------- the variants of cards and lists (COLOR-01, decision 387) ----------
  * The app's default stands on <html> (data-cards, data-lists); a single card or list names its own as a class (v-flat, v-dense, ...), which wins over the default (the default selectors leave out what has a v- class).
  * NO lines: no border, no divider, no outline as a decoration. Rows are parted by a tint (--surface-1 on every second row) or by space. Only tokens, no colour value. Soft cards and Rows lists are the look above, so they have no rule here. */
@@ -4242,3 +4295,4 @@ button.area-item > .icon:first-child { margin-left: 0; box-sizing: content-box; 
 /* D6: a chart or a spark without data is a short sentence, not an empty plot */
 .ch-empty { position: static; display: block; padding: var(--s4) 0; }
 .spark-empty { color: var(--text-2); font-size: var(--text-xs); }
+

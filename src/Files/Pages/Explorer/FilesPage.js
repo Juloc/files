@@ -11,7 +11,6 @@
   for (const a of root.attributes) if (a.name.startsWith('data-t-')) TEXTS[a.name.slice(7)] = a.value;
   const t = (key, ...args) => (TEXTS[key.replace(/[._]/g, '-')] ?? key).replace(/\{(\d)\}/g, (_, i) => String(args[i] ?? ''));
   const ICONS = root.dataset.icons;
-  const ADMIN = root.dataset.admin === '1';
   const SVG = 'http://www.w3.org/2000/svg';
 
   // ---------- small helpers ----------
@@ -135,14 +134,14 @@
   const tabChip = el('button', { type: 'button', class: 'fx-tabchip', onclick: () => tabsSheet() });
   const cNew = tbtn('plus', t('files.fx.new'), (ev) => menuAt(ev, newItems()), 'go', icon('down', 'fx-caret'));
   const cUpload = tbtn('upload', t('files.fx.upload'), () => fileIn.click());
-  const cCut = btn('arrows', t('files.fx.cut'), () => clipSet('cut'));
+  const cCut = btn('scissors', t('files.fx.cut'), () => clipSet('cut'));
   const cCopy = btn('copy', t('files.fx.copy'), () => clipSet('copy'));
   const cPaste = btn('inbox', t('files.fx.paste'), () => paste(S.path));
   const cRename = btn('edit', t('files.fx.rename'), () => rename(chosen()[0]));
   const cDelete = btn('trash', t('files.fx.delete'), () => remove(chosen()));
-  const cSort = tbtn('filter', t('files.fx.sort_menu'), (ev) => menuAt(ev, sortItems()), 'ghost', icon('down', 'fx-caret'));
+  const cSort = tbtn('sort', t('files.fx.sort_menu'), (ev) => menuAt(ev, sortItems()), 'ghost', icon('down', 'fx-caret'));
   const cView = tbtn('list', t('files.fx.view_menu'), (ev) => menuAt(ev, viewItems()), 'ghost', icon('down', 'fx-caret'));
-  const cDetails = tbtn('info', t('files.fx.details'), () => toggleDetails(), 'ghost');
+  const cDetails = tbtn('sidebar', t('files.fx.details'), () => toggleDetails(), 'ghost');
   const gap = () => el('span', { class: 'fx-cmd-sep', 'aria-hidden': 'true' });
   const cmd = el('div', { class: 'fx-cmd', role: 'toolbar' }, cNew, cUpload, gap(), cCut, cCopy, cPaste, cRename, cDelete, gap(), cSort, cView, el('span', { class: 'fx-grow' }), cDetails);
   const addrRow = el('div', { class: 'fx-addrrow' },
@@ -167,7 +166,10 @@
     el('div', { class: 'fx-th fx-c-chk', role: 'columnheader', onclick: () => selectAll() }, el('span', { class: 'fx-check', title: t('files.fx.select_all') }, icon('check'))),
     headCell('name', t('files.fx.col_name')), headCell('mod', t('files.fx.col_mod')), headCell('type', t('files.fx.col_type')), headCell('size', t('files.fx.col_size')));
   listBox.append(headBox, bodyBox);
-  const view = el('div', { class: 'fx-view' }, tabsRow, ptop, cmd, addrRow, pmeta, el('div', { class: 'fx-body' }, treeBox, mainBox, detailsBox), status);
+  // the tabs stand in the top bar (decision 438, E3) when the server wrote its slot; else (no top bar) they stay the first row of the view
+  const tabsSlot = document.getElementById('fx-tabs-slot');
+  if (tabsSlot) tabsSlot.replaceChildren(tabsRow);
+  const view = el('div', { class: 'fx-view' }, ...(tabsSlot ? [] : [tabsRow]), ptop, cmd, addrRow, pmeta, el('div', { class: 'fx-body' }, treeBox, mainBox, detailsBox), status);
   root.replaceChildren(view, fileIn, toasts, pill);
   root.classList.add('fx-on');
 
@@ -220,10 +222,8 @@
   ];
   const phoneItems = () => [
     ...newItems(), { sep: true }, ...sortItems(), { sep: true }, ...viewItems(), { sep: true },
-    { label: t('files.fx.details'), icon: 'info', disabled: atStart(), run: () => { S.sheet = true; paintChrome(); paintDetails(); } },
+    { label: t('files.fx.details'), icon: 'sidebar', disabled: atStart(), run: () => { S.sheet = true; paintChrome(); paintDetails(); } },
     { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
-    { label: t('files.fx.history'), icon: 'clock', run: () => location.assign('/files/history') },
-    ...(ADMIN ? [{ label: t('files.fx.settings'), icon: 'sliders', run: () => location.assign('/files/settings') }] : []),
   ];
 
   function paintChrome() {
@@ -632,7 +632,7 @@
     const w = canWrite();
     pill.replaceChildren(el('span', { class: 'fx-pill-n' }, el('strong', { text: String(n) }), el('span', { text: t('files.fx.n_selected', '').trim() })),
       b('copy', t('files.fx.copy'), () => clipSet('copy')),
-      ...(w ? [b('arrows', t('files.fx.cut'), () => clipSet('cut')), b('trash', t('files.fx.delete'), () => remove(sel), 'danger')] : []),
+      ...(w ? [b('scissors', t('files.fx.cut'), () => clipSet('cut')), b('trash', t('files.fx.delete'), () => remove(sel), 'danger')] : []),
       b('more', t('files.fx.more'), (ev) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(entryItems(), r.left, r.top - 8, ev.currentTarget, true); }));
   }
 
@@ -742,7 +742,7 @@
     const sel = chosen(), one = sel.length === 1 ? sel[0] : null, w = canWrite(), any = sel.length > 0;
     const items = [];
     if (one) { items.push({ label: t('files.fx.open'), icon: one.openable ? 'folder' : 'eye', key: 'Enter', run: () => open(one) }); items.push({ label: t('files.fx.open_tab'), icon: 'external', key: 'Ctrl+Enter', run: () => openInTab(one) }); items.push({ sep: true }); }
-    items.push({ label: t('files.fx.cut'), icon: 'arrows', disabled: !w || !any, key: 'Ctrl+X', run: () => clipSet('cut') });
+    items.push({ label: t('files.fx.cut'), icon: 'scissors', disabled: !w || !any, key: 'Ctrl+X', run: () => clipSet('cut') });
     items.push({ label: t('files.fx.copy'), icon: 'copy', disabled: !any, key: 'Ctrl+C', run: () => clipSet('copy') });
     items.push({ label: t('files.fx.paste'), icon: 'inbox', disabled: !w || !S.clip, key: 'Ctrl+V', run: () => paste(one?.openable ? one.path : S.path) });
     items.push({ label: t('files.fx.rename'), icon: 'edit', disabled: !w || !one, key: 'F2', run: () => rename(one) });

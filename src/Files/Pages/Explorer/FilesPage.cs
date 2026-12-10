@@ -25,12 +25,11 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
     private FolderView? _folder;
     private SearchView? _found;
     private Error? _error;
-    private bool _admin, _plain;
+    private bool _plain;
     private readonly List<IComponent> _actions = [];
 
     public override async ValueTask Load(PageContext c)
     {
-        _admin = c.Allows(FilesPermissions.Admin);
         _plain = c.Query("plain") is { Length: > 0 };
         var all = await c.Run(places, default);
         if (!all.Ok) { c.Fail(all.Error!); return; }
@@ -79,7 +78,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
     public override void Define(PageBody page)
     {
         // the explorer fills the page (decision 16): no head of its own; its first state is everything below, which the script replaces when it runs
-        page.Title("files.title").WithoutHead().Layout("stack fx-page");
+        page.Title("files.title").TopBarSlot(new FxTabsSlot()).WithoutHead().Layout("stack fx-page");
         var first = new List<IComponent>();
         if (_places.Places.Count == 0) first.Add(new Card(null, new EmptyState("folder", "files.no_places", "files.no_places_text")));
         else
@@ -89,13 +88,13 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
             else if (_found is { } found) SearchResults(first, found);
             else if (_folder is { } folder) Folder(first, folder);
         }
-        // the two rare pages sit in one small menu, so the head keeps only what is done every day (upload, new folder)
-        var actions = new List<IComponent> { new Menu("files.more", _admin ? [MenuItem.Link("files.settings", "/files/settings", Ic.Sliders), MenuItem.Link("files.history", "/files/history", Ic.List)] : [MenuItem.Link("files.history", "/files/history", Ic.List)]) };
+        // the settings and the history are areas behind the gear of the top bar (decision 438)
+        var actions = new List<IComponent>();
         actions.AddRange(_actions);
         // D2: the actions of the page and of the selection are the base's action pill, at the bottom and never over content (D5); the script explorer has its own pill, so this one is hidden there (app.css)
         _bar = new ActionBar(null, null, [.. actions]) { Pill = true, SelectionForm = _choose?.FormId, SelectionActions = _choose?.PillActions() };
         // a refusal of the place (a password, a key) or a plain page asked for (?plain=1) is the server's own: the script leaves it alone
-        page.Add(new FxRoot(_admin, plain: _error is not null || _plain || _places.Places.Count == 0, [.. first]));
+        page.Add(new FxRoot(plain: _error is not null || _plain || _places.Places.Count == 0, [.. first]));
         page.Add(_bar);
     }
 

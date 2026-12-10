@@ -41,7 +41,7 @@
 .vw-table .vw-corner { left: 0; z-index: 1; }
 .vw-error { margin: 0; font-size: var(--text-s); color: var(--text-2); }
 @media (max-width: 720px) {
-  .fx-page { --vw-h: calc(100dvh - 56px - var(--pill-h) - var(--s6) - env(safe-area-inset-bottom)); }
+  .fx-page { --vw-h: calc(100dvh - 56px - var(--s6) - env(safe-area-inset-bottom)); }
   .vw-zoomtools .btn:not(.btn-1) { width: 32px; }
   .vw-bar { flex-wrap: wrap; }
   .vw-name { flex: 1 1 60%; }
