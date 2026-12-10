@@ -28,6 +28,7 @@ public static class FilesHost
         Icon = "folder",
         // no side menu and no phone tab bar (decision 438, UI-RULES E3): one bar at the top; the settings are behind its gear
         Frame = AppFrame.TopBar,
+        Embeddable = true,                       // opens as a window of the JulOS desk (the hub frames it, SEC-01; owner 10 Dec)
         // a file manager is dense on a desktop (the owner's rule): compact rows, the tables in the dense look (decision 387)
         Look = new Look(Radius.Round, Density.Compact, Elevation.Soft, Font.InterTight, Lists: ListVariant.Dense),
         // the colour of the app, the same as --accent-color in Assets/app.css (COLOR-01)
