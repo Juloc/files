@@ -80,7 +80,9 @@ public sealed class FilesSettingsPage(ReadFilesSettings read, SetFilesSettings s
                 new Form("/files/settings",
                     new FormSwitch("write", "files.setting.write", Form, _config.Write, "files.setting.write_hint"),
                     new FormControl("max_mb", "files.setting.max_mb", Form, ControlKind.Number, start: _config.MaxMb.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.setting.max_mb_hint").Hints(inputmode: "numeric"),
-                    new FormControl("preview_mb", "files.setting.preview_mb", Form, ControlKind.Number, start: _config.PreviewMb.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.setting.preview_mb_hint").Hints(inputmode: "numeric"),
-                    new Button("common.save", ButtonKind.Primary) { IconName = Ic.Check })));
+                    new FormControl("preview_mb", "files.setting.preview_mb", Form, ControlKind.Number, start: _config.PreviewMb.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.setting.preview_mb_hint").Hints(inputmode: "numeric")
+                    ) { Id = "files-settings" }));
+        // the one save of the area sits in the pill (UI-26); it posts the form above through form= and so works without script
+        page.Add(new ActionBar(null, null, new Button("common.save", ButtonKind.Primary) { FormId = "files-settings", IconName = Ic.Check }) { Pill = true });
     }
 }

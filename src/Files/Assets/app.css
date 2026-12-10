@@ -11,3 +11,7 @@ body:has(.fx-on) .action-pill { display: none; }
 
 /* a wide screen has the settings areas in its side menu; this page there only asks for a choice (the phone shows the list of areas instead) */
 @media (max-width: 899px) { .settings-pick { display: none; } }
+
+/* stopgap, reported to the base chief (found with base 2.0.0-dev.52): a long one-line hint (the switch's, nowrap) makes the content's own width bigger than the free row, so the
+   wrapping shell pushes the content under the side menu on a wide screen; a basis of 0 lets it only grow into the free width */
+.shell-body { flex-basis: 0; }
