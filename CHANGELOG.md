@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- **Security:** synced to base 2.0.0-dev.54 and pinned `Microsoft.Bcl.Cryptography` 10.0.16 in `Directory.Packages.props` (10.0.2, brought in by the token library and Fido2, has a HIGH advisory, GHSA-jhxf-6qff-p2jg; base decision 443).
 - Synced to base 2.0.0-dev.53 (decision 442): the base keeps the content beside the side menu itself, so the stopgap in `app.css` is gone; cards without a title get room above their first line.
 - **Settings: tags and one save** (base 2.0.0-dev.52, decisions 440 and 441): areas only administrators see carry the tag "Admin"; Files and History have a one-line summary ("Limits and writing to machines", "Who changed what"); the save of the Files settings sits in the pill at the bottom (it still asks for the proof first and works without script). A stopgap in `app.css` keeps the content beside the side menu when a switch hint is long.
 
