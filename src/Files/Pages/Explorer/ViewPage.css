@@ -1,5 +1,7 @@
 /* ViewPage.css: the viewer (decision 16). Kit tokens only; the stage is the room under a bar, and fills the page. */
-.fx-page { --vw-h: calc(100dvh - var(--s6) - var(--s5)); }
+/* the stage fills the room under the top bar exactly, so the page never scrolls: bar (min height plus its padding), the main's top padding, its bottom padding (measured at 375, 820 and 1440 px) */
+.fx-page { --vw-h: calc(100dvh - var(--head-h) - var(--s1) * 2 - 4px - var(--s5) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+@media (min-width: 900px) { .fx-page { --vw-h: calc(100dvh - var(--head-h) - var(--s2) * 2 - var(--s4) - var(--s5) - env(safe-area-inset-bottom)); } }
 .vw { height: var(--vw-h); min-height: 320px; display: flex; flex-direction: column; gap: var(--s3); }
 /* the first state has the room of the script state, so nothing moves when the script takes over; a longer first state scrolls inside */
 .vw:not(.vw-on) { overflow: auto; }
@@ -41,7 +43,6 @@
 .vw-table .vw-corner { left: 0; z-index: 1; }
 .vw-error { margin: 0; font-size: var(--text-s); color: var(--text-2); }
 @media (max-width: 720px) {
-  .fx-page { --vw-h: calc(100dvh - 56px - var(--s6) - env(safe-area-inset-bottom)); }
   .vw-zoomtools .btn:not(.btn-1) { width: 32px; }
   .vw-bar { flex-wrap: wrap; }
   .vw-name { flex: 1 1 60%; }
