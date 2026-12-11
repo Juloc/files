@@ -5,7 +5,7 @@ using Files.Explorer;
 namespace Files.Links;
 
 /// <summary>
-/// <c>GET /s/{token}/file</c>: the bytes of a share link for a person without an account (decision 29, FILE-04). The token is the only proof; every refusal is the base's 404 (a guesser who misses too often gets a 429, as the base's public door).
+/// <c>GET /s/{token}/file</c>: the bytes of a share link for a person without an account (decision 32, FILE-04). The token is the only proof; every refusal is the base's 404 (a guesser who misses too often gets a 429, as the base's public door).
 /// The answer is an attachment of an unknown type with <c>nosniff</c> and a policy that allows nothing, in a sandbox; <c>?inline=1</c> shows a picture of the four types (by its bytes) and nothing else. No cache, no referrer, same-origin resources only.
 /// // stopgap until base offers path share links (C-14).
 /// </summary>

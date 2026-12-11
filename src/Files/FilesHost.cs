@@ -92,7 +92,7 @@ public static class FilesHost
         services.AddSingleton<FileJobs>();
         services.AddSingleton<RootTickets>();
         services.AddSingleton<PlaceAccess>();
-        services.AddSingleton(sp => new Files.Thumbs.ThumbCache(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<ILogger<Files.Thumbs.ThumbCache>>()));       // the thumbnails by path (decision 29)
+        services.AddSingleton(sp => new Files.Thumbs.ThumbCache(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<ILogger<Files.Thumbs.ThumbCache>>()));       // the thumbnails by path (decision 31)
         services.TryAddSingleton<IHostFiles, NoHostFiles>();
     }
 
