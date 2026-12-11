@@ -67,7 +67,7 @@ public sealed class ViewPage(ReadEntry read) : Page
         if (_problem is { } problem) { FileProblems.Show(page, problem, FileLinks.Root); return; }
         var (place, entry, config) = (_view.Place, _view.Entry, _view.Config);
         var parent = FileLinks.Up(entry.Path);
-        page.TitleOf(entry.Name).WithoutHead().Layout("stack fx-page");
+        page.TitleOf(entry.Name).WithoutHead().TopBarSlot(new VwSlot()).Layout("stack fx-page");
         var type = FilePreview.ByName(entry.Name);
         var reason = type is null ? "preview_type" : FilePreview.Refuse(entry.Name, entry.Size, place.Root, config.PreviewBytes, config.MaxBytes);
         if (entry.Kind != RemoteKind.File && !(entry.Kind == RemoteKind.Link && entry.Resolved == RemoteKind.File)) reason = "not_a_file";
@@ -91,6 +91,8 @@ internal sealed class VwRoot(string place, string path, string name, string kind
         "files.vw.audio_label", "files.vw.video_label", "files.vw.zoom",
         "files.vw.loading", "files.vw.fit_width", "files.vw.page_prev", "files.vw.page_next", "files.vw.page", "files.vw.pdf_failed", "files.vw.pdf_password", "files.vw.docx_failed", "files.vw.xlsx_failed",
         "files.vw.unpacked", "files.vw.zip_invalid", "files.vw.sheets", "files.vw.sheet_info", "files.vw.sheet_cut", "files.vw.sheet_empty",
+        "files.vw.share", "files.vw.more", "files.vw.close", "files.vw.sharing", "files.vw.share_title", "files.vw.share_text", "files.vw.share_days", "files.vw.share_day", "files.vw.share_week", "files.vw.share_month",
+        "files.vw.share_create", "files.vw.share_ready", "files.vw.share_copy", "files.vw.share_copied", "files.vw.share_copy_failed",
     ];
 
     public void Write(ref Html h)
@@ -99,9 +101,16 @@ internal sealed class VwRoot(string place, string path, string name, string kind
         h.Set(Attr.Data("place"), place); h.Set(Attr.Data("path"), path); h.Set(Attr.Data("name"), name); h.Set(Attr.Data("kind"), kind); h.Set(Attr.Data("src"), src); h.Set(Attr.Data("back"), back); h.Set(Attr.Data("download"), download);
         if (root) h.Set(Attr.Data("root"), "1");
         FxTexts.Write(ref h, Keys);
+        FxTexts.Write(ref h, FxTexts.ErrorCodes.Select(c => "err.files." + c));
         foreach (var c in first) c.Write(ref h);
         h.Close(Tag.Div);
     }
+}
+
+/// <summary>The place in the top bar that the viewer's script fills with its phone bar (back, name, share, the menu); empty without script and on a wide screen. A stopgap until the base offers the calm phone bar (owner 2026-12-11, C-14).</summary>
+internal sealed class VwSlot : IComponent
+{
+    public void Write(ref Html h) { h.Open(Tag.Div); h.Set(Attr.Id, "vw-slot"); h.Class("vw-slot"u8); h.Close(Tag.Div); }
 }
 
 internal sealed class PreviewImage(string src, string name) : IComponent

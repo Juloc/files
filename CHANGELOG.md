@@ -5,6 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## Unreleased
 
 - **A calm explorer on the phone:** one bar (back, folder name, search, menu; the bell, settings and account are at the end of the menu), no second title, path row or "1 tab" chip, and selection circles only after a long press. Pictures show thumbnails (list and tiles), PDF, archives, text, Word, Excel, video and audio files a coloured badge. A + button (upload, new folder, new file). **Share** a file with your phone's share sheet, or make a link for others (1, 7 or 30 days). The start page has no counts or hint texts, and empty sections are not shown.
+- **The viewer is calm on a phone** (decision 30): one bar with back, the file name, Share and a menu (download, open in a tab, notifications, settings, account); swipe left or right to go to the next or previous file of the folder; the picture fits the window on every width and the page no longer scrolls; **Share** sends the file to your phone's share sheet, or makes a link that works for 1, 7 or 30 days.
 - Added: the image is published as `ghcr.io/juloc/files` on every version tag (dev tags too), and `store/install.json` lets the docker app's store install the app.
 - Synced to base 2.0.0-dev.62: the base fixes the empty wide pages itself, so the stopgap in `app.css` is gone.
 - The phone's top bar no longer jumps when the explorer opens on Start (the walkthrough measured 0.078; it knows the open tab before the first paint now).

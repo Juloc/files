@@ -1,5 +1,7 @@
 /* ViewPage.css: the viewer (decision 16). Kit tokens only; the stage is the room under a bar, and fills the page. */
-.fx-page { --vw-h: calc(100dvh - var(--s6) - var(--s5)); }
+/* the stage fills the room under the top bar exactly, so the page never scrolls: bar (min height plus its padding), the main's top padding, its bottom padding (measured at 375, 820 and 1440 px) */
+.fx-page { --vw-h: calc(100dvh - var(--head-h) - var(--s1) * 2 - 4px - var(--s5) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+@media (min-width: 900px) { .fx-page { --vw-h: calc(100dvh - var(--head-h) - var(--s2) * 2 - var(--s4) - var(--s5) - env(safe-area-inset-bottom)); } }
 .vw { height: var(--vw-h); min-height: 320px; display: flex; flex-direction: column; gap: var(--s3); }
 /* the first state has the room of the script state, so nothing moves when the script takes over; a longer first state scrolls inside */
 .vw:not(.vw-on) { overflow: auto; }
@@ -41,8 +43,45 @@
 .vw-table .vw-corner { left: 0; z-index: 1; }
 .vw-error { margin: 0; font-size: var(--text-s); color: var(--text-2); }
 @media (max-width: 720px) {
-  .fx-page { --vw-h: calc(100dvh - 56px - var(--s6) - env(safe-area-inset-bottom)); }
   .vw-zoomtools .btn:not(.btn-1) { width: 32px; }
   .vw-bar { flex-wrap: wrap; }
   .vw-name { flex: 1 1 60%; }
+}
+
+/* the share and the menu and the notes (decision 29) */
+.vw-toast { position: fixed; z-index: 40; left: 50%; bottom: calc(var(--s4) + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: min(420px, calc(100vw - var(--s5))); padding: var(--s3) var(--s4); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow-float); font-size: var(--text-s); }
+.vw-toast.danger { background: var(--danger-soft); color: var(--on-danger-soft); }
+.vw-dialog { width: min(440px, calc(100vw - var(--s5))); padding: var(--s5); border: 0; border-radius: var(--r-xl); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); }
+.vw-dialog::backdrop { background: oklch(0 0 0 / 0.35); }
+.vw-dialog h2 { margin: 0 0 var(--s3); font-size: var(--text-l); font-weight: 600; }
+.vw-dlg-text { margin: 0 0 var(--s3); color: var(--text-2); font-size: var(--text-s); }
+.vw-dlg-label { display: block; margin-bottom: var(--s1); font-size: var(--text-xs); color: var(--text-2); }
+.vw-dlg-error { margin: var(--s2) 0 0; font-size: var(--text-s); color: var(--danger); }
+.vw-dlg-actions { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s4); }
+.vw-segs { display: flex; gap: var(--s1); }
+.vw-seg { flex: 1; min-height: 36px; padding: 0 var(--s2); border: 1px solid var(--surface-2); border-radius: var(--r-s); background: transparent; color: var(--text); font: inherit; font-size: var(--text-s); cursor: pointer; }
+.vw-seg[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: transparent; }
+.vw-linkrow { display: flex; gap: var(--s2); margin-bottom: var(--s2); }
+.vw-link { flex: 1; min-width: 0; }
+.vw-menu { position: fixed; z-index: 30; right: var(--s2); min-width: 220px; max-width: calc(100vw - var(--s4)); padding: var(--s1); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow-float); }
+.vw-mi { display: flex; align-items: center; gap: var(--s3); min-height: 44px; padding: 0 var(--s3); border-radius: var(--r-s); color: var(--text); font-size: var(--text-m); text-decoration: none; }
+.vw-mi:hover, .vw-mi:focus-visible { background: var(--accent-soft); outline: none; }
+.vw-mi .icon { width: 18px; height: 18px; flex: none; }
+.vw-mi span:not(.vw-dot) { flex: 1; min-width: 0; }
+.vw-sep { height: 1px; margin: var(--s1) var(--s2); background: var(--surface-2); }
+.vw-dot { position: absolute; top: 8px; right: 8px; width: 8px; height: 8px; border-radius: var(--r-full); background: var(--danger); }
+.vw-dot[hidden] { display: none; }
+.vw-dot-in { position: static; flex: none; }
+.vw-more { position: relative; }
+/* the viewer's bar in the app's top bar: only on a phone, the wide screen keeps the toolbar of the page */
+.vw-pbar { display: none; }
+@media (max-width: 720px) {
+  /* stopgap until the base offers the calm phone bar (owner 2026-12-11, C-14): the top bar holds the viewer's own bar and nothing else */
+  .shell-head:has(.vw-slot) { padding-left: var(--s2); }
+  .shell-head:has(.vw-slot) > :is(.head-brand, .shell-title, .head-bell, .top-gear, .person-button, .btn:first-child, .grow) { display: none; }
+  .shell-head:has(.vw-slot) > .top-slot { display: flex; flex: 1 1 auto; min-width: 0; overflow: visible; }
+  .vw-slot, .vw-pbar { display: flex; flex: 1 1 auto; align-items: center; gap: var(--s1); min-width: 0; }
+  .vw-ptitle { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* the old toolbar row, the count, the zoom buttons (pinch and double tap stay) */
+  .vw-bar { display: none; }
 }
