@@ -12,10 +12,10 @@ namespace Files.Explorer;
 /// </summary>
 internal static class ExplorerDoors
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <summary>The largest body of a post: a list of paths or a few names; the save of a text may carry up to 1 MiB of text (escaped, so twice that).</summary>
-    private const int SmallBody = 256 * 1024, TextBody = 2 * 1024 * 1024 + 4096;
+    internal const int SmallBody = 256 * 1024, TextBody = 2 * 1024 * 1024 + 4096;
 
     public static void MapExplorerDoors(this IEndpointRouteBuilder app)
     {
@@ -46,14 +46,14 @@ internal static class ExplorerDoors
 
     private sealed record JobId(string? Id);
 
-    private static string Q(HttpContext ctx, string name) => ctx.Request.Query[name].ToString();
+    internal static string Q(HttpContext ctx, string name) => ctx.Request.Query[name].ToString();
 
-    private static async Task Get(HttpContext ctx, Func<RequestScope, IServiceProvider, Task> run)
+    internal static async Task Get(HttpContext ctx, Func<RequestScope, IServiceProvider, Task> run)
     {
         if (await FileDoors.EnterAsync(ctx, post: false) is { } scope) await run(scope, ctx.RequestServices);
     }
 
-    private static async Task Post<TIn>(HttpContext ctx, int limit, Func<RequestScope, IServiceProvider, TIn, Task> run)
+    internal static async Task Post<TIn>(HttpContext ctx, int limit, Func<RequestScope, IServiceProvider, TIn, Task> run)
     {
         if (await FileDoors.EnterAsync(ctx, post: true) is not { } scope) return;
         if (ctx.Request.ContentLength > limit) { await Fail(ctx, FileErrors.Of("too_large")); return; }
@@ -64,9 +64,9 @@ internal static class ExplorerDoors
         await run(scope, ctx.RequestServices, input);
     }
 
-    private static Task Fail(HttpContext ctx, Error error) => HttpErrors.WriteAsync(ctx, error);
+    internal static Task Fail(HttpContext ctx, Error error) => HttpErrors.WriteAsync(ctx, error);
 
-    private static async Task Reply<T, TOut>(HttpContext ctx, ValueTask<Result<T>> pending, Func<T, TOut> shape)
+    internal static async Task Reply<T, TOut>(HttpContext ctx, ValueTask<Result<T>> pending, Func<T, TOut> shape)
     {
         var result = await pending;
         if (!result.Ok) { await Fail(ctx, result.Error!); return; }

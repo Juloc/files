@@ -42,7 +42,7 @@ internal static class FileDoors
         return scope;
     }
 
-    private static string Q(HttpContext ctx, string name) => ctx.Request.Query[name].ToString();
+    internal static string Q(HttpContext ctx, string name) => ctx.Request.Query[name].ToString();
 
     // ---- the download ----
 
@@ -61,7 +61,7 @@ internal static class FileDoors
     }
 
     /// <summary>Sends <paramref name="count"/> bytes from the stream in pieces; a failure or a short file aborts the connection (an incomplete file must never look complete). Returns the code of a failure, null when all went out; a cancel by the browser is "cancelled".</summary>
-    private static async Task<string?> Send(HttpContext ctx, Stream stream, long skip, long count, byte[]? head = null)
+    internal static async Task<string?> Send(HttpContext ctx, Stream stream, long skip, long count, byte[]? head = null)
     {
         var ct = ctx.RequestAborted;
         long sent = 0;

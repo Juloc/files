@@ -1,5 +1,5 @@
-// ViewPage.js: the viewer with script (decision 16). An image gets zoom, fit, 1:1, drag to move and the previous and next image of the folder (also by a swipe, decision 29); video and sound play in the browser's own player.
-// On a phone the bar is the app's top bar: back, name, share, a menu (a stopgap until the base offers it); sharing hands the file to the phone's share sheet, or makes a link (decision 29).
+// ViewPage.js: the viewer with script (decision 16). An image gets zoom, fit, 1:1, drag to move and the previous and next image of the folder (also by a swipe, decision 30); video and sound play in the browser's own player.
+// On a phone the bar is the app's top bar: back, name, share, a menu (a stopgap until the base offers it); sharing hands the file to the phone's share sheet, or makes a link (decision 30).
 // A PDF (pdf.js: pages on canvases, zoom, page by page), a Word file (docx-preview, cleaned, shown in the page) and a spreadsheet or csv (read-excel-file, a table per sheet) are drawn by libraries of someone else (decision 23, base
 // decision 420): copied into Vendor/, loaded here only when such a file is opened, nothing from another server. Every file comes from the preview door, which sends only the fixed types with a strict policy. Module (CODE-06); no markup from text (SEC-05).
 import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, fmtCell, dropTag, keepAttr, cleanCss, cssLengthPx } from './ViewOffice.js';

@@ -4,6 +4,7 @@
 
 - **Calm phone explorer, thumbnails, badges, + and share** (decision 29, 2026-12-11, branch `files-explorer`): the doors `/api/files/thumb` and `/api/files/links` (POST `{place,path,days}` gives `{id,url,expires}`, DELETE `/<id>`) are built by another builder; until they exist the script falls back to icons and shows the failure text in the link dialog. Stopgap rules for the calm bar in `FilesPage.css` (base to take over, C-14).
 - **Viewer on a phone** (decision 30, branch `files-viewer`): the bar lives in the top bar (stopgap for the base, C-14), swipe between files, exact fit, Share (share sheet, else a link through `/api/files/links`, a door another builder makes). See "Not verified" for what was driven.
+- **Thumbnails and share links, server side** (decisions 31, 32; branch `files-server`): `/api/files/thumb`, `/api/files/links` (make, list, take back), the public page `/s/<token>` and its bytes; `004_links.sql`; `LinksTests`. No screen in the explorer or viewer yet (other builders). Not verified in a browser (see below).
 - Synced to base 2.0.0-dev.62 (top bar frame, decision 25; admin tags and the pill save of the settings; no stopgap left in `app.css`); the start app's example feature is gone.
 - **The explorer in the Windows 11 look** (decision 24, 2026-12-09, owner approved the mockups): tabs, command bar, address row, navigation pane, details view, details pane, status bar and the start page (drives with free space, favourites, recent files); phone with top bar, tabs sheet, selection cards, pill and bottom sheet. New: `003_recent.sql`, `StartServices.cs` (`ReadUsage`, `ReadRecent`, `NoteOpened`), the doors `/api/files/start` and `/api/files/opened`, `IHostFiles.UsageAsync` (optional, default none).
 - **The script explorer** (decision 16, 2026-12-08): `/files` is a desktop-style explorer (tree with pins, address bar, table or tiles, menu, keys, drag and drop, upload, viewer `/files/view`, text editor `/files/edit`); the server-written pages stay as the first state without script. JSON doors `ExplorerDoors` over the same services; `SaveText` (new, step-up, history `save`); pins `002_pins.sql`. Left out: Word, Excel and PDF libraries (pending the owner's card), syntax colours (decision 17).
@@ -25,6 +26,8 @@ Machines through JulOS. `IHostFiles` is the seam (`NoHostFiles` is registered un
 - Publish: not done; release and push are the orchestrator's with the owner's yes.
 
 ## Not verified
+
+- Thumbnails and share links (decisions 31, 32) are tested over HTTP only (`LinksTests`); the public page `/s/<token>` was not looked at in a browser (375 px and wide, light and dark, without script), and machine places are not shared on purpose.
 
 - The top bar and the settings areas (decision 25) were driven in headless Chromium on 2026-12-10 at 1440 (light) and 375 px (dark), no console errors; not checked: a real device, a non-admin person's settings, the viewer and editor pages with the top bar, the walkthrough (`base/tools/check.sh`, needs Docker). Base gaps: the foot place "Einstellungen" stands inside the group System of the wide settings menu (the base puts own areas before the foot place); the list of areas on a phone has no group titles; the first settings entry on a wide screen is an empty "choose an area" page.
 

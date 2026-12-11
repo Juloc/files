@@ -48,7 +48,7 @@
   .vw-name { flex: 1 1 60%; }
 }
 
-/* the share and the menu and the notes (decision 29) */
+/* the share and the menu and the notes (decision 30) */
 .vw-toast { position: fixed; z-index: 40; left: 50%; bottom: calc(var(--s4) + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: min(420px, calc(100vw - var(--s5))); padding: var(--s3) var(--s4); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow-float); font-size: var(--text-s); }
 .vw-toast.danger { background: var(--danger-soft); color: var(--on-danger-soft); }
 .vw-dialog { width: min(440px, calc(100vw - var(--s5))); padding: var(--s5); border: 0; border-radius: var(--r-xl); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); }

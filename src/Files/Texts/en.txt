@@ -447,3 +447,13 @@ files.vw.share_ready = The link works until {0}. Anyone who has it can open the 
 files.vw.share_copy = Copy
 files.vw.share_copied = Link copied
 files.vw.share_copy_failed = The link could not be copied. Select it and copy it by hand.
+# links and thumbnails (server)
+err.files.link_place = A link can only be made for a file in My files or Shared.
+err.files.too_many_links = This file already has the most links it may have. Take one back first.
+files.audit.action.link = Link made
+files.audit.action.unlink = Link taken back
+share.title = Shared file
+share.line = Someone shared this file with you.
+share.size = Size
+share.expires = Works until
+share.download = Download
