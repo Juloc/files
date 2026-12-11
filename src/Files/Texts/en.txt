@@ -420,3 +420,14 @@ files.area_files_sub = Limits and writing to machines
 files.people_sub = Who may use Files
 files.settings_pick = Choose an area
 files.settings_pick_text = Settings are grouped on the left.
+
+# explorer (phone bar, thumbs, share)
+files.fx.share = Share
+files.fx.link_create = Create link
+files.fx.link_title = Link to share
+files.fx.link_text = Anyone with the link can download "{0}" until it expires.
+files.fx.link_valid = Valid for
+files.fx.link_day_one = 1 day
+files.fx.link_days = {0} days
+files.fx.link_copy = Copy
+files.fx.link_copied = Link copied

@@ -420,3 +420,14 @@ files.area_files_sub = Grenzen und Rechner beschreiben
 files.people_sub = Wer Dateien nutzen darf
 files.settings_pick = Wähle einen Bereich
 files.settings_pick_text = Die Einstellungen sind links nach Bereichen geordnet.
+
+# explorer (phone bar, thumbs, share)
+files.fx.share = Teilen
+files.fx.link_create = Link erstellen
+files.fx.link_title = Link zum Teilen
+files.fx.link_text = Wer den Link kennt, kann „{0}“ laden, bis er abläuft.
+files.fx.link_valid = Gültig für
+files.fx.link_day_one = 1 Tag
+files.fx.link_days = {0} Tage
+files.fx.link_copy = Kopieren
+files.fx.link_copied = Link kopiert
