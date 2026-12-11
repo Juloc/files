@@ -93,7 +93,7 @@ public sealed class ThumbCache(string dataDirectory, ILogger<ThumbCache> log)
     }
 
     /// <summary>Takes away thumbnails nobody asked for in a month and leftovers of the temporary folder older than an hour.</summary>
-    private void Sweep()
+    public void Sweep()
     {
         try
         {
