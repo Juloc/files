@@ -11,6 +11,15 @@ public static class ExplorerPaths
     public const string Places = "/api/files/places", List = "/api/files/list", Text = "/api/files/text", Job = "/api/files/job", Pins = "/api/files/pins", Start = "/api/files/start",
         MakeFolder = "/api/files/mkdir", Rename = "/api/files/rename", Delete = "/api/files/delete", Copy = "/api/files/copy", Save = "/api/files/save", CancelJob = "/api/files/job-cancel", Pin = "/api/files/pin", Opened = "/api/files/opened";
 
+    /// <summary>The thumbnail of a picture and the share links of a file (decision 29): JSON doors of the script over the same session. A link is taken back by <c>DELETE /api/files/links/{id}</c>.</summary>
+    public const string Thumb = "/api/files/thumb", Links = "/api/files/links", LinkOne = "/api/files/links/{id}";
+
+    /// <summary>The public page of a link (a page, no account) and the door of its bytes: a stranger opens them with the token alone (FILE-04). The page is no raw door; the bytes are.</summary>
+    public const string SharePage = "/s/{token}", ShareFile = "/s/{token}/file";
+
+    /// <summary>The one raw door that needs no session: the bytes of a share link, proven by the token (<see cref="DoorProof.Link"/>).</summary>
+    public static readonly IReadOnlyList<RawDoor> PublicDoors = [new("GET", ShareFile, DoorProof.Link)];
+
     public static readonly IReadOnlyList<RawDoor> RawDoors =
     [
         new("GET", Download, DoorProof.Session),
@@ -30,5 +39,9 @@ public static class ExplorerPaths
         new("POST", CancelJob, DoorProof.Session),
         new("POST", Pin, DoorProof.Session),
         new("POST", Opened, DoorProof.Session),
+        new("GET", Thumb, DoorProof.Session),
+        new("GET", Links, DoorProof.Session),
+        new("POST", Links, DoorProof.Session),
+        new("DELETE", LinkOne, DoorProof.Session),
     ];
 }

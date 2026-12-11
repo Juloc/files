@@ -6,6 +6,8 @@ using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
 using Files.Explorer;
+using Files.Links;
+using Files.Thumbs;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Files;
@@ -38,7 +40,7 @@ public static class FilesHost
         // the three instance settings of the explorer (decision 4, OPS-03)
         Settings = [FilesSettings.WriteRule, FilesSettings.MaxRule, FilesSettings.PreviewRule],
         // the explorer's doors for the bytes of a file (SEC-03, SEC-07): the base's ONE list, compared by a test with what the host maps
-        RawDoors = ExplorerPaths.RawDoors,
+        RawDoors = [.. ExplorerPaths.RawDoors, .. ExplorerPaths.PublicDoors],
         // the menu: the explorer, and the settings at the foot (and in the person menu)
         Places =
         [
@@ -72,6 +74,9 @@ public static class FilesHost
         app.MapBase();
         app.MapFileDoors();            // the explorer's upload, download and preview (ExplorerPaths.RawDoors)
         app.MapExplorerDoors();        // the JSON doors of the explorer's script, over the same services
+        app.MapThumbDoor();            // GET /api/files/thumb (decision 29)
+        app.MapLinkDoors();            // the JSON doors of the share links (decision 29)
+        app.MapShareDoors();           // GET /s/{token}/file, the bytes of a share link for a stranger; the page /s/{token} is a Page
         return app;
     }
 
@@ -87,6 +92,7 @@ public static class FilesHost
         services.AddSingleton<FileJobs>();
         services.AddSingleton<RootTickets>();
         services.AddSingleton<PlaceAccess>();
+        services.AddSingleton(sp => new Files.Thumbs.ThumbCache(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<ILogger<Files.Thumbs.ThumbCache>>()));       // the thumbnails by path (decision 29)
         services.TryAddSingleton<IHostFiles, NoHostFiles>();
     }
 

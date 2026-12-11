@@ -13,3 +13,6 @@ body:has(.fx-on) .action-pill { display: none; }
 @media (max-width: 899px) { .settings-pick { display: none; } }
 
 
+
+/* the picture on the public page of a share link (decision 29): as wide as the card, never wider */
+.share-pic img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: calc(14px * var(--r-k)); }

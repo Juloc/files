@@ -1,0 +1,62 @@
+using Base.Core;
+using Base.Service;
+using Base.Ui;
+using Files.Explorer;
+
+namespace Files.Links;
+
+/// <summary>
+/// The page a person opens from a share link (decision 29): no account, no script needed. It shows the name, the size and until when the link works, a Download button and, for a picture, the picture itself (the same door with <c>?inline=1</c>). A link that
+/// does not open (unknown, expired, taken back, the file moved or gone, the maker blocked) is the base's 404 page and nothing says why (FILE-04). The page asks the public service <see cref="ReadShare"/>, which holds the guessing budget of the address.
+/// // stopgap until base offers path share links (C-14): the base's own public link serves a stored file by id and has no page.
+/// </summary>
+[Page(ExplorerPaths.SharePage, PageAttribute.Public, MaxBody = 1024)]
+public sealed class SharePage(ReadShare read) : Page
+{
+    private static readonly Glyph Folder = new("""<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>""");
+
+    private ShareView _view = null!;
+    private string _token = "";
+
+    public override async ValueTask Load(PageContext c)
+    {
+        _token = c.Route("token") ?? "";
+        var result = await c.Run(read, _token);
+        if (!result.Ok) { c.Fail(result.Error!); return; }
+        _view = result.Value;
+    }
+
+    public override void Define(PageBody page)
+    {
+        var file = "/s/" + Uri.EscapeDataString(_token) + "/file";
+        var parts = new List<IComponent>
+        {
+            new Muted(new El(Tag.Strong, new Text(_view.Name))),
+            new Facts(("share.size", new Fact(_view.Size, null)), ("share.expires", new Fact(0, _view.Expires))),
+        };
+        if (_view.Picture) parts.Add(new El(Tag.Div, new SharedPicture(file + "?inline=1", _view.Name)).Class("share-pic"));
+        parts.Add(new LinkButton(file, "share.download", ButtonKind.Primary) { IconName = Ic.Down, Wide = true });
+        page.Door().Title("share.title").Add(new AuthCard(Folder, "share.title", new T("share.line"), null, 0, 0, [.. parts]));
+    }
+}
+
+/// <summary>The picture of a shared file: an image of this server (the CSP allows no other), with the file's name as its description, as the browser loads it from the inline door.</summary>
+internal sealed class SharedPicture(string src, string alt) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Img);
+        h.Set(Attr.Src, src);
+        h.Set(Attr.Alt, alt);
+        h.Close(Tag.Img);
+    }
+}
+
+/// <summary>One value of the facts: a size in bytes, or a moment when <paramref name="at"/> is given.</summary>
+internal sealed class Fact(long bytes, DateTimeOffset? at) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        if (at is { } when) h.At(when); else h.Bytes(bytes);
+    }
+}

@@ -420,3 +420,14 @@ files.area_files_sub = Grenzen und Rechner beschreiben
 files.people_sub = Wer Dateien nutzen darf
 files.settings_pick = Wähle einen Bereich
 files.settings_pick_text = Die Einstellungen sind links nach Bereichen geordnet.
+
+# links and thumbnails (server)
+err.files.link_place = Ein Link geht nur für eine Datei in „Meine Dateien“ oder „Gemeinsam“.
+err.files.too_many_links = Diese Datei hat schon so viele Links, wie sie haben darf. Nimm zuerst einen zurück.
+files.audit.action.link = Link erstellt
+files.audit.action.unlink = Link zurückgenommen
+share.title = Geteilte Datei
+share.line = Jemand hat diese Datei mit dir geteilt.
+share.size = Größe
+share.expires = Gilt bis
+share.download = Herunterladen

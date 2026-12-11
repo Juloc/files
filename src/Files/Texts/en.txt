@@ -420,3 +420,14 @@ files.area_files_sub = Limits and writing to machines
 files.people_sub = Who may use Files
 files.settings_pick = Choose an area
 files.settings_pick_text = Settings are grouped on the left.
+
+# links and thumbnails (server)
+err.files.link_place = A link can only be made for a file in My files or Shared.
+err.files.too_many_links = This file already has the most links it may have. Take one back first.
+files.audit.action.link = Link made
+files.audit.action.unlink = Link taken back
+share.title = Shared file
+share.line = Someone shared this file with you.
+share.size = Size
+share.expires = Works until
+share.download = Download

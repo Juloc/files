@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added (server, no screen yet): picture thumbnails by path (`/api/files/thumb`, cached on disk) and share links for one file that work without an account until they run out (1, 7 or 30 days; `/api/files/links`, the page `/s/<token>`; decisions 29 and 30).
 - Added: the image is published as `ghcr.io/juloc/files` on every version tag (dev tags too), and `store/install.json` lets the docker app's store install the app.
 - Synced to base 2.0.0-dev.62: the base fixes the empty wide pages itself, so the stopgap in `app.css` is gone.
 - The phone's top bar no longer jumps when the explorer opens on Start (the walkthrough measured 0.078; it knows the open tab before the first paint now).
