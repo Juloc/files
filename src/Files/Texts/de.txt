@@ -420,3 +420,20 @@ files.area_files_sub = Grenzen und Rechner beschreiben
 files.people_sub = Wer Dateien nutzen darf
 files.settings_pick = Wähle einen Bereich
 files.settings_pick_text = Die Einstellungen sind links nach Bereichen geordnet.
+
+# viewer (phone bar, swipe, share)
+files.vw.share = Teilen
+files.vw.more = Mehr
+files.vw.close = Schließen
+files.vw.sharing = Datei wird vorbereitet …
+files.vw.share_title = Mit einem Link teilen
+files.vw.share_text = Dieses Gerät kann die Datei nicht selbst teilen. Erstelle einen Link; wer ihn hat, kann die Datei öffnen, bis er abläuft.
+files.vw.share_days = Gültig für
+files.vw.share_day = 1 Tag
+files.vw.share_week = 7 Tage
+files.vw.share_month = 30 Tage
+files.vw.share_create = Link erstellen
+files.vw.share_ready = Der Link gilt bis {0}. Wer ihn hat, kann die Datei öffnen.
+files.vw.share_copy = Kopieren
+files.vw.share_copied = Link kopiert
+files.vw.share_copy_failed = Der Link konnte nicht kopiert werden. Markiere ihn und kopiere ihn von Hand.

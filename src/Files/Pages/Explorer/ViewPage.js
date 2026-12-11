@@ -1,4 +1,5 @@
-// ViewPage.js: the viewer with script (decision 16). An image gets zoom, fit, 1:1, drag to move and the previous and next image of the folder; video and sound play in the browser's own player.
+// ViewPage.js: the viewer with script (decision 16). An image gets zoom, fit, 1:1, drag to move and the previous and next image of the folder (also by a swipe, decision 29); video and sound play in the browser's own player.
+// On a phone the bar is the app's top bar: back, name, share, a menu (a stopgap until the base offers it); sharing hands the file to the phone's share sheet, or makes a link (decision 29).
 // A PDF (pdf.js: pages on canvases, zoom, page by page), a Word file (docx-preview, cleaned, shown in the page) and a spreadsheet or csv (read-excel-file, a table per sheet) are drawn by libraries of someone else (decision 23, base
 // decision 420): copied into Vendor/, loaded here only when such a file is opened, nothing from another server. Every file comes from the preview door, which sends only the fixed types with a strict policy. Module (CODE-06); no markup from text (SEC-05).
 import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, fmtCell, dropTag, keepAttr, cleanCss, cssLengthPx } from './ViewOffice.js';
@@ -50,11 +51,22 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   const bActual = el('button', { type: 'button', class: 'btn ghost', title: t('files.vw.actual'), text: '1:1', onclick: () => actual() });
   const bDownload = el('a', { class: 'btn ghost icon-only', title: t('files.vw.download'), 'aria-label': t('files.vw.download') }, icon('download'));
   const bTab = el('a', { class: 'btn ghost icon-only', target: '_blank', rel: 'noopener', title: t('files.vw.open_tab'), 'aria-label': t('files.vw.open_tab') }, icon('external'));
+  const bShare = btn('upload', t('files.vw.share'), () => share());
   const zoomTools = el('div', { class: 'vw-zoomtools' }, bOut, zoomLabel, bIn, bFit, bActual);
   const bar = el('div', { class: 'vw-bar' }, el('a', { class: 'btn ghost icon-only', href: back, title: t('files.vw.back'), 'aria-label': t('files.vw.back') }, icon('left')),
-    el('div', { class: 'vw-name' }, title, pos), el('div', { class: 'vw-tools' }, bPrev, bNext, pageTools, zoomTools, bDownload, bTab));
+    el('div', { class: 'vw-name' }, title, pos), el('div', { class: 'vw-tools' }, bPrev, bNext, pageTools, zoomTools, bShare, bDownload, bTab));
   root.replaceChildren(el('div', { class: 'vw-view' }, bar, stage));
   root.classList.add('vw-on');
+
+  // the phone's bar lives in the app's top bar (the page's slot); the wide toolbar above is hidden there and this one on a wide screen (ViewPage.css)
+  const pTitle = el('span', { class: 'vw-ptitle' });
+  const pDot = el('span', { class: 'vw-dot', hidden: true });
+  const pMore = el('button', { type: 'button', class: 'btn ghost icon-only vw-more', title: t('files.vw.more'), 'aria-label': t('files.vw.more'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => toggleMenu() }, icon('more'), pDot);
+  const pBar = el('div', { class: 'vw-pbar' },
+    el('a', { class: 'btn ghost icon-only', href: back, title: t('files.vw.back'), 'aria-label': t('files.vw.back') }, icon('left')), pTitle,
+    btn('upload', t('files.vw.share'), () => share()), pMore);
+  const slot = document.getElementById('vw-slot');
+  if (slot) slot.append(pBar);
 
   // ---------- the neighbours: the files of the same kind in the folder, in the explorer's order ----------
   let siblings = [path];
@@ -134,7 +146,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
       const [a, b] = [...pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
       if (pinch) { const r = stage.getBoundingClientRect(); zoomAt(scale * (d / pinch), (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top); }
       pinch = d;
-    } else { x += ev.clientX - px; y += ev.clientY - py; apply(); }
+    } else if (ev.pointerType !== 'touch' || scale > fitScale * 1.001) { x += ev.clientX - px; y += ev.clientY - py; apply(); }
   });
   for (const n of ['pointerup', 'pointercancel']) stage.addEventListener(n, (ev) => { pointers.delete(ev.pointerId); pinch = 0; });
   stage.addEventListener('dblclick', () => (mode === 'fit' ? actual() : fit()));
@@ -362,7 +374,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   function show() {
     release();
     img = null;
-    title.textContent = name;
+    title.textContent = name; pTitle.textContent = name;
     document.title = name;
     bDownload.href = download; bTab.href = src;
     const g = group(name);
@@ -381,8 +393,139 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     else stage.replaceChildren(el('p', { class: 'vw-error', text: t('files.vw.broken') }));
   }
 
+  // ---------- the neighbours by a swipe: one finger, left for the next file, right for the previous; not while zoomed in or when the finger moves something that scrolls ----------
+  const swipe = { x: 0, y: 0, at: 0, live: false };
+  const scrollsSideways = (n) => { for (; n && n !== stage.parentNode; n = n.parentNode) { if (n.nodeType === 1 && n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true; } return false; };
+  const zoomedIn = () => (img ? scale > fitScale * 1.02 : false);
+  stage.addEventListener('touchstart', (ev) => {
+    swipe.live = ev.touches.length === 1 && !zoomedIn() && !ev.target.closest('video, audio, input, button, a') && !scrollsSideways(ev.target);
+    if (swipe.live) { swipe.x = ev.touches[0].clientX; swipe.y = ev.touches[0].clientY; swipe.at = Date.now(); }
+  }, { passive: true });
+  stage.addEventListener('touchmove', (ev) => { if (ev.touches.length > 1) swipe.live = false; }, { passive: true });
+  stage.addEventListener('touchcancel', () => { swipe.live = false; }, { passive: true });
+  stage.addEventListener('touchend', (ev) => {
+    if (!swipe.live || ev.touches.length) return;
+    swipe.live = false;
+    const c = ev.changedTouches[0], dx = c.clientX - swipe.x, dy = c.clientY - swipe.y;
+    if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - swipe.at < 800) go(dx < 0 ? 1 : -1);
+  }, { passive: true });
+
+  // ---------- small things: a note at the bottom, the doors ----------
+  function toast(text, kind = '', ms = 4500) {
+    const n = el('div', { class: `vw-toast ${kind}`.trim(), text, role: kind === 'danger' ? 'alert' : 'status' });
+    root.append(n);
+    if (ms) setTimeout(() => n.remove(), ms);
+    return n;
+  }
+  const errText = (e) => TEXTS['err-' + String(e.code || 'files.failed').replace(/[._]/g, '-')] ?? TEXTS['err-files-failed'] ?? e.code;
+  // as the explorer does it: a change needs a fresh proof (AUTH-15): keep what was meant, go to the base's confirm page, and do it when it leads back here
+  async function api(door, body) {
+    let r;
+    try { r = await fetch(door, { method: 'POST', credentials: 'same-origin', headers: { 'X-Base': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch { throw { code: 'files.connection_lost' }; }
+    let data = null;
+    try { data = await r.json(); } catch { /* an answer without JSON body */ }
+    if (!r.ok) {
+      const code = data?.error ?? 'files.failed';
+      if (code === 'stepup.needed') {
+        try { sessionStorage.setItem('files.pending', JSON.stringify({ path: door, body, at: Date.now() })); } catch { /* no storage: the person does it again */ }
+        location.assign(`/confirm?purpose=files.write&next=${encodeURIComponent(location.pathname + location.search)}`);
+      }
+      throw { code, status: r.status };
+    }
+    return data;
+  }
+
+  // ---------- share: the file to the phone's share sheet, or else a link ----------
+  const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', pdf: 'application/pdf', csv: 'text/csv', mp4: 'video/mp4', webm: 'video/webm', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', flac: 'audio/flac', m4a: 'audio/mp4',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+  const SHARE_MAX = 200 * 1024 * 1024;
+  const canShareFiles = () => { try { return typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([''], name, { type: MIME[extOf(name)] || '' })] }); } catch { return false; } };
+  let sharing = false;
+  async function share() {
+    closeMenu();
+    if (sharing) return;
+    if (canShareFiles()) {
+      sharing = true;
+      const note = toast(t('files.vw.sharing'), '', 0);
+      try {
+        const r = await fetch(download, { credentials: 'same-origin' });
+        if (r.ok && Number(r.headers.get('content-length') || 0) <= SHARE_MAX) {
+          const blob = await r.blob();
+          const file = new File([blob], name, { type: MIME[extOf(name)] || blob.type });
+          if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+        }
+      } catch (e) { if (e && e.name === 'AbortError') return; /* any other failure: the link is the way left */ } finally { note.remove(); sharing = false; }
+    }
+    linkDialog();
+  }
+
+  /** The link for others: the person chooses how long it lives and presses the button; only then it is made (the button is the confirmation). */
+  function linkDialog(auto) {
+    const dlg = el('dialog', { class: 'vw-dialog', 'aria-labelledby': 'vw-dlg-title' });
+    let days = auto ? auto.days : 7;
+    const msg = el('p', { class: 'vw-dlg-error', role: 'alert', hidden: true });
+    const segs = [[1, 'files.vw.share_day'], [7, 'files.vw.share_week'], [30, 'files.vw.share_month']].map(([d, key]) =>
+      el('button', { type: 'button', class: 'vw-seg', text: t(key), 'aria-pressed': String(d === days), onclick: () => { days = d; for (const s of segs) s.setAttribute('aria-pressed', String(s.dataset.d === String(d))); }, 'data-d': String(d) }));
+    const choice = el('div', { class: 'vw-choice' }, el('span', { class: 'vw-dlg-label', text: t('files.vw.share_days') }), el('div', { class: 'vw-segs', role: 'group', 'aria-label': t('files.vw.share_days') }, segs));
+    const link = el('input', { class: 'input vw-link', type: 'text', readonly: true, 'aria-label': t('files.vw.share_title') });
+    const ready = el('p', { class: 'vw-dlg-text' });
+    const copy = el('button', { type: 'button', class: 'btn go', text: t('files.vw.share_copy'), onclick: () => copyLink() });
+    const result = el('div', { class: 'vw-result', hidden: true }, el('div', { class: 'vw-linkrow' }, link, copy), ready);
+    const create = el('button', { type: 'button', class: 'btn go', text: t('files.vw.share_create'), onclick: () => make() });
+    const close = el('button', { type: 'button', class: 'btn ghost', text: t('files.vw.close'), onclick: () => dlg.close() });
+    dlg.append(el('h2', { id: 'vw-dlg-title', text: t('files.vw.share_title') }), el('p', { class: 'vw-dlg-text', text: t('files.vw.share_text') }), choice, result, msg, el('div', { class: 'vw-dlg-actions' }, close, create));
+    async function copyLink() {
+      try { await navigator.clipboard.writeText(link.value); toast(t('files.vw.share_copied')); } catch { link.select(); msg.textContent = t('files.vw.share_copy_failed'); msg.hidden = false; }
+    }
+    async function make() {
+      create.disabled = true; msg.hidden = true;
+      try {
+        const d = await api('/api/files/links', { place, path, days });
+        link.value = new URL(d.url, location.origin).href;
+        const when = d.expires ? new Date(d.expires) : null;
+        ready.textContent = t('files.vw.share_ready', when && !isNaN(when) ? when.toLocaleDateString(document.documentElement.lang || undefined, { dateStyle: 'medium' }) : '');
+        choice.hidden = true; create.hidden = true; result.hidden = false;
+        link.focus(); link.select();
+        copyLink();
+      } catch (e) { create.disabled = false; msg.textContent = errText(e); msg.hidden = false; }
+    }
+    dlg.addEventListener('close', () => dlg.remove());
+    root.append(dlg);
+    dlg.showModal();
+    if (auto) make();
+  }
+
+  // ---------- the phone's menu (the three dots): the file's own steps, then what the app's top bar hides on a phone ----------
+  let menu = null;
+  const bar0 = (sel) => document.querySelector(`.shell-head ${sel}`);
+  const hasUnread = () => !!bar0('.head-bell .bell-count');
+  function paintDot() { pDot.hidden = !hasUnread(); }
+  function closeMenu() { if (!menu) return; menu.remove(); menu = null; pMore.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside, true); }
+  function outside(ev) { if (menu && !menu.contains(ev.target) && !pMore.contains(ev.target)) closeMenu(); }
+  function toggleMenu() {
+    if (menu) { closeMenu(); return; }
+    const row = (kids, attrs) => el('a', { class: 'vw-mi', role: 'menuitem', ...attrs }, ...kids);
+    const fromBar = (sel) => { const a = bar0(sel); if (!a || !a.getAttribute('href')) return null; const svg = a.querySelector('svg.icon'); return { href: a.getAttribute('href'), label: a.getAttribute('aria-label') || a.getAttribute('title') || '', svg: svg ? svg.cloneNode(true) : icon('user') }; };
+    const own = [
+      row([icon('download'), el('span', { text: t('files.vw.download') })], { href: download, download: name }),
+      row([icon('external'), el('span', { text: t('files.vw.open_tab') })], { href: src, target: '_blank', rel: 'noopener' })];
+    const app = [fromBar('.head-bell'), fromBar('.top-gear.phone-only') || fromBar('.top-gear'), fromBar('.person-button')].filter(Boolean)
+      .map((x, i) => row([x.svg, el('span', { text: x.label }), i === 0 && hasUnread() ? el('span', { class: 'vw-dot vw-dot-in' }) : null], { href: x.href }));
+    menu = el('div', { class: 'vw-menu', role: 'menu' }, own, app.length ? el('div', { class: 'vw-sep', role: 'separator' }) : null, app);
+    const r = pMore.getBoundingClientRect();
+    menu.style.top = `${Math.round(r.bottom + 4)}px`;
+    root.append(menu);
+    pMore.setAttribute('aria-expanded', 'true');
+    document.addEventListener('pointerdown', outside, true);
+    menu.querySelector('a')?.focus({ preventScroll: true });
+    menu.addEventListener('click', () => setTimeout(closeMenu, 0));
+  }
+  paintDot();
+  addEventListener('resize', closeMenu);
+
   document.addEventListener('keydown', (ev) => {
-    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || document.querySelector('dialog[open]')) return;
+    if (ev.key === 'Escape' && menu) { closeMenu(); pMore.focus(); return; }
     if (ev.key === 'ArrowLeft') go(-1);
     else if (ev.key === 'ArrowRight') go(1);
     else if (ev.key === '+' || ev.key === '=') zoomBy(1.25);
@@ -392,4 +535,13 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     else if (ev.key === 'Escape') location.assign(back);
   });
   show();
+
+  // a link that waited for the proof of the person is made now (a stored request, at most two minutes old)
+  try {
+    const pending = JSON.parse(sessionStorage.getItem('files.pending') || 'null');
+    if (pending && pending.path === '/api/files/links') {
+      sessionStorage.removeItem('files.pending');
+      if (Date.now() - pending.at < 120000 && pending.body && pending.body.path === path) linkDialog({ days: pending.body.days });
+    }
+  } catch { /* nothing stored */ }
 })();
