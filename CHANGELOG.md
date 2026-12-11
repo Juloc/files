@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Added: the image is published as `ghcr.io/juloc/files` on every version tag (dev tags too), and `store/install.json` lets the docker app's store install the app.
 - Synced to base 2.0.0-dev.62: the base fixes the empty wide pages itself, so the stopgap in `app.css` is gone.
 - The phone's top bar no longer jumps when the explorer opens on Start (the walkthrough measured 0.078; it knows the open tab before the first paint now).
 - **Security:** synced to base 2.0.0-dev.54 and pinned `Microsoft.Bcl.Cryptography` 10.0.16 in `Directory.Packages.props` (10.0.2, brought in by the token library and Fido2, has a HIGH advisory, GHSA-jhxf-6qff-p2jg; base decision 443).
