@@ -49,6 +49,23 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
+    public void Types_have_the_badge_and_the_colour_the_owner_approved_and_pictures_ask_the_thumb_door()
+    {
+        var script = Source("FilesPage.js");
+        var css = Source("FilesPage.css");
+        var map = Regex.Match(script, @"const BADGE = \{(?<body>[^}]*)\}").Groups["body"].Value;
+        var badge = Regex.Matches(map, @"'?(?<ext>[a-z0-9]+)'?: '(?<cls>[a-z]+)'").ToDictionary(m => m.Groups["ext"].Value, m => m.Groups["cls"].Value);
+        foreach (var (ext, cls) in new[] { ("pdf", "pdf"), ("zip", "arc"), ("7z", "arc"), ("rar", "arc"), ("tar", "arc"), ("gz", "arc"), ("txt", "txt"), ("md", "md"), ("docx", "doc"), ("xlsx", "xls"), ("csv", "xls"), ("mp4", "vid"), ("mp3", "aud") })
+            Assert.Equal(cls, badge[ext]);
+        foreach (var (cls, colour) in new[] { ("pdf", "#d93025"), ("arc", "#8a5a00"), ("txt", "#5f6368"), ("md", "#1a73e8"), ("doc", "#2b579a"), ("xls", "#217346"), ("vid", "#7b1fa2"), ("aud", "#e8710a") })
+            Assert.Contains($".fx-b-{cls} {{ --b: {colour}; }}", css);
+        // a picture is a thumbnail from the thumb door, loaded lazily; a picture the door cannot make falls back to the icon
+        Assert.Contains("const THUMB = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp'])", script);
+        Assert.Contains("/api/files/thumb?", script);
+        Assert.Contains("loading: 'lazy', decoding: 'async'", script);
+    }
+
+    [Fact]
     public void No_script_of_the_explorer_makes_markup_from_text()
     {
         foreach (var js in new[] { "FilesPage.js", "EditorPage.js", "ViewPage.js", "JobPage.js", "UploadPage.js" })
