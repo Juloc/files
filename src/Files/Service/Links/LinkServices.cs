@@ -47,7 +47,7 @@ public sealed class CreateLink(PlaceAccess access, NpgsqlDataSource db, TimeProv
             var expires = now.AddDays(c.In.Days);
             var (token, hash) = FileRules.NewToken();
             var id = Guid.NewGuid();
-            if (!await LinkStore.AddAsync(db, c.UserId, place.Id, file, id, hash, now, expires, c.Ct))
+            if (!await LinkStore.AddAsync(db, c.UserId, place.Id, file, id, hash, entry.Size, entry.Modified, now, expires, c.Ct))
             {
                 await access.AuditAsync(c.UserId, place, "link", file, "failed", "too_many_links");
                 return FileErrors.Of("too_many_links");

@@ -19,7 +19,7 @@ public sealed record ShareView(string Name, long Size, bool Picture, DateTimeOff
 public sealed record ShareOpen(string? Token, bool Inline);
 
 /// <summary>A live link as the store finds it by the hash of its token.</summary>
-public sealed record LinkRow(Guid Id, Guid UserId, string PlaceId, string Path, DateTimeOffset Expires);
+public sealed record LinkRow(Guid Id, Guid UserId, string PlaceId, string Path, DateTimeOffset Expires, long Size, DateTimeOffset Modified);
 
 /// <summary>A thumbnail to ask for; <see cref="IfNoneMatch"/> is the tag the browser sent (a match answers 304 before anything is rendered).</summary>
 public sealed record ThumbInput(string? Place, string? Path, string? IfNoneMatch);

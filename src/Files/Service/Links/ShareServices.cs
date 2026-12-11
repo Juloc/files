@@ -22,7 +22,7 @@ internal static class Shares
     public static Error Miss(RateLimit limit, string address) => limit.Allow(MissBucket, address, MissesPerMinute, out var slow) ? Error.NotFound() : Error.TooMany(slow);
 
     /// <summary>
-    /// Opens the place of the link AS ITS MAKER and looks at the file: it must still be a file the maker can read there, no larger than <c>files.max_mb</c>. Null for anything else (the caller answers the one 404). Only the app's own places: a stranger's
+    /// Opens the place of the link AS ITS MAKER and looks at the file: it must still be a file the maker can read there, no larger than <c>files.max_mb</c>, and THE file the link was made for (same size and time as stored at creation: a link shares that content, not whatever is there later). Null for anything else (the caller answers the one 404). Only the app's own places: a stranger's
     /// request never opens a connection to a machine. The caller disposes the session.
     /// </summary>
     public static async Task<(OpenedPlace Opened, RemoteEntry Entry)?> ResolveAsync(PlaceAccess access, LinkRow link, CancellationToken ct)
@@ -35,7 +35,7 @@ internal static class Shares
         {
             var entry = await opened.Session.StatAsync(link.Path, follow: true, ct);
             var config = await access.Settings.ReadAsync(ct);
-            if (entry is { Kind: RemoteKind.File } && entry.Size <= config.MaxBytes) return (opened, entry);
+            if (entry is { Kind: RemoteKind.File } && entry.Size <= config.MaxBytes && entry.Size == link.Size && LinkStore.Stamp(entry.Modified) == LinkStore.Stamp(link.Modified)) return (opened, entry);
         }
         catch (Exception e) when (e is not OperationCanceledException) { /* a file that cannot be read is not shared */ }
         await opened.Session.DisposeAsync();
@@ -45,7 +45,7 @@ internal static class Shares
 
 /// <summary>
 /// What the public page of a link shows (decision 32): the name, the size, whether it is a picture and until when it works. Public: no session, no caller. It counts nothing (only the bytes count) and tells nothing about WHY a link does not open
-/// (<see cref="Shares.Miss"/>). Reading as the maker means the file must be there, a file, and still readable: a moved or deleted file and a blocked maker end the link at once.
+/// (<see cref="Shares.Miss"/>). Reading as the maker means the file must be there, a file, still readable and unchanged since the link was made: an edited file, a file changed outside the app, and a blocked maker end the link at once (the app also deletes the links of what it removes or replaces).
 /// // stopgap until base offers path share links (C-14).
 /// </summary>
 public sealed class ReadShare(NpgsqlDataSource db, TimeProvider clock, PlaceAccess access, RateLimit limit) : Service<string, ShareView>
@@ -95,9 +95,12 @@ public sealed class OpenShare(NpgsqlDataSource db, TimeProvider clock, PlaceAcce
         {
             stream = await opened.Session.OpenReadAsync(link.Path, c.Ct);
             var (picture, head) = await Pictures.ReadAsync(stream, c.Ct);
+            // the length comes from the stream that is handed out (a change between the look and the open is a miss), never from the earlier look
+            var length = stream.CanSeek ? stream.Length : entry.Size;
+            if (length != link.Size) return Shares.Miss(limit, address);
             await LinkStore.CountAsync(db, link.Id, c.Ct);
             handed = true;
-            return new OpenedFile(stream, entry.Size, RemotePath.NameOf(link.Path), opened.Session, false, picture is not null && c.In.Inline ? Pictures.TypeOf(picture) : null, head, release: () => access.Leave(link.UserId, "share"));
+            return new OpenedFile(stream, length, RemotePath.NameOf(link.Path), opened.Session, false, picture is not null && c.In.Inline ? Pictures.TypeOf(picture) : null, head, release: () => access.Leave(link.UserId, "share"));
         }
         catch (Exception e) when (e is not OperationCanceledException) { return Shares.Miss(limit, address); }
         finally

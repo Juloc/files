@@ -8,7 +8,7 @@ using Files.Explorer;
 namespace Files.Tests.Explorer;
 
 /// <summary>
-/// The thumbnail door and the share links (decision 29): what protects (no path outside the place, no thumbnail of a non-picture, the token only as a hash, a link that ends when the file or its maker does, an attachment and never a page) and what is pure
+/// The thumbnail door and the share links (decisions 31 and 32): what protects (no path outside the place, no thumbnail of a non-picture, the token only as a hash, a link that ends when the file or its maker does, an attachment and never a page) and what is pure
 /// logic (the days, a folder, the cache, the tag). Everything is made up (SEC-06).
 /// </summary>
 public sealed class LinksTests
@@ -328,5 +328,138 @@ public sealed class LinksTests
         Assert.Equal(2, statuses.Count(s => s == HttpStatusCode.TooManyRequests));
         // a hit does not count as a miss
         Assert.Equal(HttpStatusCode.OK, (await Anon(h, $"/s/{link.Token}/file")).Status);
+    }
+
+    // ---- a link shares THAT file (decision 32): the app ends it when it removes or replaces the path, the stored size and time end it for anything else ----
+
+    private static async Task JobAsync(ExplorerHost h, string path, object body, string? session = null)
+    {
+        var started = await h.PostJsonAsync(path, body, session);
+        Assert.Equal(HttpStatusCode.OK, started.Status);
+        var job = J(started).GetProperty("job").GetString()!;
+        for (var i = 0; i < 100; i++)
+        {
+            var state = J(await h.GetAsync("/api/files/job?id=" + job, session)).GetProperty("state").GetString();
+            if (state != "running" && state != "queued") return;
+            await Task.Delay(50);
+        }
+        Assert.Fail("The job did not end.");
+    }
+
+    private static async Task<HttpStatusCode> Opens(ExplorerHost h, (string Token, string Id) link) => (await Anon(h, $"/s/{link.Token}/file")).Status;
+
+    [Fact]
+    public async Task A_link_ends_when_the_app_deletes_its_file_and_a_new_file_at_the_same_path_is_not_shared()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "a.txt", "first");
+        var link = await LinkAsync(h, "mine", "/a.txt");
+        Assert.Equal(HttpStatusCode.OK, await Opens(h, link));
+        await JobAsync(h, "/api/files/delete", new { place = "mine", paths = new[] { "/a.txt" }, recursive = false });
+        Assert.Equal(0, await h.CountAsync("select count(*) from files_links"));
+        Assert.Equal(HttpStatusCode.OK, (await h.UploadAsync("mine", "/", "a.txt", Encoding.UTF8.GetBytes("second"))).Status);
+        Assert.Equal(HttpStatusCode.NotFound, await Opens(h, link));
+    }
+
+    [Fact]
+    public async Task A_link_ends_when_its_file_is_renamed_away_and_another_file_comes_to_the_old_path()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "a.txt", "first");
+        var link = await LinkAsync(h, "mine", "/a.txt");
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/rename", new { place = "mine", path = "/a.txt", name = "b.txt" })).Status);
+        Assert.Equal(0, await h.CountAsync("select count(*) from files_links"));
+        h.MineFile(h.AdminId, "a.txt", "other content");
+        Assert.Equal(HttpStatusCode.NotFound, await Opens(h, link));
+    }
+
+    [Fact]
+    public async Task A_link_ends_when_a_copy_a_move_an_upload_or_a_save_replaces_its_file()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "box/a.txt", "old a");
+        h.MineFile(h.AdminId, "box/b.txt", "old b");
+        h.MineFile(h.AdminId, "box/keep.txt", "keep");
+        h.MineFile(h.AdminId, "c.txt", "old c");
+        h.MineFile(h.AdminId, "t.txt", "text");
+        var a = await LinkAsync(h, "mine", "/box/a.txt");
+        var b = await LinkAsync(h, "mine", "/box/b.txt");
+        var keep = await LinkAsync(h, "mine", "/box/keep.txt");
+        var c = await LinkAsync(h, "mine", "/c.txt");
+        var t = await LinkAsync(h, "mine", "/t.txt");
+        // overwrite by copy
+        h.MineFile(h.AdminId, "tmp/a.txt", "from tmp");
+        await JobAsync(h, "/api/files/copy", new { place = "mine", paths = new[] { "/tmp/a.txt" }, targetPlace = "mine", targetDir = "/box", move = false, overwrite = true });
+        Assert.Equal(HttpStatusCode.NotFound, await Opens(h, a));
+        // overwrite by move
+        h.MineFile(h.AdminId, "tmp/b.txt", "moved in");
+        await JobAsync(h, "/api/files/copy", new { place = "mine", paths = new[] { "/tmp/b.txt" }, targetPlace = "mine", targetDir = "/box", move = true, overwrite = true });
+        Assert.Equal(HttpStatusCode.NotFound, await Opens(h, b));
+        Assert.Equal(HttpStatusCode.OK, await Opens(h, keep));
+        // overwrite by upload
+        Assert.Equal(HttpStatusCode.OK, await Opens(h, c));
+        Assert.Equal(HttpStatusCode.OK, (await h.UploadAsync("mine", "/", "c.txt", Encoding.UTF8.GetBytes("uploaded"), overwrite: true)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, await Opens(h, c));
+        // overwrite by save text
+        Assert.Equal(HttpStatusCode.OK, await Opens(h, t));
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/save", new { place = "mine", path = "/t.txt", text = "edited", size = 4 })).Status);
+        Assert.Equal(HttpStatusCode.NotFound, await Opens(h, t));
+    }
+
+    [Fact]
+    public async Task Deleting_or_moving_a_folder_ends_the_links_of_everything_below_it_and_wildcards_in_a_name_match_nothing_else()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "dir/sub/a.txt", "a");
+        h.MineFile(h.AdminId, "dir/b.txt", "b");
+        h.MineFile(h.AdminId, "dir2/c.txt", "c");
+        h.MineFile(h.AdminId, "50%_off/d.txt", "d");
+        h.MineFile(h.AdminId, "50xxoff/e.txt", "e");
+        var a = await LinkAsync(h, "mine", "/dir/sub/a.txt");
+        var b = await LinkAsync(h, "mine", "/dir/b.txt");
+        var c = await LinkAsync(h, "mine", "/dir2/c.txt");
+        var d = await LinkAsync(h, "mine", "/50%_off/d.txt");
+        var e = await LinkAsync(h, "mine", "/50xxoff/e.txt");
+        await JobAsync(h, "/api/files/delete", new { place = "mine", paths = new[] { "/dir" }, recursive = true });
+        Assert.Equal(HttpStatusCode.NotFound, await Opens(h, a));
+        Assert.Equal(HttpStatusCode.NotFound, await Opens(h, b));
+        Assert.Equal(HttpStatusCode.OK, await Opens(h, c));
+        // a folder that is moved away takes its links with it, and "%" and "_" are plain characters
+        await JobAsync(h, "/api/files/copy", new { place = "mine", paths = new[] { "/50%_off" }, targetPlace = "mine", targetDir = "/dir2", move = true, overwrite = false });
+        Assert.Equal(HttpStatusCode.NotFound, await Opens(h, d));
+        Assert.Equal(HttpStatusCode.OK, await Opens(h, e));
+        Assert.Equal(HttpStatusCode.OK, await Opens(h, c));
+    }
+
+    [Fact]
+    public async Task An_edit_that_changes_the_size_or_the_time_ends_the_link_even_outside_the_app()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        var one = h.MineFile(h.AdminId, "one.txt", "content");
+        var two = h.MineFile(h.AdminId, "two.txt", "content");
+        var linkOne = await LinkAsync(h, "mine", "/one.txt");
+        var linkTwo = await LinkAsync(h, "mine", "/two.txt");
+        Assert.Equal(HttpStatusCode.OK, await Opens(h, linkOne));
+        // another size
+        await File.WriteAllTextAsync(one, "content and more");
+        Assert.Equal(HttpStatusCode.NotFound, await Opens(h, linkOne));
+        Assert.Equal(HttpStatusCode.NotFound, (await Anon(h, $"/s/{linkOne.Token}", html: true)).Status);
+        // the same size, another time
+        File.SetLastWriteTimeUtc(two, File.GetLastWriteTimeUtc(two).AddMinutes(5));
+        Assert.Equal(HttpStatusCode.NotFound, await Opens(h, linkTwo));
+    }
+
+    [Fact]
+    public async Task A_link_made_by_another_person_on_the_shared_place_ends_when_a_different_person_deletes_the_file()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.SharedFile("team.txt", "for all");
+        var link = await LinkAsync(h, "shared", "/team.txt", 7, h.MemberId, h.Member);
+        Assert.Equal(HttpStatusCode.OK, await Opens(h, link));
+        await h.ProofAsync(h.AdminId);
+        await JobAsync(h, "/api/files/delete", new { place = "shared", paths = new[] { "/team.txt" }, recursive = false });
+        Assert.Equal(0, await h.CountAsync("select count(*) from files_links"));
+        h.SharedFile("team.txt", "someone else's file");
+        Assert.Equal(HttpStatusCode.NotFound, await Opens(h, link));
     }
 }

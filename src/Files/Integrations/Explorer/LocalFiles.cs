@@ -5,7 +5,7 @@ namespace Files.Explorer;
 /// hidden names, links followed only inside, the descriptor checked) holds for writes too. Paths are the explorer's absolute ones ("/a/b"); "/" is the root of the folder. Which folder a session is rooted at is decided by <see cref="PlaceAccess"/> from
 /// the caller's id, never from a request.
 /// </summary>
-public sealed class LocalFiles(FileBrowser browser) : IFileSession
+public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = null, string placeId = "", Guid? owner = null) : IFileSession
 {
     public string HomeDirectory => "/";
 
@@ -50,11 +50,20 @@ public sealed class LocalFiles(FileBrowser browser) : IFileSession
 
     public Task<Stream> CreateAsync(string path, CancellationToken ct) => Task.FromResult<Stream>(browser.CreateNew(Relative(path)));
 
-    public Task RenameAsync(string from, string to, bool overwrite, bool fromIsLink, CancellationToken ct) { browser.Rename(Relative(from), Relative(to), overwrite); return Task.CompletedTask; }
+    // Every step that removes or replaces an entry first ends the share links of that path and of everything below it (decision 32): a link shares THAT file, never whatever is put there later.
+    // Before the step, not after: a link lost to a step that then fails is the safe mistake. Every write of the explorer (upload, save text, copy, move, rename, delete) comes through these three.
+    private Task EndLinks(string path, CancellationToken ct) => links is null ? Task.CompletedTask : links.EndUnderAsync(placeId, path, owner, ct);
 
-    public Task DeleteFileAsync(string path, bool isLink, CancellationToken ct) { browser.DeleteFile(Relative(path)); return Task.CompletedTask; }
+    public async Task RenameAsync(string from, string to, bool overwrite, bool fromIsLink, CancellationToken ct)
+    {
+        await EndLinks(from, ct);
+        if (overwrite) await EndLinks(to, ct);
+        browser.Rename(Relative(from), Relative(to), overwrite);
+    }
 
-    public Task DeleteDirectoryAsync(string path, CancellationToken ct) { browser.DeleteDirectory(Relative(path)); return Task.CompletedTask; }
+    public async Task DeleteFileAsync(string path, bool isLink, CancellationToken ct) { await EndLinks(path, ct); browser.DeleteFile(Relative(path)); }
+
+    public async Task DeleteDirectoryAsync(string path, CancellationToken ct) { await EndLinks(path, ct); browser.DeleteDirectory(Relative(path)); }
 
     public Task CreateDirectoryAsync(string path, CancellationToken ct) { browser.MakeDirectory(Relative(path)); return Task.CompletedTask; }
 

@@ -130,9 +130,9 @@ internal sealed class ExplorerHost : IAsyncDisposable
     }
 
     /// <summary>The upload door: the raw body, as the script sends it.</summary>
-    public Task<R> UploadAsync(string place, string dir, string name, byte[] body, string? token = null, bool withHeader = true)
+    public Task<R> UploadAsync(string place, string dir, string name, byte[] body, string? token = null, bool withHeader = true, bool overwrite = false)
     {
-        var url = $"/api/files/upload?place={Uri.EscapeDataString(place)}&dir={Uri.EscapeDataString(dir)}&name={Uri.EscapeDataString(name)}";
+        var url = $"/api/files/upload?place={Uri.EscapeDataString(place)}&dir={Uri.EscapeDataString(dir)}&name={Uri.EscapeDataString(name)}" + (overwrite ? "&overwrite=1" : "");
         var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new ByteArrayContent(body) };
         request.Headers.Add("Cookie", Cookie(token ?? Admin));
         request.Headers.Add("Origin", "http://localhost");

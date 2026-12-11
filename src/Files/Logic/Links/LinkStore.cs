@@ -24,15 +24,15 @@ public static class LinkStore
             static r => new LinkView(r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1), r.GetFieldValue<DateTimeOffset>(2), r.GetInt32(3)), ct, person, place, path, now);
 
     /// <summary>Makes a link unless the file has <see cref="MaxPerFile"/> live ones already; false then. Also removes this person's links that ran out more than a week ago.</summary>
-    public static async Task<bool> AddAsync(NpgsqlDataSource db, Guid person, string place, string path, Guid id, byte[] hash, DateTimeOffset now, DateTimeOffset expires, CancellationToken ct)
+    public static async Task<bool> AddAsync(NpgsqlDataSource db, Guid person, string place, string path, Guid id, byte[] hash, long size, DateTimeOffset modified, DateTimeOffset now, DateTimeOffset expires, CancellationToken ct)
     {
         await db.ExecAsync("delete from files_links where user_id = $1 and expires_at < $2", ct, person, now.AddDays(-7));
         var made = await db.QueryAsync("""
-            insert into files_links (id, user_id, place_id, path, token_hash, created_at, expires_at)
-            select $1, $2, $3, $4, $5, $6, $7
+            insert into files_links (id, user_id, place_id, path, token_hash, created_at, expires_at, size, modified_at)
+            select $1, $2, $3, $4, $5, $6, $7, $9, $10
             where (select count(*) from files_links where user_id = $2 and place_id = $3 and path = $4 and expires_at > $6) < $8
             returning id
-            """, static r => r.GetGuid(0), ct, id, person, place, path, hash, now, expires, MaxPerFile);
+            """, static r => r.GetGuid(0), ct, id, person, place, path, hash, now, expires, MaxPerFile, size, Stamp(modified));
         return made.Count == 1;
     }
 
@@ -50,11 +50,24 @@ public static class LinkStore
     {
         if (!FileRules.TokenShape(token)) return null;
         var rows = await db.QueryAsync("""
-            select l.id, l.user_id, l.place_id, l.path, l.expires_at
+            select l.id, l.user_id, l.place_id, l.path, l.expires_at, l.size, l.modified_at
             from files_links l join users u on u.id = l.user_id
             where l.token_hash = $1 and l.expires_at > $2 and u.state = 'active'
-            """, static r => new LinkRow(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetFieldValue<DateTimeOffset>(4)), ct, FileRules.HashOf(token!), now);
+            """, static r => new LinkRow(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetFieldValue<DateTimeOffset>(4), r.GetInt64(5), r.GetFieldValue<DateTimeOffset>(6)), ct, FileRules.HashOf(token!), now);
         return rows.Count == 1 ? rows[0] : null;
+    }
+
+    /// <summary>A time of a file as the database keeps it (whole microseconds, UTC), so what was stored and what the file system says now compare equal.</summary>
+    public static DateTimeOffset Stamp(DateTimeOffset t) => new(t.UtcTicks / 10 * 10, TimeSpan.Zero);
+
+    /// <summary>
+    /// Ends every link of this place whose path is <paramref name="path"/> or lies below it, for ALL makers (Shared is everybody's; in "mine" only the owner's links exist for these paths, <paramref name="owner"/> narrows to them because "mine" is a
+    /// different folder for each person). LIKE wildcards in the path are escaped. Called BEFORE a step that removes or replaces an entry.
+    /// </summary>
+    public static Task EndUnderAsync(NpgsqlDataSource db, string place, string path, Guid? owner, CancellationToken ct)
+    {
+        var below = (path == "/" ? "" : path).Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "/%";
+        return db.ExecAsync("delete from files_links where place_id = $1 and (path = $2 or path like $3 escape '\\') and ($4::uuid is null or user_id = $4)", ct, place, path, below, owner);
     }
 
     public static Task CountAsync(NpgsqlDataSource db, Guid id, CancellationToken ct) =>
