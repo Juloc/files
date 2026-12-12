@@ -136,6 +136,8 @@
   const tabsRow = el('div', { class: 'fx-tabs', role: 'tablist', 'aria-label': t('files.fx.tabs_title') });
   const toasts = el('div', { class: 'fx-toasts', 'aria-live': 'polite' });
   const pill = el('div', { class: 'fx-pill', hidden: true });
+  // the phone's paste bar (decision 53): after cut or copy it stays at the bottom across folder changes until the person pastes or cancels
+  const clipbar = el('div', { class: 'fx-clipbar', hidden: true, role: 'region', 'aria-label': t('files.fx.paste') });
   const filterIn = el('input', { type: 'search', class: 'fx-filter', 'aria-label': t('files.fx.filter'), autocomplete: 'off',
     oninput: () => { pFilter.value = filterIn.value; onFilter(filterIn.value); } });
   const fileIn = el('input', { type: 'file', multiple: true, hidden: true, onchange: () => { upload([...fileIn.files]); fileIn.value = ''; } });
@@ -218,7 +220,7 @@
   // the phone's controls (back, name, search, menu) stand in the same slot, so a phone has one bar; the slot's CSS shows the tabs on a wide screen and these on a phone
   if (tabsSlot) tabsSlot.replaceChildren(tabsRow, ptop);
   const view = el('div', { class: 'fx-view' }, ...(tabsSlot ? [] : [tabsRow, ptop]), cmd, addrRow, pmeta, el('div', { class: 'fx-body' }, treeBox, mainBox, detailsBox), status);
-  root.replaceChildren(view, fileIn, fab, toasts, pill);
+  root.replaceChildren(view, fileIn, fab, toasts, pill, clipbar);
   root.classList.add('fx-on');
   // the first paint already knows whether the open tab is Start (from this browser's tabs and the address), so the phone's top bar does not move when the places arrive (SHELL-02)
   const startAtFirst = (() => {
@@ -294,7 +296,7 @@
     root.classList.toggle('fx-at-start', start);
     ptop.classList.toggle('fx-at-start', atHome());
     pMore.classList.toggle('fx-dot', !!document.querySelector('.shell-head .head-bell .bell-count'));
-    fab.hidden = !canWrite();
+    fab.hidden = !canWrite() || !!S.clip;      // the + gives its place to the paste bar while one shows
     root.classList.toggle('fx-det-on', S.details && !start);
     root.classList.toggle('fx-sheet-on', S.sheet && !start);
     pView.replaceChildren(icon(S.view === 'list' ? 'grid' : 'list'));
@@ -741,6 +743,7 @@
     pLeft.title = pLeft.ariaLabel = n ? t('files.fx.clear') : t('files.fx.back');
     pSearch.hidden = !!n || atStart();
     paintPill(sel, size);
+    paintClip();
     paintDetails();
   }
   function paintPill(sel, size) {
@@ -1072,9 +1075,28 @@
   function clipSet(mode) {
     S.clip = { mode, place: S.place, paths: [...S.sel] };
     for (const r of bodyBox.children) r.classList.toggle('cut', mode === 'cut' && S.sel.has(S.rows[r.dataset.i]?.path));
-    toast(t(mode === 'cut' ? 'files.fx.cut_n' : 'files.fx.copied_n', S.sel.size));
+    if (phone()) { S.sel.clear(); S.anchor = S.cursor = -1; paintChrome(); paintSel(); } else toast(t(mode === 'cut' ? 'files.fx.cut_n' : 'files.fx.copied_n', S.clip.paths.length));
+    paintClip();
   }
-  async function paste(dir) { if (S.clip) await transfer(S.clip.place, S.clip.paths, S.place, dir, S.clip.mode === 'cut'); if (S.clip?.mode === 'cut') S.clip = null; }
+  async function paste(dir) {
+    if (!S.clip) return;
+    const clip = S.clip;
+    await transfer(clip.place, clip.paths, S.place, dir, clip.mode === 'cut');
+    if (clip.mode === 'cut' && S.clip === clip) S.clip = null;
+    paintClip(); paintChrome();
+  }
+  const clipCancel = () => { S.clip = null; for (const r of bodyBox.children) r.classList.remove('cut'); paintClip(); paintChrome(); paintSel(); };
+  /** The paste bar: what waits, where to open, and "Paste here" for the open folder (not at the start page, in a read only folder or a view). */
+  function paintClip() {
+    const c = S.clip, n = c?.paths.length ?? 0;
+    clipbar.hidden = !c;
+    root.classList.toggle('fx-clip', !!c);
+    if (!c) { clipbar.replaceChildren(); return; }
+    clipbar.replaceChildren(
+      el('span', { class: 'fx-clip-t' }, el('strong', { text: t(c.mode === 'cut' ? (n === 1 ? 'files.fx.clip_cut_one' : 'files.fx.clip_cut_n') : (n === 1 ? 'files.fx.clip_copy_one' : 'files.fx.clip_copy_n'), n) }), el('span', { text: t('files.fx.clip_hint') })),
+      btn('x', t('files.fx.cancel'), () => clipCancel(), 'fx-clip-x'),
+      el('button', { type: 'button', class: 'btn go fx-clip-go', text: t('files.fx.paste_here'), disabled: !canWrite(), onclick: () => paste(S.path) }));
+  }
 
   /** Copy or move: the server makes a job; it is followed here until it ends. */
   async function transfer(fromPlace, paths, toPlace, toDir, move) {

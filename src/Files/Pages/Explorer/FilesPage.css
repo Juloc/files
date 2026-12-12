@@ -340,6 +340,14 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   /* the + button: bottom right, over the selection pill when that shows */
   .fx-fab { position: fixed; z-index: 20; right: 20px; bottom: calc(24px + env(safe-area-inset-bottom)); display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 18px; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-float); cursor: pointer; }
   .fx-fab .icon { width: 24px; height: 24px; }
+  /* the paste bar (decision 53): at the bottom like the pill, with the same card look; the notes stand above it */
+  .fx-clipbar { position: fixed; z-index: 21; left: var(--s3); right: var(--s3); bottom: calc(var(--s4) + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: var(--s2); padding: var(--s3); border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--shadow-float); }
+  .fx-clipbar[hidden] { display: none; }
+  .fx-clip-t { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--text-xs); color: var(--text-2); }
+  .fx-clip-t strong { font-size: var(--text-m); color: var(--text); }
+  .fx-clipbar .fx-clip-x { width: 44px; min-width: 44px; height: 44px; }
+  .fx-clipbar .fx-clip-go { min-height: 44px; padding: 0 var(--s4); white-space: nowrap; }
+  .fx-clip .fx-toasts { left: var(--s3); right: var(--s3); bottom: calc(var(--s4) + 88px + env(safe-area-inset-bottom)); max-width: none; }
   .fx-fab[hidden] { display: none; }
   .fx-picking .fx-fab { display: none; }      /* the + hides while a selection is open (the pill has its place) */
   .fx-menu { max-height: calc(100dvh - 16px); overflow-y: auto; }
@@ -360,7 +368,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .shell.topbar > .shell-head:has(.fx-ptop:not(.fx-at-start)) .top-slot { margin-left: 0; }
   .shell.topbar > .shell-head:has(#fx-tabs-slot) > .head-brand { padding-left: var(--s2); }
 }
-@media (min-width: 721px) { .fx-pill { display: none; } }
+@media (min-width: 721px) { .fx-pill, .fx-clipbar { display: none; } }
 
 /* the recycle bin and the list of shared links (decision 51): a page inside the explorer, drawn in the place of the start page */
 .fx-view-page .fx-start { gap: var(--s3); }

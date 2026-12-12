@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Files.Tests.Explorer;
 
 /// <summary>The second round of the user test (decision 50 on): the logic of the explorer's script that must not drift, read from the source like the tests before it (the script owns no framework to run it in).</summary>
@@ -52,5 +54,22 @@ public sealed partial class ExplorerScriptTests
         // the address is never in the list: Copy only where this tab remembers the one it made
         Assert.Contains("sessionStorage.getItem('files.linkurls')", script);
         Assert.Contains("t('files.fx.link_active_one')", script);
+    }
+
+    [Fact]
+    public void The_paste_bar_stays_across_folder_changes_until_pasted_or_cancelled_and_the_plus_gives_way()
+    {
+        var script = Source("FilesPage.js");
+        // opening another folder (go) never touches the clipboard
+        var go = script[script.IndexOf("async function go(", StringComparison.Ordinal)..script.IndexOf("function setAddress(", StringComparison.Ordinal)];
+        Assert.DoesNotContain("clip", go);
+        // it ends in exactly two places: the cut that was pasted, and the cross
+        Assert.Equal(2, Regex.Matches(script, @"S\.clip = null").Count);
+        Assert.Contains("if (clip.mode === 'cut' && S.clip === clip) S.clip = null;", script);
+        Assert.Contains("const clipCancel = () => { S.clip = null;", script);
+        // the + hides while the bar shows; the bar's button pastes into the open folder and waits where nothing can be pasted
+        Assert.Contains("fab.hidden = !canWrite() || !!S.clip;", script);
+        Assert.Contains("disabled: !canWrite(), onclick: () => paste(S.path)", script);
+        Assert.Contains("paintClip();\n    paintDetails();", script);
     }
 }
