@@ -96,6 +96,14 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     show();
   }
 
+  // every picture the viewer shows (also by the arrows and a swipe) is noted as opened for the start page's "recent", once per picture per visit (F23); a missing note changes nothing
+  const noted = new Set();
+  function noteOpened() {
+    if (isRoot || noted.has(path)) return;
+    noted.add(path);
+    fetch('/api/files/opened', { method: 'POST', credentials: 'same-origin', headers: { 'X-Base': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ place, path }) }).catch(() => {});
+  }
+
   // ---------- an image: fit, zoom, move ----------
   let scale = 1, fitScale = 1, x = 0, y = 0, img = null, mode = 'fit';
   function apply() {
@@ -386,7 +394,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     stage.className = 'vw-stage';
     zoomLabel.textContent = '';
     const ext = extOf(name);
-    if (IMAGE.has(ext)) showImage();
+    if (IMAGE.has(ext)) { noteOpened(); showImage(); }
     else if (['mp4', 'webm'].includes(ext)) stage.replaceChildren(el('video', { class: 'vw-media', src, controls: true, preload: 'metadata', 'aria-label': t('files.vw.video_label') }));
     else if (['mp3', 'ogg', 'wav', 'flac', 'm4a'].includes(ext)) stage.replaceChildren(el('audio', { class: 'vw-audio', src, controls: true, preload: 'metadata', 'aria-label': t('files.vw.audio_label') }));
     else if (DOC.has(ext)) showDocument(ext);
