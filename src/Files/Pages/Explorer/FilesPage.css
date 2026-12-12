@@ -108,7 +108,8 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-ico.big { width: 40px; height: 40px; border-radius: var(--r-m); }
 /* a thumbnail and a type badge take the place of the grey icon (the owner's mockups of 2026-12-11); the badge colours are the type's, the same in light and dark, white bold label */
 .fx-ico.fx-thumb { overflow: hidden; background: var(--surface-2); }
-.fx-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.fx-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
+.fx-thumb img.loaded { opacity: 1; }      /* a picture that did not come is never shown: no empty grey box, no broken-image sign */
 .fx .fx-ico.fx-badge { color: #fff; font-size: 9px; font-weight: 700; line-height: 1; text-transform: uppercase; overflow: hidden; }
 .fx .fx-ico.fx-badge[class*="fx-b-"] { background: var(--b); }
 .fx-b-pdf { --b: #d93025; }

@@ -611,14 +611,16 @@
   const plainIco = (e) => el('span', { class: 'fx-ico' }, icon(e.openable ? 'folder' : 'file'));
   /** The picture of an entry: a thumbnail (the grey icon when the door has none), a coloured badge with the extension, the folder, or the grey sheet. */
   function fileIco(e, place = S.place) {
+  const typeBadge = (e, cls) => el('span', { class: `fx-ico fx-badge fx-b-${cls}`, 'aria-hidden': 'true', text: extOf(e.name).slice(0, 4) });
     if (e.openable) return plainIco(e);
     const b = badgeOf(e.name);
-    if (b) return el('span', { class: `fx-ico fx-badge fx-b-${b}`, 'aria-hidden': 'true', text: extOf(e.name).slice(0, 4) });
+    if (b) return typeBadge(e, b);
     if (!thumbOf(e)) return plainIco(e);
     const img = el('img', { alt: '', loading: 'lazy', decoding: 'async', src: thumbUrl(place, e.path) });
     const box = el('span', { class: 'fx-ico fx-thumb' }, img);
-    // a busy door (many pictures at once) gets one more try a moment later; then the grey icon
-    img.addEventListener('error', () => { if (img.dataset.again) { box.replaceWith(plainIco(e)); return; } img.dataset.again = '1'; setTimeout(() => { img.src = thumbUrl(place, e.path) + '&again=1'; }, 1500); });
+    // the picture shows only once it has loaded; a busy door (many pictures at once) gets one more try a moment later; then the badge of the type, the size of any other file's (user test F06)
+    img.addEventListener('load', () => img.classList.add('loaded'));
+    img.addEventListener('error', () => { if (img.dataset.again) { box.replaceWith(typeBadge(e, 'txt')); return; } img.dataset.again = '1'; setTimeout(() => { img.src = thumbUrl(place, e.path) + '&again=1'; }, 1500); });
     return box;
   }
   /** Where a search hit lies: the place and the folders above it. */
