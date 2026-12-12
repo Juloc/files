@@ -136,6 +136,13 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
+    public void Phone_menu_rows_are_at_least_44_px()
+    {
+        var css = Source("FilesPage.css");
+        Assert.Contains(".fx-mi { height: 44px; }", css);
+    }
+
+    [Fact]
     public void No_script_of_the_explorer_makes_markup_from_text()
     {
         foreach (var js in new[] { "FilesPage.js", "EditorPage.js", "ViewPage.js", "JobPage.js", "UploadPage.js" })

@@ -324,6 +324,8 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .fx-fab .icon { width: 24px; height: 24px; }
   .fx-fab[hidden] { display: none; }
   .fx-picking .fx-fab { display: none; }      /* the + hides while a selection is open (the pill has its place) */
+  .fx-menu { max-height: calc(100dvh - 16px); overflow-y: auto; }
+  .fx-mi { height: 44px; }      /* a touch target of at least 44 px */
   .fx-dialog.fx-sheet { width: 100%; max-width: none; margin: auto 0 0; padding: var(--s3) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; }
 }
 
