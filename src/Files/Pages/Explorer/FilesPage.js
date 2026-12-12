@@ -907,6 +907,7 @@
     try {
       const r = await api('/api/files/trash/restore', { ids });
       if (r.restored?.length) toast(t('files.fx.restored_n', r.restored.length));
+    closeUndo();
       if (r.error) fail({ code: r.error.includes('.') ? r.error : 'files.' + r.error }); else if (r.missing) fail({ code: 'files.trash_lost' });
     } catch (e) { fail(e); }
     await reload();
@@ -1213,10 +1214,13 @@
     if (d.trash?.length) undoNote(d.trash);
   }
   const UNDO_MS = 8000;
-  function undoNote(ids) { S.undo = ids; toast(t('files.fx.trashed_n', ids.length), '', UNDO_MS, { label: t('files.fx.undo'), run: () => undoDelete(ids) }); }
+  let undoToast = null;
+  /** A restore (from the bin or by Undo) closes the note "N in the recycle bin · Undo": pressing it again would restore again. */
+  function closeUndo() { undoToast?.remove(); undoToast = null; S.undo = null; }
+  function undoNote(ids) { closeUndo(); S.undo = ids; undoToast = toast(t('files.fx.trashed_n', ids.length), '', UNDO_MS, { label: t('files.fx.undo'), run: () => undoDelete(ids) }); }
   /** "Undo": gives back exactly the items of that delete; what came back in the open folder is chosen. */
   async function undoDelete(ids) {
-    if (S.undo === ids) S.undo = null;
+    closeUndo();
     try {
       const r = await api('/api/files/trash/restore', { ids });
       if (r.restored?.length) toast(t('files.fx.restored_n', r.restored.length));
