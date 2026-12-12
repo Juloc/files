@@ -128,6 +128,15 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-check .icon { width: 14px; height: 14px; }
 .sel > .fx-check, .fx-check.on { background: var(--accent); color: var(--on-accent); }
 .fx-empty { display: grid; justify-items: center; gap: var(--s2); padding: var(--s7) var(--s4); color: var(--text-3); }
+/* nothing to show: one message in the middle of the list, also in tiles (never a tile in the corner) */
+.fx-list { display: flex; flex-direction: column; }
+.fx-list > .fx-thead { flex: none; }
+.fx-list > .fx-tbody { flex: 1 0 auto; }
+.fx-tbody-empty { display: grid; place-items: center; }
+.fx-tbody-empty .fx-empty { padding: var(--s6) var(--s4); text-align: center; }
+/* the hits of a search show their folder in a second line, also on a computer */
+.fx-hits .fx-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-hits .fx-row { height: 48px; }
 .fx-empty .icon { width: 32px; height: 32px; }
 .fx-note { padding: var(--s3); font-size: var(--text-xs); color: var(--text-3); }
 

@@ -76,7 +76,7 @@
     places: [], write: false, place: '', path: '/', entries: [], writable: false, truncated: false, previewMb: 0,
     sel: new Set(), anchor: -1, cursor: -1, rows: [],
     sort: { key: pref('sort', 'name'), dir: Number(pref('dir', '1')) },
-    filter: '', view: pref('view', 'list'), comfy: pref('comfy', '0') === '1', hidden: pref('hidden', '0') === '1', details: pref('details', '0') === '1',
+    filter: '', found: null, view: pref('view', 'list'), comfy: pref('comfy', '0') === '1', hidden: pref('hidden', '0') === '1', details: pref('details', '0') === '1',
     favOpen: pref('fav', '1') === '1', searching: false, sheet: false,
     clip: null, pins: [], loading: 0,
     tabs: [], tab: 0, startData: null,
@@ -131,7 +131,7 @@
   const toasts = el('div', { class: 'fx-toasts', 'aria-live': 'polite' });
   const pill = el('div', { class: 'fx-pill', hidden: true });
   const filterIn = el('input', { type: 'search', class: 'fx-filter', 'aria-label': t('files.fx.filter'), autocomplete: 'off',
-    oninput: () => { S.filter = filterIn.value.trim().toLowerCase(); renderList(); } });
+    oninput: () => { pFilter.value = filterIn.value; onFilter(filterIn.value); } });
   const fileIn = el('input', { type: 'file', multiple: true, hidden: true, onchange: () => { upload([...fileIn.files]); fileIn.value = ''; } });
   const tbtn = (ic, label, onclick, cls = '', after = null) => el('button', { type: 'button', class: `btn ${cls}`.trim(), onclick }, icon(ic), el('span', { text: label }), after);
   const menuAt = (ev, items) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(items, r.left, r.bottom + 4, ev.currentTarget); };
@@ -163,7 +163,7 @@
   const pName = el('span', { class: 'fx-pname' });
   // the search of the phone is a field inside the bar, in place of the name (the address row is not drawn on a phone)
   const pFilter = el('input', { type: 'search', class: 'fx-pfilter', 'aria-label': t('files.fx.filter'), autocomplete: 'off',
-    oninput: () => { S.filter = pFilter.value.trim().toLowerCase(); filterIn.value = pFilter.value; renderList(); } });
+    oninput: () => { filterIn.value = pFilter.value; onFilter(pFilter.value); } });
   const pSearch = btn('search', t('files.fx.search_start'), () => {
     S.searching = !S.searching; root.classList.toggle('fx-searching', S.searching); ptop.classList.toggle('fx-searching', S.searching);
     if (S.searching) pFilter.focus(); else resetFilter(); renderList();
@@ -171,7 +171,26 @@
   const pMore = btn('more', t('files.fx.more'), (ev) => menuAt(ev, S.sel.size ? entryItems() : phoneItems()), 'fx-pmore');
   const ptop = el('div', { class: 'fx-ptop' }, pLeft, el('div', { class: 'fx-ptitle' }, pOver, pName), pFilter, pSearch, pMore);
   pFilter.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') pSearch.click(); });
-  const resetFilter = () => { filterIn.value = ''; pFilter.value = ''; S.filter = ''; };
+  const resetFilter = () => { filterIn.value = ''; pFilter.value = ''; S.filter = ''; S.found = null; searchToken++; clearTimeout(searchTimer); };
+  // The search field (user test F09): at once it filters the open folder by name; from two characters on, after 300 ms, the server also searches below the open folder (places of this app only:
+  // a machine keeps the filter). The answer replaces the filter's rows while its query is still the field's; clearing the field returns to the folder.
+  let searchTimer = 0, searchToken = 0;
+  const canSearch = () => !!S.places.find((x) => x.id === S.place)?.local && !atStart();
+  function onFilter(raw) {
+    S.filter = raw.trim().toLowerCase();
+    S.found = null; searchToken++; clearTimeout(searchTimer);
+    renderList();
+    if (S.filter.length < 2 || !canSearch()) return;
+    const mine = searchToken, query = raw.trim(), place = S.place, path = S.path;
+    searchTimer = setTimeout(async () => {
+      try {
+        const d = await api(`/api/files/search?${q(place, path)}&q=${encodeURIComponent(query)}`);
+        if (mine !== searchToken) return;
+        S.found = { query, entries: d.results ?? [], truncated: !!d.truncated };
+      } catch { if (mine !== searchToken) return; /* the door failed: the filter of the folder stays */ S.found = null; return; }
+      renderList();
+    }, 300);
+  }
   // base's own bell, gear and account stay in the bar's markup but are not drawn on a phone; their entries end the phone's menu (stopgap, see FilesPage.css)
   const baseLinks = () => [['.head-bell', 'bell'], ['.top-gear:not(.wide-only)', 'sliders'], ['.person-button', 'user']]
     .map(([sel, ic]) => { const a = document.querySelector(`.shell-head ${sel}`); return a?.getAttribute('href') ? { label: a.getAttribute('aria-label') || a.getAttribute('title') || '', icon: ic, href: a.getAttribute('href') } : null; }).filter(Boolean);
@@ -554,7 +573,8 @@
   }
 
   function visible() {
-    let rows = S.entries.filter((e) => (S.hidden || !e.name.startsWith('.')) && (!S.filter || e.name.toLowerCase().includes(S.filter)));
+    const base = S.found ? S.found.entries : S.entries;
+    let rows = base.filter((e) => (S.hidden || !e.name.startsWith('.')) && (S.found || !S.filter || e.name.toLowerCase().includes(S.filter)));
     const { key: k, dir } = S.sort;
     const cmp = {
       name: (a, b) => collator.compare(a.name, b.name),
@@ -578,10 +598,12 @@
       th.querySelector('.fx-sorticon').classList.toggle('flip', on && S.sort.dir < 0);
     }
     const out = S.rows.map((e, i) => (S.view === 'tiles' ? tile(e, i) : row(e, i)));
-    if (!out.length) out.push(el('div', { class: 'fx-empty' }, icon('folder'), el('p', { text: S.filter ? t('files.fx.no_match') : t('files.fx.empty') })));
-    bodyBox.className = 'fx-tbody' + (S.view === 'tiles' ? ' fx-grid' : '');
+    // nothing to show: one calm message in the middle of the list (not a tile); a search the server has not answered yet says so
+    const waiting = S.filter.length >= 2 && canSearch() && !S.found;
+    if (!out.length) out.push(el('div', { class: 'fx-empty' }, icon(S.filter ? 'search' : 'folder'), el('p', { text: waiting ? t('files.fx.searching') : S.found ? t('files.fx.no_found', S.found.query) : S.filter ? t('files.fx.no_match') : t('files.fx.empty') })));
+    bodyBox.className = 'fx-tbody' + (S.view === 'tiles' && out.length && S.rows.length ? ' fx-grid' : '') + (S.rows.length ? '' : ' fx-tbody-empty') + (S.found ? ' fx-hits' : '');
     bodyBox.replaceChildren(...out);
-    if (S.truncated) bodyBox.append(el('div', { class: 'fx-note', text: t('files.fx.truncated') }));
+    if (S.truncated || S.found?.truncated) bodyBox.append(el('div', { class: 'fx-note', text: t('files.fx.truncated') }));
     pSort.textContent = `${t('files.fx.col_' + S.sort.key)} ${S.sort.dir > 0 ? '↑' : '↓'} · ${t('files.fx.n_items', S.rows.length)}`;
     paintSel();
   }
@@ -599,11 +621,13 @@
     img.addEventListener('error', () => { if (img.dataset.again) { box.replaceWith(plainIco(e)); return; } img.dataset.again = '1'; setTimeout(() => { img.src = thumbUrl(place, e.path) + '&again=1'; }, 1500); });
     return box;
   }
+  /** Where a search hit lies: the place and the folders above it. */
+  const hitWhere = (e) => [placeName(S.place), ...parentOf(e.path).split('/').filter(Boolean)].join(' › ');
   function row(e, i) {
     const r = el('div', { class: 'fx-row' + (e.name.startsWith('.') ? ' dim' : ''), role: 'row', 'data-i': i, draggable: canWrite() ? 'true' : false },
       check(),
       el('div', { class: 'fx-c fx-c-name', role: 'gridcell' }, fileIco(e),
-        el('span', { class: 'fx-name' }, el('span', { class: 'fx-nm', text: e.name, title: e.name }), el('span', { class: 'fx-sub', text: [e.openable ? '' : bytes(e.size), when(e.modified)].filter(Boolean).join(' · ') }))),
+        el('span', { class: 'fx-name' }, el('span', { class: 'fx-nm', text: e.name, title: e.name }), el('span', { class: 'fx-sub', text: S.found ? hitWhere(e) : [e.openable ? '' : bytes(e.size), when(e.modified)].filter(Boolean).join(' · ') }))),
       el('div', { class: 'fx-c fx-c-mod', role: 'gridcell', text: when(e.modified) }),
       el('div', { class: 'fx-c fx-c-type', role: 'gridcell', text: typeLabel(e) }),
       el('div', { class: 'fx-c fx-c-size', role: 'gridcell', text: e.openable ? '' : bytes(e.size) }));
@@ -612,7 +636,7 @@
   }
   function tile(e, i) {
     const r = el('div', { class: 'fx-tile' + (e.name.startsWith('.') ? ' dim' : ''), role: 'row', 'data-i': i, draggable: canWrite() ? 'true' : false },
-      check(), el('span', { class: 'fx-tfig' }, e.openable ? icon('folder', 'fx-ico-big') : fileIco(e)), el('span', { class: 'fx-nm', text: e.name, title: e.name }));
+      check(), el('span', { class: 'fx-tfig' }, e.openable ? icon('folder', 'fx-ico-big') : fileIco(e)), el('span', { class: 'fx-nm', text: e.name, title: S.found ? `${e.name}\n${hitWhere(e)}` : e.name }));
     wireEntry(r, e, i);
     return r;
   }
@@ -679,7 +703,7 @@
       const d = S.startData;
       status.replaceChildren(el('span', { text: t('files.fx.start_counts', S.places.length, S.pins.length, d?.recent.length ?? 0) }), el('span'));
     } else {
-      const shown = S.rows.length, all = S.entries.length;
+      const shown = S.rows.length, all = S.found ? shown : S.entries.length;
       status.replaceChildren(
         el('span', { class: 'fx-status-l' }, el('span', { text: t('files.fx.n_items', shown) + (shown < all ? ` (${t('files.fx.of_n', all)})` : '') }),
           n ? el('strong', { text: t('files.fx.n_selected', n) }) : null, n && size ? el('span', { class: 'fx-status-r', text: size }) : null,

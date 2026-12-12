@@ -101,6 +101,20 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
+    public void The_search_field_asks_the_search_door_after_300_ms_from_two_characters_and_only_in_own_places()
+    {
+        var script = Source("FilesPage.js");
+        Assert.Contains("/api/files/search?${q(place, path)}&q=${encodeURIComponent(query)}", script);
+        Assert.Contains("S.filter.length < 2 || !canSearch()", script);
+        Assert.Contains("}, 300);", script);
+        Assert.Contains("find((x) => x.id === S.place)?.local", script);
+        // the filter of the open folder stays the first answer, and an empty result is one message in the middle of the list, not a tile
+        Assert.Contains("S.found || !S.filter || e.name.toLowerCase().includes(S.filter)", script);
+        Assert.Contains("fx-tbody-empty", script);
+        Assert.Contains(".fx-tbody-empty", Source("FilesPage.css"));
+    }
+
+    [Fact]
     public void No_script_of_the_explorer_makes_markup_from_text()
     {
         foreach (var js in new[] { "FilesPage.js", "EditorPage.js", "ViewPage.js", "JobPage.js", "UploadPage.js" })
