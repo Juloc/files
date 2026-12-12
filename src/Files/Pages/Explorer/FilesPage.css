@@ -361,3 +361,30 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .shell.topbar > .shell-head:has(#fx-tabs-slot) > .head-brand { padding-left: var(--s2); }
 }
 @media (min-width: 721px) { .fx-pill { display: none; } }
+
+/* the recycle bin and the list of shared links (decision 51): a page inside the explorer, drawn in the place of the start page */
+.fx-view-page .fx-start { gap: var(--s3); }
+.fx-tree-gap { height: var(--s3); }
+.fx-v-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s3); flex-wrap: wrap; }
+.fx-v-title .fx-s-h { margin-bottom: 2px; }
+.fx-v-hint { margin: 0 0 0 var(--s1); font-size: var(--text-s); color: var(--text-2); }
+.fx-v-actions { display: flex; align-items: center; gap: var(--s2); }
+.fx-v-actions .btn.danger { color: var(--danger); }
+.fx-v-list { padding: var(--s2); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--shadow-card); }
+.fx-v-row { display: grid; grid-template-columns: 24px 32px minmax(0, 1fr) auto; align-items: center; column-gap: var(--s3); min-height: 52px; padding: var(--s1) var(--s2); border-radius: var(--r-s); cursor: pointer; }
+.fx-v-row:hover { background: var(--surface-1); }
+.fx-v-row.sel { background: var(--surface-2); }
+.fx-v-row .fx-check { position: static; }
+.fx-v-n { display: flex; flex-direction: column; min-width: 0; }
+.fx-v-n .fx-sub { display: block; }
+.fx-v-btn { flex: none; }
+.fx-v-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s2); min-height: 240px; color: var(--text-2); text-align: center; }
+.fx-v-empty .icon { width: 40px; height: 40px; }
+.fx-v-empty p { margin: 0; }
+@media (max-width: 720px) {
+  .fx-v-row { grid-template-columns: 40px minmax(0, 1fr) auto; min-height: 60px; }
+  .fx-v-row .fx-check { display: none; }
+  .fx-v-list { padding: 0; background: transparent; box-shadow: none; }
+  .fx-v-btn { min-height: 44px; }
+  .fx-v-head { padding: 0 var(--s2); }
+}

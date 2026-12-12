@@ -19,4 +19,22 @@ public sealed partial class ExplorerScriptTests
         Assert.Contains("e.code !== 'files.trash_other_disk'", script);
         Assert.Contains("{ place, paths, recursive, permanent: true }", script);
     }
+
+    [Fact]
+    public void The_recycle_bin_is_a_view_of_the_explorer_reached_from_the_navigation_pane_and_the_start_page()
+    {
+        var script = Source("FilesPage.js");
+        // a tab holds the view as a pseudo place; the address says ?view=trash so the way back and a reload find it again
+        Assert.Contains("const BIN = '#trash', LINKS = '#links';", script);
+        Assert.Contains("`/files?view=${view}`", script);
+        Assert.Contains("item('trash', t('files.fx.nav_trash')", script);
+        Assert.Contains("[['trash', BIN, 'nav_trash'", script);
+        // one list of both own places; restore and delete for good go through the doors of decision 47
+        Assert.Contains("/api/files/trash?place=", script);
+        Assert.Contains("api('/api/files/trash/restore', { ids })", script);
+        Assert.Contains("api('/api/files/trash/delete', { place: p.id, all: true })", script);
+        Assert.Contains("api('/api/files/trash/delete', body)", script);
+        // deleting for good is asked first
+        Assert.Contains("if (!await ask({ title: t('files.fx.delete_forever')", script);
+    }
 }

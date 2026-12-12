@@ -71,6 +71,9 @@
   // a tab is a place and a path, or the start page (place ''): they live in this browser only (decision 24), each with its own back and forward stacks
   const START = { place: '', path: '' };
   const isStart = (l) => !l.place;
+  // the views that are no folder (decision 51): the recycle bin and the list of shared links live in a tab as a pseudo place
+  const BIN = '#trash', LINKS = '#links';
+  const specialOf = (l) => (l.place === BIN ? 'trash' : l.place === LINKS ? 'links' : '');
   const savedTabs = (() => { try { return JSON.parse(pref('tabs', 'null')); } catch { return null; } })();
   const S = {
     places: [], write: false, place: '', path: '/', entries: [], writable: false, truncated: false, previewMb: 0,
@@ -78,7 +81,7 @@
     sort: { key: pref('sort', 'name'), dir: Number(pref('dir', '1')) },
     filter: '', found: null, view: pref('view', 'list'), comfy: pref('comfy', '0') === '1', hidden: pref('hidden', '0') === '1', details: pref('details', '0') === '1',
     favOpen: pref('fav', '1') === '1', searching: false, sheet: false,
-    clip: null, pins: [], loading: 0,
+    clip: null, pins: [], loading: 0, bin: { items: [], sel: new Set() }, links: [],
     tabs: [], tab: 0, startData: null,
     expanded: new Set(), kids: new Map(),        // the tree: open nodes and the folders each has loaded
     cols: JSON.parse(pref('cols', '{"mod":160,"type":130,"size":96}')),
@@ -90,7 +93,10 @@
   const phone = () => matchMedia('(max-width: 720px)').matches;
   const placeName = (id) => { const p = S.places.find((x) => x.id === id); return p ? (p.key ? t(p.key) : p.name) : id; };
   const canWrite = () => S.writable && !atStart();
-  const atStart = () => isStart(S.tabs[S.tab] ?? START);
+  // "no folder is open": the start page and the two views; atHome is the start page alone
+  const atStart = () => { const l = S.tabs[S.tab] ?? START; return isStart(l) || !!specialOf(l); };
+  const atHome = () => isStart(S.tabs[S.tab] ?? START);
+  const viewNow = () => specialOf(S.tabs[S.tab] ?? START);
 
   // ---------- the doors ----------
   async function api(path, body, method) {
@@ -217,12 +223,14 @@
   // the first paint already knows whether the open tab is Start (from this browser's tabs and the address), so the phone's top bar does not move when the places arrive (SHELL-02)
   const startAtFirst = (() => {
     if (new URLSearchParams(location.search).get('place')) return false;
+    if (new URLSearchParams(location.search).get('view')) return true;
     const list = savedTabs?.tabs ?? [];
     const open = list[Math.max(0, Math.min(list.length - 1, Number(savedTabs?.i) || 0))];
-    return !open || !open.place;
+    return !open || !open.place || (open.place === '#trash' || open.place === '#links');
   })();
+  const viewFirst = !!new URLSearchParams(location.search).get('view') || ['#trash', '#links'].includes((savedTabs?.tabs ?? [])[Math.max(0, Number(savedTabs?.i) || 0)]?.place) && !new URLSearchParams(location.search).get('place');
   root.classList.toggle('fx-at-start', startAtFirst);
-  ptop.classList.toggle('fx-at-start', startAtFirst);
+  ptop.classList.toggle('fx-at-start', startAtFirst && !viewFirst);
 
   function headCell(key, label) {
     const c = el('div', { class: `fx-th fx-c-${key}`, role: 'columnheader', 'data-key': key, tabindex: '-1' }, el('span', { text: label }), icon('up', 'fx-sorticon'));
@@ -283,7 +291,7 @@
     root.classList.toggle('fx-comfy', S.comfy);
     root.classList.toggle('fx-tiles', S.view === 'tiles');
     root.classList.toggle('fx-at-start', start);
-    ptop.classList.toggle('fx-at-start', start);
+    ptop.classList.toggle('fx-at-start', atHome());
     pMore.classList.toggle('fx-dot', !!document.querySelector('.shell-head .head-bell .bell-count'));
     fab.hidden = !canWrite();
     root.classList.toggle('fx-det-on', S.details && !start);
@@ -303,11 +311,12 @@
     filterIn.disabled = start;
     filterIn.placeholder = start ? t('files.fx.search_start') : t('files.fx.search_in', nameOf(S.path) || placeName(S.place));
     tabChip.replaceChildren(icon('copy'), el('span', { text: S.tabs.length === 1 ? t('files.fx.tab_one') : t('files.fx.tabs_n', S.tabs.length) }));
-    pLeft.hidden = start && !S.sel.size;
+    pLeft.hidden = atHome() && !S.sel.size;
   }
 
   // ---------- tabs (E2): only here, in this browser ----------
-  const tabTitle = (tab) => (isStart(tab) ? t('files.fx.tab_start') : nameOf(tab.path) || placeName(tab.place));
+  const tabTitle = (tab) => (isStart(tab) ? t('files.fx.tab_start') : specialOf(tab) ? t('files.fx.nav_' + specialOf(tab)) : nameOf(tab.path) || placeName(tab.place));
+  const tabIcon = (tab) => (isStart(tab) ? 'home' : specialOf(tab) === 'trash' ? 'trash' : specialOf(tab) === 'links' ? 'globe' : 'folder');
   const mkTab = (loc) => ({ place: loc.place || '', path: loc.path || '', back: [], fwd: [] });
   const persistTabs = () => setPref('tabs', JSON.stringify({ i: S.tab, tabs: S.tabs.map(({ place, path }) => ({ place, path })) }));
 
@@ -315,7 +324,7 @@
     const items = S.tabs.map((tab, i) => {
       const on = i === S.tab, name = tabTitle(tab);
       const x = el('button', { type: 'button', class: 'fx-tab-x', tabindex: '-1', title: t('files.fx.tab_close'), 'aria-label': t('files.fx.tab_close'), onclick: (ev) => { ev.stopPropagation(); closeTab(i); } }, icon('x'));
-      const n = el('div', { class: 'fx-tab' + (on ? ' on' : ''), role: 'tab', 'aria-selected': String(on), tabindex: on ? '0' : '-1', title: name }, icon(isStart(tab) ? 'home' : 'folder'), el('span', { class: 'fx-tab-name', text: name }), x);
+      const n = el('div', { class: 'fx-tab' + (on ? ' on' : ''), role: 'tab', 'aria-selected': String(on), tabindex: on ? '0' : '-1', title: name }, icon(tabIcon(tab)), el('span', { class: 'fx-tab-name', text: name }), x);
       n.addEventListener('click', () => switchTab(i));
       n.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); closeTab(i); } });
       n.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); switchTab(i); } });
@@ -346,7 +355,7 @@
   function tabsSheet() {
     const dlg = el('dialog', { class: 'fx-dialog fx-tabsheet', 'aria-label': t('files.fx.tabs_title') });
     const list = el('div', { class: 'fx-tabsheet-list' }, S.tabs.map((tab, i) => el('div', { class: 'fx-tabsheet-row' + (i === S.tab ? ' on' : '') },
-      el('button', { type: 'button', class: 'fx-tabsheet-go', onclick: () => { dlg.close(); switchTab(i); } }, icon(isStart(tab) ? 'home' : 'folder'), el('span', { text: tabTitle(tab) })),
+      el('button', { type: 'button', class: 'fx-tabsheet-go', onclick: () => { dlg.close(); switchTab(i); } }, icon(tabIcon(tab)), el('span', { text: tabTitle(tab) })),
       btn('x', t('files.fx.tab_close'), () => { dlg.close(); closeTab(i); }))));
     dlg.append(el('h2', { text: t('files.fx.tabs_title') }), list,
       el('div', { class: 'fx-dlg-actions' }, tbtn('plus', t('files.fx.tab_new'), () => { dlg.close(); newTab(START); }), el('button', { type: 'button', class: 'btn ghost', text: t('files.fx.close'), onclick: () => dlg.close() })));
@@ -416,13 +425,14 @@
   /** Opens a place and a folder in the ACTIVE tab (an empty place is the start page). A move is remembered for the tab's back button unless it is the back or forward itself. */
   async function go(place, path, { push = true, hist = push ? 'push' : 'replace', select = null } = {}) {
     const tab = S.tabs[S.tab], token = ++loadToken;
-    if (!place) {
-      if (push && !isStart(tab)) { tab.back.push({ place: tab.place, path: tab.path }); tab.fwd.length = 0; }
-      tab.place = tab.path = ''; S.place = ''; S.path = '/';
+    if (!place || specialOf({ place })) {
+      const view = specialOf({ place });
+      if (push && tab.place !== place) { tab.back.push({ place: tab.place, path: tab.path }); tab.fwd.length = 0; }
+      tab.place = place; tab.path = ''; S.place = ''; S.path = '/';
       S.sel.clear(); S.anchor = S.cursor = -1; resetFilter();
-      await loadStart();
+      await (view === 'trash' ? loadBin() : view === 'links' ? loadLinks() : loadStart());
       if (token !== loadToken) return;
-      setAddress('/files', hist);
+      setAddress(view ? `/files?view=${view}` : '/files', hist);
       return render();
     }
     S.loading++;
@@ -455,13 +465,13 @@
     else history.replaceState(null, '', href);
   }
   addEventListener('popstate', () => {
-    const p = new URLSearchParams(location.search), place = p.get('place') || '';
-    go(place, place ? p.get('path') || '/' : '', { push: true, hist: 'none' });
+    const p = new URLSearchParams(location.search), place = p.get('place') || (['trash', 'links'].includes(p.get('view')) ? '#' + p.get('view') : '');
+    go(place, place && !specialOf({ place }) ? p.get('path') || '/' : '', { push: true, hist: 'none' });
   });
-  const reload = () => go(S.place, S.path, { push: false });
+  const reload = () => go(S.tabs[S.tab].place, atStart() ? '' : S.path, { push: false });
   const dirsOf = (entries) => entries.filter((e) => e.openable).map((e) => ({ name: e.name, path: e.path }));
   const key = (p, d) => p + '\n' + d;
-  const goUp = () => (atStart() ? null : S.path !== '/' ? go(S.place, parentOf(S.path)) : go('', ''));
+  const goUp = () => (atHome() ? null : viewNow() ? go('', '') : S.path !== '/' ? go(S.place, parentOf(S.path)) : go('', ''));
   async function navBack() { const tab = S.tabs[S.tab], to = tab.back.pop(); if (!to) return; tab.fwd.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false, hist: 'push' }); }
   async function navForward() { const tab = S.tabs[S.tab], to = tab.fwd.pop(); if (!to) return; tab.back.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false, hist: 'push' }); }
 
@@ -486,12 +496,14 @@
   function render() {
     persistTabs();
     root.classList.toggle('fx-at-start', atStart());
+    root.classList.toggle('fx-view-page', !!viewNow());
     paintChrome(); paintCols(); renderTabs(); renderCrumbs(); renderTree();
-    if (atStart()) renderStart(); else renderList();
+    if (viewNow() === 'trash') renderBin(); else if (viewNow() === 'links') renderLinks(); else if (atStart()) renderStart(); else renderList();
     paintSel();
   }
 
   function renderCrumbs() {
+    if (viewNow()) { crumbs.replaceChildren(crumb(t('files.fx.tab_start'), '', '', false, 'home'), icon('right', 'fx-sep'), el('span', { class: 'fx-crumb here' }, icon(viewNow() === 'trash' ? 'trash' : 'globe'), t('files.fx.nav_' + viewNow()))); return; }
     if (atStart()) { crumbs.replaceChildren(el('span', { class: 'fx-crumb here' }, icon('home'), t('files.fx.tab_start'))); return; }
     const parts = S.path.split('/').filter(Boolean);
     const items = [crumb(placeName(S.place), S.place, '/', true)];
@@ -500,10 +512,10 @@
     crumbs.replaceChildren(...items);
     crumbs.title = t('files.fx.address_hint');
   }
-  function crumb(label, place, path, first) {
+  function crumb(label, place, path, first, ic = '') {
     const c = el('button', { type: 'button', class: 'fx-crumb', text: label, 'data-path': path, onclick: (ev) => { ev.stopPropagation(); go(place, path); } });
-    if (first) c.prepend(icon(placeIcon(place)));
-    dropTarget(c, () => ({ place, path }));
+    if (first || ic) c.prepend(icon(ic || placeIcon(place)));
+    if (place) dropTarget(c, () => ({ place, path }));
     return c;
   }
   crumbs.addEventListener('click', (ev) => { if (ev.target === crumbs) editAddress(); });
@@ -522,11 +534,13 @@
   // the navigation pane (E2): Start, the favourites (the pins), the own places with their folders, and the machines
   function renderTree() {
     const out = [];
-    out.push(item('home', t('files.fx.nav_start'), () => go('', ''), atStart()));
+    out.push(item('home', t('files.fx.nav_start'), () => go('', ''), atHome()));
     out.push(foldHead('star', t('files.fx.nav_favorites')));
     if (S.favOpen) for (const p of S.pins) out.push(node(p.place, p.path, nameOf(p.path) || placeName(p.place), 1, false, 'folder'));
     out.push(el('div', { class: 'fx-tree-h', text: t('files.fx.nav_places') }));
     for (const pl of S.places.filter((x) => x.local)) walk(out, pl.id, '/', 0, placeName(pl.id));
+    out.push(el('div', { class: 'fx-tree-gap', 'aria-hidden': 'true' }));
+    out.push(item('trash', t('files.fx.nav_trash'), () => go(BIN, ''), viewNow() === 'trash'));
     out.push(el('div', { class: 'fx-tree-h', text: t('files.fx.nav_machines') }));
     const machines = S.places.filter((x) => !x.local);
     for (const pl of machines) walk(out, pl.id, '/', 0, placeName(pl.id));
@@ -705,7 +719,8 @@
     cCut.disabled = !w || !n; cCopy.disabled = !n; cRename.disabled = !w || n !== 1; cDelete.disabled = !w || !n; cPaste.disabled = !w || !S.clip;
     cNew.disabled = cUpload.disabled = !w;
     // the status bar (the start page says what it holds)
-    if (atStart()) {
+    if (viewNow() === 'trash') status.replaceChildren(el('span', { text: t('files.fx.n_items', S.bin.items.length) }), el('span'));
+    else if (atStart()) {
       const d = S.startData;
       status.replaceChildren(el('span', { text: t('files.fx.start_counts', S.places.length, S.pins.length, d?.recent.length ?? 0) }), el('span'));
     } else {
@@ -718,8 +733,8 @@
     }
     // the phone's top bar and pill
     pOver.textContent = n ? size : t('files.fx.phone_title');
-    pName.textContent = n ? t('files.fx.n_selected', n) : atStart() ? t('files.fx.tab_start') : nameOf(S.path) || placeName(S.place);
-    pLeft.replaceChildren(icon(n ? 'x' : 'left')); pLeft.hidden = atStart() && !n;
+    pName.textContent = n ? t('files.fx.n_selected', n) : viewNow() ? t('files.fx.nav_' + viewNow()) : atStart() ? t('files.fx.tab_start') : nameOf(S.path) || placeName(S.place);
+    pLeft.replaceChildren(icon(n ? 'x' : 'left')); pLeft.hidden = atHome() && !n;
     pLeft.title = pLeft.ariaLabel = n ? t('files.fx.clear') : t('files.fx.back');
     pSearch.hidden = !!n || atStart();
     paintPill(sel, size);
@@ -814,6 +829,12 @@
     // no counts, no hint texts, and a section with nothing in it is not shown (the owner's calm start page)
     startBox.replaceChildren(...[
       section(t('files.fx.start_places'), el('div', { class: 'fx-drives' }, drives)),
+      section(t('files.fx.start_more'), el('div', { class: 'fx-favs' }, [['trash', BIN, 'nav_trash'], ['globe', LINKS, 'nav_links']].map(([ic, to, key]) => {
+        const chip = el('div', { class: 'fx-fav', role: 'button', tabindex: '0', title: t('files.fx.' + key) }, el('span', { class: 'fx-ico' }, icon(ic)), el('span', { class: 'fx-fav-t' }, el('span', { class: 'fx-fav-n', text: t('files.fx.' + key) })));
+        chip.addEventListener('click', () => go(to, ''));
+        chip.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') go(to, ''); });
+        return chip;
+      }))),
       favs.length ? section(t('files.fx.start_favorites'), el('div', { class: 'fx-favs' }, favs)) : null,
       recent.length ? section(t('files.fx.start_recent'),
         el('div', { class: 'fx-recs' }, el('div', { class: 'fx-rec fx-rec-h' }, el('span'), el('span', { text: t('files.fx.col_name') }), el('span', { class: 'fx-rec-w', text: t('files.fx.col_where') }), el('span', { class: 'fx-rec-t', text: t('files.fx.col_opened') })), recent)) : null].filter(Boolean));
@@ -832,6 +853,62 @@
     card.addEventListener('click', () => go(p.id, '/'));
     card.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); newTab({ place: p.id, path: '/' }); } });
     return card;
+  }
+
+  // ---------- the recycle bin (decision 51): one list for My files and Shared ----------
+  async function loadBin() {
+    S.bin.sel.clear();
+    try {
+      const lists = await Promise.all(S.places.filter((x) => x.local).map(async (p) => (await api(`/api/files/trash?place=${encodeURIComponent(p.id)}`)).items.map((i) => ({ ...i, place: p.id }))));
+      S.bin.items = lists.flat().sort((a, b) => (a.deleted < b.deleted ? 1 : a.deleted > b.deleted ? -1 : 0));
+    } catch (e) { S.bin.items = []; fail(e); }
+  }
+  const dayRel = new Intl.RelativeTimeFormat(lang, { numeric: 'auto' });
+  /** "today", "yesterday", "9 days ago": by calendar day, in the person's language (no words of our own). */
+  const ago = (iso) => {
+    const day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    return dayRel.format(Math.round((day(new Date(iso)) - day(new Date())) / 86400000), 'day');
+  };
+  /** The folder a thing came from, by name: the place for the top folder. */
+  const fromName = (place, path) => (parentOf(path) === '/' ? placeName(place) : nameOf(parentOf(path)));
+  /** The picture of a bin entry: the folder, a badge with the type; a thumbnail is not offered for what is in the bin. */
+  const binIco = (it) => (it.dir ? plainIco({ openable: true }) : typeBadge({ name: it.name }, badgeOf(it.name) || 'txt'));
+  const viewHead = (title, hint, ...actions) => el('div', { class: 'fx-v-head' }, el('div', { class: 'fx-v-title' }, el('h2', { class: 'fx-s-h', text: title }), hint ? el('p', { class: 'fx-v-hint', text: hint }) : null), el('div', { class: 'fx-v-actions' }, actions));
+  function renderBin() {
+    const items = S.bin.items, sel = S.bin.sel;
+    for (const id of [...sel]) if (!items.some((i) => i.id === id)) sel.delete(id);
+    const rows = items.map((it) => {
+      const on = sel.has(it.id);
+      const r = el('div', { class: 'fx-v-row' + (on ? ' sel' : ''), role: 'row', 'aria-selected': String(on) },
+        el('span', { class: 'fx-check' + (on ? ' on' : ''), 'aria-hidden': 'true' }, icon('check')), binIco(it),
+        el('span', { class: 'fx-v-n' }, el('span', { class: 'fx-nm', text: it.name, title: it.name }), el('span', { class: 'fx-sub', text: t('files.fx.bin_from', fromName(it.place, it.path), ago(it.deleted)) })),
+        el('button', { type: 'button', class: 'btn ghost fx-v-btn', text: t('files.fx.bin_restore'), onclick: (ev) => { ev.stopPropagation(); restoreBin([it.id]); } }));
+      r.addEventListener('click', () => { if (sel.has(it.id)) sel.delete(it.id); else sel.add(it.id); renderBin(); });
+      return r;
+    });
+    const n = sel.size;
+    startBox.replaceChildren(
+      viewHead(t('files.fx.nav_trash'), t('files.fx.bin_hint'),
+        n ? el('button', { type: 'button', class: 'btn ghost danger', text: t('files.fx.delete_forever') + ` (${n})`, onclick: () => purgeBin({ ids: [...sel] }, t('files.fx.bin_purge_ask', n)) }) : null,
+        items.length ? el('button', { type: 'button', class: 'btn ghost danger', text: t('files.fx.bin_empty_btn'), onclick: () => purgeBin({ all: true }, t('files.fx.bin_empty_ask')) }) : null),
+      items.length ? el('div', { class: 'fx-v-list', role: 'grid' }, rows) : el('div', { class: 'fx-v-empty' }, icon('trash'), el('p', { text: t('files.fx.bin_none') })));
+  }
+  async function restoreBin(ids) {
+    try {
+      const r = await api('/api/files/trash/restore', { ids });
+      if (r.restored?.length) toast(t('files.fx.restored_n', r.restored.length));
+      if (r.error) fail({ code: r.error.includes('.') ? r.error : 'files.' + r.error }); else if (r.missing) fail({ code: 'files.trash_lost' });
+    } catch (e) { fail(e); }
+    await reload();
+  }
+  /** Deleting for good is asked once, and the base asks for the proof of the person (step-up) when the door says so. */
+  async function purgeBin(body, text) {
+    if (!await ask({ title: t('files.fx.delete_forever'), text, ok: t('files.fx.delete_forever'), danger: true })) return;
+    try {
+      if (body.all) { for (const p of S.places.filter((x) => x.local)) await api('/api/files/trash/delete', { place: p.id, all: true }); } else await api('/api/files/trash/delete', body);
+      toast(t('files.fx.bin_deleted'));
+    } catch (e) { fail(e); }
+    await reload();
   }
 
   // ---------- actions ----------
@@ -977,7 +1054,7 @@
   /** Reloads the open folder; `select` names the paths of what was made or changed: they are chosen and scrolled into view (user test F07, F08, F12). */
   async function refreshAfter(select = null) {
     S.kids.clear();
-    await go(S.place, S.path, { push: false, select });
+    await go(S.tabs[S.tab].place, atStart() ? '' : S.path, { push: false, select });
   }
   function showChosen() {
     const first = S.rows.findIndex((e) => S.sel.has(e.path));
@@ -1045,7 +1122,7 @@
     } catch (e) { fail(e); }
   }
   async function pin(place, path, on) {
-    try { await api('/api/files/pin', { place, path, pinned: on }); S.pins = await api('/api/files/pins'); renderTree(); if (atStart()) renderStart(); } catch (e) { fail(e); }
+    try { await api('/api/files/pin', { place, path, pinned: on }); S.pins = await api('/api/files/pins'); renderTree(); if (atHome()) renderStart(); } catch (e) { fail(e); }
   }
   /** "Properties": the details pane on a computer (open and kept open), the bottom sheet on a phone. */
   function showDetails() {
@@ -1193,12 +1270,13 @@
       S.places = pl.places; S.write = pl.write; S.previewMb = pl.previewMb; S.pins = pins;
     } catch (e) { fail(e); return; }
     // the tabs of this browser; an address with a place (the way back from the viewer or the editor) takes over the open one
-    const known = (l) => l && typeof l.place === 'string' && typeof l.path === 'string' && (!l.place || S.places.some((p) => p.id === l.place));
+    const known = (l) => l && typeof l.place === 'string' && typeof l.path === 'string' && (!l.place || specialOf(l) || S.places.some((p) => p.id === l.place));
     S.tabs = (savedTabs?.tabs ?? []).filter(known).slice(0, 12).map(mkTab);
     if (!S.tabs.length) S.tabs.push(mkTab(START));
     S.tab = Math.max(0, Math.min(S.tabs.length - 1, Number(savedTabs?.i) || 0));
     const p = new URLSearchParams(location.search);
     if (p.get('place')) S.tabs[S.tab] = mkTab({ place: p.get('place'), path: p.get('path') || '/' });
+    else if (['trash', 'links'].includes(p.get('view'))) S.tabs[S.tab] = mkTab({ place: '#' + p.get('view'), path: '' });
     const tab = S.tabs[S.tab];
     await go(tab.place, tab.path || '/', { push: false });
     // a change that waited for the proof of the person is done now (a stored request, at most two minutes old)

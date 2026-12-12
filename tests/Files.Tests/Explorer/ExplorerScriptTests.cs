@@ -36,7 +36,7 @@ public sealed partial class ExplorerScriptTests
         foreach (var (js, address) in pages)
         {
             var script = Source(js);
-            var keys = Keys().Matches(script).Select(m => m.Value).Where(k => !k.EndsWith("col_", StringComparison.Ordinal)).Distinct().ToList();
+            var keys = Keys().Matches(script).Select(m => m.Value).Where(k => !k.EndsWith("_", StringComparison.Ordinal)).Distinct().ToList();
             Assert.NotEmpty(keys);
             foreach (var lang in new[] { "en", "de" })
             {
