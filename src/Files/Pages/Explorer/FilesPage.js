@@ -904,10 +904,10 @@
       items.length ? el('div', { class: 'fx-v-list', role: 'grid' }, rows) : el('div', { class: 'fx-v-empty' }, icon('trash'), el('p', { text: t('files.fx.bin_none') })));
   }
   async function restoreBin(ids) {
+    closeUndo();
     try {
       const r = await api('/api/files/trash/restore', { ids });
       if (r.restored?.length) toast(t('files.fx.restored_n', r.restored.length));
-    closeUndo();
       if (r.error) fail({ code: r.error.includes('.') ? r.error : 'files.' + r.error }); else if (r.missing) fail({ code: 'files.trash_lost' });
     } catch (e) { fail(e); }
     await reload();
