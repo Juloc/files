@@ -97,9 +97,10 @@ public sealed class ThumbCache(string dataDirectory, ILogger<ThumbCache> log, Ti
     {
         try
         {
+            if (!Directory.Exists(_thumbs)) return;     // nothing made yet
             var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
             foreach (var f in Directory.EnumerateFiles(_thumbs, "*.jpg")) if (now - File.GetLastAccessTimeUtc(f) > MaxAge && now - File.GetLastWriteTimeUtc(f) > MaxAge) TryDelete(f);
-            foreach (var f in Directory.EnumerateFiles(_temp)) if (now - File.GetLastWriteTimeUtc(f) > TimeSpan.FromHours(1)) TryDelete(f);
+            if (Directory.Exists(_temp)) foreach (var f in Directory.EnumerateFiles(_temp)) if (now - File.GetLastWriteTimeUtc(f) > TimeSpan.FromHours(1)) TryDelete(f);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log.LogWarning(e, "The thumbnail cache could not be swept."); }
     }

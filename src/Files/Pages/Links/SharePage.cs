@@ -31,12 +31,11 @@ public sealed class SharePage(ReadShare read) : Page
         var file = "/s/" + Uri.EscapeDataString(_token) + "/file";
         var parts = new List<IComponent>
         {
-            new Muted(new El(Tag.Strong, new Text(_view.Name))),
-            new Facts(("share.size", new Fact(_view.Size, null)), ("share.expires", new Fact(0, _view.Expires))),
+            new Muted(new SizeAndEnd(_view.Size, _view.Expires)),
         };
         if (_view.Picture) parts.Add(new El(Tag.Div, new SharedPicture(file + "?inline=1", _view.Name)).Class("share-pic"));
         parts.Add(new LinkButton(file, "share.download", ButtonKind.Primary) { IconName = Ic.Down, Wide = true });
-        page.Door().Title("share.title").Add(new AuthCard(Folder, "share.title", new T("share.line"), null, 0, 0, [.. parts]));
+        page.Door().Title("share.title").Add(new AuthCard(Folder, "share.title", new Text(_view.Name), null, 0, 0, [.. parts]));
     }
 }
 
@@ -52,11 +51,15 @@ internal sealed class SharedPicture(string src, string alt) : IComponent
     }
 }
 
-/// <summary>One value of the facts: a size in bytes, or a moment when <paramref name="at"/> is given.</summary>
-internal sealed class Fact(long bytes, DateTimeOffset? at) : IComponent
+/// <summary>The one quiet line under the name: the size and until when the link works ("723 kB · gilt bis …"), no labels (the owner's calm pages, 2026-12-11).</summary>
+internal sealed class SizeAndEnd(long bytes, DateTimeOffset until) : IComponent
 {
     public void Write(ref Html h)
     {
-        if (at is { } when) h.At(when); else h.Bytes(bytes);
+        h.Bytes(bytes);
+        h.Text(" · ");
+        h.T("share.until");
+        h.Text(" ");
+        h.At(until);
     }
 }

@@ -37,7 +37,7 @@ public sealed class OpenThumb(PlaceAccess access, ThumbCache cache) : Service<Th
             var etag = ThumbCache.EtagOf(key);
             if (c.In.IfNoneMatch is { } sent && sent.Contains(etag, StringComparison.Ordinal)) return new ThumbResult(etag, null);
             if (cache.Has(key)) return new ThumbResult(etag, cache.PathOf(key));
-            if (!access.Enter(c.UserId, "thumb", 4)) return FileErrors.Of("busy");
+            if (!access.Enter(c.UserId, "thumb", 16)) return FileErrors.Of("busy");     // a folder of pictures asks for many at once; the cache renders 2 at a time, the rest wait their turn
             try
             {
                 await using var stream = await session.OpenReadAsync(file, c.Ct);

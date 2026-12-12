@@ -474,8 +474,8 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     const create = el('button', { type: 'button', class: 'btn go', text: t('files.vw.share_create'), onclick: () => make() });
     const close = el('button', { type: 'button', class: 'btn ghost', text: t('files.vw.close'), onclick: () => dlg.close() });
     dlg.append(el('h2', { id: 'vw-dlg-title', text: t('files.vw.share_title') }), el('p', { class: 'vw-dlg-text', text: t('files.vw.share_text') }), choice, result, msg, el('div', { class: 'vw-dlg-actions' }, close, create));
-    async function copyLink() {
-      try { await navigator.clipboard.writeText(link.value); toast(t('files.vw.share_copied')); } catch { link.select(); msg.textContent = t('files.vw.share_copy_failed'); msg.hidden = false; }
+    async function copyLink(quiet) {
+      try { await navigator.clipboard.writeText(link.value); toast(t('files.vw.share_copied')); } catch { link.select(); if (quiet) return; msg.textContent = t('files.vw.share_copy_failed'); msg.hidden = false; }
     }
     async function make() {
       create.disabled = true; msg.hidden = true;
@@ -486,7 +486,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
         ready.textContent = t('files.vw.share_ready', when && !isNaN(when) ? when.toLocaleDateString(document.documentElement.lang || undefined, { dateStyle: 'medium' }) : '');
         choice.hidden = true; create.hidden = true; result.hidden = false;
         link.focus(); link.select();
-        copyLink();
+        copyLink(true);     // copied by itself when it can; a refused clipboard says nothing until the person presses Copy
       } catch (e) { create.disabled = false; msg.textContent = errText(e); msg.hidden = false; }
     }
     dlg.addEventListener('close', () => dlg.remove());

@@ -581,7 +581,8 @@
     if (!thumbOf(e)) return plainIco(e);
     const img = el('img', { alt: '', loading: 'lazy', decoding: 'async', src: thumbUrl(place, e.path) });
     const box = el('span', { class: 'fx-ico fx-thumb' }, img);
-    img.addEventListener('error', () => box.replaceWith(plainIco(e)));
+    // a busy door (many pictures at once) gets one more try a moment later; then the grey icon
+    img.addEventListener('error', () => { if (img.dataset.again) { box.replaceWith(plainIco(e)); return; } img.dataset.again = '1'; setTimeout(() => { img.src = thumbUrl(place, e.path) + '&again=1'; }, 1500); });
     return box;
   }
   function row(e, i) {
@@ -876,8 +877,8 @@
     const create = el('button', { type: 'button', class: 'btn go', text: t('files.vw.share_create'), onclick: () => make() });
     const close = el('button', { type: 'button', class: 'btn ghost', text: t('files.fx.close'), onclick: () => dlg.close() });
     dlg.append(el('h2', { id: 'fx-link-title', text: t('files.vw.share_title') }), el('p', { class: 'fx-dlg-text', text: t('files.vw.share_text') }), choice, result, msg, el('div', { class: 'fx-dlg-actions' }, close, create));
-    async function copyLink() {
-      try { await navigator.clipboard.writeText(link.value); toast(t('files.vw.share_copied')); } catch { link.select(); msg.textContent = t('files.vw.share_copy_failed'); msg.hidden = false; }
+    async function copyLink(quiet) {
+      try { await navigator.clipboard.writeText(link.value); toast(t('files.vw.share_copied')); } catch { link.select(); if (quiet) return; msg.textContent = t('files.vw.share_copy_failed'); msg.hidden = false; }
     }
     async function make() {
       create.disabled = true; msg.hidden = true;
@@ -888,7 +889,7 @@
         ready.textContent = t('files.vw.share_ready', when && !isNaN(when) ? when.toLocaleDateString(lang, { dateStyle: 'medium' }) : '');
         choice.hidden = true; create.hidden = true; result.hidden = false;
         link.focus(); link.select();
-        copyLink();
+        copyLink(true);     // copied by itself when it can; a refused clipboard says nothing until the person presses Copy
       } catch (x) { create.disabled = false; if (x.code !== 'stepup.needed') { msg.textContent = errText(x); msg.hidden = false; } }
     }
     dlg.addEventListener('close', () => dlg.remove());
