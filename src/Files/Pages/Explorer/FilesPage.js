@@ -180,7 +180,9 @@
     S.searching = !S.searching; root.classList.toggle('fx-searching', S.searching); ptop.classList.toggle('fx-searching', S.searching);
     if (S.searching) pFilter.focus(); else resetFilter(); renderList();
   }, 'fx-psearch');
-  const pMore = btn('more', t('files.fx.more'), (ev) => menuAt(ev, S.sel.size ? phoneEntryItems() : phoneItems()), 'fx-pmore');
+  // Stopgap (C-14): base will let a page add its items as the first group of the bar's one ⋮ after dev.71; switch then.
+  // base's bar owns the one "⋮" on a phone (decision 59); this is the page's options behind the sort icon, hidden where it has nothing of its own (Bin, Shared links) and while a selection shows (its menu is the pill's "More")
+  const pMore = btn('sort', t('files.fx.sort_view'), (ev) => menuAt(ev, phoneItems()), 'fx-pmore');
   const ptop = el('div', { class: 'fx-ptop' }, pLeft, el('div', { class: 'fx-ptitle' }, pOver, pName), pFilter, pSearch, pMore);
   pFilter.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') pSearch.click(); });
   const resetFilter = () => { filterIn.value = ''; pFilter.value = ''; S.filter = ''; S.found = null; searchToken++; clearTimeout(searchTimer); };
@@ -203,9 +205,6 @@
       renderList();
     }, 300);
   }
-  // base's own bell, gear and account stay in the bar's markup but are not drawn on a phone; their entries end the phone's menu (stopgap, see FilesPage.css)
-  const baseLinks = () => [['.head-bell', 'bell'], ['.top-gear:not(.wide-only)', 'sliders'], ['.person-button', 'user']]
-    .map(([sel, ic]) => { const a = document.querySelector(`.shell-head ${sel}`); return a?.getAttribute('href') ? { label: a.getAttribute('aria-label') || a.getAttribute('title') || '', icon: ic, href: a.getAttribute('href') } : null; }).filter(Boolean);
   const pSort = el('button', { type: 'button', class: 'fx-psort', onclick: (ev) => menuAt(ev, sortItems()) });
   const pView = btn('grid', t('files.fx.view_tiles'), () => setView(S.view === 'list' ? 'tiles' : 'list'));
   const pmeta = el('div', { class: 'fx-pmeta' }, pSort, pView);
@@ -288,7 +287,6 @@
     { label: t('files.fx.details'), icon: 'sidebar', disabled: atStart(), run: () => { S.sheet = true; paintChrome(); paintDetails(); } },
     { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
     { sep: true }, { label: t('files.fx.nav_links'), icon: 'globe', run: () => go(LINKS, '') },
-    ...(baseLinks().length ? [{ sep: true }] : []), ...baseLinks().map((l) => ({ label: l.label, icon: l.icon, run: () => location.assign(l.href) })),
   ];
 
   function paintChrome() {
@@ -297,7 +295,7 @@
     root.classList.toggle('fx-tiles', S.view === 'tiles');
     root.classList.toggle('fx-at-start', start);
     ptop.classList.toggle('fx-at-start', atHome());
-    pMore.classList.toggle('fx-dot', !!document.querySelector('.shell-head .head-bell .bell-count'));
+    pMore.hidden = !!viewNow() || S.sel.size > 0;
     fab.hidden = !canWrite() || !!S.clip;      // the + gives its place to the paste bar while one shows
     root.classList.toggle('fx-det-on', !phone() && detailsOn() && !start);
     root.classList.toggle('fx-sheet-on', S.sheet && !start);
@@ -746,6 +744,7 @@
     pLeft.replaceChildren(icon(n ? 'x' : 'left')); pLeft.hidden = atHome() && !n;
     pLeft.title = pLeft.ariaLabel = n ? t('files.fx.clear') : t('files.fx.back');
     pSearch.hidden = !!n || atStart();
+    pMore.hidden = !!viewNow() || n > 0;
     paintPill(sel, size);
     paintClip();
     paintDetails();

@@ -288,8 +288,6 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .fx-pfilter { display: none; flex: 1; min-width: 0; height: 40px; padding: 0 var(--s4); border: 0; border-radius: var(--r-full); background: var(--surface-2); color: var(--text); font: inherit; font-size: var(--text-m); outline: none; }
   .fx-ptop.fx-searching .fx-pfilter { display: block; }
   .fx-ptop.fx-searching .fx-ptitle { display: none; }
-  .fx-pmore { position: relative; }
-  .fx-pmore.fx-dot::after { content: ""; position: absolute; top: 9px; right: 9px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
   .fx-body { flex-direction: column; }
   .fx-main { background: transparent; box-shadow: none; }
   .fx-list { --row: 60px; padding-bottom: calc(var(--s7) + var(--s4)); }

@@ -412,6 +412,7 @@ files.fx.tabs_n = {0} Tabs
 files.fx.tabs_title = Offene Tabs
 files.fx.open_tab = Öffnen in neuem Tab
 files.fx.sort_menu = Sortieren
+files.fx.sort_view = Sortieren und Ansicht
 files.fx.view_menu = Ansicht
 files.fx.details = Details
 files.fx.sort_asc = Aufsteigend
