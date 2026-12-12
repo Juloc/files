@@ -412,7 +412,7 @@
   // ---------- loading and moving about ----------
   let loadToken = 0;
   /** Opens a place and a folder in the ACTIVE tab (an empty place is the start page). A move is remembered for the tab's back button unless it is the back or forward itself. */
-  async function go(place, path, { push = true, hist = push ? 'push' : 'replace' } = {}) {
+  async function go(place, path, { push = true, hist = push ? 'push' : 'replace', select = null } = {}) {
     const tab = S.tabs[S.tab], token = ++loadToken;
     if (!place) {
       if (push && !isStart(tab)) { tab.back.push({ place: tab.place, path: tab.path }); tab.fwd.length = 0; }
@@ -431,10 +431,12 @@
       tab.place = S.place = d.place; tab.path = S.path = d.path;
       S.entries = d.entries; S.writable = d.writable; S.truncated = d.truncated;
       S.sel.clear(); S.anchor = S.cursor = -1; resetFilter();
+      if (select) S.sel = new Set(select.filter((p) => d.entries.some((x) => x.path === p)));
       setAddress(url(S.place, S.path), hist);
       S.kids.set(key(S.place, S.path), dirsOf(S.entries));
       await openAncestors();
       render();
+      if (S.sel.size) showChosen();
     } catch (e) {
       if (token !== loadToken) return;
       if (['files.password_required', 'files.host_key_new', 'files.host_key_changed'].includes(e.code)) { location.assign(url(place, path) + '&plain=1'); return; }
@@ -740,7 +742,7 @@
     detailsBox.hidden = !shown;
     if (!shown) { detailsKey = ''; return; }
     const sel = chosen();
-    const k = [S.place, S.path, ...sel.map((e) => e.path), phone()].join('\n');
+    const k = [S.place, S.path, S.entries.length, ...sel.map((e) => e.path), phone()].join('\n');
     if (k === detailsKey) return;
     detailsKey = k;
     const close = btn('x', t('files.fx.details_close'), () => { if (phone()) S.sheet = false; else { S.details = false; setPref('details', '0'); } paintChrome(); paintDetails(); });
@@ -950,7 +952,9 @@
       const { job } = await api('/api/files/copy', { place: fromPlace, paths, targetPlace: toPlace, targetDir: toDir, move, overwrite: false });
       await follow(job, t(move ? 'files.fx.moving' : 'files.fx.copying'));
     } catch (e) { fail(e); }
-    await refreshAfter();
+    // what arrived in the open folder is chosen; a copy into its own folder makes other names, so nothing is chosen then
+    const here = toPlace === S.place && toDir === S.path && (fromPlace !== toPlace || paths.some((p) => parentOf(p) !== toDir));
+    await refreshAfter(here ? paths.map((p) => join(toDir, nameOf(p))) : null);
   }
   async function follow(job, label) {
     const n = toast(label, '', 0);
@@ -968,9 +972,16 @@
       }
     } finally { n.remove(); }
   }
-  async function refreshAfter() {
+  /** Reloads the open folder; `select` names the paths of what was made or changed: they are chosen and scrolled into view (user test F07, F08, F12). */
+  async function refreshAfter(select = null) {
     S.kids.clear();
-    await go(S.place, S.path, { push: false });
+    await go(S.place, S.path, { push: false, select });
+  }
+  function showChosen() {
+    const first = S.rows.findIndex((e) => S.sel.has(e.path));
+    if (first < 0) return;
+    S.anchor = S.cursor = first; paintSel();
+    bodyBox.querySelector(`[data-i="${first}"]`)?.scrollIntoView({ block: 'nearest' });
   }
 
   async function rename(e) {
@@ -980,17 +991,17 @@
         if (!v || v === e.name) return v ? t('files.fx.same_name') : t('files.fx.name_required');
         try { await api('/api/files/rename', { place: S.place, path: e.path, name: v, overwrite: false }); return null; } catch (x) { return x.code === 'stepup.needed' ? '' : errText(x); }
       } });
-    if (name != null) await refreshAfter();
+    if (name != null) await refreshAfter([join(parentOf(e.path), name.trim())]);
   }
   async function newFolder() {
     const name = await ask({ title: t('files.fx.new_folder'), label: t('files.fx.name'), ok: t('files.fx.create'),
       check: async (v) => { v = v.trim(); if (!v) return t('files.fx.name_required'); try { await api('/api/files/mkdir', { place: S.place, dir: S.path, name: v }); return null; } catch (x) { return errText(x); } } });
-    if (name != null) await refreshAfter();
+    if (name != null) await refreshAfter([join(S.path, name.trim())]);
   }
   async function newFile() {
     const name = await ask({ title: t('files.fx.new_file'), label: t('files.fx.name'), ok: t('files.fx.create'), value: '',
       check: async (v) => { v = v.trim(); if (!v) return t('files.fx.name_required'); try { await sendFile(new File([], v), S.place, S.path, false); return null; } catch (x) { return errText(x); } } });
-    if (name != null) await refreshAfter();
+    if (name != null) await refreshAfter([join(S.path, name.trim())]);
   }
   async function remove(sel) {
     const folders = sel.some((e) => e.openable);
@@ -1036,20 +1047,21 @@
     addEventListener('beforeunload', guard);
     const n = toast('', '', 0);
     let done = 0;
+    const made = [];
     try {
       for (const f of files) {
         const label = t('files.fx.uploading', f.name);
         const show = (p) => { n.textContent = `${label} ${Math.round(p * 100)}% (${done + 1}/${files.length})`; };
         show(0);
-        try { await sendFile(f, S.place, dir, false, show); done++; } catch (e) {
+        try { await sendFile(f, S.place, dir, false, show); done++; made.push(join(dir, f.name)); } catch (e) {
           if (e.code === 'files.exists') {
-            if (await ask({ title: t('files.fx.replace_title'), text: t('files.fx.replace_text', f.name), ok: t('files.fx.replace') })) { try { await sendFile(f, S.place, dir, true, show); done++; } catch (x) { fail(x); } }
+            if (await ask({ title: t('files.fx.replace_title'), text: t('files.fx.replace_text', f.name), ok: t('files.fx.replace') })) { try { await sendFile(f, S.place, dir, true, show); done++; made.push(join(dir, f.name)); } catch (x) { fail(x); } }
           } else { fail(e); if (e.code === 'stepup.needed') return; }
         }
       }
     } finally { n.remove(); removeEventListener('beforeunload', guard); }
     if (done) toast(t('files.fx.uploaded', done));
-    await refreshAfter();
+    await refreshAfter(dir === S.path ? made : null);
   }
 
   // ---------- drag and drop ----------

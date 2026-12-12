@@ -115,6 +115,20 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
+    public void What_was_made_or_changed_is_chosen_after_the_folder_reloads_and_the_details_count_is_fresh()
+    {
+        var script = Source("FilesPage.js");
+        // rename, new folder, new file, upload and paste hand the paths of the new or changed items to the reload
+        Assert.Contains("refreshAfter([join(parentOf(e.path), name.trim())])", script);
+        Assert.Equal(2, Regex.Matches(script, Regex.Escape("refreshAfter([join(S.path, name.trim())])")).Count);
+        Assert.Contains("refreshAfter(dir === S.path ? made : null)", script);
+        Assert.Contains("refreshAfter(here ? paths.map((p) => join(toDir, nameOf(p))) : null)", script);
+        Assert.Contains("if (S.sel.size) showChosen();", script);
+        Assert.Contains("scrollIntoView({ block: 'nearest' })", script);
+        Assert.Contains("const k = [S.place, S.path, S.entries.length,", script);
+    }
+
+    [Fact]
     public void No_script_of_the_explorer_makes_markup_from_text()
     {
         foreach (var js in new[] { "FilesPage.js", "EditorPage.js", "ViewPage.js", "JobPage.js", "UploadPage.js" })
