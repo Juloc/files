@@ -611,9 +611,9 @@
   }
   const check = () => el('span', { class: 'fx-check', 'aria-hidden': 'true' }, icon('check'));
   const plainIco = (e) => el('span', { class: 'fx-ico' }, icon(e.openable ? 'folder' : 'file'));
+  const typeBadge = (e, cls) => el('span', { class: `fx-ico fx-badge fx-b-${cls}`, 'aria-hidden': 'true', text: extOf(e.name).slice(0, 4) });
   /** The picture of an entry: a thumbnail (the grey icon when the door has none), a coloured badge with the extension, the folder, or the grey sheet. */
   function fileIco(e, place = S.place) {
-  const typeBadge = (e, cls) => el('span', { class: `fx-ico fx-badge fx-b-${cls}`, 'aria-hidden': 'true', text: extOf(e.name).slice(0, 4) });
     if (e.openable) return plainIco(e);
     const b = badgeOf(e.name);
     if (b) return typeBadge(e, b);
