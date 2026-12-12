@@ -12,7 +12,7 @@ internal static class FxTexts
         "files.fx.col_size", "files.fx.col_type", "files.fx.collapse", "files.fx.comfy", "files.fx.copied_n", "files.fx.copy", "files.fx.copy_path", "files.fx.copying", "files.fx.create",
         "files.fx.cut", "files.fx.cut_n", "files.fx.delete", "files.fx.delete_final", "files.fx.delete_folders", "files.fx.delete_many", "files.fx.delete_one", "files.fx.deleting", "files.fx.done",
         "files.fx.download", "files.fx.empty", "files.fx.expand", "files.fx.filter", "files.fx.forward", "files.fx.hidden_hide", "files.fx.hidden_show", "files.fx.items",
-        "files.fx.list", "files.fx.modified", "files.fx.more", "files.fx.moving", "files.fx.n_items", "files.fx.n_selected", "files.fx.name", "files.fx.name_required", "files.fx.new",
+        "files.fx.list", "files.fx.modified", "files.fx.more", "files.fx.moving", "files.fx.n_items", "files.fx.n_item_one", "files.fx.n_links", "files.fx.n_link_one", "files.fx.n_selected", "files.fx.name", "files.fx.name_required", "files.fx.new",
         "files.fx.new_file", "files.fx.new_folder", "files.fx.no_match", "files.fx.of_n", "files.fx.ok", "files.fx.open", "files.fx.paste", "files.fx.path", "files.fx.path_copied", "files.fx.pin",
         "files.fx.pinned", "files.fx.place", "files.fx.places", "files.fx.properties", "files.fx.read_only", "files.fx.refresh", "files.fx.rename", "files.fx.replace", "files.fx.replace_text",
         "files.fx.replace_title", "files.fx.retry", "files.fx.same_name", "files.fx.size", "files.fx.skipped", "files.fx.sort", "files.fx.tree", "files.fx.truncated",

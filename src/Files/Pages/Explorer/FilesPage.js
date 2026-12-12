@@ -725,14 +725,17 @@
     cCut.disabled = !w || !n; cCopy.disabled = !n; cRename.disabled = !w || n !== 1; cDelete.disabled = !w || !n; cPaste.disabled = !w || !S.clip;
     cNew.disabled = cUpload.disabled = !w;
     // the status bar (the start page says what it holds)
-    if (viewNow() === 'trash') status.replaceChildren(el('span', { text: t('files.fx.n_items', S.bin.items.length) }), el('span'));
+    // the views say their own count with the right singular; the start page says what it holds
+    const count = (n, one, many) => (n === 1 ? t(one) : t(many, n));
+    if (viewNow() === 'trash') status.replaceChildren(el('span', { text: count(S.bin.items.length, 'files.fx.n_item_one', 'files.fx.n_items') }), el('span'));
+    else if (viewNow() === 'links') status.replaceChildren(el('span', { text: count(S.links.length, 'files.fx.n_link_one', 'files.fx.n_links') }), el('span'));
     else if (atStart()) {
       const d = S.startData;
       status.replaceChildren(el('span', { text: t('files.fx.start_counts', S.places.length, S.pins.length, d?.recent.length ?? 0) }), el('span'));
     } else {
       const shown = S.rows.length, all = S.found ? shown : S.entries.length;
       status.replaceChildren(
-        el('span', { class: 'fx-status-l' }, el('span', { text: t('files.fx.n_items', shown) + (shown < all ? ` (${t('files.fx.of_n', all)})` : '') }),
+        el('span', { class: 'fx-status-l' }, el('span', { text: count(shown, 'files.fx.n_item_one', 'files.fx.n_items') + (shown < all ? ` (${t('files.fx.of_n', all)})` : '') }),
           n ? el('strong', { text: t('files.fx.n_selected', n) }) : null, n && size ? el('span', { class: 'fx-status-r', text: size }) : null,
           S.writable ? null : el('span', { class: 'fx-status-r', text: t('files.fx.read_only') })),
         el('span'));
