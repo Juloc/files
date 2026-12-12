@@ -166,7 +166,8 @@ public sealed class ExplorerDoorsTests
     public async Task The_start_page_lists_every_place_as_a_drive_and_the_recent_files_of_the_person_only()
     {
         await using var h = await ExplorerHost.StartAsync();
-        // a recent file is a note of the person's own; the same path of the other person is another row
+        // a recent file is a note of the person's own; the same path of the other person is another row (the files are there: a gone file is not listed)
+        h.MineFile(h.AdminId, "docs/a.txt", "a"); h.SharedFile("b.txt", "b"); h.MineFile(h.MemberId, "secret.txt", "s");
         Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/opened", new { place = "mine", path = "/docs/a.txt" })).Status);
         Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/opened", new { place = "shared", path = "/b.txt" })).Status);
         Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/opened", new { place = "mine", path = "/docs/a.txt" })).Status);     // again: one line, newest first
@@ -191,5 +192,19 @@ public sealed class ExplorerDoorsTests
         Assert.Equal(8_000_000_000_000, drives["host1"].GetProperty("totalBytes").GetInt64());
         Assert.Equal("2 drives, made up", drives["host1"].GetProperty("line").GetString());
         Assert.Equal(System.Text.Json.JsonValueKind.Null, drives["host2"].GetProperty("totalBytes").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_recent_file_that_is_gone_is_not_on_the_start_page()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        var kept = h.MineFile(h.AdminId, "keep.txt", "k");
+        var gone = h.MineFile(h.AdminId, "gone.txt", "g");
+        foreach (var p in new[] { "/keep.txt", "/gone.txt" }) Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/opened", new { place = "mine", path = p })).Status);
+        File.Delete(gone);        // deleted into the bin, moved or renamed: the note stays, the row must not
+        var recent = J(await h.GetAsync("/api/files/start", h.Admin)).GetProperty("recent");
+        Assert.Equal(1, recent.GetArrayLength());
+        Assert.Equal("/keep.txt", recent[0].GetProperty("path").GetString());
+        Assert.True(File.Exists(kept));
     }
 }

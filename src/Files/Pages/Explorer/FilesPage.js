@@ -810,6 +810,8 @@
     const diff = Math.round((day(now) - day(d)) / 86400000);
     return diff === 0 ? t('files.fx.today', time) : diff === 1 ? t('files.fx.yesterday', time) : d.toLocaleDateString(lang, { weekday: 'short', day: '2-digit', month: '2-digit' });
   };
+  /** A recent row never shows a bare grey box: without a thumbnail it gets the badge of its type (a picture that does not come is swapped for it by fileIco). */
+  const recentIco = (e, place) => { const i = fileIco(e, place); return i.className === 'fx-ico' ? typeBadge(e, 'txt') : i; };
   function renderStart() {
     const d = S.startData ?? { drives: [], recent: [] };
     const section = (title, ...kids) => el('section', { class: 'fx-s-sec' }, el('h2', { class: 'fx-s-h', text: title }), ...kids);
@@ -827,7 +829,7 @@
     const recent = d.recent.map((r) => {
       const name = nameOf(r.path), where = [placeName(r.place), ...parentOf(r.path).split('/').filter(Boolean)].join(' › ');
       const row2 = el('div', { class: 'fx-rec', role: 'button', tabindex: '0' },
-        fileIco({ name, openable: false }, r.place),
+        recentIco({ name, path: r.path, openable: false }, r.place),
         el('span', { class: 'fx-rec-n' }, el('span', { class: 'fx-nm', text: name, title: name }), el('span', { class: 'fx-sub', text: `${where} · ${when2(r.at)}` })),
         el('span', { class: 'fx-rec-w', text: where, title: where }), el('span', { class: 'fx-rec-t', text: when2(r.at) }));
       row2.addEventListener('click', () => open({ name, path: r.path, openable: false, size: 0 }, r.place));

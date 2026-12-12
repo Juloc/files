@@ -33,17 +33,30 @@ public sealed class ReadUsage(PlaceAccess access, IHostFiles hosts, LocalRoots r
     }
 }
 
-/// <summary>The files the person opened lately, newest first, one line per file, at most <see cref="Shown"/>. Only the person's own rows (DATA-03).</summary>
+/// <summary>
+/// The files the person opened lately, newest first, one line per file, at most <see cref="Shown"/>. Only the person's own rows (DATA-03). A file of an own place that is gone (deleted into the bin, moved, renamed) is not listed: a cheap exists check
+/// for the at most <see cref="Shown"/> rows. A machine is not asked (a call over the network per row is not cheap); opening such a row checks again.
+/// </summary>
 [NoTool("the start page is the person's own view of the explorer (decision 9)")]
-public sealed class ReadRecent : Service<None, IReadOnlyList<RecentView>>
+public sealed class ReadRecent(LocalRoots roots) : Service<None, IReadOnlyList<RecentView>>
 {
     public const int Shown = 20;
 
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
-    protected override async ValueTask<Result<IReadOnlyList<RecentView>>> Run(Call<None> c) =>
-        await c.Sql.QueryAsync("select place_id, path, opened_at from files_recent where user_id = $1 order by opened_at desc limit $2",
+    protected override async ValueTask<Result<IReadOnlyList<RecentView>>> Run(Call<None> c)
+    {
+        var rows = await c.Sql.QueryAsync("select place_id, path, opened_at from files_recent where user_id = $1 order by opened_at desc limit $2",
             static r => new RecentView(r.GetString(0), r.GetString(1), r.GetFieldValue<DateTimeOffset>(2)), c.Ct, c.UserId, Shown);
+        return rows.Where(r => Here(r, c.UserId)).ToList();
+    }
+
+    private bool Here(RecentView r, Guid userId)
+    {
+        if (!FilePlaces.IsLocal(r.Place)) return true;
+        try { return (r.Place == FilePlaces.SharedId ? roots.Shared : roots.Mine(userId)).Lstat(r.Path) is { IsDirectory: false }; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return true; }
+    }
 }
 
 /// <summary>
