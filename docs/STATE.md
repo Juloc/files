@@ -4,6 +4,7 @@
 
 - **Round 2 follow-up fixes (six faults from the look at round 2)**, branch `files-ut-round2`:
   - Recent files: the start service drops own-place files that are gone (Lstat, at most 20 rows); a recent row without a thumbnail shows the type badge.
+  - Context menu of a file no longer lists New file, New folder, Upload (empty space and the New button only).
   - Status bar of the bin and the shared links view shows the view's own count with the right singular (1 Eintrag, 1 Link); the list too.
   - Shared links view: no stray text "null" after the last link is ended (replaceChildren(null) wrote it).
   - A restore (from the bin or by Undo) closes the note "N in the recycle bin · Undo".

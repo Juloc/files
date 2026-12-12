@@ -1013,9 +1013,7 @@
     items.push({ label: t('files.fx.delete'), icon: 'trash', disabled: !w || !any, danger: true, key: 'Del', run: () => remove(sel) });
     items.push({ sep: true });
     items.push({ label: t('files.fx.properties'), icon: 'info', disabled: !any, key: 'Alt+Enter', run: () => showDetails() });
-    items.push({ sep: true });
-    items.push(...newItems());
-    return items;
+    return items;   // New and Upload are in the menu on empty space and the "New" button only (one way per thing)
   }
   /** "More" of a selection on a phone (decision 56): only what a phone needs, no keys, no New or Upload (the + has them); Cut, Copy and Delete are in the pill. */
   function phoneEntryItems() {
