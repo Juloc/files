@@ -125,7 +125,7 @@ public sealed partial class ExplorerScriptTests
         Assert.Contains("refreshAfter(here ? paths.map((p) => join(toDir, nameOf(p))) : null)", script);
         Assert.Contains("if (S.sel.size) showChosen();", script);
         Assert.Contains("scrollIntoView({ block: 'nearest' })", script);
-        Assert.Contains("const k = [S.place, S.path, S.entries.length,", script);
+        Assert.Contains("const k = [kind, S.place, S.path, S.entries.length,", script);
     }
 
     [Fact]

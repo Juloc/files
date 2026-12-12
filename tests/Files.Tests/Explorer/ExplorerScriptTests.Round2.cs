@@ -99,8 +99,43 @@ public sealed partial class ExplorerScriptTests
     {
         var script = Source("FilesPage.js");
         Assert.Contains("const overlay = () => !phone() && matchMedia('(max-width: 1100px)').matches;", script);
-        Assert.Contains("overlay() ? !!S.detOver : S.details", script);
+        Assert.Contains("overlay() ? (S.detOver ? S.overKind : 'none') : S.pane", script);
         Assert.Contains("if (tab.place !== d.place || tab.path !== d.path) S.detOver = false;", script);
+    }
+
+    [Fact]
+    public void The_view_menu_has_the_modes_and_the_panes_and_the_defaults_are_those_of_Windows_11()
+    {
+        var script = Source("FilesPage.js");
+        var items = script[script.IndexOf("const viewItems = () => [", StringComparison.Ordinal)..script.IndexOf("const phoneItems", StringComparison.Ordinal)];
+        foreach (var key in new[] { "view_as_details", "view_as_list", "view_as_tiles", "panes", "pane_nav", "pane_details", "pane_preview", "comfy", "hidden_show" })
+            Assert.Contains($"t('files.fx.{key}')", items);
+        // one pane of the two at a time: the pane has one kind, choosing one replaces the other
+        Assert.Contains("setPane(paneKind() === 'preview' ? 'none' : 'preview')", items);
+        // defaults: navigation on, no pane, the details view
+        Assert.Contains("nav: pref('nav', '1') === '1'", script);
+        Assert.Contains("pane: pref('pane', pref('details', '0') === '1' ? 'details' : 'none')", script);
+        Assert.Contains("pref('view', 'details')", script);
+        Assert.Contains(".fx-nonav .fx-tree { display: none; }", Source("FilesPage.css"));
+        Assert.Contains("function previewOf(", script);
+    }
+
+    [Fact]
+    public void On_a_phone_Properties_is_a_small_dialog_and_the_phone_has_no_pane()
+    {
+        var script = Source("FilesPage.js");
+        Assert.Contains("const paneKind = () => (phone() ? 'none'", script);
+        Assert.Contains("if (phone()) { detailsDialog(); return; }", script);
+        var dlg = script[script.IndexOf("function detailsDialog()", StringComparison.Ordinal)..script.IndexOf("// ---------- upload", StringComparison.Ordinal)];
+        Assert.Contains("class: 'sheet blocking size-s fx-details-dlg'", dlg);
+        Assert.Contains("dlg.showModal()", dlg);
+        Assert.Contains("el('div', { class: 'sheet-foot' }, closeBtn, foot)", dlg);
+        Assert.Contains("t('files.fx.links_view')", dlg);
+        Assert.Contains("listBox.focus(", dlg);
+        Assert.DoesNotContain("S.sheet", script);
+        // the menus are a sheet from below on a phone
+        Assert.Contains("menu.classList.add('fx-menu-sheet')", script);
+        Assert.Contains(".fx-menu.fx-menu-sheet {", Source("FilesPage.css"));
     }
 
     [Fact]

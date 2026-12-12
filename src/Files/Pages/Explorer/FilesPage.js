@@ -79,8 +79,11 @@
     places: [], write: false, place: '', path: '/', entries: [], writable: false, truncated: false, previewMb: 0,
     sel: new Set(), anchor: -1, cursor: -1, rows: [],
     sort: { key: pref('sort', 'name'), dir: Number(pref('dir', '1')) },
-    filter: '', found: null, view: pref('view', 'list'), comfy: pref('comfy', '0') === '1', hidden: pref('hidden', '0') === '1', details: pref('details', '0') === '1',
-    favOpen: pref('fav', '1') === '1', searching: false, sheet: false,
+    filter: '', found: null, view: ((v) => (v === 'list' && pref('view2', '') !== '1' ? 'details' : v))(pref('view', 'details')), comfy: pref('comfy', '0') === '1', hidden: pref('hidden', '0') === '1',
+    nav: pref('nav', '1') === '1',
+    pane: pref('pane', pref('details', '0') === '1' ? 'details' : 'none'),      // the saved choice of the wide screen: 'none', 'details' or 'preview' (never two at once)
+    overKind: 'details',
+    favOpen: pref('fav', '1') === '1', searching: false,
     clip: null, pins: [], loading: 0, bin: { items: [], sel: new Set() }, links: [], linkMap: new Map(),
     tabs: [], tab: 0, startData: null,
     expanded: new Set(), kids: new Map(),        // the tree: open nodes and the folders each has loaded
@@ -93,8 +96,11 @@
   const phone = () => matchMedia('(max-width: 720px)').matches;
   // below 1100 px the details are an overlay: they open only by the button or Properties and close with the folder; the saved choice (S.details) is for the wide screen alone (decision 55)
   const overlay = () => !phone() && matchMedia('(max-width: 1100px)').matches;
-  const detailsOn = () => (phone() ? S.sheet : overlay() ? !!S.detOver : S.details);
-  const setDetails = (on) => { if (phone()) S.sheet = on; else if (overlay()) S.detOver = on; else { S.details = on; setPref('details', on ? '1' : '0'); } };
+  // the pane of the wide screen: 'none', 'details' or 'preview'; a phone has none (its Properties is a small dialog, decision 61)
+  const paneKind = () => (phone() ? 'none' : overlay() ? (S.detOver ? S.overKind : 'none') : S.pane);
+  const detailsOn = () => paneKind() !== 'none';
+  const setPane = (kind) => { if (overlay()) { S.detOver = kind !== 'none'; if (kind !== 'none') S.overKind = kind; } else { S.pane = kind; setPref('pane', kind); } };
+  const setNav = (on) => { S.nav = on; setPref('nav', on ? '1' : '0'); paintChrome(); };
   const placeName = (id) => { const p = S.places.find((x) => x.id === id); return p ? (p.key ? t(p.key) : p.name) : id; };
   const canWrite = () => S.writable && !atStart();
   // "no folder is open": the start page and the two views; atHome is the start page alone
@@ -162,9 +168,8 @@
   const cDelete = btn('trash', t('files.fx.delete'), () => remove(chosen()));
   const cSort = tbtn('sort', t('files.fx.sort_menu'), (ev) => menuAt(ev, sortItems()), 'ghost', icon('down', 'fx-caret'));
   const cView = tbtn('list', t('files.fx.view_menu'), (ev) => menuAt(ev, viewItems()), 'ghost', icon('down', 'fx-caret'));
-  const cDetails = tbtn('sidebar', t('files.fx.details'), () => toggleDetails(), 'ghost');
   const gap = () => el('span', { class: 'fx-cmd-sep', 'aria-hidden': 'true' });
-  const cmd = el('div', { class: 'fx-cmd', role: 'toolbar' }, cNew, cUpload, gap(), cCut, cCopy, cPaste, cRename, cDelete, gap(), cSort, cView, el('span', { class: 'fx-grow' }), cDetails);
+  const cmd = el('div', { class: 'fx-cmd', role: 'toolbar' }, cNew, cUpload, gap(), cCut, cCopy, cPaste, cRename, cDelete, gap(), cSort, cView);
   const addrRow = el('div', { class: 'fx-addrrow' },
     el('div', { class: 'fx-nav' }, bBack, bFwd, bUp), el('div', { class: 'fx-addrbox' }, crumbs, bRefresh), tabChip,
     el('label', { class: 'fx-search' }, icon('search'), filterIn));
@@ -206,7 +211,7 @@
     }, 300);
   }
   const pSort = el('button', { type: 'button', class: 'fx-psort', onclick: (ev) => menuAt(ev, sortItems()) });
-  const pView = btn('grid', t('files.fx.view_tiles'), () => setView(S.view === 'list' ? 'tiles' : 'list'));
+  const pView = btn('grid', t('files.fx.view_tiles'), () => setView(S.view === 'tiles' ? 'details' : 'tiles'));
   const pmeta = el('div', { class: 'fx-pmeta' }, pSort, pView);
   const mainBox = el('div', { class: 'fx-main' }, listBox, startBox);
   // the + of the phone: upload, new folder, new file in a sheet (CSS shows it on a phone only; hidden where the place is read only)
@@ -264,11 +269,7 @@
     setPref('sort', S.sort.key); setPref('dir', String(S.sort.dir));
     renderList();
   }
-  function setView(v) { S.view = v; setPref('view', v); paintChrome(); renderList(); }
-  function toggleDetails() {
-    setDetails(!detailsOn());
-    paintChrome(); paintDetails();
-  }
+  function setView(v) { S.view = v; setPref('view', v); setPref('view2', '1'); paintChrome(); renderList(); }
   const sortItems = () => [
     ...['name', 'mod', 'type', 'size'].map((k) => ({ label: t('files.fx.col_' + k), checked: S.sort.key === k, run: () => sortBy(k, S.sort.dir) })),
     { sep: true },
@@ -276,15 +277,21 @@
     { label: t('files.fx.sort_desc'), checked: S.sort.dir < 0, run: () => sortBy(S.sort.key, -1) },
   ];
   const viewItems = () => [
-    { label: t('files.fx.view_as_list'), checked: S.view === 'list', run: () => setView('list') },
+    { label: t('files.fx.view_as_details'), checked: S.view === 'details' || (phone() && S.view === 'list'), run: () => setView('details') },
+    ...(phone() ? [] : [{ label: t('files.fx.view_as_list'), checked: S.view === 'list', run: () => setView('list') }]),
     { label: t('files.fx.view_as_tiles'), checked: S.view === 'tiles', run: () => setView('tiles') },
+    ...(phone() ? [] : [
+      { sep: true }, { head: t('files.fx.panes') },
+      { label: t('files.fx.pane_nav'), checked: S.nav, run: () => setNav(!S.nav) },
+      { label: t('files.fx.pane_details'), checked: paneKind() === 'details', run: () => { setPane(paneKind() === 'details' ? 'none' : 'details'); paintChrome(); paintDetails(); } },
+      { label: t('files.fx.pane_preview'), checked: paneKind() === 'preview', run: () => { setPane(paneKind() === 'preview' ? 'none' : 'preview'); paintChrome(); paintDetails(); } },
+    ]),
     { sep: true },
     { label: t('files.fx.comfy'), checked: S.comfy, run: () => { S.comfy = !S.comfy; setPref('comfy', S.comfy ? '1' : '0'); paintChrome(); } },
     { label: t('files.fx.hidden_show'), checked: S.hidden, run: () => { S.hidden = !S.hidden; setPref('hidden', S.hidden ? '1' : '0'); renderList(); } },
   ];
   const phoneItems = () => [
     ...sortItems(), { sep: true }, ...viewItems(), { sep: true },
-    { label: t('files.fx.details'), icon: 'sidebar', disabled: atStart(), run: () => { S.sheet = true; paintChrome(); paintDetails(); } },
     { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
     { sep: true }, { label: t('files.fx.nav_links'), icon: 'globe', run: () => go(LINKS, '') },
   ];
@@ -293,15 +300,15 @@
     const start = atStart(), tab = S.tabs[S.tab];
     root.classList.toggle('fx-comfy', S.comfy);
     root.classList.toggle('fx-tiles', S.view === 'tiles');
+    root.classList.toggle('fx-lst', S.view === 'list' && !phone());
+    root.classList.toggle('fx-nonav', !S.nav);
     root.classList.toggle('fx-at-start', start);
     ptop.classList.toggle('fx-at-start', atHome());
     pMore.hidden = !!viewNow() || S.sel.size > 0;
     fab.hidden = !canWrite() || !!S.clip;      // the + gives its place to the paste bar while one shows
     root.classList.toggle('fx-det-on', !phone() && detailsOn() && !start);
-    root.classList.toggle('fx-sheet-on', S.sheet && !start);
-    pView.replaceChildren(icon(S.view === 'list' ? 'grid' : 'list'));
-    pView.title = pView.ariaLabel = S.view === 'list' ? t('files.fx.view_tiles') : t('files.fx.view_list');
-    cDetails.setAttribute('aria-pressed', String(!phone() && detailsOn()));
+    pView.replaceChildren(icon(S.view === 'tiles' ? 'list' : 'grid'));
+    pView.title = pView.ariaLabel = S.view === 'tiles' ? t('files.fx.view_list') : t('files.fx.view_tiles');
     cNew.disabled = cUpload.disabled = !canWrite();
     cPaste.disabled = !canWrite() || !S.clip;
     cSort.disabled = cView.disabled = start;
@@ -764,17 +771,21 @@
   // ---------- the details pane (E2): a column on a computer, a bottom sheet on a phone ----------
   let detailsKey = '';
   function paintDetails() {
-    const shown = !atStart() && detailsOn();
+    const shown = !atStart() && detailsOn(), kind = paneKind();
     detailsBox.hidden = !shown;
     if (!shown) { detailsKey = ''; return; }
     const sel = chosen();
-    const k = [S.place, S.path, S.entries.length, ...sel.map((e) => e.path), phone(), sel.length === 1 ? S.linkMap.get(sel[0].path)?.length ?? 0 : ''].join('\n');
+    const k = [kind, S.place, S.path, S.entries.length, ...sel.map((e) => e.path), phone(), sel.length === 1 ? S.linkMap.get(sel[0].path)?.length ?? 0 : ''].join('\n');
     if (k === detailsKey) return;
     detailsKey = k;
-    const close = btn('x', t('files.fx.details_close'), () => { setDetails(false); paintChrome(); paintDetails(); });
+    const close = btn('x', t('files.fx.details_close'), () => { setPane('none'); paintChrome(); paintDetails(); });
     const props = (rows) => el('div', { class: 'fx-props' }, rows.filter((r) => r[1]).map(([a, b]) => el('div', { class: 'fx-prop' }, el('span', { text: a }), el('span', { text: b }))));
-    const head = el('div', { class: 'fx-d-head' }, el('span', { class: 'fx-d-h', text: t('files.fx.details') }), close);
+    const head = el('div', { class: 'fx-d-head' }, el('span', { class: 'fx-d-h', text: kind === 'preview' ? t('files.fx.pane_preview') : t('files.fx.pane_details') }), close);
     let body;
+    if (kind === 'preview') {
+      detailsBox.replaceChildren(head, el('div', { class: 'fx-d-body fx-pv' }, previewOf(sel)));
+      return;
+    }
     if (sel.length === 1) {
       const e = sel[0], kind = kindOf(e);
       const plain = () => el('div', { class: 'fx-d-icon' }, icon(e.openable ? 'folder' : 'file', 'fx-d-big'));
@@ -804,6 +815,20 @@
     }
     detailsBox.replaceChildren(head, el('div', { class: 'fx-d-body' }, body));
   }
+  /** The preview pane: the chosen file large (a picture by the thumb or preview door, anything else by its badge and an Open button), a folder by its icon. */
+  function previewOf(sel) {
+    if (sel.length === 0) return [el('p', { class: 'fx-d-none', text: t('files.fx.details_none') })];
+    if (sel.length > 1) return [el('div', { class: 'fx-pv-fig' }, icon('file', 'fx-d-big')), el('h3', { class: 'fx-d-name', text: t('files.fx.n_selected', sel.length) })];
+    const e = sel[0];
+    const badge = () => el('div', { class: 'fx-pv-fig' }, e.openable ? icon('folder', 'fx-d-big') : typeBadge(e, badgeOf(e.name) || 'txt'));
+    let fig = badge();
+    if (!e.openable && kindOf(e) === 'image' && e.size <= S.previewMb * 1048576) fig = el('img', { class: 'fx-pv-img', alt: '', src: `/api/files/preview?${q(S.place, e.path)}` });
+    else if (!e.openable && thumbOf(e)) fig = el('img', { class: 'fx-pv-img', alt: '', src: thumbUrl(S.place, e.path) });
+    if (fig.tagName === 'IMG') fig.addEventListener('error', () => fig.replaceWith(badge()));
+    return [fig, el('h3', { class: 'fx-d-name', text: e.name }),
+      e.openable ? null : el('div', { class: 'fx-d-actions' }, tbtn(downloads(e, S.place) ? 'download' : 'eye', downloads(e, S.place) ? t('files.fx.download') : t('files.fx.open'), () => open(e), 'go'))];
+  }
+
 
   // ---------- the start page (E5): the places as drives, the favourites, what was opened lately ----------
   const when2 = (iso) => {
@@ -1231,11 +1256,64 @@
   async function pin(place, path, on) {
     try { await api('/api/files/pin', { place, path, pinned: on }); S.pins = await api('/api/files/pins'); renderTree(); if (atHome()) renderStart(); } catch (e) { fail(e); }
   }
-  /** "Properties": the details pane on a computer (open and kept open), the bottom sheet on a phone. */
+  /** "Properties": the details pane on a computer (turned on), the small dialog on a phone (decision 61). */
   function showDetails() {
-    setDetails(true);
+    if (phone()) { detailsDialog(); return; }
+    setPane('details');
     detailsKey = ''; paintChrome(); paintDetails();
   }
+  /** "Properties" on a phone: a small dialog in the kit's dialog look; the foot is one row, Close first, the main button last. Escape and Close shut it and focus goes back to the list. */
+  function detailsDialog() {
+    if (atStart()) return;
+    const sel = chosen();
+    const dlg = el('dialog', { class: 'sheet blocking size-s fx-details-dlg', 'aria-labelledby': 'fx-det-title' });
+    const facts = (rows) => el('dl', { class: 'fx-facts' }, rows.filter((r) => r[1]).flatMap(([a, b]) => [el('dt', { text: a }), el('dd', { text: b })]));
+    const closeBtn = el('button', { type: 'button', class: 'btn ghost', text: t('files.fx.close'), onclick: () => dlg.close() });
+    const main = (label, run) => el('button', { type: 'button', class: 'btn go', text: label, onclick: () => { dlg.close(); run(); } });
+    const nItems = (n) => (n === 1 ? t('files.fx.n_item_one') : t('files.fx.n_items', n));
+    let body, foot = null;
+    if (sel.length === 1) {
+      const e = sel[0], kind = kindOf(e);
+      const plain = () => (e.openable ? el('div', { class: 'fx-d-icon' }, icon('folder', 'fx-d-big')) : typeBadge(e, 'txt'));
+      let pic = plain();
+      if (!e.openable && thumbOf(e)) {
+        // the thumb door first; a picture it cannot make is shown by the preview door when small enough, else by the badge
+        pic = el('img', { class: 'fx-d-thumb', alt: '', src: thumbUrl(S.place, e.path) });
+        pic.addEventListener('error', () => {
+          if (pic.dataset.tried || e.size > S.previewMb * 1048576) { pic.replaceWith(plain()); return; }
+          pic.dataset.tried = '1'; pic.src = `/api/files/preview?${q(S.place, e.path)}`;
+        });
+      } else if (kind === 'image' && !e.openable && e.size <= S.previewMb * 1048576) pic = el('img', { class: 'fx-d-thumb', alt: '', src: `/api/files/preview?${q(S.place, e.path)}` });
+      const where = [placeName(S.place), ...parentOf(e.path).split('/').filter(Boolean)].join(' › ');
+      const links = e.openable ? null : S.linkMap.get(e.path);
+      body = [el('div', { class: 'fx-d-head' }, pic, el('div', { class: 'fx-d-name', text: e.name })),
+        e.openable
+          ? facts([[t('files.fx.entries_label'), '…'], [t('files.fx.place'), where]])
+          : facts([[t('files.fx.type'), typeLabel(e)], [t('files.fx.size'), e.size < 1024 ? bytes(e.size) : `${bytes(e.size)} (${e.size.toLocaleString(lang)} B)`], [t('files.fx.modified'), when(e.modified)], [t('files.fx.place'), where]]),
+        links?.length ? el('div', { class: 'fx-d-links' }, icon('globe'), el('span', { class: 'fx-d-links-t', text: links.length === 1 ? t('files.fx.link_active_one') : t('files.fx.link_active_n', links.length) }),
+          el('button', { type: 'button', class: 'btn ghost', text: t('files.fx.links_view'), onclick: () => { dlg.close(); go(LINKS, ''); } })) : null];
+      if (e.openable) {      // the entries of a folder come from the list door, after the dialog is up
+        const dd = body[1].querySelector('dd');
+        api(`/api/files/list?${q(S.place, e.path)}`).then((d) => { dd.textContent = nItems(d.entries.length); }).catch(() => { dd.textContent = ''; });
+      }
+      foot = main(e.openable || !downloads(e, S.place) ? t('files.fx.open') : t('files.fx.download'), () => open(e));
+    } else if (sel.length > 1) {
+      const total = sel.filter((e) => !e.openable).reduce((s, e) => s + e.size, 0);
+      body = [el('div', { class: 'fx-d-head' }, el('div', { class: 'fx-d-icon' }, icon('file', 'fx-d-big')), el('div', { class: 'fx-d-name', text: t('files.fx.n_selected', sel.length) })),
+        facts([[t('files.fx.size'), bytes(total)]])];
+    } else {
+      body = [el('div', { class: 'fx-d-head' }, el('div', { class: 'fx-d-icon' }, icon('folder', 'fx-d-big')), el('div', { class: 'fx-d-name', text: nameOf(S.path) || placeName(S.place) })),
+        facts([[t('files.fx.entries_label'), nItems(S.entries.length)], [t('files.fx.place'), [placeName(S.place), ...S.path.split('/').filter(Boolean)].join(' › ')]])];
+      foot = main(t('files.fx.open'), () => go(S.place, S.path));
+    }
+    dlg.append(el('div', { class: 'sheet-head' }, el('h2', { class: 'sheet-title', id: 'fx-det-title', text: t('files.fx.properties') })), el('div', { class: 'sheet-body' }, body), el('div', { class: 'sheet-foot' }, closeBtn, foot));
+    dlg.addEventListener('close', () => { dlg.remove(); if (!document.activeElement || document.activeElement === document.body) listBox.focus({ preventScroll: true }); });
+    root.append(dlg);
+    dlg.showModal();
+    (foot || closeBtn).focus();
+  }
+
+
 
   // ---------- upload ----------
   function sendFile(file, place, dir, overwrite, onProgress) {
@@ -1302,16 +1380,23 @@
   dropTarget(listBox, () => ({ place: S.place, path: S.path }));
 
   // ---------- the context menu ----------
-  let menu = null, menuFrom = null;
-  function closeMenu() { if (menu) { menu.remove(); menu = null; menuFrom?.focus?.({ preventScroll: true }); menuFrom = null; } }
+  let menu = null, menuFrom = null, menuScrim = null;
+  function closeMenu() { if (menu) { menu.remove(); menuScrim?.remove(); menuScrim = null; menu = null; menuFrom?.focus?.({ preventScroll: true }); menuFrom = null; } }
   function openMenu(items, x, y, from, above = false) {
     closeMenu();
     menuFrom = from;
     menu = el('div', { class: 'fx-menu', role: 'menu' });
     for (const it of items) {
       if (it.sep) { menu.append(el('div', { class: 'fx-sep-h', role: 'separator' })); continue; }
+      if (it.head) { menu.append(el('div', { class: 'fx-menu-h', role: 'presentation', text: it.head })); continue; }
       menu.append(el('button', { type: 'button', role: it.checked != null ? 'menuitemradio' : 'menuitem', 'aria-checked': it.checked != null ? String(it.checked) : false, class: 'fx-mi' + (it.danger ? ' danger' : ''), disabled: it.disabled, onclick: () => { closeMenu(); it.run(); } },
         it.icon ? icon(it.icon) : icon('check', 'fx-mi-check' + (it.checked ? ' on' : '')), el('span', { class: 'grow', text: it.label }), it.key ? el('kbd', { text: it.key }) : null));
+    }
+    if (phone()) {      // a sheet from below with a scrim (decision 61); the position of the click does not matter
+      menu.classList.add('fx-menu-sheet');
+      menuScrim = el('div', { class: 'fx-menu-scrim' }); root.append(menuScrim, menu);
+      menu.querySelector('button:not(:disabled)')?.focus();
+      return;
     }
     root.append(menu);
     const r = menu.getBoundingClientRect();

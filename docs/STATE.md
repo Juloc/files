@@ -2,6 +2,7 @@
 
 ## Done
 
+- **Panes and view modes, phone dialog and sheet** (decisions 60, 61, branch `files-base71`): the Ansicht menu has Details/Liste/Kacheln and the panes group (navigation, details, preview); a phone has the Properties dialog and sheet menus. Prefs are per browser (localStorage).
 - **One ⋮ on a phone** (decision 59, branch `files-base70`): Files' options sit behind the sort icon, the viewer has two icon buttons; stopgap until base dev.71.
 - **Round 2 follow-up fixes (six faults from the look at round 2)**, branch `files-ut-round2`:
   - Recent files: the start service drops own-place files that are gone (Lstat, at most 20 rows); a recent row without a thumbnail shows the type badge.

@@ -323,8 +323,6 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .fx-rec .fx-ico { width: 40px; height: 40px; border-radius: 8px; }
   .fx .fx-rec .fx-ico.fx-badge { font-size: 11px; }
   .fx-rec .fx-sub { display: block; }
-  .fx-details { position: fixed; z-index: 60; left: 0; right: 0; bottom: 0; width: auto; max-height: 82dvh; padding: var(--s4) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; box-shadow: var(--shadow-float); }
-  .fx-d-thumb, .fx-d-icon { height: 176px; }
   .fx-pill { position: fixed; z-index: 20; left: var(--s3); right: var(--s3); bottom: calc(var(--s4) + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; gap: var(--s1); padding: var(--s2) var(--s3); border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--shadow-float); }
   .fx-pill[hidden] { display: none; }
   .fx-pill-n { display: flex; flex-direction: column; align-items: center; min-width: 60px; white-space: nowrap; font-size: var(--text-xs); color: var(--text-2); line-height: 1.1; }
@@ -346,6 +344,9 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .fx-fab[hidden] { display: none; }
   .fx-picking .fx-fab { display: none; }      /* the + hides while a selection is open (the pill has its place) */
   .fx-menu { max-height: calc(100dvh - 16px); overflow-y: auto; }
+  /* the menus of Files open as a sheet from below on a phone, like base's row menus (.t-explorer .t-more in the kit); the kit has no class to reuse for a script-made menu, so the same look is here (decision 61) */
+  .fx-menu.fx-menu-sheet { left: 0 !important; top: auto !important; right: 0; bottom: 0; z-index: 60; min-width: 0; max-width: none; max-height: 72dvh; padding: var(--s3) var(--s3) calc(var(--s4) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; box-shadow: var(--shadow-3); animation: sheet-in var(--dur-m) var(--ease-out); }
+  .fx-menu-scrim { position: fixed; inset: 0; z-index: 59; background: var(--scrim); pointer-events: none; animation: fade-in var(--dur-m) linear; }
   .fx-mi { height: 44px; }      /* a touch target of at least 44 px */
   .fx-dialog.fx-sheet { width: 100%; max-width: none; margin: auto 0 0; padding: var(--s3) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; }
 }
@@ -403,3 +404,27 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .fx-v-link .fx-sub { white-space: normal; }
   .fx-v-btns { flex-direction: column; align-items: stretch; }
 }
+
+/* panes and view modes (the owner's exception, decision 60): the navigation pane can be hidden, the list mode is compact names in columns, the preview pane shows the chosen file large */
+.fx-nonav .fx-tree { display: none; }
+.fx-menu-h { padding: var(--s2) var(--s2) var(--s1); font-size: var(--text-xs); color: var(--text-3); }
+@media (min-width: 721px) {
+  .fx-lst .fx-thead { display: none; }
+  .fx-lst .fx-list > .fx-tbody { flex: 1 1 0; min-height: 0; display: flex; flex-flow: column wrap; align-content: flex-start; }
+  .fx-lst .fx-row { flex: none; width: 260px; grid-template-columns: var(--c-chk) minmax(0, 1fr); height: var(--row); }
+  .fx-lst .fx-row .fx-c-mod, .fx-lst .fx-row .fx-c-type, .fx-lst .fx-row .fx-c-size, .fx-lst .fx-row .fx-sub { display: none; }
+}
+.fx-pv { align-items: center; text-align: center; }
+.fx-pv-img { max-width: 100%; max-height: 60dvh; object-fit: contain; border-radius: var(--r-m); background: var(--surface-1); }
+.fx-pv-fig { display: grid; place-items: center; width: 100%; min-height: 168px; border-radius: var(--r-m); background: var(--surface-1); color: var(--text-2); }
+.fx-pv .fx-ico.fx-badge { width: 96px; height: 96px; font-size: 24px; }
+.fx-pv .fx-d-actions { margin-top: var(--s4); padding-top: 0; }
+
+/* the details of an item: one small dialog in the kit's dialog look (decision 60) */
+.fx-details-dlg .sheet-body { display: flex; flex-direction: column; gap: var(--s3); }
+.fx-details-dlg .fx-dd-head { display: flex; flex-direction: column; align-items: center; gap: var(--s2); text-align: center; }
+.fx-details-dlg .fx-d-thumb { width: 100%; max-height: 180px; object-fit: contain; border-radius: var(--r-m); background: var(--surface-2); }
+.fx-details-dlg .fx-d-icon { display: grid; place-items: center; width: 96px; height: 96px; border-radius: var(--r-m); background: var(--surface-1); color: var(--text-2); }
+.fx-details-dlg .fx-d-big { width: 48px; height: 48px; }
+.fx-details-dlg .fx-ico.fx-badge { width: 72px; height: 72px; font-size: 18px; }
+.fx-details-dlg .fx-d-name { font-size: var(--text-l); font-weight: 600; overflow-wrap: anywhere; }

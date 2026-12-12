@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- **Panes and view modes like the Windows explorer:** the View menu has the modes Details, List and Tiles and the group Panes (navigation, details, preview; details and preview never together). Defaults: navigation on, no side pane, Details. The preview pane shows the chosen file large. On a phone, Properties opens a small dialog and Files' menus open as a sheet from below.
 - **Nothing is lost by a slip** (user test of 12 December): deleting in My files or Shared asks nothing; the items go to a **recycle bin** at once and "Undo" (or Ctrl+Z) brings them back. The bin is a view of its own (restore, delete for good, empty it) and is emptied after 30 days. A machine keeps the question, because it has no bin.
 - **Search finds files in every folder below**, and shows where each hit lives.
 - **"Shared links"** lists all your live links, with copy and end.
