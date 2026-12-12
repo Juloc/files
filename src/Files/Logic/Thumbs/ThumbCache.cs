@@ -12,7 +12,7 @@ namespace Files.Thumbs;
 /// cancelled after <see cref="Timeout"/>. The source is copied to a temporary file first (it comes from the safe stream of the place), because libvips loads from a file path with the allowed file loaders only.
 /// // stopgap until base offers path thumbnails (C-14): the base makes WebP thumbnails of the files it stores itself, by id.
 /// </summary>
-public sealed class ThumbCache(string dataDirectory, ILogger<ThumbCache> log)
+public sealed class ThumbCache(string dataDirectory, ILogger<ThumbCache> log, TimeProvider? clock = null)
 {
     public const int Side = 256, Quality = 80, Parallel = 2;
 
@@ -97,7 +97,7 @@ public sealed class ThumbCache(string dataDirectory, ILogger<ThumbCache> log)
     {
         try
         {
-            var now = DateTime.UtcNow;
+            var now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
             foreach (var f in Directory.EnumerateFiles(_thumbs, "*.jpg")) if (now - File.GetLastAccessTimeUtc(f) > MaxAge && now - File.GetLastWriteTimeUtc(f) > MaxAge) TryDelete(f);
             foreach (var f in Directory.EnumerateFiles(_temp)) if (now - File.GetLastWriteTimeUtc(f) > TimeSpan.FromHours(1)) TryDelete(f);
         }

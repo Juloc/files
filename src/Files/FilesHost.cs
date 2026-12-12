@@ -94,7 +94,7 @@ public static class FilesHost
         services.AddSingleton<LinkEnder>();           // ends the share links of what is removed or replaced (decision 32)
         services.AddSingleton<PlaceAccess>();
         services.AddHostedService<Files.Thumbs.ThumbSweeper>();
-        services.AddSingleton(sp => new Files.Thumbs.ThumbCache(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<ILogger<Files.Thumbs.ThumbCache>>()));       // the thumbnails by path (decision 31)
+        services.AddSingleton(sp => new Files.Thumbs.ThumbCache(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<ILogger<Files.Thumbs.ThumbCache>>(), sp.GetService<TimeProvider>()));       // the thumbnails by path (decision 31)
         services.TryAddSingleton<IHostFiles, NoHostFiles>();
     }
 
