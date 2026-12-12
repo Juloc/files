@@ -27,7 +27,7 @@ public static class FilesHost
     public static BaseAppOptions Options => new(AppIdValue, "Files", typeof(FilesHost).Assembly)
     {
         Migrations = [Migrations],
-        Description = new Localized("Your files: browse, upload, download and preview, on this server and later on your machines.", "Deine Dateien: durchsuchen, hochladen, herunterladen und ansehen, auf diesem Server und später auf deinen Rechnern."),
+        Description = new Localized("Your files: browse, upload, download and preview, on this server.", "Deine Dateien: durchsuchen, hochladen, herunterladen und ansehen, auf diesem Server."),
         Icon = "folder",
         // no side menu and no phone tab bar (decision 438, UI-RULES E3): one bar at the top; the settings are behind its gear
         Frame = AppFrame.TopBar,
