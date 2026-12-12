@@ -419,9 +419,10 @@
     } catch (e) {
       if (token !== loadToken) return;
       if (['files.password_required', 'files.host_key_new', 'files.host_key_changed'].includes(e.code)) { location.assign(url(place, path) + '&plain=1'); return; }
+      // a tab that never loaded (its folder or place is gone) falls back to the start page, quietly when the reason is that it is not there (user test F01)
+      const gone = ['files.not_found', 'files.invalid_path'].includes(e.code);
+      if (!S.ready) { if (!gone) fail(e); tab.place = tab.path = ''; await go('', '', { push: false }); return; }
       fail(e);
-      // a tab that never loaded (its place is gone) falls back to the start page
-      if (!S.ready) { tab.place = tab.path = ''; await go('', '', { push: false }); }
     } finally { S.loading--; S.ready = true; }
   }
   /** The browser's history (user test F22): every folder change is an entry of its own ('push'), so Back goes one step back in the explorer and the first entry leaves the app; a tab switch, a reload and the first load only replace the address ('replace'); a popstate has its entry already ('none'). */

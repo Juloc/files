@@ -93,6 +93,14 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
+    public void A_saved_tab_whose_folder_is_gone_goes_quietly_to_start()
+    {
+        var script = Source("FilesPage.js");
+        Assert.Contains("['files.not_found', 'files.invalid_path'].includes(e.code)", script);
+        Assert.Contains("if (!S.ready) { if (!gone) fail(e);", script);
+    }
+
+    [Fact]
     public void No_script_of_the_explorer_makes_markup_from_text()
     {
         foreach (var js in new[] { "FilesPage.js", "EditorPage.js", "ViewPage.js", "JobPage.js", "UploadPage.js" })
