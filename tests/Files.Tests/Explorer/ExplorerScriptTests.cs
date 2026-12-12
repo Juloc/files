@@ -66,6 +66,121 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
+    public void Touch_is_decided_by_the_pointer_of_each_input_and_never_by_a_media_query()
+    {
+        var script = Source("FilesPage.js");
+        Assert.DoesNotContain("matchMedia('(hover: none)')", script);
+        Assert.Contains("const isTouchPointer = (type) => type === 'touch'", script);
+        Assert.Contains("addEventListener('pointerdown', (ev) => { if (ev.pointerType) S.touch = isTouchPointer(ev.pointerType); }", script);
+    }
+
+    [Fact]
+    public void Every_folder_change_is_a_history_entry_and_a_popstate_goes_to_that_folder()
+    {
+        var script = Source("FilesPage.js");
+        Assert.Contains("history.pushState(null, '', href)", script);
+        Assert.Contains("addEventListener('popstate'", script);
+        // the address is never replaced behind the back of a folder change: it goes through setAddress, which pushes for a change and replaces for a tab switch, a reload and the first load
+        Assert.DoesNotContain("history.replaceState(null, '', url(", script);
+        Assert.Contains("hist = push ? 'push' : 'replace'", script);
+        Assert.Contains("{ push: true, hist: 'none' }", script);
+        foreach (var name in new[] { "switchTab", "closeTab" })
+        {
+            var body = script[script.IndexOf("async function " + name, StringComparison.Ordinal)..];
+            body = body[..body.IndexOf("\n  }", StringComparison.Ordinal)];
+            Assert.DoesNotContain("hist: 'push'", body);
+        }
+    }
+
+    [Fact]
+    public void A_saved_tab_whose_folder_is_gone_goes_quietly_to_start()
+    {
+        var script = Source("FilesPage.js");
+        Assert.Contains("['files.not_found', 'files.invalid_path'].includes(e.code)", script);
+        Assert.Contains("if (!S.ready) { if (!gone) fail(e);", script);
+    }
+
+    [Fact]
+    public void The_search_field_asks_the_search_door_after_300_ms_from_two_characters_and_only_in_own_places()
+    {
+        var script = Source("FilesPage.js");
+        Assert.Contains("/api/files/search?${q(place, path)}&q=${encodeURIComponent(query)}", script);
+        Assert.Contains("S.filter.length < 2 || !canSearch()", script);
+        Assert.Contains("}, 300);", script);
+        Assert.Contains("find((x) => x.id === S.place)?.local", script);
+        // the filter of the open folder stays the first answer, and an empty result is one message in the middle of the list, not a tile
+        Assert.Contains("S.found || !S.filter || e.name.toLowerCase().includes(S.filter)", script);
+        Assert.Contains("fx-tbody-empty", script);
+        Assert.Contains(".fx-tbody-empty", Source("FilesPage.css"));
+    }
+
+    [Fact]
+    public void What_was_made_or_changed_is_chosen_after_the_folder_reloads_and_the_details_count_is_fresh()
+    {
+        var script = Source("FilesPage.js");
+        // rename, new folder, new file, upload and paste hand the paths of the new or changed items to the reload
+        Assert.Contains("refreshAfter([join(parentOf(e.path), name.trim())])", script);
+        Assert.Equal(2, Regex.Matches(script, Regex.Escape("refreshAfter([join(S.path, name.trim())])")).Count);
+        Assert.Contains("refreshAfter(dir === S.path ? made : null)", script);
+        Assert.Contains("refreshAfter(here ? paths.map((p) => join(toDir, nameOf(p))) : null)", script);
+        Assert.Contains("if (S.sel.size) showChosen();", script);
+        Assert.Contains("scrollIntoView({ block: 'nearest' })", script);
+        Assert.Contains("const k = [S.place, S.path, S.entries.length,", script);
+    }
+
+    [Fact]
+    public void A_selection_on_a_phone_shows_its_count_once_and_hides_the_plus()
+    {
+        Assert.DoesNotContain("fx-pill-n", Source("FilesPage.js"));
+        Assert.Contains(".fx-picking .fx-fab { display: none; }", Source("FilesPage.css"));
+    }
+
+    [Fact]
+    public void Phone_menu_rows_are_at_least_44_px()
+    {
+        var css = Source("FilesPage.css");
+        Assert.Contains(".fx-mi { height: 44px; }", css);
+    }
+
+    [Fact]
+    public void The_picked_duration_of_the_link_dialog_is_accent_filled()
+    {
+        Assert.Contains(".fx-seg[aria-pressed=\"true\"] { background: var(--accent); color: var(--on-accent);", Source("FilesPage.css"));
+    }
+
+    [Fact]
+    public void The_explorer_fills_the_window_on_a_computer_and_the_page_does_not_scroll()
+    {
+        var css = Source("FilesPage.css");
+        Assert.Contains(".fx-page { --fx-h: calc(100dvh - 84px - var(--s4)); }", css);
+        Assert.Contains(".shell.topbar .shell-main:has(.fx-page) { padding-bottom: var(--s4) !important; }", css);
+    }
+
+    [Fact]
+    public void Below_1100_px_the_details_open_over_the_list_and_the_command_bar_drops_words_instead_of_scrolling()
+    {
+        var css = Source("FilesPage.css");
+        Assert.Contains("@media (max-width: 1100px) and (min-width: 721px)", css);
+        Assert.Contains(".fx-details { position: absolute;", css);
+        Assert.Contains("@container fxcmd (max-width: 960px)", css);
+        Assert.DoesNotContain("overflow-x: auto; }\n.fx-cmd .btn", css);
+        // a button without its word keeps its name for screen readers and as a title
+        Assert.Contains("title: label, 'aria-label': label, onclick }, icon(ic), el('span', { text: label }), after)", Source("FilesPage.js"));
+    }
+
+    [Fact]
+    public void Tile_names_wrap_to_two_lines_and_a_thumbnail_that_does_not_come_is_a_badge_never_an_empty_box()
+    {
+        var css = Source("FilesPage.css");
+        var script = Source("FilesPage.js");
+        Assert.Contains("-webkit-line-clamp: 2", css);
+        Assert.Contains("grid-template-columns: repeat(3, minmax(0, 1fr))", css);
+        Assert.Contains(".fx-thumb img.loaded { opacity: 1; }", css);
+        Assert.Contains("img.addEventListener('load', () => img.classList.add('loaded'))", script);
+        Assert.Contains("box.replaceWith(typeBadge(e, 'txt'))", script);
+    }
+
+    [Fact]
     public void No_script_of_the_explorer_makes_markup_from_text()
     {
         foreach (var js in new[] { "FilesPage.js", "EditorPage.js", "ViewPage.js", "JobPage.js", "UploadPage.js" })

@@ -76,14 +76,17 @@
     places: [], write: false, place: '', path: '/', entries: [], writable: false, truncated: false, previewMb: 0,
     sel: new Set(), anchor: -1, cursor: -1, rows: [],
     sort: { key: pref('sort', 'name'), dir: Number(pref('dir', '1')) },
-    filter: '', view: pref('view', 'list'), comfy: pref('comfy', '0') === '1', hidden: pref('hidden', '0') === '1', details: pref('details', '0') === '1',
+    filter: '', found: null, view: pref('view', 'list'), comfy: pref('comfy', '0') === '1', hidden: pref('hidden', '0') === '1', details: pref('details', '0') === '1',
     favOpen: pref('fav', '1') === '1', searching: false, sheet: false,
     clip: null, pins: [], loading: 0,
     tabs: [], tab: 0, startData: null,
     expanded: new Set(), kids: new Map(),        // the tree: open nodes and the folders each has loaded
     cols: JSON.parse(pref('cols', '{"mod":160,"type":130,"size":96}')),
-    touch: matchMedia('(hover: none)').matches,
+    touch: false,        // set by every pointerdown from the input's own type, never from a media query
   };
+  // touch is decided per input, not by the media query: a browser may report (hover: none) while a mouse is used (user test F04)
+  const isTouchPointer = (type) => type === 'touch';
+  document.addEventListener('pointerdown', (ev) => { if (ev.pointerType) S.touch = isTouchPointer(ev.pointerType); }, true);
   const phone = () => matchMedia('(max-width: 720px)').matches;
   const placeName = (id) => { const p = S.places.find((x) => x.id === id); return p ? (p.key ? t(p.key) : p.name) : id; };
   const canWrite = () => S.writable && !atStart();
@@ -128,9 +131,9 @@
   const toasts = el('div', { class: 'fx-toasts', 'aria-live': 'polite' });
   const pill = el('div', { class: 'fx-pill', hidden: true });
   const filterIn = el('input', { type: 'search', class: 'fx-filter', 'aria-label': t('files.fx.filter'), autocomplete: 'off',
-    oninput: () => { S.filter = filterIn.value.trim().toLowerCase(); renderList(); } });
+    oninput: () => { pFilter.value = filterIn.value; onFilter(filterIn.value); } });
   const fileIn = el('input', { type: 'file', multiple: true, hidden: true, onchange: () => { upload([...fileIn.files]); fileIn.value = ''; } });
-  const tbtn = (ic, label, onclick, cls = '', after = null) => el('button', { type: 'button', class: `btn ${cls}`.trim(), onclick }, icon(ic), el('span', { text: label }), after);
+  const tbtn = (ic, label, onclick, cls = '', after = null) => el('button', { type: 'button', class: `btn ${cls}`.trim(), title: label, 'aria-label': label, onclick }, icon(ic), el('span', { text: label }), after);
   const menuAt = (ev, items) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(items, r.left, r.bottom + 4, ev.currentTarget); };
 
   const bBack = btn('left', t('files.fx.back'), () => navBack());
@@ -160,7 +163,7 @@
   const pName = el('span', { class: 'fx-pname' });
   // the search of the phone is a field inside the bar, in place of the name (the address row is not drawn on a phone)
   const pFilter = el('input', { type: 'search', class: 'fx-pfilter', 'aria-label': t('files.fx.filter'), autocomplete: 'off',
-    oninput: () => { S.filter = pFilter.value.trim().toLowerCase(); filterIn.value = pFilter.value; renderList(); } });
+    oninput: () => { filterIn.value = pFilter.value; onFilter(pFilter.value); } });
   const pSearch = btn('search', t('files.fx.search_start'), () => {
     S.searching = !S.searching; root.classList.toggle('fx-searching', S.searching); ptop.classList.toggle('fx-searching', S.searching);
     if (S.searching) pFilter.focus(); else resetFilter(); renderList();
@@ -168,7 +171,26 @@
   const pMore = btn('more', t('files.fx.more'), (ev) => menuAt(ev, S.sel.size ? entryItems() : phoneItems()), 'fx-pmore');
   const ptop = el('div', { class: 'fx-ptop' }, pLeft, el('div', { class: 'fx-ptitle' }, pOver, pName), pFilter, pSearch, pMore);
   pFilter.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') pSearch.click(); });
-  const resetFilter = () => { filterIn.value = ''; pFilter.value = ''; S.filter = ''; };
+  const resetFilter = () => { filterIn.value = ''; pFilter.value = ''; S.filter = ''; S.found = null; searchToken++; clearTimeout(searchTimer); };
+  // The search field (user test F09): at once it filters the open folder by name; from two characters on, after 300 ms, the server also searches below the open folder (places of this app only:
+  // a machine keeps the filter). The answer replaces the filter's rows while its query is still the field's; clearing the field returns to the folder.
+  let searchTimer = 0, searchToken = 0;
+  const canSearch = () => !!S.places.find((x) => x.id === S.place)?.local && !atStart();
+  function onFilter(raw) {
+    S.filter = raw.trim().toLowerCase();
+    S.found = null; searchToken++; clearTimeout(searchTimer);
+    renderList();
+    if (S.filter.length < 2 || !canSearch()) return;
+    const mine = searchToken, query = raw.trim(), place = S.place, path = S.path;
+    searchTimer = setTimeout(async () => {
+      try {
+        const d = await api(`/api/files/search?${q(place, path)}&q=${encodeURIComponent(query)}`);
+        if (mine !== searchToken) return;
+        S.found = { query, entries: d.results ?? [], truncated: !!d.truncated };
+      } catch { if (mine !== searchToken) return; /* the door failed: the filter of the folder stays */ S.found = null; return; }
+      renderList();
+    }, 300);
+  }
   // base's own bell, gear and account stay in the bar's markup but are not drawn on a phone; their entries end the phone's menu (stopgap, see FilesPage.css)
   const baseLinks = () => [['.head-bell', 'bell'], ['.top-gear:not(.wide-only)', 'sliders'], ['.person-button', 'user']]
     .map(([sel, ic]) => { const a = document.querySelector(`.shell-head ${sel}`); return a?.getAttribute('href') ? { label: a.getAttribute('aria-label') || a.getAttribute('title') || '', icon: ic, href: a.getAttribute('href') } : null; }).filter(Boolean);
@@ -390,7 +412,7 @@
   // ---------- loading and moving about ----------
   let loadToken = 0;
   /** Opens a place and a folder in the ACTIVE tab (an empty place is the start page). A move is remembered for the tab's back button unless it is the back or forward itself. */
-  async function go(place, path, { push = true } = {}) {
+  async function go(place, path, { push = true, hist = push ? 'push' : 'replace', select = null } = {}) {
     const tab = S.tabs[S.tab], token = ++loadToken;
     if (!place) {
       if (push && !isStart(tab)) { tab.back.push({ place: tab.place, path: tab.path }); tab.fwd.length = 0; }
@@ -398,7 +420,7 @@
       S.sel.clear(); S.anchor = S.cursor = -1; resetFilter();
       await loadStart();
       if (token !== loadToken) return;
-      history.replaceState(null, '', '/files');
+      setAddress('/files', hist);
       return render();
     }
     S.loading++;
@@ -409,24 +431,37 @@
       tab.place = S.place = d.place; tab.path = S.path = d.path;
       S.entries = d.entries; S.writable = d.writable; S.truncated = d.truncated;
       S.sel.clear(); S.anchor = S.cursor = -1; resetFilter();
-      history.replaceState(null, '', url(S.place, S.path));
+      if (select) S.sel = new Set(select.filter((p) => d.entries.some((x) => x.path === p)));
+      setAddress(url(S.place, S.path), hist);
       S.kids.set(key(S.place, S.path), dirsOf(S.entries));
       await openAncestors();
       render();
+      if (S.sel.size) showChosen();
     } catch (e) {
       if (token !== loadToken) return;
       if (['files.password_required', 'files.host_key_new', 'files.host_key_changed'].includes(e.code)) { location.assign(url(place, path) + '&plain=1'); return; }
+      // a tab that never loaded (its folder or place is gone) falls back to the start page, quietly when the reason is that it is not there (user test F01)
+      const gone = ['files.not_found', 'files.invalid_path'].includes(e.code);
+      if (!S.ready) { if (!gone) fail(e); tab.place = tab.path = ''; await go('', '', { push: false }); return; }
       fail(e);
-      // a tab that never loaded (its place is gone) falls back to the start page
-      if (!S.ready) { tab.place = tab.path = ''; await go('', '', { push: false }); }
     } finally { S.loading--; S.ready = true; }
   }
+  /** The browser's history (user test F22): every folder change is an entry of its own ('push'), so Back goes one step back in the explorer and the first entry leaves the app; a tab switch, a reload and the first load only replace the address ('replace'); a popstate has its entry already ('none'). */
+  function setAddress(href, hist) {
+    if (hist === 'none') return;
+    if (hist === 'push' && href !== location.pathname + location.search) history.pushState(null, '', href);
+    else history.replaceState(null, '', href);
+  }
+  addEventListener('popstate', () => {
+    const p = new URLSearchParams(location.search), place = p.get('place') || '';
+    go(place, place ? p.get('path') || '/' : '', { push: true, hist: 'none' });
+  });
   const reload = () => go(S.place, S.path, { push: false });
   const dirsOf = (entries) => entries.filter((e) => e.openable).map((e) => ({ name: e.name, path: e.path }));
   const key = (p, d) => p + '\n' + d;
   const goUp = () => (atStart() ? null : S.path !== '/' ? go(S.place, parentOf(S.path)) : go('', ''));
-  async function navBack() { const tab = S.tabs[S.tab], to = tab.back.pop(); if (!to) return; tab.fwd.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false }); }
-  async function navForward() { const tab = S.tabs[S.tab], to = tab.fwd.pop(); if (!to) return; tab.back.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false }); }
+  async function navBack() { const tab = S.tabs[S.tab], to = tab.back.pop(); if (!to) return; tab.fwd.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false, hist: 'push' }); }
+  async function navForward() { const tab = S.tabs[S.tab], to = tab.fwd.pop(); if (!to) return; tab.back.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false, hist: 'push' }); }
 
   async function openAncestors() {
     S.expanded.add(key(S.place, '/'));
@@ -540,7 +575,8 @@
   }
 
   function visible() {
-    let rows = S.entries.filter((e) => (S.hidden || !e.name.startsWith('.')) && (!S.filter || e.name.toLowerCase().includes(S.filter)));
+    const base = S.found ? S.found.entries : S.entries;
+    let rows = base.filter((e) => (S.hidden || !e.name.startsWith('.')) && (S.found || !S.filter || e.name.toLowerCase().includes(S.filter)));
     const { key: k, dir } = S.sort;
     const cmp = {
       name: (a, b) => collator.compare(a.name, b.name),
@@ -564,32 +600,38 @@
       th.querySelector('.fx-sorticon').classList.toggle('flip', on && S.sort.dir < 0);
     }
     const out = S.rows.map((e, i) => (S.view === 'tiles' ? tile(e, i) : row(e, i)));
-    if (!out.length) out.push(el('div', { class: 'fx-empty' }, icon('folder'), el('p', { text: S.filter ? t('files.fx.no_match') : t('files.fx.empty') })));
-    bodyBox.className = 'fx-tbody' + (S.view === 'tiles' ? ' fx-grid' : '');
+    // nothing to show: one calm message in the middle of the list (not a tile); a search the server has not answered yet says so
+    const waiting = S.filter.length >= 2 && canSearch() && !S.found;
+    if (!out.length) out.push(el('div', { class: 'fx-empty' }, icon(S.filter ? 'search' : 'folder'), el('p', { text: waiting ? t('files.fx.searching') : S.found ? t('files.fx.no_found', S.found.query) : S.filter ? t('files.fx.no_match') : t('files.fx.empty') })));
+    bodyBox.className = 'fx-tbody' + (S.view === 'tiles' && out.length && S.rows.length ? ' fx-grid' : '') + (S.rows.length ? '' : ' fx-tbody-empty') + (S.found ? ' fx-hits' : '');
     bodyBox.replaceChildren(...out);
-    if (S.truncated) bodyBox.append(el('div', { class: 'fx-note', text: t('files.fx.truncated') }));
+    if (S.truncated || S.found?.truncated) bodyBox.append(el('div', { class: 'fx-note', text: t('files.fx.truncated') }));
     pSort.textContent = `${t('files.fx.col_' + S.sort.key)} ${S.sort.dir > 0 ? '↑' : '↓'} · ${t('files.fx.n_items', S.rows.length)}`;
     paintSel();
   }
   const check = () => el('span', { class: 'fx-check', 'aria-hidden': 'true' }, icon('check'));
   const plainIco = (e) => el('span', { class: 'fx-ico' }, icon(e.openable ? 'folder' : 'file'));
+  const typeBadge = (e, cls) => el('span', { class: `fx-ico fx-badge fx-b-${cls}`, 'aria-hidden': 'true', text: extOf(e.name).slice(0, 4) });
   /** The picture of an entry: a thumbnail (the grey icon when the door has none), a coloured badge with the extension, the folder, or the grey sheet. */
   function fileIco(e, place = S.place) {
     if (e.openable) return plainIco(e);
     const b = badgeOf(e.name);
-    if (b) return el('span', { class: `fx-ico fx-badge fx-b-${b}`, 'aria-hidden': 'true', text: extOf(e.name).slice(0, 4) });
+    if (b) return typeBadge(e, b);
     if (!thumbOf(e)) return plainIco(e);
     const img = el('img', { alt: '', loading: 'lazy', decoding: 'async', src: thumbUrl(place, e.path) });
     const box = el('span', { class: 'fx-ico fx-thumb' }, img);
-    // a busy door (many pictures at once) gets one more try a moment later; then the grey icon
-    img.addEventListener('error', () => { if (img.dataset.again) { box.replaceWith(plainIco(e)); return; } img.dataset.again = '1'; setTimeout(() => { img.src = thumbUrl(place, e.path) + '&again=1'; }, 1500); });
+    // the picture shows only once it has loaded; a busy door (many pictures at once) gets one more try a moment later; then the badge of the type, the size of any other file's (user test F06)
+    img.addEventListener('load', () => img.classList.add('loaded'));
+    img.addEventListener('error', () => { if (img.dataset.again) { box.replaceWith(typeBadge(e, 'txt')); return; } img.dataset.again = '1'; setTimeout(() => { img.src = thumbUrl(place, e.path) + '&again=1'; }, 1500); });
     return box;
   }
+  /** Where a search hit lies: the place and the folders above it. */
+  const hitWhere = (e) => [placeName(S.place), ...parentOf(e.path).split('/').filter(Boolean)].join(' › ');
   function row(e, i) {
     const r = el('div', { class: 'fx-row' + (e.name.startsWith('.') ? ' dim' : ''), role: 'row', 'data-i': i, draggable: canWrite() ? 'true' : false },
       check(),
       el('div', { class: 'fx-c fx-c-name', role: 'gridcell' }, fileIco(e),
-        el('span', { class: 'fx-name' }, el('span', { class: 'fx-nm', text: e.name, title: e.name }), el('span', { class: 'fx-sub', text: [e.openable ? '' : bytes(e.size), when(e.modified)].filter(Boolean).join(' · ') }))),
+        el('span', { class: 'fx-name' }, el('span', { class: 'fx-nm', text: e.name, title: e.name }), el('span', { class: 'fx-sub', text: S.found ? hitWhere(e) : [e.openable ? '' : bytes(e.size), when(e.modified)].filter(Boolean).join(' · ') }))),
       el('div', { class: 'fx-c fx-c-mod', role: 'gridcell', text: when(e.modified) }),
       el('div', { class: 'fx-c fx-c-type', role: 'gridcell', text: typeLabel(e) }),
       el('div', { class: 'fx-c fx-c-size', role: 'gridcell', text: e.openable ? '' : bytes(e.size) }));
@@ -598,7 +640,7 @@
   }
   function tile(e, i) {
     const r = el('div', { class: 'fx-tile' + (e.name.startsWith('.') ? ' dim' : ''), role: 'row', 'data-i': i, draggable: canWrite() ? 'true' : false },
-      check(), el('span', { class: 'fx-tfig' }, e.openable ? icon('folder', 'fx-ico-big') : fileIco(e)), el('span', { class: 'fx-nm', text: e.name, title: e.name }));
+      check(), el('span', { class: 'fx-tfig' }, e.openable ? icon('folder', 'fx-ico-big') : fileIco(e)), el('span', { class: 'fx-nm', text: e.name, title: S.found ? `${e.name}\n${hitWhere(e)}` : e.name }));
     wireEntry(r, e, i);
     return r;
   }
@@ -665,7 +707,7 @@
       const d = S.startData;
       status.replaceChildren(el('span', { text: t('files.fx.start_counts', S.places.length, S.pins.length, d?.recent.length ?? 0) }), el('span'));
     } else {
-      const shown = S.rows.length, all = S.entries.length;
+      const shown = S.rows.length, all = S.found ? shown : S.entries.length;
       status.replaceChildren(
         el('span', { class: 'fx-status-l' }, el('span', { text: t('files.fx.n_items', shown) + (shown < all ? ` (${t('files.fx.of_n', all)})` : '') }),
           n ? el('strong', { text: t('files.fx.n_selected', n) }) : null, n && size ? el('span', { class: 'fx-status-r', text: size }) : null,
@@ -687,8 +729,8 @@
     if (pill.hidden) return;
     const b = (ic, label, run, cls = '') => el('button', { type: 'button', class: `fx-pillbtn ${cls}`.trim(), onclick: run, disabled: false }, icon(ic), el('span', { text: label }));
     const w = canWrite();
-    pill.replaceChildren(el('span', { class: 'fx-pill-n' }, el('strong', { text: String(n) }), el('span', { text: t('files.fx.n_selected', '').trim() })),
-      b('copy', t('files.fx.copy'), () => clipSet('copy')),
+    // the count stands once, in the top bar; the pill holds the actions only
+    pill.replaceChildren(b('copy', t('files.fx.copy'), () => clipSet('copy')),
       ...(w ? [b('scissors', t('files.fx.cut'), () => clipSet('cut')), b('trash', t('files.fx.delete'), () => remove(sel), 'danger')] : []),
       b('more', t('files.fx.more'), (ev) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(entryItems(), r.left, r.top - 8, ev.currentTarget, true); }));
   }
@@ -700,7 +742,7 @@
     detailsBox.hidden = !shown;
     if (!shown) { detailsKey = ''; return; }
     const sel = chosen();
-    const k = [S.place, S.path, ...sel.map((e) => e.path), phone()].join('\n');
+    const k = [S.place, S.path, S.entries.length, ...sel.map((e) => e.path), phone()].join('\n');
     if (k === detailsKey) return;
     detailsKey = k;
     const close = btn('x', t('files.fx.details_close'), () => { if (phone()) S.sheet = false; else { S.details = false; setPref('details', '0'); } paintChrome(); paintDetails(); });
@@ -910,7 +952,9 @@
       const { job } = await api('/api/files/copy', { place: fromPlace, paths, targetPlace: toPlace, targetDir: toDir, move, overwrite: false });
       await follow(job, t(move ? 'files.fx.moving' : 'files.fx.copying'));
     } catch (e) { fail(e); }
-    await refreshAfter();
+    // what arrived in the open folder is chosen; a copy into its own folder makes other names, so nothing is chosen then
+    const here = toPlace === S.place && toDir === S.path && (fromPlace !== toPlace || paths.some((p) => parentOf(p) !== toDir));
+    await refreshAfter(here ? paths.map((p) => join(toDir, nameOf(p))) : null);
   }
   async function follow(job, label) {
     const n = toast(label, '', 0);
@@ -928,9 +972,16 @@
       }
     } finally { n.remove(); }
   }
-  async function refreshAfter() {
+  /** Reloads the open folder; `select` names the paths of what was made or changed: they are chosen and scrolled into view (user test F07, F08, F12). */
+  async function refreshAfter(select = null) {
     S.kids.clear();
-    await go(S.place, S.path, { push: false });
+    await go(S.place, S.path, { push: false, select });
+  }
+  function showChosen() {
+    const first = S.rows.findIndex((e) => S.sel.has(e.path));
+    if (first < 0) return;
+    S.anchor = S.cursor = first; paintSel();
+    bodyBox.querySelector(`[data-i="${first}"]`)?.scrollIntoView({ block: 'nearest' });
   }
 
   async function rename(e) {
@@ -940,17 +991,17 @@
         if (!v || v === e.name) return v ? t('files.fx.same_name') : t('files.fx.name_required');
         try { await api('/api/files/rename', { place: S.place, path: e.path, name: v, overwrite: false }); return null; } catch (x) { return x.code === 'stepup.needed' ? '' : errText(x); }
       } });
-    if (name != null) await refreshAfter();
+    if (name != null) await refreshAfter([join(parentOf(e.path), name.trim())]);
   }
   async function newFolder() {
     const name = await ask({ title: t('files.fx.new_folder'), label: t('files.fx.name'), ok: t('files.fx.create'),
       check: async (v) => { v = v.trim(); if (!v) return t('files.fx.name_required'); try { await api('/api/files/mkdir', { place: S.place, dir: S.path, name: v }); return null; } catch (x) { return errText(x); } } });
-    if (name != null) await refreshAfter();
+    if (name != null) await refreshAfter([join(S.path, name.trim())]);
   }
   async function newFile() {
     const name = await ask({ title: t('files.fx.new_file'), label: t('files.fx.name'), ok: t('files.fx.create'), value: '',
       check: async (v) => { v = v.trim(); if (!v) return t('files.fx.name_required'); try { await sendFile(new File([], v), S.place, S.path, false); return null; } catch (x) { return errText(x); } } });
-    if (name != null) await refreshAfter();
+    if (name != null) await refreshAfter([join(S.path, name.trim())]);
   }
   async function remove(sel) {
     const folders = sel.some((e) => e.openable);
@@ -996,20 +1047,21 @@
     addEventListener('beforeunload', guard);
     const n = toast('', '', 0);
     let done = 0;
+    const made = [];
     try {
       for (const f of files) {
         const label = t('files.fx.uploading', f.name);
         const show = (p) => { n.textContent = `${label} ${Math.round(p * 100)}% (${done + 1}/${files.length})`; };
         show(0);
-        try { await sendFile(f, S.place, dir, false, show); done++; } catch (e) {
+        try { await sendFile(f, S.place, dir, false, show); done++; made.push(join(dir, f.name)); } catch (e) {
           if (e.code === 'files.exists') {
-            if (await ask({ title: t('files.fx.replace_title'), text: t('files.fx.replace_text', f.name), ok: t('files.fx.replace') })) { try { await sendFile(f, S.place, dir, true, show); done++; } catch (x) { fail(x); } }
+            if (await ask({ title: t('files.fx.replace_title'), text: t('files.fx.replace_text', f.name), ok: t('files.fx.replace') })) { try { await sendFile(f, S.place, dir, true, show); done++; made.push(join(dir, f.name)); } catch (x) { fail(x); } }
           } else { fail(e); if (e.code === 'stepup.needed') return; }
         }
       }
     } finally { n.remove(); removeEventListener('beforeunload', guard); }
     if (done) toast(t('files.fx.uploaded', done));
-    await refreshAfter();
+    await refreshAfter(dir === S.path ? made : null);
   }
 
   // ---------- drag and drop ----------
