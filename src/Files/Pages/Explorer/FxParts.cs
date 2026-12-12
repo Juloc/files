@@ -18,7 +18,9 @@ internal static class FxTexts
         "files.fx.replace_title", "files.fx.retry", "files.fx.same_name", "files.fx.size", "files.fx.skipped", "files.fx.sort", "files.fx.tree", "files.fx.truncated",
         "files.fx.type", "files.fx.type_file", "files.fx.type_folder", "files.fx.type_plain", "files.fx.unpin", "files.fx.up", "files.fx.upload", "files.fx.uploaded", "files.fx.uploading",
         "files.fx.view_list", "files.fx.view_tiles",
-        "files.fx.share", "files.fx.link_create", "files.fx.link_title", "files.fx.link_text", "files.fx.link_valid", "files.fx.link_day_one", "files.fx.link_days", "files.fx.link_copy", "files.fx.link_copied",
+        "files.fx.share", "files.fx.link_create",
+        // the link dialog is the viewer's: the same words
+        "files.vw.share_title", "files.vw.share_text", "files.vw.share_days", "files.vw.share_day", "files.vw.share_week", "files.vw.share_month", "files.vw.share_create", "files.vw.share_ready", "files.vw.share_copy", "files.vw.share_copied", "files.vw.share_copy_failed",
         "files.fx.col_opened", "files.fx.col_where", "files.fx.details", "files.fx.details_close", "files.fx.details_none", "files.fx.details_props", "files.fx.details_selection", "files.fx.details_sum", "files.fx.drive_machine", "files.fx.drive_mine", "files.fx.drive_shared", "files.fx.free_of", "files.fx.nav_favorites", "files.fx.nav_machines", "files.fx.nav_no_machines", "files.fx.nav_places", "files.fx.nav_start", "files.fx.open_tab", "files.fx.search_in", "files.fx.search_start", "files.fx.select_all", "files.fx.sort_asc", "files.fx.sort_desc", "files.fx.sort_menu", "files.fx.start_counts", "files.fx.start_favorites", "files.fx.start_no_favorites", "files.fx.start_no_recent", "files.fx.start_places", "files.fx.start_recent", "files.fx.start_recent_hint", "files.fx.tab_close", "files.fx.tab_new", "files.fx.phone_title", "files.fx.tab_one", "files.fx.tab_start", "files.fx.tabs_n", "files.fx.tabs_title", "files.fx.today", "files.fx.view_as_list", "files.fx.view_as_tiles", "files.fx.view_menu", "files.fx.yesterday"
     ];
 
@@ -26,7 +28,7 @@ internal static class FxTexts
     public static readonly string[] ErrorCodes =
     [
         "exists", "not_found", "denied", "invalid_name", "invalid_path", "too_large", "write_off", "rate_limited", "busy", "not_text", "changed", "into_itself", "same_place", "not_empty",
-        "type_mismatch", "target_is_link", "connection_lost", "failed", "too_many_items", "protected_path", "not_a_file", "job_not_found", "cancelled", "audit_failed", "too_deep"
+        "type_mismatch", "target_is_link", "connection_lost", "failed", "too_many_items", "protected_path", "not_a_file", "job_not_found", "cancelled", "audit_failed", "too_deep", "link_place", "too_many_links"
     ];
 
     /// <summary>The words of a scripted page as attributes of its root: one attribute per key.</summary>

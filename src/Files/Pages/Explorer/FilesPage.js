@@ -815,7 +815,7 @@
     if (one && !one.openable) items.push({ label: t('files.fx.download'), icon: 'download', run: () => download(one) });
     // sharing is for one file of an own place (the links door is theirs)
     if (one && !one.openable && S.places.find((x) => x.id === S.place)?.local) {
-      items.push({ label: t('files.fx.share'), icon: 'external', run: () => share(one) });
+      items.push({ label: t('files.fx.share'), icon: 'upload', run: () => share(one) });
       items.push({ label: t('files.fx.link_create'), icon: 'globe', run: () => linkDialog(one) });
     }
     items.push({ label: t('files.fx.copy_path'), icon: 'copy', disabled: !one, run: () => copyPath(one) });
@@ -860,38 +860,40 @@
     }
     linkDialog(e);
   }
-  /** The link for others: a link of 1, 7 or 30 days that is made when the dialog opens and made again when the days change (the old one is deleted). */
-  async function linkDialog(e) {
-    const place = S.place;
-    let id = null;
+  /** The link for others, as in the viewer: the person chooses 1, 7 or 30 days and presses the button; only then the link is made (the button is the confirmation). `auto` = the request waited for the proof and is made now. */
+  function linkDialog(e, auto) {
+    const place = auto?.place ?? S.place;
     const dlg = el('dialog', { class: 'fx-dialog', 'aria-labelledby': 'fx-link-title' });
-    const field = el('input', { class: 'input', type: 'text', readonly: true, 'aria-label': t('files.fx.link_title'), spellcheck: 'false' });
+    let days = auto ? auto.days : 7;
     const msg = el('p', { class: 'fx-dlg-error', role: 'alert', hidden: true });
-    const copyBtn = el('button', { type: 'button', class: 'btn go', disabled: true, text: t('files.fx.link_copy'), onclick: async () => {
-      try { await navigator.clipboard.writeText(field.value); toast(t('files.fx.link_copied')); } catch { field.select(); }
-    } });
-    const days = el('select', { class: 'input', 'aria-label': t('files.fx.link_valid') },
-      [1, 7, 30].map((d) => el('option', { value: String(d), selected: d === 7, text: d === 1 ? t('files.fx.link_day_one') : t('files.fx.link_days', d) })));
-    let token = 0;
-    async function make() {
-      const mine = ++token;
-      copyBtn.disabled = true; field.value = ''; msg.hidden = true;
-      const old = id; id = null;
-      try {
-        if (old) await api(`/api/files/links/${encodeURIComponent(old)}`, undefined, 'DELETE').catch(() => { /* an old link that is gone changes nothing */ });
-        const made = await api('/api/files/links', { place, path: e.path, days: Number(days.value) });
-        if (mine !== token) return;
-        id = made.id; field.value = new URL(made.url, location.origin).href; copyBtn.disabled = false;
-      } catch (x) { if (mine === token) { msg.textContent = errText(x); msg.hidden = false; } }
+    const segs = [[1, 'files.vw.share_day'], [7, 'files.vw.share_week'], [30, 'files.vw.share_month']].map(([d, key]) =>
+      el('button', { type: 'button', class: 'fx-seg', text: t(key), 'data-d': String(d), 'aria-pressed': String(d === days), onclick: () => { days = d; for (const x of segs) x.setAttribute('aria-pressed', String(x.dataset.d === String(d))); } }));
+    const choice = el('div', { class: 'fx-choice' }, el('span', { class: 'fx-dlg-label', text: t('files.vw.share_days') }), el('div', { class: 'fx-segs', role: 'group', 'aria-label': t('files.vw.share_days') }, segs));
+    const link = el('input', { class: 'input fx-link', type: 'text', readonly: true, 'aria-label': t('files.vw.share_title') });
+    const ready = el('p', { class: 'fx-dlg-text' });
+    const copy = el('button', { type: 'button', class: 'btn go', text: t('files.vw.share_copy'), onclick: () => copyLink() });
+    const result = el('div', { hidden: true }, el('div', { class: 'fx-linkrow' }, link, copy), ready);
+    const create = el('button', { type: 'button', class: 'btn go', text: t('files.vw.share_create'), onclick: () => make() });
+    const close = el('button', { type: 'button', class: 'btn ghost', text: t('files.fx.close'), onclick: () => dlg.close() });
+    dlg.append(el('h2', { id: 'fx-link-title', text: t('files.vw.share_title') }), el('p', { class: 'fx-dlg-text', text: t('files.vw.share_text') }), choice, result, msg, el('div', { class: 'fx-dlg-actions' }, close, create));
+    async function copyLink() {
+      try { await navigator.clipboard.writeText(link.value); toast(t('files.vw.share_copied')); } catch { link.select(); msg.textContent = t('files.vw.share_copy_failed'); msg.hidden = false; }
     }
-    days.addEventListener('change', make);
-    field.addEventListener('focus', () => field.select());
-    dlg.append(el('h2', { id: 'fx-link-title', text: t('files.fx.link_title') }), el('p', { class: 'fx-dlg-text', text: t('files.fx.link_text', e.name) }),
-      el('label', { class: 'fx-dlg-label', text: t('files.fx.link_valid') }, days), el('div', { class: 'fx-dlg-label' }, field), msg,
-      el('div', { class: 'fx-dlg-actions' }, el('button', { type: 'button', class: 'btn ghost', text: t('files.fx.close'), onclick: () => dlg.close() }), copyBtn));
+    async function make() {
+      create.disabled = true; msg.hidden = true;
+      try {
+        const d = await api('/api/files/links', { place, path: e.path, days });
+        link.value = new URL(d.url, location.origin).href;
+        const when = d.expires ? new Date(d.expires) : null;
+        ready.textContent = t('files.vw.share_ready', when && !isNaN(when) ? when.toLocaleDateString(lang, { dateStyle: 'medium' }) : '');
+        choice.hidden = true; create.hidden = true; result.hidden = false;
+        link.focus(); link.select();
+        copyLink();
+      } catch (x) { create.disabled = false; if (x.code !== 'stepup.needed') { msg.textContent = errText(x); msg.hidden = false; } }
+    }
     dlg.addEventListener('close', () => dlg.remove());
     root.append(dlg); dlg.showModal();
-    await make();
+    if (auto) make();
   }
   function clipSet(mode) {
     S.clip = { mode, place: S.place, paths: [...S.sel] };
@@ -1120,7 +1122,8 @@
       const pending = JSON.parse(sessionStorage.getItem('files.pending') || 'null');
       sessionStorage.removeItem('files.pending');
       if (pending && Date.now() - pending.at < 120000) {
-        if (pending.body === null) toast(t('files.fx.retry'));
+        if (pending.path === '/api/files/links' && pending.body) linkDialog({ name: nameOf(pending.body.path), path: pending.body.path }, { place: pending.body.place, days: pending.body.days });
+        else if (pending.body === null) toast(t('files.fx.retry'));
         else { await api(pending.path, pending.body); toast(t('files.fx.done')); await refreshAfter(); }
       }
     } catch (e) { fail(e); }
