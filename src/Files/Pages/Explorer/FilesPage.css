@@ -167,7 +167,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-tile.sel .fx-check, .fx-tile:hover .fx-check { display: grid; }
 
 /* the details pane */
-.fx-details { flex: none; width: 300px; display: flex; flex-direction: column; padding: var(--s4); background: var(--surface); border-radius: var(--r-l); box-shadow: var(--shadow-card); overflow: auto; }
+.fx-details { flex: none; width: 300px; display: flex; flex-direction: column; padding: var(--s4); background: var(--surface); border-radius: var(--r-l); box-shadow: var(--shadow-card); overflow: auto; overflow-x: hidden; }
 .fx-details[hidden] { display: none; }
 .fx-d-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--s3); }
 .fx-d-h, .fx-d-sec { font-size: var(--text-label); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); margin: 0; }
@@ -183,7 +183,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-prop:nth-child(odd) { background: var(--surface-1); }
 .fx-prop > span:first-child { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-prop > span:last-child { font-weight: 600; overflow-wrap: anywhere; text-align: left; }
-.fx-d-actions { display: flex; gap: var(--s2); margin-top: auto; padding-top: var(--s4); }
+.fx-d-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: auto; padding-top: var(--s4); }
 
 /* the start page: drives, favourites, recent */
 .fx-start { flex: 1; min-width: 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--s4); }
