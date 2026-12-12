@@ -2,7 +2,7 @@
 
 ## Done
 
-- **Calm phone explorer, thumbnails, badges, + and share** (decision 29, 2026-12-11, branch `files-explorer`): the doors `/api/files/thumb` and `/api/files/links` (POST `{place,path,days}` gives `{id,url,expires}`, DELETE `/<id>`) are built by another builder; until they exist the script falls back to icons and shows the failure text in the link dialog. Stopgap rules for the calm bar in `FilesPage.css` (base to take over, C-14).
+- **Calm phone explorer, thumbnails, badges, + and share** (decision 29, 2026-12-11, branch `files-explorer`): the doors `/api/files/thumb` and `/api/files/links` (decisions 31 and 32) are used as they are; the explorer's link dialog is the viewer's (days chosen, the button makes the link, a request that waited for the proof resumes after it). Stopgap rules for the calm bar in `FilesPage.css` (base to take over, C-14).
 - **Viewer on a phone** (decision 30, branch `files-viewer`): the bar lives in the top bar (stopgap for the base, C-14), swipe between files, exact fit, Share (share sheet, else a link through `/api/files/links`, a door another builder makes). See "Not verified" for what was driven.
 - **Thumbnails and share links, server side** (decisions 31, 32; branch `files-server`): `/api/files/thumb`, `/api/files/links` (make, list, take back), the public page `/s/<token>` and its bytes; `004_links.sql`; `LinksTests`. No screen in the explorer or viewer yet (other builders). Not verified in a browser (see below).
 - Synced to base 2.0.0-dev.62 (top bar frame, decision 25; admin tags and the pill save of the settings; no stopgap left in `app.css`); the start app's example feature is gone.
