@@ -7,6 +7,7 @@ using Base.Web;
 using Base.Web.Settings;
 using Files.Explorer;
 using Files.Links;
+using Files.Trash;
 using Files.Thumbs;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -26,7 +27,7 @@ public static class FilesHost
     public static BaseAppOptions Options => new(AppIdValue, "Files", typeof(FilesHost).Assembly)
     {
         Migrations = [Migrations],
-        Description = new Localized("Your files: browse, upload, download and preview, on this server and later on your machines.", "Deine Dateien: durchsuchen, hochladen, herunterladen und ansehen, auf diesem Server und später auf deinen Rechnern."),
+        Description = new Localized("Your files: browse, upload, download and preview, on this server.", "Deine Dateien: durchsuchen, hochladen, herunterladen und ansehen, auf diesem Server."),
         Icon = "folder",
         // no side menu and no phone tab bar (decision 438, UI-RULES E3): one bar at the top; the settings are behind its gear
         Frame = AppFrame.TopBar,
@@ -75,6 +76,7 @@ public static class FilesHost
         app.MapFileDoors();            // the explorer's upload, download and preview (ExplorerPaths.RawDoors)
         app.MapExplorerDoors();        // the JSON doors of the explorer's script, over the same services
         app.MapThumbDoor();            // GET /api/files/thumb (decision 31)
+        app.MapTrashDoors();           // the JSON doors of the recycle bin (decision 47)
         app.MapLinkDoors();            // the JSON doors of the share links (decision 32)
         app.MapShareDoors();           // GET /s/{token}/file, the bytes of a share link for a stranger; the page /s/{token} is a Page
         return app;
@@ -93,6 +95,8 @@ public static class FilesHost
         services.AddSingleton<RootTickets>();
         services.AddSingleton<LinkEnder>();           // ends the share links of what is removed or replaced (decision 32)
         services.AddSingleton<PlaceAccess>();
+        services.AddSingleton<Files.Trash.TrashBin>();          // the recycle bin (decision 47)
+        services.AddHostedService<Files.Trash.TrashSweeper>();
         services.AddHostedService<Files.Thumbs.ThumbSweeper>();
         services.AddSingleton(sp => new Files.Thumbs.ThumbCache(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<ILogger<Files.Thumbs.ThumbCache>>(), sp.GetService<TimeProvider>()));       // the thumbnails by path (decision 31)
         services.TryAddSingleton<IHostFiles, NoHostFiles>();

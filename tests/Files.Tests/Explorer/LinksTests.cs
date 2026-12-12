@@ -169,6 +169,37 @@ public sealed class LinksTests
     }
 
     [Fact]
+    public async Task The_list_of_links_without_a_path_holds_all_of_my_live_links_and_only_mine()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.SharedFile("team.txt", "t");
+        h.MineFile(h.AdminId, "docs/a.txt", "a");
+        h.MineFile(h.MemberId, "b.txt", "b");
+        var (_, shared) = await LinkAsync(h, "shared", "/team.txt", 1);
+        var (_, mine) = await LinkAsync(h, "mine", "/docs/a.txt", 7);
+        var (_, theirs) = await LinkAsync(h, "mine", "/b.txt", 7, h.MemberId, h.Member);
+        // a link that ran out is not live and not listed
+        var (_, old) = await LinkAsync(h, "mine", "/docs/a.txt", 1);
+        await h.Kit.Data.ExecAsync("update files_links set expires_at = now() - interval '1 hour' where id = $1", CancellationToken.None, Guid.Parse(old));
+        var all = J(await h.GetAsync("/api/files/links"));
+        Assert.Equal(new[] { mine, shared }.Order().ToArray(), all.EnumerateArray().Select(e => e.GetProperty("id").GetString()!).Order().ToArray());
+        var row = all.EnumerateArray().First(e => e.GetProperty("id").GetString() == mine);
+        Assert.Equal("a.txt", row.GetProperty("name").GetString());
+        Assert.Equal("mine", row.GetProperty("place").GetString());
+        Assert.Equal("/docs/a.txt", row.GetProperty("path").GetString());
+        Assert.Equal(0, row.GetProperty("downloads").GetInt32());
+        Assert.True(row.TryGetProperty("expires", out _));
+        Assert.False(row.TryGetProperty("url", out _));
+        // one place only; the other person sees their own link and not mine
+        Assert.Equal([shared], J(await h.GetAsync("/api/files/links?place=shared")).EnumerateArray().Select(e => e.GetProperty("id").GetString()!).ToArray());
+        Assert.Equal([theirs], J(await h.GetAsync("/api/files/links", h.Member)).EnumerateArray().Select(e => e.GetProperty("id").GetString()!).ToArray());
+        // taking one back removes it from the list; a path without a place is not valid
+        Assert.Equal(HttpStatusCode.OK, (await Delete(h, "/api/files/links/" + mine)).Status);
+        Assert.Equal([shared], J(await h.GetAsync("/api/files/links")).EnumerateArray().Select(e => e.GetProperty("id").GetString()!).ToArray());
+        Assert.Equal(HttpStatusCode.BadRequest, (await h.GetAsync("/api/files/links?path=%2Fa.txt")).Status);
+    }
+
+    [Fact]
     public async Task A_file_has_twenty_live_links_at_most()
     {
         await using var h = await ExplorerHost.StartAsync();

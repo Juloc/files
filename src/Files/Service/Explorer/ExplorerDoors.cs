@@ -2,6 +2,7 @@ using System.Text.Json;
 using Base.Core;
 using Base.Service;
 using Base.Web;
+using Files.Trash;
 
 namespace Files.Explorer;
 
@@ -21,6 +22,7 @@ internal static class ExplorerDoors
     {
         app.MapGet(ExplorerPaths.Places, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadPlaces>(), default, ctx.RequestAborted), Places)));
         app.MapGet(ExplorerPaths.List, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ListFolder>(), new ListInput(Q(ctx, "place"), Q(ctx, "path")), ctx.RequestAborted), Folder)));
+        app.MapGet(ExplorerPaths.Search, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<SearchFiles>(), new SearchInput(Q(ctx, "place"), Q(ctx, "path"), Q(ctx, "q")), ctx.RequestAborted), Found)));
         app.MapGet(ExplorerPaths.Text, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadFileText>(), new FileInput(Q(ctx, "place"), Q(ctx, "path"), Q(ctx, "ticket")), ctx.RequestAborted),
             t => new { text = t.Text, truncated = t.Truncated, size = t.Size, path = t.Path })));
         app.MapGet(ExplorerPaths.Job, ctx => Get(ctx, (s, c) => Guid.TryParse(Q(ctx, "id"), out var id)
@@ -35,7 +37,7 @@ internal static class ExplorerDoors
 
         app.MapPost(ExplorerPaths.MakeFolder, ctx => Post<MakeFolderInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<MakeFolder>(), i, ctx.RequestAborted), path => new { path })));
         app.MapPost(ExplorerPaths.Rename, ctx => Post<RenameInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<RenameEntry>(), i, ctx.RequestAborted), path => new { path })));
-        app.MapPost(ExplorerPaths.Delete, ctx => Post<DeleteInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<DeleteEntries>(), i, ctx.RequestAborted), job => new { job })));
+        app.MapPost(ExplorerPaths.Delete, ctx => Post<DeleteInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<DeleteEntries>(), i, ctx.RequestAborted), started => new { job = started.Job, trash = started.Trash })));
         app.MapPost(ExplorerPaths.Copy, ctx => Post<CopyInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<CopyEntries>(), i, ctx.RequestAborted), job => new { job })));
         app.MapPost(ExplorerPaths.Save, ctx => Post<SaveTextInput>(ctx, TextBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<SaveText>(), i, ctx.RequestAborted), u => new { size = u.Bytes })));
         app.MapPost(ExplorerPaths.CancelJob, ctx => Post<JobId>(ctx, SmallBody, (s, c, i) => Guid.TryParse(i.Id, out var id)
@@ -78,6 +80,13 @@ internal static class ExplorerDoors
     {
         places = v.Places.Select(p => new { id = p.Id, name = FilePlaces.NameKey(p.Id) is { } key ? (string?)null : p.Name, key = FilePlaces.NameKey(p.Id), root = p.Root, local = FilePlaces.IsLocal(p.Id) }),
         write = v.Config.Write, maxMb = v.Config.MaxMb, previewMb = v.Config.PreviewMb,
+    };
+
+    /// <summary>The search door's answer: the entries as the list door gives them, but each <c>path</c> is the full path (the hits lie below the folder).</summary>
+    private static object Found(SearchView v) => new
+    {
+        place = v.Place.Id, path = v.Path, query = v.Query, truncated = v.Truncated,
+        results = v.Results.Select(e => new { name = e.Name, path = e.Path, kind = e.Kind.ToString().ToLowerInvariant(), openable = e.IsOpenable, size = e.Size, modified = e.Modified }),
     };
 
     private static object Folder(FolderView v) => new

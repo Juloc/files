@@ -326,6 +326,39 @@ public sealed partial class FileBrowser
         if (RemoveDirectory(e.Full) != 0) throw Errno("The folder could not be deleted.");
     }
 
+    /// <summary>
+    /// Moves an entry (a link as a link, never followed) OUT of the root to <paramref name="destination"/>, a path the app itself made outside every place (the recycle bin, decision 47). The source is resolved like every write; nothing is replaced
+    /// (<see cref="RemoteFileError.Exists"/>). A rename, so both must lie on one file system; another one is <see cref="RemoteFileError.Failed"/> and nothing moves.
+    /// </summary>
+    public void MoveOut(string? relative, string destination)
+    {
+        var e = Entry(relative, allowTemp: false) ?? throw Refused(relative);
+        if (Kind(e.Full) is null) throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
+        if (RenameNoReplace(e.Full, destination) != 0) throw Errno("The entry could not be moved.");
+    }
+
+    /// <summary>The other way: moves <paramref name="source"/> (a path the app made outside every place) to a free name INSIDE the root; the target's parent is resolved like every write, so nothing lands outside the root. Nothing is replaced.</summary>
+    public void MoveIn(string source, string? relative)
+    {
+        var t = Entry(relative, allowTemp: false) ?? throw Refused(relative);
+        if (Kind(source) is null) throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
+        if (RenameNoReplace(source, t.Full) != 0) throw Errno("The entry could not be moved.");
+    }
+
+    /// <summary>Makes the folder and every missing one above it (each step resolved like <see cref="MakeDirectory"/>); a folder that is there is fine, a file in the way is <see cref="RemoteFileError.Exists"/>.</summary>
+    public void MakeDirectories(string? relative)
+    {
+        var parts = Segments(relative);
+        if (parts is null) throw Refused(relative);
+        var current = "";
+        foreach (var part in parts)
+        {
+            current = JoinRel(current, part);
+            if (Resolve(current) is { } real) { if (Directory.Exists(real)) continue; throw new RemoteFileException(RemoteFileError.Exists, "This path exists."); }
+            MakeDirectory(current);
+        }
+    }
+
     /// <summary>Makes a folder; <see cref="RemoteFileError.Exists"/> when the name is taken.</summary>
     public void MakeDirectory(string? relative)
     {
@@ -353,6 +386,7 @@ public sealed partial class FileBrowser
         17 => new(RemoteFileError.Exists, "This path exists."),
         39 or 66 => new(RemoteFileError.NotEmpty, "The folder is not empty."),
         20 => new(RemoteFileError.NotADirectory, "This is not a folder."),
+        18 => new(RemoteFileError.OtherDevice, "The target is on another file system."),
         1 or 13 or 21 or 30 or 40 => new(RemoteFileError.Denied, "Not allowed."),
         _ => new(RemoteFileError.Failed, message),
     };

@@ -1,0 +1,122 @@
+using Base.Core;
+using Base.Service;
+using Files.Explorer;
+
+namespace Files.Trash;
+
+/// <summary>What the three services of the recycle bin share: the place must be one of the app's own, and the session of it is a <see cref="LocalFiles"/>.</summary>
+internal static class TrashPlaces
+{
+    public const int MaxIds = 500;
+
+    public static bool Bad(string? place) => !FilePlaces.IsLocal(place);
+
+    public static Error? IdsError(Guid[]? ids)
+    {
+        var v = new Validator();
+        if (ids is not { Length: > 0 and <= MaxIds }) v.Fail("ids", Validator.OutOfRange);
+        return v.Error;
+    }
+}
+
+/// <summary>
+/// The recycle bin of one local place (decision 47): My files shows the person's own items, Shared everybody's (anybody may write Shared). Newest first, at most 1000; each item says when the sweep removes it (30 days after the delete). A machine has no
+/// bin (<c>trash_place</c>). Counted with the listings (240 a minute).
+/// </summary>
+[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+public sealed class ListTrash(PlaceAccess access, TrashBin bin) : Service<TrashQuery, IReadOnlyList<TrashView>>
+{
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+
+    protected override async ValueTask<Result<IReadOnlyList<TrashView>>> Run(Call<TrashQuery> c)
+    {
+        if (!access.Within(c.UserId, "list", 240)) return FileErrors.Of("rate_limited");
+        if (TrashPlaces.Bad(c.In.Place)) return FileErrors.Of("trash_place");
+        var rows = await bin.ListAsync(c.UserId, c.In.Place!, c.Ct);
+        return rows.Select(r => new TrashView(r.Id, r.Name, r.Path, r.IsDir, r.Size, r.DeletedAt, r.DeletedAt + TrashBin.Keep)).ToList();
+    }
+}
+
+/// <summary>
+/// Brings items back from the bin to their old path (the "Undo" of a delete). A name that is taken now gets " (2)" before the extension; a folder that is gone is made again. Only the person's own "mine" items and the "shared" ones can be named: an id of another
+/// person's bin counts as not there. Items that cannot come back are counted in <c>Missing</c>, and when some came back and one failed the answer carries the code of the first failure in <c>Error</c> (what was restored is never hidden by it); when none can, the answer is the error of the first (<c>invalid_path</c> for a forged row, <c>trash_lost</c> when the bytes are gone, <c>not_found</c> for ids nobody has).
+/// A restore needs no new proof: it only gives back what the person had.
+/// </summary>
+[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+public sealed class RestoreTrash(PlaceAccess access, TrashBin bin) : Service<TrashIds, RestoreResult>
+{
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+
+    protected override Error? Validate(TrashIds i) => TrashPlaces.IdsError(i.Ids);
+
+    protected override async ValueTask<Result<RestoreResult>> Run(Call<TrashIds> c)
+    {
+        if (!access.Within(c.UserId, "write", 120)) return FileErrors.Of("rate_limited");
+        var rows = await bin.FindAsync(c.UserId, c.In.Ids!, c.Ct);
+        if (rows.Count == 0) return FileErrors.Of("not_found");
+        var done = new List<RestoredItem>();
+        Error? first = null;
+        foreach (var row in rows)
+        {
+            OpenedPlace opened;
+            try { opened = await access.OpenAsync(c.UserId, row.PlaceId, null, null, c.Ct); }
+            catch (Exception e) when (e is not OperationCanceledException) { first ??= FileErrors.Of(e); continue; }
+            await using var session = opened.Session;
+            var place = opened.Place;
+            if (await access.StartedAsync(c.UserId, place, "restore", row.Path, 1) is { } stopped) return stopped;
+            try
+            {
+                var path = await bin.RestoreAsync((LocalFiles)session, c.UserId, row, c.Ct);
+                await access.AuditAsync(c.UserId, place, "restore", path, "ok", null, 1);
+                done.Add(new RestoredItem(row.Id, row.PlaceId, path));
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                await access.AuditAsync(c.UserId, place, "restore", row.Path, "failed", FileErrors.Code(e));
+                first ??= FileErrors.Of(e);
+            }
+        }
+        if (done.Count == 0) return first ?? FileErrors.Of("not_found");
+        return new RestoreResult(done, c.In.Ids!.Distinct().Count() - done.Count, first?.Code);
+    }
+}
+
+/// <summary>
+/// Removes items from the bin for good: the ones named by id, or with <c>All</c> everything the person sees in one place ("empty the bin"). Nothing can bring them back, so it asks for the same fresh proof as a delete (AUTH-15, <see cref="Changes.Purpose"/>).
+/// The answer is the number removed. The history says so (a line <c>purge</c>, never a name list beyond the first).
+/// </summary>
+[NoTool("removing for good is the person's own step and asks for a proof")]
+public sealed class DeleteForever(PlaceAccess access, TrashBin bin) : Service<TrashPurge, int>
+{
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+
+    protected override Error? Validate(TrashPurge i)
+    {
+        if (i.All)
+        {
+            var v = new Validator();
+            if (TrashPlaces.Bad(i.Place)) v.Fail("place", Validator.NotValid);
+            return v.Error;
+        }
+        return TrashPlaces.IdsError(i.Ids);
+    }
+
+    protected override async ValueTask<Result<int>> Run(Call<TrashPurge> c)
+    {
+        if (!access.Within(c.UserId, "write", 120)) return FileErrors.Of("rate_limited");
+        var rows = c.In.All ? await bin.ListAsync(c.UserId, c.In.Place!, c.Ct) : await bin.FindAsync(c.UserId, c.In.Ids!, c.Ct);
+        if (rows.Count == 0) return c.In.All ? 0 : FileErrors.Of("not_found");
+        foreach (var group in rows.GroupBy(r => r.PlaceId))
+        {
+            var place = new FilePlace(group.Key, group.Key == FilePlaces.MineId ? PlaceAccess.MineName : PlaceAccess.SharedName);
+            if (await access.StartedAsync(c.UserId, place, "purge", group.First().Path, group.Count()) is { } stopped) return stopped;
+        }
+        var n = await bin.PurgeAsync(c.UserId, rows, c.Ct);
+        foreach (var group in rows.GroupBy(r => r.PlaceId))
+        {
+            var place = new FilePlace(group.Key, group.Key == FilePlaces.MineId ? PlaceAccess.MineName : PlaceAccess.SharedName);
+            await access.AuditAsync(c.UserId, place, "purge", group.First().Path, n == rows.Count ? "ok" : "failed", null, group.Count());
+        }
+        return n;
+    }
+}

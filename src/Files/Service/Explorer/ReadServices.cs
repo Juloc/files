@@ -96,7 +96,7 @@ public sealed class SearchFiles(PlaceAccess access) : Service<SearchInput, Searc
     protected override async ValueTask<Result<SearchView>> Run(Call<SearchInput> c)
     {
         if (!access.Within(c.UserId, "search", 30)) return FileErrors.Of("rate_limited");
-        if (!FilePlaces.IsLocal(c.In.Place)) return FileErrors.Of("invalid_request");
+        if (!FilePlaces.IsLocal(c.In.Place)) return FileErrors.Of("search_place");
         try
         {
             var opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct);

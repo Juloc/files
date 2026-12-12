@@ -65,6 +65,18 @@ public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = nul
 
     public async Task DeleteDirectoryAsync(string path, CancellationToken ct) { await EndLinks(path, ct); browser.DeleteDirectory(Relative(path)); }
 
+    /// <summary>Moves an entry into the recycle bin (decision 47): its links end first (as for every removal), then it is renamed to <paramref name="destination"/> outside the places. A folder goes with everything in it.</summary>
+    public async Task MoveToTrashAsync(string path, string destination, CancellationToken ct) { await EndLinks(path, ct); browser.MoveOut(Relative(path), destination); }
+
+    /// <summary>Brings an entry back from the recycle bin to a free path inside this place (the parents are made when they are gone).</summary>
+    public Task MoveFromTrashAsync(string source, string path, CancellationToken ct)
+    {
+        var slash = path.LastIndexOf('/');
+        if (slash > 0) browser.MakeDirectories(Relative(path[..slash]));
+        browser.MoveIn(source, Relative(path));
+        return Task.CompletedTask;
+    }
+
     public Task CreateDirectoryAsync(string path, CancellationToken ct) { browser.MakeDirectory(Relative(path)); return Task.CompletedTask; }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;

@@ -63,7 +63,10 @@ public sealed class CreateLink(PlaceAccess access, NpgsqlDataSource db, TimeProv
     }
 }
 
-/// <summary>The live links of one file of the person, newest first. The address is never in the list (only the hash of the token is stored); another person's file has no links for this person.</summary>
+/// <summary>
+/// The live links of the person, newest first: of one file when a path is given (as the link dialog asks), otherwise ALL of the person's links (or those of one place), each with its place, path, expiry and downloads: the list of "my links" (F11). The address is
+/// never in the list (only the hash of the token is stored); another person's file and links are never in it.
+/// </summary>
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
 public sealed class ListLinks(NpgsqlDataSource db, TimeProvider clock) : Service<LinkQuery, IReadOnlyList<LinkView>>
 {
@@ -72,13 +75,19 @@ public sealed class ListLinks(NpgsqlDataSource db, TimeProvider clock) : Service
     protected override Error? Validate(LinkQuery i)
     {
         var v = new Validator();
-        if (string.IsNullOrEmpty(i.Place) || i.Place.Length > 64) v.Fail("place", Validator.NotValid);
-        if (RemotePath.Normalize(i.Path, null) is not { } p || p == "/") v.Fail("path", Validator.NotValid);
+        if (i.Place is { Length: > 64 }) v.Fail("place", Validator.NotValid);
+        if (!string.IsNullOrEmpty(i.Path))
+        {
+            if (string.IsNullOrEmpty(i.Place)) v.Fail("place", Validator.NotValid);
+            if (RemotePath.Normalize(i.Path, null) is not { } p || p == "/") v.Fail("path", Validator.NotValid);
+        }
         return v.Error;
     }
 
     protected override async ValueTask<Result<IReadOnlyList<LinkView>>> Run(Call<LinkQuery> c) =>
-        await LinkStore.ListAsync(db, c.UserId, c.In.Place!, RemotePath.Normalize(c.In.Path, null)!, clock.GetUtcNow(), c.Ct);
+        string.IsNullOrEmpty(c.In.Path)
+            ? await LinkStore.ListAllAsync(db, c.UserId, string.IsNullOrEmpty(c.In.Place) ? null : c.In.Place, clock.GetUtcNow(), c.Ct)
+            : await LinkStore.ListAsync(db, c.UserId, c.In.Place!, RemotePath.Normalize(c.In.Path, null)!, clock.GetUtcNow(), c.Ct);
 }
 
 /// <summary>Takes a link of the person back: it stops opening at once, and the history says so (the file, never the token). Another person's link, and one that is not there, are the same <c>not_found</c>. Asks for the same proof as making one.</summary>

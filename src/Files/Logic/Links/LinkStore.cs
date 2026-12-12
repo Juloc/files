@@ -18,10 +18,17 @@ public static class LinkStore
 
     public static string UrlOf(string token) => "/s/" + token;
 
+    private static LinkView ReadView(Npgsql.NpgsqlDataReader r) => new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetFieldValue<DateTimeOffset>(3), r.GetFieldValue<DateTimeOffset>(4), r.GetInt32(5));
+
     /// <summary>The live links (not expired) of the person for one file, newest first.</summary>
     public static Task<List<LinkView>> ListAsync(NpgsqlDataSource db, Guid person, string place, string path, DateTimeOffset now, CancellationToken ct) =>
-        db.QueryAsync("select id, created_at, expires_at, downloads from files_links where user_id = $1 and place_id = $2 and path = $3 and expires_at > $4 order by created_at desc, id limit 100",
-            static r => new LinkView(r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1), r.GetFieldValue<DateTimeOffset>(2), r.GetInt32(3)), ct, person, place, path, now);
+        db.QueryAsync("select id, place_id, path, created_at, expires_at, downloads from files_links where user_id = $1 and place_id = $2 and path = $3 and expires_at > $4 order by created_at desc, id limit 100",
+            ReadView, ct, person, place, path, now);
+
+    /// <summary>All live links of the person (the list of "my links"), newest first, at most 500; <paramref name="place"/> narrows it to one place. Only the person's own: another person's links never appear.</summary>
+    public static Task<List<LinkView>> ListAllAsync(NpgsqlDataSource db, Guid person, string? place, DateTimeOffset now, CancellationToken ct) =>
+        db.QueryAsync("select id, place_id, path, created_at, expires_at, downloads from files_links where user_id = $1 and ($2::text is null or place_id = $2) and expires_at > $3 order by created_at desc, id limit 500",
+            ReadView, ct, person, place, now);
 
     /// <summary>Makes a link unless the file has <see cref="MaxPerFile"/> live ones already; false then. Also removes this person's links that ran out more than a week ago.</summary>
     public static async Task<bool> AddAsync(NpgsqlDataSource db, Guid person, string place, string path, Guid id, byte[] hash, long size, DateTimeOffset modified, DateTimeOffset now, DateTimeOffset expires, CancellationToken ct)

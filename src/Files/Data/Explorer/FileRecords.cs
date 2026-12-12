@@ -57,7 +57,8 @@ public sealed record MakeFolderInput(string? Place, string? Dir, string? Name);
 
 public sealed record RenameInput(string? Place, string? Path, string? Name, bool Overwrite);
 
-public sealed record DeleteInput(string? Place, string[]? Paths, bool Recursive);
+/// <summary><see cref="Permanent"/> deletes for good in an own place too (no bin): the client sends it after <c>trash_other_disk</c> and the person's yes; the step-up is the delete's.
+public sealed record DeleteInput(string? Place, string[]? Paths, bool Recursive, bool Permanent = false);
 
 public sealed record CopyInput(string? Place, string[]? Paths, string? TargetPlace, string? TargetDir, bool Move, bool Overwrite);
 
