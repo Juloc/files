@@ -82,8 +82,11 @@
     tabs: [], tab: 0, startData: null,
     expanded: new Set(), kids: new Map(),        // the tree: open nodes and the folders each has loaded
     cols: JSON.parse(pref('cols', '{"mod":160,"type":130,"size":96}')),
-    touch: matchMedia('(hover: none)').matches,
+    touch: false,        // set by every pointerdown from the input's own type, never from a media query
   };
+  // touch is decided per input, not by the media query: a browser may report (hover: none) while a mouse is used (user test F04)
+  const isTouchPointer = (type) => type === 'touch';
+  document.addEventListener('pointerdown', (ev) => { if (ev.pointerType) S.touch = isTouchPointer(ev.pointerType); }, true);
   const phone = () => matchMedia('(max-width: 720px)').matches;
   const placeName = (id) => { const p = S.places.find((x) => x.id === id); return p ? (p.key ? t(p.key) : p.name) : id; };
   const canWrite = () => S.writable && !atStart();

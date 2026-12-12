@@ -66,6 +66,15 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
+    public void Touch_is_decided_by_the_pointer_of_each_input_and_never_by_a_media_query()
+    {
+        var script = Source("FilesPage.js");
+        Assert.DoesNotContain("matchMedia('(hover: none)')", script);
+        Assert.Contains("const isTouchPointer = (type) => type === 'touch'", script);
+        Assert.Contains("addEventListener('pointerdown', (ev) => { if (ev.pointerType) S.touch = isTouchPointer(ev.pointerType); }", script);
+    }
+
+    [Fact]
     public void No_script_of_the_explorer_makes_markup_from_text()
     {
         foreach (var js in new[] { "FilesPage.js", "EditorPage.js", "ViewPage.js", "JobPage.js", "UploadPage.js" })
