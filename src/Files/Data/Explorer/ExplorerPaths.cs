@@ -9,7 +9,7 @@ public static class ExplorerPaths
 
     /// <summary>The JSON doors of the explorer's script (decision 16): they ask the same services as the pages.</summary>
     public const string Places = "/api/files/places", List = "/api/files/list", Text = "/api/files/text", Job = "/api/files/job", Pins = "/api/files/pins", Start = "/api/files/start",
-        MakeFolder = "/api/files/mkdir", Rename = "/api/files/rename", Delete = "/api/files/delete", Copy = "/api/files/copy", Save = "/api/files/save", CancelJob = "/api/files/job-cancel", Pin = "/api/files/pin", Opened = "/api/files/opened";
+        MakeFolder = "/api/files/mkdir", Rename = "/api/files/rename", Delete = "/api/files/delete", Copy = "/api/files/copy", Save = "/api/files/save", CancelJob = "/api/files/job-cancel", Pin = "/api/files/pin", Opened = "/api/files/opened", Search = "/api/files/search";
 
     /// <summary>The thumbnail of a picture and the share links of a file (decisions 31, 32): JSON doors of the script over the same session. A link is taken back by <c>DELETE /api/files/links/{id}</c>.</summary>
     public const string Thumb = "/api/files/thumb", Links = "/api/files/links", LinkOne = "/api/files/links/{id}";
@@ -26,6 +26,7 @@ public static class ExplorerPaths
         new("GET", Preview, DoorProof.Session),
         new("POST", Upload, DoorProof.Session),
         new("GET", Places, DoorProof.Session),
+        new("GET", Search, DoorProof.Session),
         new("GET", List, DoorProof.Session),
         new("GET", Text, DoorProof.Session),
         new("GET", Job, DoorProof.Session),

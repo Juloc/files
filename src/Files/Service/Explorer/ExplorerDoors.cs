@@ -21,6 +21,7 @@ internal static class ExplorerDoors
     {
         app.MapGet(ExplorerPaths.Places, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadPlaces>(), default, ctx.RequestAborted), Places)));
         app.MapGet(ExplorerPaths.List, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ListFolder>(), new ListInput(Q(ctx, "place"), Q(ctx, "path")), ctx.RequestAborted), Folder)));
+        app.MapGet(ExplorerPaths.Search, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<SearchFiles>(), new SearchInput(Q(ctx, "place"), Q(ctx, "path"), Q(ctx, "q")), ctx.RequestAborted), Found)));
         app.MapGet(ExplorerPaths.Text, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadFileText>(), new FileInput(Q(ctx, "place"), Q(ctx, "path"), Q(ctx, "ticket")), ctx.RequestAborted),
             t => new { text = t.Text, truncated = t.Truncated, size = t.Size, path = t.Path })));
         app.MapGet(ExplorerPaths.Job, ctx => Get(ctx, (s, c) => Guid.TryParse(Q(ctx, "id"), out var id)
@@ -78,6 +79,13 @@ internal static class ExplorerDoors
     {
         places = v.Places.Select(p => new { id = p.Id, name = FilePlaces.NameKey(p.Id) is { } key ? (string?)null : p.Name, key = FilePlaces.NameKey(p.Id), root = p.Root, local = FilePlaces.IsLocal(p.Id) }),
         write = v.Config.Write, maxMb = v.Config.MaxMb, previewMb = v.Config.PreviewMb,
+    };
+
+    /// <summary>The search door's answer: the entries as the list door gives them, but each <c>path</c> is the full path (the hits lie below the folder).</summary>
+    private static object Found(SearchView v) => new
+    {
+        place = v.Place.Id, path = v.Path, query = v.Query, truncated = v.Truncated,
+        results = v.Results.Select(e => new { name = e.Name, path = e.Path, kind = e.Kind.ToString().ToLowerInvariant(), openable = e.IsOpenable, size = e.Size, modified = e.Modified }),
     };
 
     private static object Folder(FolderView v) => new

@@ -34,6 +34,36 @@ public sealed class ExplorerDoorsTests
     }
 
     [Fact]
+    public async Task The_search_door_finds_below_a_folder_with_full_paths_for_the_caller_only_and_a_machine_has_no_search()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "many/notiz-120.txt", "x");
+        h.MineFile(h.AdminId, "many/deep/notiz-121.txt", "x");
+        h.MineFile(h.AdminId, "other.txt", "x");
+        h.MineFile(h.MemberId, "notiz-999.txt", "x");
+        h.HostFile("host1", "notiz-1.txt", "x");
+        var a = await h.GetAsync("/api/files/search?place=mine&path=%2F&q=NOTIZ-12", h.Admin);
+        Assert.Equal(HttpStatusCode.OK, a.Status);
+        var json = J(a);
+        Assert.Equal("mine", json.GetProperty("place").GetString());
+        Assert.Equal("/", json.GetProperty("path").GetString());
+        Assert.Equal("NOTIZ-12", json.GetProperty("query").GetString());
+        Assert.False(json.GetProperty("truncated").GetBoolean());
+        var results = json.GetProperty("results").EnumerateArray().ToList();
+        Assert.Equal(["/many/deep/notiz-121.txt", "/many/notiz-120.txt"], results.Select(e => e.GetProperty("path").GetString()!).Order().ToArray());
+        Assert.All(results, e => { Assert.Equal("file", e.GetProperty("kind").GetString()); Assert.True(e.TryGetProperty("name", out _)); Assert.True(e.TryGetProperty("size", out _)); Assert.True(e.TryGetProperty("modified", out _)); });
+        // the other person finds only their own folder's files
+        var b = J(await h.GetAsync("/api/files/search?place=mine&path=%2F&q=notiz", h.Member));
+        Assert.Equal(["/notiz-999.txt"], b.GetProperty("results").EnumerateArray().Select(e => e.GetProperty("path").GetString()!).ToArray());
+        // a stranger, an empty text and a place without search
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.AnonymousGetAsync("/api/files/search?place=mine&path=%2F&q=a")).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await h.GetAsync("/api/files/search?place=mine&path=%2F&q=", h.Admin)).Status);
+        var machine = await h.GetAsync("/api/files/search?place=host1&path=%2F&q=notiz", h.Admin);
+        Assert.Equal(HttpStatusCode.BadRequest, machine.Status);
+        Assert.Equal("files.search_place", J(machine).GetProperty("error").GetString());
+    }
+
+    [Fact]
     public async Task The_doors_refuse_a_stranger_a_post_without_the_header_and_a_change_without_a_proof()
     {
         await using var h = await ExplorerHost.StartAsync();
