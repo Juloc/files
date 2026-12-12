@@ -30,8 +30,14 @@
 .fx .fx-tab-add { flex: none; }
 
 /* the command bar */
-.fx-cmd { display: flex; align-items: center; gap: var(--s1); flex: none; min-height: 52px; padding: 0 var(--s2); background: var(--surface); border-radius: var(--r-l); box-shadow: var(--shadow-card); overflow-x: auto; }
+.fx-cmd { display: flex; align-items: center; gap: var(--s1); flex: none; min-height: 52px; padding: 0 var(--s2); background: var(--surface); border-radius: var(--r-l); box-shadow: var(--shadow-card); }
 .fx-cmd .btn { flex: none; }
+/* a narrow bar drops the words and keeps the icons (the words stay for screen readers and as titles); it never scrolls sideways */
+.fx-cmd { container: fxcmd / inline-size; overflow: hidden; }
+@container fxcmd (max-width: 960px) {
+  .fx-cmd .btn > span:not(.fx-caret) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .fx-cmd .btn:not(.icon-only) { padding: 0 var(--s2); }
+}
 .fx-cmd-sep { flex: none; width: var(--s2); }
 
 /* the address row: back, forward, up; the path with refresh; the search */
@@ -257,6 +263,12 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-tabsheet-row.on { background: var(--accent-soft); }
 .fx-tabsheet-go { flex: 1; display: flex; align-items: center; gap: var(--s3); height: 44px; padding: 0 var(--s3); border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; }
 .fx-tabsheet-go .icon { width: 18px; height: 18px; }
+
+/* a tablet or a small window: the details open over the list, never beside it, so the list always keeps its width */
+@media (max-width: 1100px) and (min-width: 721px) {
+  .fx-body { position: relative; }
+  .fx-details { position: absolute; top: 0; right: 0; bottom: 0; z-index: 5; width: min(320px, 100%); box-shadow: var(--shadow-float); }
+}
 
 /* a phone (E3, E4): the top bar with the place, the path and the tabs chip, the list, and the actions of a selection in the pill at the bottom */
 @media (max-width: 720px) {

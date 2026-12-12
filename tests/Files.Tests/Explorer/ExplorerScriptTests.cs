@@ -157,6 +157,18 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
+    public void Below_1100_px_the_details_open_over_the_list_and_the_command_bar_drops_words_instead_of_scrolling()
+    {
+        var css = Source("FilesPage.css");
+        Assert.Contains("@media (max-width: 1100px) and (min-width: 721px)", css);
+        Assert.Contains(".fx-details { position: absolute;", css);
+        Assert.Contains("@container fxcmd (max-width: 960px)", css);
+        Assert.DoesNotContain("overflow-x: auto; }\n.fx-cmd .btn", css);
+        // a button without its word keeps its name for screen readers and as a title
+        Assert.Contains("title: label, 'aria-label': label, onclick }, icon(ic), el('span', { text: label }), after)", Source("FilesPage.js"));
+    }
+
+    [Fact]
     public void No_script_of_the_explorer_makes_markup_from_text()
     {
         foreach (var js in new[] { "FilesPage.js", "EditorPage.js", "ViewPage.js", "JobPage.js", "UploadPage.js" })

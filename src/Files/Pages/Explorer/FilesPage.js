@@ -133,7 +133,7 @@
   const filterIn = el('input', { type: 'search', class: 'fx-filter', 'aria-label': t('files.fx.filter'), autocomplete: 'off',
     oninput: () => { pFilter.value = filterIn.value; onFilter(filterIn.value); } });
   const fileIn = el('input', { type: 'file', multiple: true, hidden: true, onchange: () => { upload([...fileIn.files]); fileIn.value = ''; } });
-  const tbtn = (ic, label, onclick, cls = '', after = null) => el('button', { type: 'button', class: `btn ${cls}`.trim(), onclick }, icon(ic), el('span', { text: label }), after);
+  const tbtn = (ic, label, onclick, cls = '', after = null) => el('button', { type: 'button', class: `btn ${cls}`.trim(), title: label, 'aria-label': label, onclick }, icon(ic), el('span', { text: label }), after);
   const menuAt = (ev, items) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(items, r.left, r.bottom + 4, ev.currentTarget); };
 
   const bBack = btn('left', t('files.fx.back'), () => navBack());
