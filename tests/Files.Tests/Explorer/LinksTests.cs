@@ -193,7 +193,7 @@ public sealed class LinksTests
         var page = await Anon(h, "/s/" + text.Token, html: true);
         Assert.Equal(HttpStatusCode.OK, page.Status);
         Assert.Contains("notes.txt", page.Body);
-        Assert.Matches("<dd>5\\sB</dd>", page.Body);          // the unit may be set off by a no-break space
+        Assert.Matches("5\\sB · ", page.Body);          // one quiet line "size · works until"; the unit may be set off by a no-break space
         Assert.Contains($"/s/{text.Token}/file", page.Body);
         Assert.Contains("Download", page.Body);
         Assert.DoesNotContain("<img", page.Body.Replace("<img class=\"icon", ""));            // no picture of a text (the icon sprite is a <svg>)

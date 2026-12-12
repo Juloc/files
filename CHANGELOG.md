@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+## 0.1.0-dev.2 (2026-12-12, dev release)
+
 - **A calm explorer on the phone:** one bar (back, folder name, search, menu; the bell, settings and account are at the end of the menu), no second title, path row or "1 tab" chip, and selection circles only after a long press. Pictures show thumbnails (list and tiles), PDF, archives, text, Word, Excel, video and audio files a coloured badge. A + button (upload, new folder, new file). **Share** a file with your phone's share sheet, or make a link for others (1, 7 or 30 days). The start page has no counts or hint texts, and empty sections are not shown.
 - **The viewer is calm on a phone** (decision 30): one bar with back, the file name, Share and a menu (download, open in a tab, notifications, settings, account); swipe left or right to go to the next or previous file of the folder; the picture fits the window on every width and the page no longer scrolls; **Share** sends the file to your phone's share sheet, or makes a link that works for 1, 7 or 30 days.
 - Added (server, no screen yet): picture thumbnails by path (`/api/files/thumb`, cached on disk) and share links for one file that work without an account until they run out (1, 7 or 30 days; `/api/files/links`, the page `/s/<token>`; decisions 29 and 30). A link belongs to that file as it was: when the file is deleted, renamed, moved away, replaced or edited, the link stops working.
