@@ -729,8 +729,8 @@
     if (pill.hidden) return;
     const b = (ic, label, run, cls = '') => el('button', { type: 'button', class: `fx-pillbtn ${cls}`.trim(), onclick: run, disabled: false }, icon(ic), el('span', { text: label }));
     const w = canWrite();
-    pill.replaceChildren(el('span', { class: 'fx-pill-n' }, el('strong', { text: String(n) }), el('span', { text: t('files.fx.n_selected', '').trim() })),
-      b('copy', t('files.fx.copy'), () => clipSet('copy')),
+    // the count stands once, in the top bar; the pill holds the actions only
+    pill.replaceChildren(b('copy', t('files.fx.copy'), () => clipSet('copy')),
       ...(w ? [b('scissors', t('files.fx.cut'), () => clipSet('cut')), b('trash', t('files.fx.delete'), () => remove(sel), 'danger')] : []),
       b('more', t('files.fx.more'), (ev) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(entryItems(), r.left, r.top - 8, ev.currentTarget, true); }));
   }

@@ -129,6 +129,13 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
+    public void A_selection_on_a_phone_shows_its_count_once_and_hides_the_plus()
+    {
+        Assert.DoesNotContain("fx-pill-n", Source("FilesPage.js"));
+        Assert.Contains(".fx-picking .fx-fab { display: none; }", Source("FilesPage.css"));
+    }
+
+    [Fact]
     public void No_script_of_the_explorer_makes_markup_from_text()
     {
         foreach (var js in new[] { "FilesPage.js", "EditorPage.js", "ViewPage.js", "JobPage.js", "UploadPage.js" })

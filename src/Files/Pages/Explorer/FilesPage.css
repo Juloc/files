@@ -323,7 +323,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .fx-fab { position: fixed; z-index: 20; right: 20px; bottom: calc(24px + env(safe-area-inset-bottom)); display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 18px; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-float); cursor: pointer; }
   .fx-fab .icon { width: 24px; height: 24px; }
   .fx-fab[hidden] { display: none; }
-  .fx-picking .fx-fab { bottom: calc(var(--s4) + 84px + env(safe-area-inset-bottom)); }
+  .fx-picking .fx-fab { display: none; }      /* the + hides while a selection is open (the pill has its place) */
   .fx-dialog.fx-sheet { width: 100%; max-width: none; margin: auto 0 0; padding: var(--s3) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; }
 }
 
