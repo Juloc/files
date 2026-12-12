@@ -4,6 +4,14 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- **Nothing is lost by a slip** (user test of 12 December): deleting in My files or Shared asks nothing; the items go to a **recycle bin** at once and "Undo" (or Ctrl+Z) brings them back. The bin is a view of its own (restore, delete for good, empty it) and is emptied after 30 days. A machine keeps the question, because it has no bin.
+- **Search finds files in every folder below**, and shows where each hit lives.
+- **"Shared links"** lists all your live links, with copy and end.
+- **The phone:** cut and paste across folders with a bar at the bottom, one "More" menu for what you selected, one ⋮ in the bar (the app's sort and view sit behind the sort icon), and the photo viewer has a black stage with Share, Info, Rename and Delete at the bottom. Deleting in the viewer goes to the next picture.
+- **The wide screen:** one click selects and a double click opens, Back and Forward go folder by folder, the page fits the window, the details pane opens only when you ask for it below 1100 px, and there is one Share and one place to switch list and tiles.
+- A file the viewer cannot show is downloaded instead of opening an empty page. Very large pictures show a badge instead of a broken tile.
+- Base 2.0.0-dev.70 (calm phone bar, phone shell).
+
 ## 0.1.0-dev.3 (2026-12-12, dev release)
 
 - The store installs Files with its own database password, one volume and a read-only root (decision 33).
