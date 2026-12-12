@@ -236,7 +236,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-dlg-actions { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s4); }
 .fx-segs { display: flex; gap: var(--s1); }
 .fx-seg { flex: 1; min-height: 36px; padding: 0 var(--s2); border: 1px solid var(--surface-2); border-radius: var(--r-s); background: transparent; color: var(--text); font: inherit; font-size: var(--text-s); cursor: pointer; }
-.fx-seg[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: transparent; }
+.fx-seg[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
 .fx-linkrow { display: flex; gap: var(--s2); margin-bottom: var(--s2); }
 .fx-link { flex: 1; min-width: 0; }
 .fx-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--s2) var(--s4); margin: 0; font-size: var(--text-s); }

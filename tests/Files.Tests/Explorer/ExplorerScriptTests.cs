@@ -143,6 +143,12 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
+    public void The_picked_duration_of_the_link_dialog_is_accent_filled()
+    {
+        Assert.Contains(".fx-seg[aria-pressed=\"true\"] { background: var(--accent); color: var(--on-accent);", Source("FilesPage.css"));
+    }
+
+    [Fact]
     public void No_script_of_the_explorer_makes_markup_from_text()
     {
         foreach (var js in new[] { "FilesPage.js", "EditorPage.js", "ViewPage.js", "JobPage.js", "UploadPage.js" })
