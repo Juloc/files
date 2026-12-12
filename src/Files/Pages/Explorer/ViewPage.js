@@ -1,5 +1,5 @@
 // ViewPage.js: the viewer with script (decision 16). An image gets zoom, fit, 1:1, drag to move and the previous and next image of the folder (also by a swipe, decision 30); video and sound play in the browser's own player.
-// On a phone the bar is the app's top bar: back, name, share, a menu (a stopgap until the base offers it); sharing hands the file to the phone's share sheet, or makes a link (decision 30).
+// On a phone the bar is the app's top bar: back, name, share, download and open in a tab (stopgap until the base lets a page add to its ⋮); sharing hands the file to the phone's share sheet, or makes a link (decision 30).
 // A PDF (pdf.js: pages on canvases, zoom, page by page), a Word file (docx-preview, cleaned, shown in the page) and a spreadsheet or csv (read-excel-file, a table per sheet) are drawn by libraries of someone else (decision 23, base
 // decision 420): copied into Vendor/, loaded here only when such a file is opened, nothing from another server. Every file comes from the preview door, which sends only the fixed types with a strict policy. Module (CODE-06); no markup from text (SEC-05).
 import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, fmtCell, dropTag, keepAttr, cleanCss, cssLengthPx } from './ViewOffice.js';
@@ -67,10 +67,11 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
 
   // the phone's bar lives in the app's top bar (the page's slot); the wide toolbar above is hidden there and this one on a wide screen (ViewPage.css)
   const pTitle = el('span', { class: 'vw-ptitle' });
-  const pDot = el('span', { class: 'vw-dot', hidden: true });
-  const pMore = el('button', { type: 'button', class: 'btn ghost icon-only vw-more', title: t('files.vw.more'), 'aria-label': t('files.vw.more'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => toggleMenu() }, icon('more'), pDot);
+  // Stopgap (C-14): base will let a page add its items as the first group of the bar's one ⋮ after dev.71; switch then. Meanwhile base's bar owns the only ⋮ (decision 59); Download and Open in a tab are two icon buttons here.
+  const pDown = el('a', { class: 'btn ghost icon-only', title: t('files.vw.download'), 'aria-label': t('files.vw.download') }, icon('download'));
+  const pTab = el('a', { class: 'btn ghost icon-only', target: '_blank', rel: 'noopener', title: t('files.vw.open_tab'), 'aria-label': t('files.vw.open_tab') }, icon('external'));
   const pBar = el('div', { class: 'vw-pbar' },
-    el('a', { class: 'btn ghost icon-only', href: back, title: t('files.vw.back'), 'aria-label': t('files.vw.back') }, icon('left')), pTitle, pMore);
+    el('a', { class: 'btn ghost icon-only', href: back, title: t('files.vw.back'), 'aria-label': t('files.vw.back') }, icon('left')), pTitle, pDown, pTab);
   const slot = document.getElementById('vw-slot');
   if (slot) slot.append(pBar);
 
@@ -397,7 +398,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     img = null;
     title.textContent = name; pTitle.textContent = name;
     document.title = name;
-    bDownload.href = download; bTab.href = src;
+    bDownload.href = pDown.href = download; bTab.href = pTab.href = src;
     const g = group(name);
     zoomTools.hidden = g === 'media' || g === '' || ['xlsx', 'csv'].includes(extOf(name));
     bActual.hidden = g !== 'image';
@@ -475,7 +476,6 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   }
   const closeBtn = (dlg) => el('button', { type: 'button', class: 'btn ghost', text: t('files.vw.close'), onclick: () => dlg.close() });
   function infoDialog() {
-    closeMenu();
     const f = facts.get(path);
     const where = [hasBin ? t('files.vw.place_' + place) : place, ...parent(path).split('/').filter(Boolean)].join(' › ');
     const rows = [[t('files.vw.f_name'), name], [t('files.vw.f_type'), extOf(name).toUpperCase()], [t('files.vw.f_size'), f ? (f.size < 1024 ? fmtBytes(f.size) : `${fmtBytes(f.size)} (${f.size.toLocaleString(lang)} B)`) : ''],
@@ -490,7 +490,6 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     setPath(to);
   }
   function renameDialog() {
-    closeMenu();
     const input = el('input', { class: 'input', type: 'text', value: name, 'aria-label': t('files.vw.f_name'), autocomplete: 'off', spellcheck: 'false', maxlength: '255' });
     const msg = el('p', { class: 'vw-dlg-error', role: 'alert', hidden: true });
     const form = el('form', { method: 'dialog' }, el('label', { class: 'vw-dlg-label', text: t('files.vw.f_name') }, input), msg);
@@ -509,7 +508,6 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   const delDoor = (permanent) => api('/api/files/delete', permanent ? { place, paths: [path], recursive: false, permanent: true } : { place, paths: [path], recursive: false });
   /** Delete: into the recycle bin at once (a machine asks first), the viewer goes on to the next file, and the note offers "Undo" for exactly this item; the last file goes back to the folder, which shows the note. */
   async function remove() {
-    closeMenu();
     if (!hasBin && !await confirmAsk(t('files.vw.delete_ask', name))) return;
     const idx = index(), was = path;
     let d;
@@ -554,7 +552,6 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   let sharing = false;
   /** One entry "Share" (decision 57): where the device can share files it offers the file itself or a link; elsewhere the link dialog opens at once. */
   function share() {
-    closeMenu();
     if (sharing) return;
     if (!canShareFiles()) { linkDialog(); return; }
     modal(t('files.vw.share'), el('div', { class: 'vw-pick' },
@@ -614,37 +611,9 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     if (auto) make();
   }
 
-  // ---------- the phone's menu (the three dots): the file's own steps, then what the app's top bar hides on a phone ----------
-  let menu = null;
-  const bar0 = (sel) => document.querySelector(`.shell-head ${sel}`);
-  const hasUnread = () => !!bar0('.head-bell .bell-count');
-  function paintDot() { pDot.hidden = !hasUnread(); }
-  function closeMenu() { if (!menu) return; menu.remove(); menu = null; pMore.setAttribute('aria-expanded', 'false'); document.removeEventListener('pointerdown', outside, true); }
-  function outside(ev) { if (menu && !menu.contains(ev.target) && !pMore.contains(ev.target)) closeMenu(); }
-  function toggleMenu() {
-    if (menu) { closeMenu(); return; }
-    const row = (kids, attrs) => el('a', { class: 'vw-mi', role: 'menuitem', ...attrs }, ...kids);
-    const fromBar = (sel) => { const a = bar0(sel); if (!a || !a.getAttribute('href')) return null; const svg = a.querySelector('svg.icon'); return { href: a.getAttribute('href'), label: a.getAttribute('aria-label') || a.getAttribute('title') || '', svg: svg ? svg.cloneNode(true) : icon('user') }; };
-    const own = [
-      row([icon('download'), el('span', { text: t('files.vw.download') })], { href: download, download: name }),
-      row([icon('external'), el('span', { text: t('files.vw.open_tab') })], { href: src, target: '_blank', rel: 'noopener' })];
-    const app = [fromBar('.head-bell'), fromBar('.top-gear.phone-only') || fromBar('.top-gear'), fromBar('.person-button')].filter(Boolean)
-      .map((x, i) => row([x.svg, el('span', { text: x.label }), i === 0 && hasUnread() ? el('span', { class: 'vw-dot vw-dot-in' }) : null], { href: x.href }));
-    menu = el('div', { class: 'vw-menu', role: 'menu' }, own, app.length ? el('div', { class: 'vw-sep', role: 'separator' }) : null, app);
-    const r = pMore.getBoundingClientRect();
-    menu.style.top = `${Math.round(r.bottom + 4)}px`;
-    root.append(menu);
-    pMore.setAttribute('aria-expanded', 'true');
-    document.addEventListener('pointerdown', outside, true);
-    menu.querySelector('a')?.focus({ preventScroll: true });
-    menu.addEventListener('click', () => setTimeout(closeMenu, 0));
-  }
-  paintDot();
-  addEventListener('resize', closeMenu);
 
   document.addEventListener('keydown', (ev) => {
     if (ev.ctrlKey || ev.metaKey || ev.altKey || document.querySelector('dialog[open]')) return;
-    if (ev.key === 'Escape' && menu) { closeMenu(); pMore.focus(); return; }
     if (ev.key === 'ArrowLeft') go(-1);
     else if (ev.key === 'ArrowRight') go(1);
     else if (ev.key === '+' || ev.key === '=') zoomBy(1.25);

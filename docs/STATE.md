@@ -2,6 +2,7 @@
 
 ## Done
 
+- **One ⋮ on a phone** (decision 59, branch `files-base70`): Files' options sit behind the sort icon, the viewer has two icon buttons; stopgap until base dev.71.
 - **Round 2 follow-up fixes (six faults from the look at round 2)**, branch `files-ut-round2`:
   - Recent files: the start service drops own-place files that are gone (Lstat, at most 20 rows); a recent row without a thumbnail shows the type badge.
   - Context menu of a file no longer lists New file, New folder, Upload (empty space and the New button only).
