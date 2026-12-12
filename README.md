@@ -1,16 +1,20 @@
 # Files
 
-Files is a small self-hosted file explorer: browse, search, upload, download and preview your files in the browser, on your phone or at your desk. It runs on your own server, and your machines will join it later.
+Files is a small self-hosted file explorer: browse, search, upload, share and preview your files in the browser, on your phone or at your desk.
+
+![Files on a wide screen: folder tree, photos as tiles](docs/screens/explorer-wide.jpg)
 
 ## What it does
 
-- **Browse like a desktop.** A folder tree on the left (pin the folders you use), clickable path, a table you can sort and resize or tiles, hidden files on request, a filter for the folder, and a right-click menu. Select with the mouse or the keys (Ctrl and Shift, Ctrl+A), rename with F2, delete with Delete, copy and paste with Ctrl+C and Ctrl+V, and drag files onto a folder to move them. On a phone the list has two lines per file and a bar at the bottom for what you selected.
-- **Look at things and edit text.** Images open in a viewer (zoom, fit, 1:1, previous and next). PDFs, Word files (.docx), spreadsheets (.xlsx, .csv) open in the viewer too (PDF with zoom and page by page, sheets with a tab each); videos and sounds play in your browser. Text files open in an editor with find and replace, undo, line wrapping and a check for JSON. Word and Excel files can be downloaded (a viewer is planned).
-- **Upload and tidy up.** Upload files of any size (drop them on the folder, with progress), make folders, rename, copy, move and delete. Every change asks you to confirm that it is you. In **My files** and **Shared** you can change things at once; on a machine, changes are off until an administrator switches on "Write files".
-- **Long jobs run in the background.** Copying or moving many files shows its progress on a page of its own, and you can cancel it.
-- **A history of your own.** Every change you made and every file you read from a machine as administrator is listed, so you can see what happened.
-- **Private by design.** People sign in with a password and an authenticator app; nobody sees another person's history; no file leaves the folder it is shown in.
-- **Use it like an app.** Install it on the home screen of your phone; it follows your light or dark setting and speaks German and English.
+- **Feels like the explorer you know.** A folder tree with favourites, a clickable path, a list you can sort or tiles with previews, a right-click menu, and the usual keys (Ctrl and Shift to select, F2 to rename, Delete, Ctrl+C, Ctrl+V, Ctrl+Z). Drag files onto a folder to move them.
+- **Made for the phone too.** Two lines per file, a bar at the bottom for what you selected, cut and paste across folders, and a round "+" for new files, folders and uploads.
+- **Nothing is lost by a slip.** Deleting asks nothing: the files go to the recycle bin at once, and "Undo" brings them back. The bin keeps them for 30 days.
+- **Look at your files.** Photos open in a full-screen viewer (zoom, swipe to the next one). PDFs, Word files and spreadsheets open in the viewer too; videos and sounds play in the browser; text files open in an editor. Anything else downloads.
+- **Find things fast.** The search looks through the folder and every folder below it and shows where each hit lives.
+- **Share with a link.** Make a link for a file that works for 1, 7 or 30 days, and see and end all your links in one place.
+- **Private by design.** People sign in with a password and an authenticator app. Everybody has their own "My files" that nobody else sees, plus one "Shared" folder for everyone.
+
+![Files on a phone: the photo viewer in dark mode](docs/screens/phone-viewer-dark.jpg)
 
 ## Install
 
@@ -35,7 +39,7 @@ For anything but this machine, put a reverse proxy with HTTPS in front and set i
 
 **Update:** get the new version of the repository and run `docker compose up -d --build` again; the database is brought up to date at the start.
 
-**Backup:** everything worth keeping is in two volumes, `db` (the database and the history) and `data` (the server's key file and the shared folder). Back up both.
+**Backup:** everything worth keeping is in two volumes, `db` (the database and the history) and `data` (the server's key file, everybody's files, the shared folder and the recycle bin). Back up both.
 
 ## More
 
