@@ -15,8 +15,8 @@ public sealed record TrashPurge(string? Place, Guid[]? Ids, bool All);
 /// <summary>An item as the list shows it: <see cref="Purge"/> is the day the sweep removes it.</summary>
 public sealed record TrashView(Guid Id, string Name, string Path, bool IsDir, long Size, DateTimeOffset Deleted, DateTimeOffset Purge);
 
-/// <summary>What a restore did: where each item went (a taken name got " (2)") and how many ids were not in the person's bin (already restored, removed or never theirs).</summary>
-public sealed record RestoreResult(IReadOnlyList<RestoredItem> Restored, int Missing);
+/// <summary>What a restore did: where each item went (a taken name got " (2)") and how many ids were not in the person's bin or could not come back, and the code of the first failure when one item failed after others came back.</summary>
+public sealed record RestoreResult(IReadOnlyList<RestoredItem> Restored, int Missing, string? Error = null);
 
 public sealed record RestoredItem(Guid Id, string Place, string Path);
 

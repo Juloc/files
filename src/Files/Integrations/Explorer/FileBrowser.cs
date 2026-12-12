@@ -386,6 +386,7 @@ public sealed partial class FileBrowser
         17 => new(RemoteFileError.Exists, "This path exists."),
         39 or 66 => new(RemoteFileError.NotEmpty, "The folder is not empty."),
         20 => new(RemoteFileError.NotADirectory, "This is not a folder."),
+        18 => new(RemoteFileError.OtherDevice, "The target is on another file system."),
         1 or 13 or 21 or 30 or 40 => new(RemoteFileError.Denied, "Not allowed."),
         _ => new(RemoteFileError.Failed, message),
     };

@@ -39,7 +39,7 @@ public sealed class ListTrash(PlaceAccess access, TrashBin bin) : Service<TrashQ
 
 /// <summary>
 /// Brings items back from the bin to their old path (the "Undo" of a delete). A name that is taken now gets " (2)" before the extension; a folder that is gone is made again. Only the person's own "mine" items and the "shared" ones can be named: an id of another
-/// person's bin counts as not there. Items that cannot come back are counted in <c>Missing</c>; when none can, the answer is the error of the first (<c>invalid_path</c> for a forged row, <c>trash_lost</c> when the bytes are gone, <c>not_found</c> for ids nobody has).
+/// person's bin counts as not there. Items that cannot come back are counted in <c>Missing</c>, and when some came back and one failed the answer carries the code of the first failure in <c>Error</c> (what was restored is never hidden by it); when none can, the answer is the error of the first (<c>invalid_path</c> for a forged row, <c>trash_lost</c> when the bytes are gone, <c>not_found</c> for ids nobody has).
 /// A restore needs no new proof: it only gives back what the person had.
 /// </summary>
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
@@ -66,7 +66,7 @@ public sealed class RestoreTrash(PlaceAccess access, TrashBin bin) : Service<Tra
             if (await access.StartedAsync(c.UserId, place, "restore", row.Path, 1) is { } stopped) return stopped;
             try
             {
-                var path = await bin.RestoreAsync((LocalFiles)session, row, c.Ct);
+                var path = await bin.RestoreAsync((LocalFiles)session, c.UserId, row, c.Ct);
                 await access.AuditAsync(c.UserId, place, "restore", path, "ok", null, 1);
                 done.Add(new RestoredItem(row.Id, row.PlaceId, path));
             }
@@ -77,7 +77,7 @@ public sealed class RestoreTrash(PlaceAccess access, TrashBin bin) : Service<Tra
             }
         }
         if (done.Count == 0) return first ?? FileErrors.Of("not_found");
-        return new RestoreResult(done, c.In.Ids!.Distinct().Count() - done.Count);
+        return new RestoreResult(done, c.In.Ids!.Distinct().Count() - done.Count, first?.Code);
     }
 }
 
@@ -111,7 +111,7 @@ public sealed class DeleteForever(PlaceAccess access, TrashBin bin) : Service<Tr
             var place = new FilePlace(group.Key, group.Key == FilePlaces.MineId ? PlaceAccess.MineName : PlaceAccess.SharedName);
             if (await access.StartedAsync(c.UserId, place, "purge", group.First().Path, group.Count()) is { } stopped) return stopped;
         }
-        var n = await bin.PurgeAsync(rows, c.Ct);
+        var n = await bin.PurgeAsync(c.UserId, rows, c.Ct);
         foreach (var group in rows.GroupBy(r => r.PlaceId))
         {
             var place = new FilePlace(group.Key, group.Key == FilePlaces.MineId ? PlaceAccess.MineName : PlaceAccess.SharedName);

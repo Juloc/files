@@ -103,7 +103,7 @@ public sealed class RenameEntry(PlaceAccess access) : Service<RenameInput, strin
 /// <summary>
 /// Deletes entries as a JOB (at most two running per person; the page follows it and can cancel). In the app's own places (My files, Shared) nothing is removed: every named entry moves to the recycle bin (decision 35, <see cref="TrashBin"/>), a rename that costs
 /// nothing, and the answer carries the ids it has there (<c>Trash</c>; "Undo" restores them); a folder with content still needs <c>Recursive</c>. On a machine the delete stays permanent: links go as links, never their target, "/" is never deleted, everything is counted BEFORE
-/// anything goes (at most 10 000 entries and 20 levels). Answers with the id of the job.
+/// anything goes (at most 10 000 entries and 20 levels). Answers with the id of the job. When the bin cannot take the item because it lies on another disk the answer is <c>trash_other_disk</c> (nothing is removed); <c>Permanent</c> then deletes for good.
 /// </summary>
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
 public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bin) : Service<DeleteInput, DeleteStarted>
@@ -125,7 +125,7 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
         var describe = PlaceAccess.Describe(paths);
         var recursive = c.In.Recursive;
         if (await access.StartedAsync(c.UserId, place, "delete", describe, null, Changes.Level(place)) is { } stopped) { await opened.Session.DisposeAsync(); return stopped; }
-        if (opened.Session is LocalFiles local) return await ToTrash(c, local, place, paths, describe, recursive);
+        if (opened.Session is LocalFiles local && !c.In.Permanent) return await ToTrash(c, local, place, paths, describe, recursive);
         var limits = FileLimits.Default with { MaxBytes = config.MaxBytes };
         var job = jobs.Start(c.UserId, "delete", place.Name, async (j, ct) =>
         {
@@ -164,7 +164,12 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
             }
             gate.SetResult(new TransferResult(files, dirs, 0, 0));
         }
-        catch (Exception e) { gate.SetException(e); }
+        catch (Exception e)
+        {
+            gate.SetException(e);
+            // the bin is on another disk than the place: nothing moved, so the door answers with its own code and the client may ask for a permanent delete (Permanent = true); never a silent one
+            if (e is RemoteFileException { Error: RemoteFileError.OtherDevice } && ids.Count == 0) return FileErrors.Of("trash_other_disk");
+        }
         return new DeleteStarted(job.Id, ids);
     }
 

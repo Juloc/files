@@ -21,7 +21,7 @@ public sealed record RemoteEntry(string Name, string Path, RemoteKind Kind, long
 /// <summary>The content of a folder: at most the limit, Truncated says there was more; Hidden counts entries that are never shown (names with control characters).</summary>
 public sealed record RemoteListing(IReadOnlyList<RemoteEntry> Entries, bool Truncated, int Hidden);
 
-public enum RemoteFileError { NotFound, Denied, Exists, NotEmpty, NotADirectory, Closed, Failed }
+public enum RemoteFileError { NotFound, Denied, Exists, NotEmpty, NotADirectory, Closed, Failed, OtherDevice }
 
 /// <summary>A failure of a file operation at the place. The message is never a content and never a password.</summary>
 public sealed class RemoteFileException(RemoteFileError error, string message, Exception? inner = null) : Exception(message, inner)

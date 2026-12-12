@@ -216,11 +216,67 @@ public sealed class TrashTests
     }
 
     [Fact]
+    public async Task The_bytes_of_a_removed_person_and_folders_without_a_row_are_swept_when_old()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.MemberId, "m.txt", "m");
+        var ids = await DeleteAsync(h, "mine", ["/m.txt"], session: h.Member);
+        // a stray folder: bytes that no row knows (a crash), one old and one young
+        var oldStray = Path.Combine(Bin(h, "mine"), Guid.NewGuid().ToString("N"));
+        var youngStray = Path.Combine(Bin(h, "mine"), Guid.NewGuid().ToString("N"));
+        foreach (var d in new[] { oldStray, youngStray }) { Directory.CreateDirectory(d); File.WriteAllText(Path.Combine(d, "x"), "x"); }
+        Directory.SetLastWriteTimeUtc(oldStray, DateTime.UtcNow.AddDays(-31));
+        // the person is removed: the row stays (no cascade), so does the item, until it is 30 days old
+        await h.Kit.Data.ExecAsync("delete from users where id = $1", CancellationToken.None, h.MemberId);
+        var bin = h.Kit.App.Services.GetRequiredService<TrashBin>();
+        Assert.Equal(1, await bin.SweepAsync(DateTimeOffset.UtcNow, CancellationToken.None));
+        Assert.False(Directory.Exists(oldStray));
+        Assert.True(Directory.Exists(youngStray));
+        Assert.Equal(1, await h.CountAsync("select count(*) from files_trash"));
+        Assert.True(Directory.Exists(Path.Combine(Bin(h, "mine"), ids[0].ToString("N"))));
+        await h.Kit.Data.ExecAsync("update files_trash set deleted_at = now() - interval '31 days'", CancellationToken.None);
+        Assert.Equal(1, await bin.SweepAsync(DateTimeOffset.UtcNow, CancellationToken.None));
+        Assert.Equal(0, await h.CountAsync("select count(*) from files_trash"));
+        Assert.False(Directory.Exists(Path.Combine(Bin(h, "mine"), ids[0].ToString("N"))));
+    }
+
+    [Fact]
+    public async Task A_restore_that_fails_on_a_later_item_still_answers_what_came_back_and_the_code()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "a.txt", "a");
+        h.MineFile(h.AdminId, "b.txt", "b");
+        var ids = await DeleteAsync(h, "mine", ["/a.txt", "/b.txt"]);
+        await h.Kit.Data.ExecAsync("update files_trash set path = '/../x' where id = $1", CancellationToken.None, ids[1]);
+        var r = await h.PostJsonAsync("/api/files/trash/restore", new { ids });
+        Assert.Equal(HttpStatusCode.OK, r.Status);
+        Assert.Equal(1, J(r).GetProperty("restored").GetArrayLength());
+        Assert.Equal(1, J(r).GetProperty("missing").GetInt32());
+        Assert.Equal("files.invalid_path", J(r).GetProperty("error").GetString());
+        Assert.True(File.Exists(Path.Combine(h.Mine(h.AdminId), "a.txt")));
+    }
+
+    [Fact]
+    public async Task A_permanent_delete_in_an_own_place_skips_the_bin_and_only_when_asked()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "p.txt", "p");
+        await h.ProofAsync(h.AdminId);
+        var started = await h.PostJsonAsync("/api/files/delete", new { place = "mine", paths = new[] { "/p.txt" }, recursive = false, permanent = true });
+        Assert.Equal(HttpStatusCode.OK, started.Status);
+        Assert.Empty(J(started).GetProperty("trash").EnumerateArray());
+        for (var i = 0; i < 100 && File.Exists(Path.Combine(h.Mine(h.AdminId), "p.txt")); i++) await Task.Delay(50);
+        Assert.False(File.Exists(Path.Combine(h.Mine(h.AdminId), "p.txt")));
+        Assert.Equal(0, await h.CountAsync("select count(*) from files_trash"));
+    }
+
+    [Fact]
     public void A_taken_name_is_numbered_before_the_extension_of_a_file_and_after_a_folder_name()
     {
         Assert.Equal("a (2).txt", TrashBin.Numbered("a.txt", 2, isDir: false));
         Assert.Equal("a.tar (3).gz", TrashBin.Numbered("a.tar.gz", 3, isDir: false));
         Assert.Equal("Notes (2)", TrashBin.Numbered("Notes", 2, isDir: false));
         Assert.Equal("v1.2 (2)", TrashBin.Numbered("v1.2", 2, isDir: true));
+        Assert.Equal(".env (2)", TrashBin.Numbered(".env", 2, isDir: false));
     }
 }
