@@ -37,4 +37,20 @@ public sealed partial class ExplorerScriptTests
         // deleting for good is asked first
         Assert.Contains("if (!await ask({ title: t('files.fx.delete_forever')", script);
     }
+
+    [Fact]
+    public void The_links_view_lists_all_links_ends_one_by_the_delete_door_and_the_details_say_how_many_are_live()
+    {
+        var script = Source("FilesPage.js");
+        Assert.Contains("item('globe', t('files.fx.nav_links')", script);
+        Assert.Contains("[['trash', BIN, 'nav_trash'], ['globe', LINKS, 'nav_links']]", script);
+        Assert.Contains("api('/api/files/links')", script);
+        Assert.Contains("api(`/api/files/links/${encodeURIComponent(l.id)}`, undefined, 'DELETE')", script);
+        // a change that waits for the proof keeps its method, so a DELETE is not replayed as a GET
+        Assert.Contains("stepUp(path, body, init.method === 'DELETE' ? 'DELETE' : undefined)", script);
+        Assert.Contains("api(pending.path, pending.body, pending.method)", script);
+        // the address is never in the list: Copy only where this tab remembers the one it made
+        Assert.Contains("sessionStorage.getItem('files.linkurls')", script);
+        Assert.Contains("t('files.fx.link_active_one')", script);
+    }
 }

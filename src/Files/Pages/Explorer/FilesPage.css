@@ -388,3 +388,15 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .fx-v-btn { min-height: 44px; }
   .fx-v-head { padding: 0 var(--s2); }
 }
+.fx-v-link { grid-template-columns: 0 32px minmax(0, 1fr) auto; column-gap: var(--s2); }
+.fx-v-link { cursor: default; }
+.fx-v-btns { display: flex; align-items: center; gap: var(--s1); }
+.fx-v-btns .btn.danger { color: var(--danger); }
+.fx-d-links { display: flex; align-items: center; gap: var(--s2); margin: var(--s3) 0 0; padding: var(--s2) var(--s3); border-radius: var(--r-m); background: var(--surface-1); font-size: var(--text-s); }
+.fx-d-links .icon { width: 16px; height: 16px; flex: none; color: var(--text-2); }
+.fx-d-links-t { flex: 1; min-width: 0; }
+@media (max-width: 720px) {
+  .fx-v-link { grid-template-columns: 0 40px minmax(0, 1fr) auto; }
+  .fx-v-link .fx-sub { white-space: normal; }
+  .fx-v-btns { flex-direction: column; align-items: stretch; }
+}

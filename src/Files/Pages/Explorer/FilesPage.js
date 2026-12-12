@@ -81,7 +81,7 @@
     sort: { key: pref('sort', 'name'), dir: Number(pref('dir', '1')) },
     filter: '', found: null, view: pref('view', 'list'), comfy: pref('comfy', '0') === '1', hidden: pref('hidden', '0') === '1', details: pref('details', '0') === '1',
     favOpen: pref('fav', '1') === '1', searching: false, sheet: false,
-    clip: null, pins: [], loading: 0, bin: { items: [], sel: new Set() }, links: [],
+    clip: null, pins: [], loading: 0, bin: { items: [], sel: new Set() }, links: [], linkMap: new Map(),
     tabs: [], tab: 0, startData: null,
     expanded: new Set(), kids: new Map(),        // the tree: open nodes and the folders each has loaded
     cols: JSON.parse(pref('cols', '{"mod":160,"type":130,"size":96}')),
@@ -109,14 +109,14 @@
     try { data = await r.json(); } catch { /* an answer without JSON body */ }
     if (!r.ok) {
       const code = data?.error ?? 'files.failed';
-      if (code === 'stepup.needed') stepUp(path, body);
+      if (code === 'stepup.needed') stepUp(path, body, init.method === 'DELETE' ? 'DELETE' : undefined);
       throw { code, status: r.status, fields: data?.fields };
     }
     return data;
   }
   // a change needs a fresh proof (AUTH-15): keep what was meant, go to the base's confirm page, and do it when it leads back here
-  function stepUp(path, body) {
-    try { sessionStorage.setItem('files.pending', JSON.stringify({ path, body, at: Date.now() })); } catch { /* no storage: the person does it again */ }
+  function stepUp(path, body, method) {
+    try { sessionStorage.setItem('files.pending', JSON.stringify({ path, body, method, at: Date.now() })); } catch { /* no storage: the person does it again */ }
     location.assign(`/confirm?purpose=files.write&next=${encodeURIComponent(location.pathname + location.search)}`);
   }
   const errText = (e) => {
@@ -283,6 +283,7 @@
     ...newItems(), { sep: true }, ...sortItems(), { sep: true }, ...viewItems(), { sep: true },
     { label: t('files.fx.details'), icon: 'sidebar', disabled: atStart(), run: () => { S.sheet = true; paintChrome(); paintDetails(); } },
     { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
+    { sep: true }, { label: t('files.fx.nav_links'), icon: 'globe', run: () => go(LINKS, '') },
     ...(baseLinks().length ? [{ sep: true }] : []), ...baseLinks().map((l) => ({ label: l.label, icon: l.icon, run: () => location.assign(l.href) })),
   ];
 
@@ -449,6 +450,7 @@
       await openAncestors();
       render();
       if (S.sel.size) showChosen();
+      loadLinkMap();
     } catch (e) {
       if (token !== loadToken) return;
       if (['files.password_required', 'files.host_key_new', 'files.host_key_changed'].includes(e.code)) { location.assign(url(place, path) + '&plain=1'); return; }
@@ -540,6 +542,7 @@
     out.push(el('div', { class: 'fx-tree-h', text: t('files.fx.nav_places') }));
     for (const pl of S.places.filter((x) => x.local)) walk(out, pl.id, '/', 0, placeName(pl.id));
     out.push(el('div', { class: 'fx-tree-gap', 'aria-hidden': 'true' }));
+    out.push(item('globe', t('files.fx.nav_links'), () => go(LINKS, ''), viewNow() === 'links'));
     out.push(item('trash', t('files.fx.nav_trash'), () => go(BIN, ''), viewNow() === 'trash'));
     out.push(el('div', { class: 'fx-tree-h', text: t('files.fx.nav_machines') }));
     const machines = S.places.filter((x) => !x.local);
@@ -759,7 +762,7 @@
     detailsBox.hidden = !shown;
     if (!shown) { detailsKey = ''; return; }
     const sel = chosen();
-    const k = [S.place, S.path, S.entries.length, ...sel.map((e) => e.path), phone()].join('\n');
+    const k = [S.place, S.path, S.entries.length, ...sel.map((e) => e.path), phone(), sel.length === 1 ? S.linkMap.get(sel[0].path)?.length ?? 0 : ''].join('\n');
     if (k === detailsKey) return;
     detailsKey = k;
     const close = btn('x', t('files.fx.details_close'), () => { if (phone()) S.sheet = false; else { S.details = false; setPref('details', '0'); } paintChrome(); paintDetails(); });
@@ -781,6 +784,7 @@
       body = [thumb, el('h3', { class: 'fx-d-name', text: e.name }), el('p', { class: 'fx-d-sub', text: [typeLabel(e), e.openable ? '' : bytes(e.size)].filter(Boolean).join(' · ') }),
         el('h4', { class: 'fx-d-sec', text: t('files.fx.details_props') }),
         props([[t('files.fx.type'), typeLabel(e)], [t('files.fx.size'), e.openable ? '' : e.size < 1024 ? bytes(e.size) : `${bytes(e.size)} (${e.size.toLocaleString(lang)} B)`], [t('files.fx.modified'), when(e.modified)], [t('files.fx.place'), [placeName(S.place), ...parentOf(e.path).split('/').filter(Boolean)].join(' › ')]]),
+        S.linkMap.get(e.path)?.length ? linksRow(S.linkMap.get(e.path)) : null,
         el('div', { class: 'fx-d-actions' }, tbtn(e.openable ? 'folder' : 'eye', t('files.fx.open'), () => open(e), 'go'), e.openable ? null : tbtn('download', t('files.fx.download'), () => download(e), 'ghost'))];
     } else if (sel.length > 1) {
       const total = sel.filter((e) => !e.openable).reduce((s, e) => s + e.size, 0);
@@ -911,6 +915,53 @@
     await reload();
   }
 
+  // ---------- shared links (decision 52): the list of the person's live links, and the line in the details ----------
+  // The server keeps only the hash of a link's address (FILE-04), so an address can be copied only while this browser tab remembers it (sessionStorage, gone with the tab).
+  const keepLinkUrl = (id, href) => { try { const m = JSON.parse(sessionStorage.getItem('files.linkurls') || '{}'); m[id] = href; sessionStorage.setItem('files.linkurls', JSON.stringify(m)); } catch { /* not remembered: no Copy button */ } };
+  const linkUrlOf = (id) => { try { return JSON.parse(sessionStorage.getItem('files.linkurls') || '{}')[id] || ''; } catch { return ''; } };
+  async function loadLinks() {
+    try { S.links = (await api('/api/files/links')).sort((a, b) => (a.created < b.created ? 1 : -1)); } catch (e) { S.links = []; fail(e); }
+  }
+  /** The live links of the open folder's place by file path, for the line in the details (loaded after the folder; the pane repaints when they arrive). */
+  async function loadLinkMap() {
+    const place = S.place;
+    if (!hasBin(place) || atStart()) { S.linkMap = new Map(); return; }
+    try {
+      const list = await api(`/api/files/links?place=${encodeURIComponent(place)}`);
+      if (place !== S.place || atStart()) return;
+      S.linkMap = new Map();
+      for (const l of list) { if (!S.linkMap.has(l.path)) S.linkMap.set(l.path, []); S.linkMap.get(l.path).push(l); }
+      detailsKey = ''; paintDetails();
+    } catch { S.linkMap = new Map(); /* no line about links then */ }
+  }
+  const dayFmt = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'numeric' });
+  const linkSub = (l) => [fromName(l.place, l.path), t('files.fx.links_until', dayFmt.format(new Date(l.expires))), l.downloads ? t('files.fx.links_dl_n', l.downloads) : t('files.fx.links_dl_none')].join(' · ');
+  function renderLinks() {
+    const rows = S.links.map((l) => {
+      const href = linkUrlOf(l.id);
+      return el('div', { class: 'fx-v-row fx-v-link', role: 'row' }, el('span'), fileIco({ name: l.name, path: l.path, openable: false }, l.place),
+        el('span', { class: 'fx-v-n' }, el('span', { class: 'fx-nm', text: l.name, title: l.path }), el('span', { class: 'fx-sub', text: linkSub(l) })),
+        el('span', { class: 'fx-v-btns' },
+          href ? el('button', { type: 'button', class: 'btn ghost fx-v-btn', text: t('files.vw.share_copy'), onclick: async () => { try { await navigator.clipboard.writeText(href); toast(t('files.vw.share_copied')); } catch { toast(href, '', 8000); } } }) : null,
+          el('button', { type: 'button', class: 'btn ghost danger fx-v-btn', text: t('files.fx.links_end'), onclick: () => endLinks([l]) })));
+    });
+    startBox.replaceChildren(viewHead(t('files.fx.nav_links'), null),
+      rows.length ? el('div', { class: 'fx-v-list', role: 'grid' }, rows) : el('div', { class: 'fx-v-empty' }, icon('globe'), el('p', { text: t('files.fx.links_none' ) })),
+      rows.length ? el('p', { class: 'fx-v-hint', text: t('files.fx.links_hint') }) : null);
+  }
+  /** Ends links (the address stops opening at once); several at once are asked first. The change asks for the proof like making one. */
+  async function endLinks(list) {
+    if (list.length > 1 && !await ask({ title: t('files.fx.links_end'), text: t('files.fx.links_end_ask', list.length), ok: t('files.fx.links_end'), danger: true })) return;
+    try {
+      for (const l of list) await api(`/api/files/links/${encodeURIComponent(l.id)}`, undefined, 'DELETE');
+      toast(t('files.fx.links_ended', list.length));
+    } catch (e) { fail(e); }
+    if (viewNow() === 'links') await reload(); else await loadLinkMap();
+  }
+  /** "N links active" with the button that ends them, in the details of a file. */
+  const linksRow = (list) => el('div', { class: 'fx-d-links' }, icon('globe'), el('span', { class: 'fx-d-links-t', text: list.length === 1 ? t('files.fx.link_active_one') : t('files.fx.link_active_n', list.length) }),
+    el('button', { type: 'button', class: 'btn ghost danger', text: t('files.fx.links_end'), onclick: () => endLinks(list) }));
+
   // ---------- actions ----------
   const target = (e, place) => `${(() => { const k = kindOf(e); return k === 'image' || k === 'media' ? '/files/view' : k === 'text' && e.size <= 1048576 ? '/files/edit' : '/files/entry'; })()}?${q(place, e.path)}`;
   /** Opens a folder here or a file in its viewer; a file is noted for the start page's "recent" first (the note never holds the opening up for long). */
@@ -1006,6 +1057,7 @@
       try {
         const d = await api('/api/files/links', { place, path: e.path, days });
         link.value = new URL(d.url, location.origin).href;
+        keepLinkUrl(d.id, link.value); loadLinkMap();
         const when = d.expires ? new Date(d.expires) : null;
         ready.textContent = t('files.vw.share_ready', when && !isNaN(when) ? when.toLocaleDateString(lang, { dateStyle: 'medium' }) : '');
         choice.hidden = true; create.hidden = true; result.hidden = false;
@@ -1287,7 +1339,7 @@
         if (pending.path === '/api/files/links' && pending.body) linkDialog({ name: nameOf(pending.body.path), path: pending.body.path }, { place: pending.body.place, days: pending.body.days });
         else if (pending.body === null) toast(t('files.fx.retry'));
         else if (pending.path === '/api/files/delete') { await finishDelete(await api(pending.path, pending.body)); await refreshAfter(); }
-        else { await api(pending.path, pending.body); toast(t('files.fx.done')); await refreshAfter(); }
+        else { await api(pending.path, pending.body, pending.method); toast(t('files.fx.done')); await refreshAfter(); }
       }
     } catch (e) { fail(e); }
     listBox.focus({ preventScroll: true });
