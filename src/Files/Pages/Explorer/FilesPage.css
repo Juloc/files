@@ -253,6 +253,9 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-facts dd { margin: 0; overflow-wrap: anywhere; }
 .fx-toasts { position: fixed; z-index: 40; right: var(--s4); bottom: var(--s4); display: grid; gap: var(--s2); max-width: min(420px, calc(100vw - var(--s5))); }
 .fx-toast { padding: var(--s3) var(--s4); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow-float); font-size: var(--text-s); }
+.fx-toast:has(.fx-toast-act) { display: flex; align-items: center; gap: var(--s3); background: var(--text); color: var(--surface); }
+.fx-toast-t { flex: 1; min-width: 0; }
+.fx-toast-act { flex: none; min-height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--r-s); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
 .fx-toast.danger { background: var(--danger-soft); color: var(--on-danger-soft); }
 .fx-toast.warn { background: var(--warn-soft); color: var(--on-warn-soft); }
 

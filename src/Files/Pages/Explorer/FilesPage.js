@@ -365,8 +365,10 @@
   }
 
   // ---------- toasts and dialogs ----------
-  function toast(text, kind = '', ms = 4500) {
-    const n = el('div', { class: `fx-toast ${kind}`.trim(), text, role: kind === 'danger' ? 'alert' : 'status' });
+  function toast(text, kind = '', ms = 4500, action = null) {
+    // a note may carry one button ({ label, run }): the Undo of a delete (decision 50)
+    const n = el('div', { class: `fx-toast ${kind}`.trim(), text: action ? null : text, role: kind === 'danger' ? 'alert' : 'status' },
+      action ? [el('span', { class: 'fx-toast-t', text }), el('button', { type: 'button', class: 'fx-toast-act', text: action.label, onclick: () => { n.remove(); action.run(); } })] : null);
     toasts.append(n);
     if (ms) setTimeout(() => n.remove(), ms);
     return n;
@@ -1003,16 +1005,44 @@
       check: async (v) => { v = v.trim(); if (!v) return t('files.fx.name_required'); try { await sendFile(new File([], v), S.place, S.path, false); return null; } catch (x) { return errText(x); } } });
     if (name != null) await refreshAfter([join(S.path, name.trim())]);
   }
+  // Delete (decision 50): in My files and Shared the items go to the recycle bin at once, no question, and a note offers "Undo" for 8 seconds; a machine has no bin, so it keeps the question with "cannot be undone".
+  const hasBin = (place) => !!S.places.find((x) => x.id === place)?.local;
+  const deleteDoor = (place, paths, recursive, permanent) => api('/api/files/delete', permanent ? { place, paths, recursive, permanent: true } : { place, paths, recursive });
   async function remove(sel) {
-    const folders = sel.some((e) => e.openable);
-    const text = sel.length === 1 ? t('files.fx.delete_one', sel[0].name) : t('files.fx.delete_many', sel.length);
-    const yes = await ask({ title: t('files.fx.delete'), text: text + ' ' + (folders ? t('files.fx.delete_folders') : '') + ' ' + t('files.fx.delete_final'), ok: t('files.fx.delete'), danger: true });
-    if (!yes) return;
+    const folders = sel.some((e) => e.openable), paths = sel.map((e) => e.path), place = S.place;
+    if (!hasBin(place)) {
+      const text = sel.length === 1 ? t('files.fx.delete_one', sel[0].name) : t('files.fx.delete_many', sel.length);
+      const yes = await ask({ title: t('files.fx.delete'), text: text + ' ' + (folders ? t('files.fx.delete_folders') : '') + ' ' + t('files.fx.delete_final'), ok: t('files.fx.delete'), danger: true });
+      if (!yes) return;
+    }
     try {
-      const { job } = await api('/api/files/delete', { place: S.place, paths: sel.map((e) => e.path), recursive: folders });
-      await follow(job, t('files.fx.deleting'));
+      let d;
+      try { d = await deleteDoor(place, paths, folders); } catch (e) {
+        // the bin lies on another disk than the folder: ask once, then delete for good (the server never does that by itself)
+        if (e.code !== 'files.trash_other_disk') throw e;
+        if (!await ask({ title: t('files.fx.delete'), text: errText(e), ok: t('files.fx.delete_forever'), danger: true })) return;
+        d = await deleteDoor(place, paths, folders, true);
+      }
+      await finishDelete(d);
     } catch (e) { fail(e); }
     await refreshAfter();
+  }
+  /** After the delete door answered: follow the job, and offer "Undo" for exactly the ids the door returned (also when the job failed half way). */
+  async function finishDelete(d) {
+    try { await follow(d.job, t('files.fx.deleting')); } catch (e) { fail(e); }
+    if (d.trash?.length) undoNote(d.trash);
+  }
+  const UNDO_MS = 8000;
+  function undoNote(ids) { S.undo = ids; toast(t('files.fx.trashed_n', ids.length), '', UNDO_MS, { label: t('files.fx.undo'), run: () => undoDelete(ids) }); }
+  /** "Undo": gives back exactly the items of that delete; what came back in the open folder is chosen. */
+  async function undoDelete(ids) {
+    if (S.undo === ids) S.undo = null;
+    try {
+      const r = await api('/api/files/trash/restore', { ids });
+      if (r.restored?.length) toast(t('files.fx.restored_n', r.restored.length));
+      if (r.error) fail({ code: r.error.includes('.') ? r.error : 'files.' + r.error });
+      await refreshAfter((r.restored ?? []).filter((x) => x.place === S.place && parentOf(x.path) === S.path).map((x) => x.path));
+    } catch (e) { fail(e); }
   }
   async function pin(place, path, on) {
     try { await api('/api/files/pin', { place, path, pinned: on }); S.pins = await api('/api/files/pins'); renderTree(); if (atStart()) renderStart(); } catch (e) { fail(e); }
@@ -1144,6 +1174,7 @@
       case ev.key === 'Backspace': ev.preventDefault(); goUp(); break;
       case ev.key === 'Delete' && sel.length > 0 && canWrite(): ev.preventDefault(); remove(sel); break;
       case ev.key === 'F2' && sel.length === 1 && canWrite(): ev.preventDefault(); rename(sel[0]); break;
+      case mod && ev.key.toLowerCase() === 'z' && S.undo && canWrite(): ev.preventDefault(); { const ids = S.undo; S.undo = null; undoDelete(ids); } break;
       case mod && ev.key.toLowerCase() === 'a': ev.preventDefault(); S.sel = new Set(S.rows.map((e) => e.path)); S.anchor = 0; paintSel(); break;
       case mod && ev.key.toLowerCase() === 'c' && sel.length > 0: ev.preventDefault(); clipSet('copy'); break;
       case mod && ev.key.toLowerCase() === 'x' && sel.length > 0 && canWrite(): ev.preventDefault(); clipSet('cut'); break;
@@ -1177,6 +1208,7 @@
       if (pending && Date.now() - pending.at < 120000) {
         if (pending.path === '/api/files/links' && pending.body) linkDialog({ name: nameOf(pending.body.path), path: pending.body.path }, { place: pending.body.place, days: pending.body.days });
         else if (pending.body === null) toast(t('files.fx.retry'));
+        else if (pending.path === '/api/files/delete') { await finishDelete(await api(pending.path, pending.body)); await refreshAfter(); }
         else { await api(pending.path, pending.body); toast(t('files.fx.done')); await refreshAfter(); }
       }
     } catch (e) { fail(e); }
