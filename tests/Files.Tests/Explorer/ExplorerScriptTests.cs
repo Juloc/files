@@ -169,6 +169,18 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
+    public void Tile_names_wrap_to_two_lines_and_a_thumbnail_that_does_not_come_is_a_badge_never_an_empty_box()
+    {
+        var css = Source("FilesPage.css");
+        var script = Source("FilesPage.js");
+        Assert.Contains("-webkit-line-clamp: 2", css);
+        Assert.Contains("grid-template-columns: repeat(3, minmax(0, 1fr))", css);
+        Assert.Contains(".fx-thumb img.loaded { opacity: 1; }", css);
+        Assert.Contains("img.addEventListener('load', () => img.classList.add('loaded'))", script);
+        Assert.Contains("box.replaceWith(typeBadge(e, 'txt'))", script);
+    }
+
+    [Fact]
     public void No_script_of_the_explorer_makes_markup_from_text()
     {
         foreach (var js in new[] { "FilesPage.js", "EditorPage.js", "ViewPage.js", "JobPage.js", "UploadPage.js" })
