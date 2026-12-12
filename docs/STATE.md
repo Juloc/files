@@ -4,6 +4,7 @@
 
 - **Round 2 follow-up fixes (six faults from the look at round 2)**, branch `files-ut-round2`:
   - Recent files: the start service drops own-place files that are gone (Lstat, at most 20 rows); a recent row without a thumbnail shows the type badge.
+  - Shared links view: no stray text "null" after the last link is ended (replaceChildren(null) wrote it).
   - A restore (from the bin or by Undo) closes the note "N in the recycle bin · Undo".
   - Details pane: the action row wraps and the pane never scrolls sideways (1440 px).
 - **User test round 2, client, branch `files-ut-round2`** (decisions 50 to 58, 2026-12-12): delete without a question and an undo note (the recycle bin), the views "Papierkorb" and "Geteilte Links" in the explorer (navigation pane, Start page, `?view=`), a live-links line in the details, the phone paste bar, the viewer with a black stage and Teilen/Info/Umbenennen/Löschen (bottom bar on a phone, icons on a computer), the phone selection menu, download instead of the entry page, one "Teilen", no view buttons in the status bar, details overlay below 1100 px only by the button. No server change. Gap: "Kopieren" in the links list only for links this tab made (the server holds hashes). See docs/USER-TEST-2026-12-12.md, Fixes, for what was looked at.

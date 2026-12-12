@@ -954,7 +954,7 @@
     });
     startBox.replaceChildren(viewHead(t('files.fx.nav_links'), null),
       rows.length ? el('div', { class: 'fx-v-list', role: 'grid' }, rows) : el('div', { class: 'fx-v-empty' }, icon('globe'), el('p', { text: t('files.fx.links_none' ) })),
-      rows.length ? el('p', { class: 'fx-v-hint', text: t('files.fx.links_hint') }) : null);
+      ...(rows.length ? [el('p', { class: 'fx-v-hint', text: t('files.fx.links_hint') })] : []));   // replaceChildren(null) writes the text "null"
   }
   /** Ends links (the address stops opening at once); several at once are asked first. The change asks for the proof like making one. */
   async function endLinks(list) {
