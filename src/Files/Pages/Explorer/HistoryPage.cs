@@ -12,7 +12,7 @@ namespace Files.Explorer;
 [Budget(Calls = 3, Trips = 3, Kb = 100)]
 public sealed class HistoryPage(ReadFilesAudit read) : Page
 {
-    private static readonly HashSet<string> Actions = ["list", "mkdir", "rename", "delete", "copy", "move", "upload", "download", "text", "preview", "save", "link", "unlink"];
+    private static readonly HashSet<string> Actions = ["list", "mkdir", "rename", "delete", "copy", "move", "upload", "download", "text", "preview", "save", "link", "unlink", "restore", "purge"];
     private static readonly HashSet<string> Results = ["started", "ok", "failed", "denied", "cancelled"];
 
     private IReadOnlyList<FileAuditEntry> _entries = [];

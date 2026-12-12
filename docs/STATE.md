@@ -2,7 +2,7 @@
 
 ## Done
 
-- **User-test server fixes, branch `files-ut-server`** (decision 34 ff., 2026-12-12): `GET /api/files/search` (F09). More below as each step lands. No screen yet.
+- **User-test server fixes, branch `files-ut-server`** (decision 34 ff., 2026-12-12): `GET /api/files/search` (F09); the recycle bin server side (F05, decision 35: `005_trash.sql`, `Service/Trash/`, `Logic/Trash/TrashBin`, `Workers/TrashSweeper`, doors `/api/files/trash`, `/trash/restore`, `/trash/delete`; the delete door answers `{job, trash}`; `TrashTests`). More below as each step lands. No screen yet; the delete confirmation text still says "cannot be undone" until the client round.
 - **Calm phone explorer, thumbnails, badges, + and share** (decision 29, 2026-12-11, branch `files-explorer`): the doors `/api/files/thumb` and `/api/files/links` (decisions 31 and 32) are used as they are; the explorer's link dialog is the viewer's (days chosen, the button makes the link, a request that waited for the proof resumes after it). Stopgap rules for the calm bar in `FilesPage.css` (base to take over, C-14).
 - **Viewer on a phone** (decision 30, branch `files-viewer`): the bar lives in the top bar (stopgap for the base, C-14), swipe between files, exact fit, Share (share sheet, else a link through `/api/files/links`, a door another builder makes). See "Not verified" for what was driven.
 - The public link page and the link dialog are calm (one name, one line "size · works until", no repeated sentence; a refused auto-copy says nothing). Thumbnails: up to 16 waiting per person (a folder of pictures asks for many at once), one retry in the page.

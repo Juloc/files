@@ -443,9 +443,13 @@ files.vw.share_copy_failed = The link could not be copied. Select it and copy it
 # links and thumbnails (server)
 err.files.link_place = A link can only be made for a file in My files or Shared.
 err.files.search_place = Search is only available in My files and Shared.
+err.files.trash_place = Only My files and Shared have a recycle bin.
+err.files.trash_lost = This item is no longer in the recycle bin.
 err.files.too_many_links = This file already has the most links it may have. Take one back first.
 files.audit.action.link = Link made
 files.audit.action.unlink = Link taken back
+files.audit.action.restore = Brought back from the recycle bin
+files.audit.action.purge = Removed from the recycle bin
 share.title = Shared file
 share.until = works until
 share.download = Download

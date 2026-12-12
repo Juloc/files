@@ -443,9 +443,13 @@ files.vw.share_copy_failed = Der Link konnte nicht kopiert werden. Markiere ihn 
 # links and thumbnails (server)
 err.files.link_place = Ein Link geht nur für eine Datei in „Meine Dateien“ oder „Gemeinsam“.
 err.files.search_place = In diesem Ort lässt sich nicht suchen. Suche geht nur in „Meine Dateien“ und „Gemeinsam“.
+err.files.trash_place = Nur „Meine Dateien“ und „Gemeinsam“ haben einen Papierkorb.
+err.files.trash_lost = Dieses Element ist nicht mehr im Papierkorb.
 err.files.too_many_links = Diese Datei hat schon so viele Links, wie sie haben darf. Nimm zuerst einen zurück.
 files.audit.action.link = Link erstellt
 files.audit.action.unlink = Link zurückgenommen
+files.audit.action.restore = Aus dem Papierkorb zurückgeholt
+files.audit.action.purge = Aus dem Papierkorb entfernt
 share.title = Geteilte Datei
 share.until = gilt bis
 share.download = Herunterladen

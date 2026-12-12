@@ -39,7 +39,7 @@ public sealed class BulkPage(ReadPlaces places, DeleteEntries delete, CopyEntrie
         if (!go) return PageResult.Render();
 
         Result<Guid> job;
-        if (_do == "delete") job = await c.Run(delete, new DeleteInput(_place, [.. _paths], form.Get("recursive") == "1"));
+        if (_do == "delete") { var started = await c.Run(delete, new DeleteInput(_place, [.. _paths], form.Get("recursive") == "1")); if (started.Ok) job = started.Value.Job; else job = started.Error!; }
         else
         {
             var target = form.Get("target_place") is { Length: > 0 } t ? t : _place;
