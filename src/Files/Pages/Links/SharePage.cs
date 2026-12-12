@@ -13,7 +13,8 @@ namespace Files.Links;
 [Page(ExplorerPaths.SharePage, PageAttribute.Public, MaxBody = 1024)]
 public sealed class SharePage(ReadShare read) : Page
 {
-    private static readonly Glyph Folder = new("""<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>""");
+    // the sheet of the base's "file" icon: a shared link is always a file (F20), never a folder
+    private static readonly Glyph File = new("""<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>""");
 
     private ShareView _view = null!;
     private string _token = "";
@@ -35,7 +36,7 @@ public sealed class SharePage(ReadShare read) : Page
         };
         if (_view.Picture) parts.Add(new El(Tag.Div, new SharedPicture(file + "?inline=1", _view.Name)).Class("share-pic"));
         parts.Add(new LinkButton(file, "share.download", ButtonKind.Primary) { IconName = Ic.Down, Wide = true });
-        page.Door().Title("share.title").Add(new AuthCard(Folder, "share.title", new Text(_view.Name), null, 0, 0, [.. parts]));
+        page.Door().Title("share.title").Add(new AuthCard(File, "share.title", new Text(_view.Name), null, 0, 0, [.. parts]));
     }
 }
 
