@@ -1,7 +1,10 @@
 /* FilesPage.css: the scripted explorer (decisions 16 and 24, UI rules E2 to E5). Kit tokens only (A1): the colour of the app is the one variable in app.css; spacing steps 4, 8, 12, 16, 24, 32 (A4); no dividing lines,
  * a tint on every second row (A7); rows of 32 px, or 36 when the person wants more room (C1). The explorer fills the page, so the space around it is fixed and nothing around it moves when the script has replaced the first state (SHELL-02).
  * The tabs row sits at the top of the explorer for now; when the base has a frame without an app menu (E3) it can move into the top bar. */
-.fx-page { --fx-h: calc(100dvh - var(--s6) - var(--s5)); }
+/* the explorer fills the window under the top bar and the page itself never scrolls (user test F02): the base keeps room for a bottom bar at the foot of the main area, the explorer has its own status bar and
+ * needs none. 84 px = the top bar (68) and the main area's top padding (16); the foot keeps one step. Stopgap until the base has a "fills the window" page option (C-14). */
+.fx-page { --fx-h: calc(100dvh - 84px - var(--s4)); }
+@media (min-width: 721px) { .shell.topbar .shell-main:has(.fx-page) { padding-bottom: var(--s4) !important; } }
 .fx { display: flex; flex-direction: column; gap: var(--s3); min-height: 320px; height: var(--fx-h); }
 /* the first state has the room of the script state, so nothing moves when the script takes over; a longer first state scrolls inside */
 .fx:not(.fx-on) { overflow: auto; gap: var(--s4); }

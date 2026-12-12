@@ -149,6 +149,14 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
+    public void The_explorer_fills_the_window_on_a_computer_and_the_page_does_not_scroll()
+    {
+        var css = Source("FilesPage.css");
+        Assert.Contains(".fx-page { --fx-h: calc(100dvh - 84px - var(--s4)); }", css);
+        Assert.Contains(".shell.topbar .shell-main:has(.fx-page) { padding-bottom: var(--s4) !important; }", css);
+    }
+
+    [Fact]
     public void No_script_of_the_explorer_makes_markup_from_text()
     {
         foreach (var js in new[] { "FilesPage.js", "EditorPage.js", "ViewPage.js", "JobPage.js", "UploadPage.js" })
