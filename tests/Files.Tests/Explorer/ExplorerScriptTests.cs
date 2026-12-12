@@ -75,6 +75,24 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
+    public void Every_folder_change_is_a_history_entry_and_a_popstate_goes_to_that_folder()
+    {
+        var script = Source("FilesPage.js");
+        Assert.Contains("history.pushState(null, '', href)", script);
+        Assert.Contains("addEventListener('popstate'", script);
+        // the address is never replaced behind the back of a folder change: it goes through setAddress, which pushes for a change and replaces for a tab switch, a reload and the first load
+        Assert.DoesNotContain("history.replaceState(null, '', url(", script);
+        Assert.Contains("hist = push ? 'push' : 'replace'", script);
+        Assert.Contains("{ push: true, hist: 'none' }", script);
+        foreach (var name in new[] { "switchTab", "closeTab" })
+        {
+            var body = script[script.IndexOf("async function " + name, StringComparison.Ordinal)..];
+            body = body[..body.IndexOf("\n  }", StringComparison.Ordinal)];
+            Assert.DoesNotContain("hist: 'push'", body);
+        }
+    }
+
+    [Fact]
     public void No_script_of_the_explorer_makes_markup_from_text()
     {
         foreach (var js in new[] { "FilesPage.js", "EditorPage.js", "ViewPage.js", "JobPage.js", "UploadPage.js" })

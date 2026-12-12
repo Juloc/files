@@ -393,7 +393,7 @@
   // ---------- loading and moving about ----------
   let loadToken = 0;
   /** Opens a place and a folder in the ACTIVE tab (an empty place is the start page). A move is remembered for the tab's back button unless it is the back or forward itself. */
-  async function go(place, path, { push = true } = {}) {
+  async function go(place, path, { push = true, hist = push ? 'push' : 'replace' } = {}) {
     const tab = S.tabs[S.tab], token = ++loadToken;
     if (!place) {
       if (push && !isStart(tab)) { tab.back.push({ place: tab.place, path: tab.path }); tab.fwd.length = 0; }
@@ -401,7 +401,7 @@
       S.sel.clear(); S.anchor = S.cursor = -1; resetFilter();
       await loadStart();
       if (token !== loadToken) return;
-      history.replaceState(null, '', '/files');
+      setAddress('/files', hist);
       return render();
     }
     S.loading++;
@@ -412,7 +412,7 @@
       tab.place = S.place = d.place; tab.path = S.path = d.path;
       S.entries = d.entries; S.writable = d.writable; S.truncated = d.truncated;
       S.sel.clear(); S.anchor = S.cursor = -1; resetFilter();
-      history.replaceState(null, '', url(S.place, S.path));
+      setAddress(url(S.place, S.path), hist);
       S.kids.set(key(S.place, S.path), dirsOf(S.entries));
       await openAncestors();
       render();
@@ -424,12 +424,22 @@
       if (!S.ready) { tab.place = tab.path = ''; await go('', '', { push: false }); }
     } finally { S.loading--; S.ready = true; }
   }
+  /** The browser's history (user test F22): every folder change is an entry of its own ('push'), so Back goes one step back in the explorer and the first entry leaves the app; a tab switch, a reload and the first load only replace the address ('replace'); a popstate has its entry already ('none'). */
+  function setAddress(href, hist) {
+    if (hist === 'none') return;
+    if (hist === 'push' && href !== location.pathname + location.search) history.pushState(null, '', href);
+    else history.replaceState(null, '', href);
+  }
+  addEventListener('popstate', () => {
+    const p = new URLSearchParams(location.search), place = p.get('place') || '';
+    go(place, place ? p.get('path') || '/' : '', { push: true, hist: 'none' });
+  });
   const reload = () => go(S.place, S.path, { push: false });
   const dirsOf = (entries) => entries.filter((e) => e.openable).map((e) => ({ name: e.name, path: e.path }));
   const key = (p, d) => p + '\n' + d;
   const goUp = () => (atStart() ? null : S.path !== '/' ? go(S.place, parentOf(S.path)) : go('', ''));
-  async function navBack() { const tab = S.tabs[S.tab], to = tab.back.pop(); if (!to) return; tab.fwd.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false }); }
-  async function navForward() { const tab = S.tabs[S.tab], to = tab.fwd.pop(); if (!to) return; tab.back.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false }); }
+  async function navBack() { const tab = S.tabs[S.tab], to = tab.back.pop(); if (!to) return; tab.fwd.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false, hist: 'push' }); }
+  async function navForward() { const tab = S.tabs[S.tab], to = tab.fwd.pop(); if (!to) return; tab.back.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false, hist: 'push' }); }
 
   async function openAncestors() {
     S.expanded.add(key(S.place, '/'));
