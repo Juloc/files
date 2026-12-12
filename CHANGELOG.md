@@ -4,6 +4,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+## 0.1.0-dev.3 (2026-12-12, dev release)
+
+- The store installs Files with its own database password, one volume and a read-only root (decision 33).
+
 ## 0.1.0-dev.2 (2026-12-12, dev release)
 
 - **A calm explorer on the phone:** one bar (back, folder name, search, menu; the bell, settings and account are at the end of the menu), no second title, path row or "1 tab" chip, and selection circles only after a long press. Pictures show thumbnails (list and tiles), PDF, archives, text, Word, Excel, video and audio files a coloured badge. A + button (upload, new folder, new file). **Share** a file with your phone's share sheet, or make a link for others (1, 7 or 30 days). The start page has no counts or hint texts, and empty sections are not shown.
