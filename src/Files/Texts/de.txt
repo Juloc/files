@@ -457,6 +457,7 @@ files.settings_pick_text = Die Einstellungen sind links nach Bereichen geordnet.
 # explorer (phone bar, thumbs, share)
 files.fx.share = Teilen
 files.fx.link_create = Link erstellen
+files.fx.share_file = Datei senden
 # viewer (phone bar, swipe, share)
 files.vw.share = Teilen
 files.vw.more = Mehr
@@ -486,6 +487,7 @@ files.vw.share_day = 1 Tag
 files.vw.share_week = 7 Tage
 files.vw.share_month = 30 Tage
 files.vw.share_create = Link erstellen
+files.vw.share_file = Datei senden
 files.vw.share_ready = Gilt bis {0}.
 files.vw.share_copy = Kopieren
 files.vw.share_copied = Link kopiert

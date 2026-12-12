@@ -57,7 +57,7 @@
   const q = (place, path) => `place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}`;
 
   const IMAGE = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif']);
-  const MEDIA = new Set(['mp4', 'webm', 'mp3', 'ogg', 'wav', 'flac', 'm4a', 'pdf']);
+  const MEDIA = new Set(['mp4', 'webm', 'mp3', 'ogg', 'wav', 'flac', 'm4a', 'pdf', 'docx', 'xlsx']);      // what the viewer shows
   const TEXTY = new Set(['txt', 'md', 'markdown', 'json', 'yaml', 'yml', 'xml', 'csv', 'log', 'ini', 'conf', 'cfg', 'toml', 'sh', 'js', 'mjs', 'ts', 'css', 'html', 'htm', 'py', 'cs', 'java', 'c', 'h', 'cpp', 'go', 'rs', 'sql', 'env', 'properties', 'gitignore', 'svg', 'tsv', 'rst', 'tex']);
   // pictures get a thumbnail from the thumb door; other well-known types a coloured badge with the extension (the colours are in FilesPage.css); anything else keeps the grey icon
   const THUMB = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp']);
@@ -91,6 +91,10 @@
   const isTouchPointer = (type) => type === 'touch';
   document.addEventListener('pointerdown', (ev) => { if (ev.pointerType) S.touch = isTouchPointer(ev.pointerType); }, true);
   const phone = () => matchMedia('(max-width: 720px)').matches;
+  // below 1100 px the details are an overlay: they open only by the button or Properties and close with the folder; the saved choice (S.details) is for the wide screen alone (decision 55)
+  const overlay = () => !phone() && matchMedia('(max-width: 1100px)').matches;
+  const detailsOn = () => (phone() ? S.sheet : overlay() ? !!S.detOver : S.details);
+  const setDetails = (on) => { if (phone()) S.sheet = on; else if (overlay()) S.detOver = on; else { S.details = on; setPref('details', on ? '1' : '0'); } };
   const placeName = (id) => { const p = S.places.find((x) => x.id === id); return p ? (p.key ? t(p.key) : p.name) : id; };
   const canWrite = () => S.writable && !atStart();
   // "no folder is open": the start page and the two views; atHome is the start page alone
@@ -176,7 +180,7 @@
     S.searching = !S.searching; root.classList.toggle('fx-searching', S.searching); ptop.classList.toggle('fx-searching', S.searching);
     if (S.searching) pFilter.focus(); else resetFilter(); renderList();
   }, 'fx-psearch');
-  const pMore = btn('more', t('files.fx.more'), (ev) => menuAt(ev, S.sel.size ? entryItems() : phoneItems()), 'fx-pmore');
+  const pMore = btn('more', t('files.fx.more'), (ev) => menuAt(ev, S.sel.size ? phoneEntryItems() : phoneItems()), 'fx-pmore');
   const ptop = el('div', { class: 'fx-ptop' }, pLeft, el('div', { class: 'fx-ptitle' }, pOver, pName), pFilter, pSearch, pMore);
   pFilter.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') pSearch.click(); });
   const resetFilter = () => { filterIn.value = ''; pFilter.value = ''; S.filter = ''; S.found = null; searchToken++; clearTimeout(searchTimer); };
@@ -205,8 +209,6 @@
   const pSort = el('button', { type: 'button', class: 'fx-psort', onclick: (ev) => menuAt(ev, sortItems()) });
   const pView = btn('grid', t('files.fx.view_tiles'), () => setView(S.view === 'list' ? 'tiles' : 'list'));
   const pmeta = el('div', { class: 'fx-pmeta' }, pSort, pView);
-  const bList = btn('list', t('files.fx.view_list'), () => setView('list'));
-  const bTiles = btn('grid', t('files.fx.view_tiles'), () => setView('tiles'));
   const mainBox = el('div', { class: 'fx-main' }, listBox, startBox);
   // the + of the phone: upload, new folder, new file in a sheet (CSS shows it on a phone only; hidden where the place is read only)
   const fab = el('button', { type: 'button', class: 'fx-fab', title: t('files.fx.new'), 'aria-label': t('files.fx.new'), hidden: true, onclick: () => newSheet() }, icon('plus'));
@@ -265,7 +267,7 @@
   }
   function setView(v) { S.view = v; setPref('view', v); paintChrome(); renderList(); }
   function toggleDetails() {
-    if (phone()) S.sheet = !S.sheet; else { S.details = !S.details; setPref('details', S.details ? '1' : '0'); }
+    setDetails(!detailsOn());
     paintChrome(); paintDetails();
   }
   const sortItems = () => [
@@ -282,7 +284,7 @@
     { label: t('files.fx.hidden_show'), checked: S.hidden, run: () => { S.hidden = !S.hidden; setPref('hidden', S.hidden ? '1' : '0'); renderList(); } },
   ];
   const phoneItems = () => [
-    ...newItems(), { sep: true }, ...sortItems(), { sep: true }, ...viewItems(), { sep: true },
+    ...sortItems(), { sep: true }, ...viewItems(), { sep: true },
     { label: t('files.fx.details'), icon: 'sidebar', disabled: atStart(), run: () => { S.sheet = true; paintChrome(); paintDetails(); } },
     { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
     { sep: true }, { label: t('files.fx.nav_links'), icon: 'globe', run: () => go(LINKS, '') },
@@ -297,13 +299,11 @@
     ptop.classList.toggle('fx-at-start', atHome());
     pMore.classList.toggle('fx-dot', !!document.querySelector('.shell-head .head-bell .bell-count'));
     fab.hidden = !canWrite() || !!S.clip;      // the + gives its place to the paste bar while one shows
-    root.classList.toggle('fx-det-on', S.details && !start);
+    root.classList.toggle('fx-det-on', !phone() && detailsOn() && !start);
     root.classList.toggle('fx-sheet-on', S.sheet && !start);
     pView.replaceChildren(icon(S.view === 'list' ? 'grid' : 'list'));
     pView.title = pView.ariaLabel = S.view === 'list' ? t('files.fx.view_tiles') : t('files.fx.view_list');
-    bList.setAttribute('aria-pressed', String(S.view === 'list'));
-    bTiles.setAttribute('aria-pressed', String(S.view === 'tiles'));
-    cDetails.setAttribute('aria-pressed', String(S.details));
+    cDetails.setAttribute('aria-pressed', String(!phone() && detailsOn()));
     cNew.disabled = cUpload.disabled = !canWrite();
     cPaste.disabled = !canWrite() || !S.clip;
     cSort.disabled = cView.disabled = start;
@@ -431,7 +431,7 @@
     if (!place || specialOf({ place })) {
       const view = specialOf({ place });
       if (push && tab.place !== place) { tab.back.push({ place: tab.place, path: tab.path }); tab.fwd.length = 0; }
-      tab.place = place; tab.path = ''; S.place = ''; S.path = '/';
+      tab.place = place; tab.path = ''; S.place = ''; S.path = '/'; S.detOver = false;
       S.sel.clear(); S.anchor = S.cursor = -1; resetFilter();
       await (view === 'trash' ? loadBin() : view === 'links' ? loadLinks() : loadStart());
       if (token !== loadToken) return;
@@ -443,6 +443,7 @@
       const d = await api(`/api/files/list?${q(place, path)}`);
       if (token !== loadToken) return;
       if (push && !(tab.place === d.place && tab.path === d.path)) { tab.back.push({ place: tab.place, path: tab.path }); tab.fwd.length = 0; }
+      if (tab.place !== d.place || tab.path !== d.path) S.detOver = false;
       tab.place = S.place = d.place; tab.path = S.path = d.path;
       S.entries = d.entries; S.writable = d.writable; S.truncated = d.truncated;
       S.sel.clear(); S.anchor = S.cursor = -1; resetFilter();
@@ -734,7 +735,7 @@
         el('span', { class: 'fx-status-l' }, el('span', { text: t('files.fx.n_items', shown) + (shown < all ? ` (${t('files.fx.of_n', all)})` : '') }),
           n ? el('strong', { text: t('files.fx.n_selected', n) }) : null, n && size ? el('span', { class: 'fx-status-r', text: size }) : null,
           S.writable ? null : el('span', { class: 'fx-status-r', text: t('files.fx.read_only') })),
-        el('span', { class: 'fx-views' }, bList, bTiles));
+        el('span'));
     }
     // the phone's top bar and pill
     pOver.textContent = n ? size : t('files.fx.phone_title');
@@ -755,20 +756,20 @@
     // the count stands once, in the top bar; the pill holds the actions only
     pill.replaceChildren(b('copy', t('files.fx.copy'), () => clipSet('copy')),
       ...(w ? [b('scissors', t('files.fx.cut'), () => clipSet('cut')), b('trash', t('files.fx.delete'), () => remove(sel), 'danger')] : []),
-      b('more', t('files.fx.more'), (ev) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(entryItems(), r.left, r.top - 8, ev.currentTarget, true); }));
+      b('more', t('files.fx.more'), (ev) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(phoneEntryItems(), r.left, r.top - 8, ev.currentTarget, true); }));
   }
 
   // ---------- the details pane (E2): a column on a computer, a bottom sheet on a phone ----------
   let detailsKey = '';
   function paintDetails() {
-    const shown = !atStart() && (phone() ? S.sheet : S.details);
+    const shown = !atStart() && detailsOn();
     detailsBox.hidden = !shown;
     if (!shown) { detailsKey = ''; return; }
     const sel = chosen();
     const k = [S.place, S.path, S.entries.length, ...sel.map((e) => e.path), phone(), sel.length === 1 ? S.linkMap.get(sel[0].path)?.length ?? 0 : ''].join('\n');
     if (k === detailsKey) return;
     detailsKey = k;
-    const close = btn('x', t('files.fx.details_close'), () => { if (phone()) S.sheet = false; else { S.details = false; setPref('details', '0'); } paintChrome(); paintDetails(); });
+    const close = btn('x', t('files.fx.details_close'), () => { setDetails(false); paintChrome(); paintDetails(); });
     const props = (rows) => el('div', { class: 'fx-props' }, rows.filter((r) => r[1]).map(([a, b]) => el('div', { class: 'fx-prop' }, el('span', { text: a }), el('span', { text: b }))));
     const head = el('div', { class: 'fx-d-head' }, el('span', { class: 'fx-d-h', text: t('files.fx.details') }), close);
     let body;
@@ -788,7 +789,7 @@
         el('h4', { class: 'fx-d-sec', text: t('files.fx.details_props') }),
         props([[t('files.fx.type'), typeLabel(e)], [t('files.fx.size'), e.openable ? '' : e.size < 1024 ? bytes(e.size) : `${bytes(e.size)} (${e.size.toLocaleString(lang)} B)`], [t('files.fx.modified'), when(e.modified)], [t('files.fx.place'), [placeName(S.place), ...parentOf(e.path).split('/').filter(Boolean)].join(' › ')]]),
         S.linkMap.get(e.path)?.length ? linksRow(S.linkMap.get(e.path)) : null,
-        el('div', { class: 'fx-d-actions' }, tbtn(e.openable ? 'folder' : 'eye', t('files.fx.open'), () => open(e), 'go'), e.openable ? null : tbtn('download', t('files.fx.download'), () => download(e), 'ghost'))];
+        el('div', { class: 'fx-d-actions' }, tbtn(e.openable ? 'folder' : 'eye', t('files.fx.open'), () => open(e), 'go'), e.openable ? null : tbtn('download', t('files.fx.download'), () => download(e), 'ghost'), !e.openable && hasBin(S.place) ? tbtn('upload', t('files.fx.share'), () => share(e), 'ghost') : null)];
     } else if (sel.length > 1) {
       const total = sel.filter((e) => !e.openable).reduce((s, e) => s + e.size, 0);
       body = [el('div', { class: 'fx-d-icon' }, icon('file', 'fx-d-big')), el('h3', { class: 'fx-d-name', text: t('files.fx.n_selected', sel.length) }), el('p', { class: 'fx-d-sub', text: t('files.fx.details_sum', bytes(total)) }),
@@ -966,11 +967,19 @@
     el('button', { type: 'button', class: 'btn ghost danger', text: t('files.fx.links_end'), onclick: () => endLinks(list) }));
 
   // ---------- actions ----------
-  const target = (e, place) => `${(() => { const k = kindOf(e); return k === 'image' || k === 'media' ? '/files/view' : k === 'text' && e.size <= 1048576 ? '/files/edit' : '/files/entry'; })()}?${q(place, e.path)}`;
+  // a file that can be neither shown nor edited is downloaded (decision 56); a root place keeps the entry page (its read needs the proof and a ticket), and the entry page stays for use without script
+  const isRootPlace = (place) => !!S.places.find((x) => x.id === place)?.root;
+  const downloads = (e, place) => { const k = kindOf(e); return !(k === 'image' || k === 'media' || (k === 'text' && e.size <= 1048576)) && !isRootPlace(place); };
+  const target = (e, place) => {
+    const k = kindOf(e);
+    if (downloads(e, place)) return `/api/files/download?${q(place, e.path)}`;
+    return `${k === 'image' || k === 'media' ? '/files/view' : k === 'text' && e.size <= 1048576 ? '/files/edit' : '/files/entry'}?${q(place, e.path)}`;
+  };
   /** Opens a folder here or a file in its viewer; a file is noted for the start page's "recent" first (the note never holds the opening up for long). */
   async function open(e, place = S.place) {
     if (e.openable) return go(place, e.path);
     await api('/api/files/opened', { place, path: e.path }).catch(() => { /* a missing note changes nothing */ });
+    if (downloads(e, place)) { download(e, place); return; }
     location.assign(target(e, place));
   }
   /** A folder in a new tab of the explorer, a file in a new browser tab. */
@@ -992,7 +1001,6 @@
     // sharing is for one file of an own place (the links door is theirs)
     if (one && !one.openable && S.places.find((x) => x.id === S.place)?.local) {
       items.push({ label: t('files.fx.share'), icon: 'upload', run: () => share(one) });
-      items.push({ label: t('files.fx.link_create'), icon: 'globe', run: () => linkDialog(one) });
     }
     items.push({ label: t('files.fx.copy_path'), icon: 'copy', disabled: !one, run: () => copyPath(one) });
     items.push({ sep: true });
@@ -1001,6 +1009,17 @@
     items.push({ label: t('files.fx.properties'), icon: 'info', disabled: !any, key: 'Alt+Enter', run: () => showDetails() });
     items.push({ sep: true });
     items.push(...newItems());
+    return items;
+  }
+  /** "More" of a selection on a phone (decision 56): only what a phone needs, no keys, no New or Upload (the + has them); Cut, Copy and Delete are in the pill. */
+  function phoneEntryItems() {
+    const sel = chosen(), one = sel.length === 1 ? sel[0] : null, w = canWrite();
+    const files = sel.filter((e) => !e.openable);
+    const items = [];
+    if (one && !one.openable && hasBin(S.place)) items.push({ label: t('files.fx.share'), icon: 'upload', run: () => share(one) });
+    if (files.length) items.push({ label: t('files.fx.download'), icon: 'download', run: () => files.forEach((e, i) => setTimeout(() => download(e), i * 400)) });
+    if (one && w) items.push({ label: t('files.fx.rename'), icon: 'edit', run: () => rename(one) });
+    items.push({ label: t('files.fx.properties'), icon: 'info', run: () => showDetails() });
     return items;
   }
   function newItems() {
@@ -1016,24 +1035,32 @@
     { sep: true }, ...newItems(), { sep: true }, { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
   ];
 
-  function download(e) {
-    const a = el('a', { href: `/api/files/download?${q(S.place, e.path)}`, download: e.name });
+  function download(e, place = S.place) {
+    const a = el('a', { href: `/api/files/download?${q(place, e.path)}`, download: e.name });
     document.body.append(a); a.click(); a.remove();
   }
   async function copyPath(e) {
     try { await navigator.clipboard.writeText(e.path); toast(t('files.fx.path_copied')); } catch { toast(e.path, '', 8000); }
   }
-  /** "Share": the phone's own share sheet with the file itself; a browser that cannot share files (or a file too big to hold in memory) gets the link dialog instead. */
-  async function share(e) {
-    if (navigator.share && navigator.canShare && e.size <= 64 * 1048576) {
-      try {
-        const r = await fetch(`/api/files/download?${q(S.place, e.path)}`, { credentials: 'same-origin' });
-        if (r.ok) {
-          const file = new File([await r.blob()], e.name, { type: r.headers.get('Content-Type') || 'application/octet-stream' });
-          if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; }
-        }
-      } catch (x) { if (x?.name === 'AbortError') return; /* the person closed the sheet */ }
-    }
+  /** "Share" is one entry (decision 57): where the device can share files it offers two choices, the file itself (the share sheet) or a link; elsewhere the link dialog opens at once. */
+  const canShareFiles = () => { try { return typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([''], 'a.txt', { type: 'text/plain' })] }); } catch { return false; } };
+  function share(e) {
+    if (!canShareFiles() || e.size > 64 * 1048576) { linkDialog(e); return; }
+    const dlg = el('dialog', { class: 'fx-dialog fx-sheet', 'aria-label': t('files.fx.share') });
+    const pick = (ic, label, run) => el('button', { type: 'button', class: 'fx-tabsheet-go', onclick: () => { dlg.close(); run(); } }, icon(ic), el('span', { text: label }));
+    dlg.append(el('h2', { text: t('files.fx.share') }), el('div', { class: 'fx-tabsheet-list' }, pick('upload', t('files.fx.share_file'), () => shareFile(e)), pick('globe', t('files.fx.link_create'), () => linkDialog(e))));
+    dlg.addEventListener('click', (ev) => { if (ev.target === dlg) dlg.close(); });
+    dlg.addEventListener('close', () => dlg.remove());
+    root.append(dlg); dlg.showModal();
+  }
+  async function shareFile(e) {
+    try {
+      const r = await fetch(`/api/files/download?${q(S.place, e.path)}`, { credentials: 'same-origin' });
+      if (r.ok) {
+        const file = new File([await r.blob()], e.name, { type: r.headers.get('Content-Type') || 'application/octet-stream' });
+        if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+      }
+    } catch (x) { if (x?.name === 'AbortError') return; /* the person closed the sheet */ }
     linkDialog(e);
   }
   /** The link for others, as in the viewer: the person chooses 1, 7 or 30 days and presses the button; only then the link is made (the button is the confirmation). `auto` = the request waited for the proof and is made now. */
@@ -1200,7 +1227,7 @@
   }
   /** "Properties": the details pane on a computer (open and kept open), the bottom sheet on a phone. */
   function showDetails() {
-    if (phone()) S.sheet = true; else { S.details = true; setPref('details', '1'); }
+    setDetails(true);
     detailsKey = ''; paintChrome(); paintDetails();
   }
 
@@ -1364,6 +1391,12 @@
         else { await api(pending.path, pending.body, pending.method); toast(t('files.fx.done')); await refreshAfter(); }
       }
     } catch (e) { fail(e); }
+    // the viewer deleted its last picture and came back here: its "Undo" goes on in this page (the ids it was given, at most a minute old)
+    try {
+      const gone = JSON.parse(sessionStorage.getItem('files.undo') || 'null');
+      sessionStorage.removeItem('files.undo');
+      if (gone?.ids?.length && Date.now() - gone.at < 60000) undoNote(gone.ids);
+    } catch { /* nothing stored */ }
     listBox.focus({ preventScroll: true });
   })();
 })();

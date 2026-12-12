@@ -93,7 +93,7 @@ internal sealed class VwRoot(string place, string path, string name, string kind
         "files.vw.unpacked", "files.vw.zip_invalid", "files.vw.sheets", "files.vw.sheet_info", "files.vw.sheet_cut", "files.vw.sheet_empty",
         "files.vw.share", "files.vw.more", "files.vw.close", "files.vw.sharing", "files.vw.share_title", "files.vw.share_text", "files.vw.share_days", "files.vw.share_day", "files.vw.share_week", "files.vw.share_month",
         "files.vw.share_create", "files.vw.share_ready", "files.vw.share_copy", "files.vw.share_copied", "files.vw.share_copy_failed",
-        "files.vw.info", "files.vw.rename", "files.vw.delete", "files.vw.f_name", "files.vw.f_type", "files.vw.f_size", "files.vw.f_modified", "files.vw.f_dims", "files.vw.f_place", "files.vw.place_mine", "files.vw.place_shared",
+        "files.vw.share_file", "files.vw.info", "files.vw.rename", "files.vw.delete", "files.vw.f_name", "files.vw.f_type", "files.vw.f_size", "files.vw.f_modified", "files.vw.f_dims", "files.vw.f_place", "files.vw.place_mine", "files.vw.place_shared",
         "files.vw.name_required", "files.vw.delete_ask", "files.vw.delete_forever", "files.vw.trashed_n", "files.vw.undo", "files.vw.restored_n",
     ];
 

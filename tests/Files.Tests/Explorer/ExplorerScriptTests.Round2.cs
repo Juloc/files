@@ -72,4 +72,69 @@ public sealed partial class ExplorerScriptTests
         Assert.Contains("disabled: !canWrite(), onclick: () => paste(S.path)", script);
         Assert.Contains("paintClip();\n    paintDetails();", script);
     }
+
+    [Fact]
+    public void The_viewer_deletes_to_the_bin_goes_to_the_next_picture_and_offers_the_undo_of_exactly_that_item()
+    {
+        var script = Source("ViewPage.js");
+        // the four actions: the phone's bottom bar and the same four as icons of the wide bar
+        foreach (var key in new[] { "files.vw.share", "files.vw.info", "files.vw.rename", "files.vw.delete" })
+            Assert.True(Regex.Matches(script, Regex.Escape($"t('{key}')")).Count >= 2, key);
+        Assert.Contains("const hasBin = place === 'mine' || place === 'shared';", script);
+        Assert.Contains("if (!hasBin && !await confirmAsk(", script);
+        Assert.Contains("siblings = siblings.filter((p) => p !== was);", script);
+        Assert.Contains("setPath(siblings[Math.min(idx, siblings.length - 1)]);", script);
+        Assert.Contains("run: () => undo(ids)", script);
+        Assert.Contains("api('/api/files/trash/restore', { ids })", script);
+        // the last picture goes back to the folder, which carries the undo on
+        Assert.Contains("sessionStorage.setItem('files.undo'", script);
+        Assert.Contains("sessionStorage.getItem('files.undo')", Source("FilesPage.js"));
+        // the stage is black for pictures and video
+        Assert.Contains(".vw-stage.vw-black { background: oklch(0 0 0); }", Source("ViewPage.css"));
+        Assert.Contains("const dark = IMAGE.has(extOf(name))", script);
+    }
+
+    [Fact]
+    public void Below_1100_px_the_details_overlay_opens_only_by_the_button_and_closes_with_the_folder()
+    {
+        var script = Source("FilesPage.js");
+        Assert.Contains("const overlay = () => !phone() && matchMedia('(max-width: 1100px)').matches;", script);
+        Assert.Contains("overlay() ? !!S.detOver : S.details", script);
+        Assert.Contains("if (tab.place !== d.place || tab.path !== d.path) S.detOver = false;", script);
+    }
+
+    [Fact]
+    public void The_phone_has_its_own_selection_menu_and_no_new_or_upload_in_the_dots()
+    {
+        var script = Source("FilesPage.js");
+        var more = script[script.IndexOf("function phoneEntryItems()", StringComparison.Ordinal)..script.IndexOf("function newItems()", StringComparison.Ordinal)];
+        Assert.DoesNotContain("key:", more);                       // no keyboard shortcuts on a phone
+        Assert.DoesNotContain("newItems", more);
+        Assert.Contains("t('files.fx.download')", more);
+        Assert.Contains("t('files.fx.properties')", more);
+        var items = script[script.IndexOf("const phoneItems = () => [", StringComparison.Ordinal)..script.IndexOf("function paintChrome()", StringComparison.Ordinal)];
+        Assert.DoesNotContain("newItems()", items);
+        Assert.Contains("S.sel.size ? phoneEntryItems() : phoneItems()", script);
+    }
+
+    [Fact]
+    public void A_file_that_can_be_neither_shown_nor_edited_is_downloaded_and_a_root_place_keeps_the_entry_page()
+    {
+        var script = Source("FilesPage.js");
+        Assert.Contains("const downloads = (e, place) =>", script);
+        Assert.Contains("&& !isRootPlace(place)", script);
+        Assert.Contains("if (downloads(e, place)) { download(e, place); return; }", script);
+    }
+
+    [Fact]
+    public void Share_is_one_entry_with_a_choice_only_where_the_device_can_send_files_and_the_status_bar_has_no_view_buttons()
+    {
+        var script = Source("FilesPage.js");
+        Assert.DoesNotContain("label: t('files.fx.link_create')", script);
+        Assert.Contains("if (!canShareFiles() || e.size > 64 * 1048576) { linkDialog(e); return; }", script);
+        Assert.Contains("t('files.fx.share_file')", script);
+        Assert.Contains("if (!canShareFiles()) { linkDialog(); return; }", Source("ViewPage.js"));
+        Assert.DoesNotContain("bList", script);
+        Assert.DoesNotContain("fx-views", script);
+    }
 }

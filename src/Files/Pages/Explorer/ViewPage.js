@@ -552,10 +552,17 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   const SHARE_MAX = 200 * 1024 * 1024;
   const canShareFiles = () => { try { return typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File([''], name, { type: MIME[extOf(name)] || '' })] }); } catch { return false; } };
   let sharing = false;
-  async function share() {
+  /** One entry "Share" (decision 57): where the device can share files it offers the file itself or a link; elsewhere the link dialog opens at once. */
+  function share() {
     closeMenu();
     if (sharing) return;
-    if (canShareFiles()) {
+    if (!canShareFiles()) { linkDialog(); return; }
+    modal(t('files.vw.share'), el('div', { class: 'vw-pick' },
+      el('button', { type: 'button', class: 'vw-mi vw-pickbtn', onclick: (ev) => { ev.currentTarget.closest('dialog').close(); shareFile(); } }, icon('upload'), el('span', { text: t('files.vw.share_file') })),
+      el('button', { type: 'button', class: 'vw-mi vw-pickbtn', onclick: (ev) => { ev.currentTarget.closest('dialog').close(); linkDialog(); } }, icon('globe'), el('span', { text: t('files.vw.share_create') }))), (dlg) => [closeBtn(dlg)]);
+  }
+  async function shareFile() {
+    {
       sharing = true;
       const note = toast(t('files.vw.sharing'), '', 0);
       try {

@@ -111,3 +111,5 @@
   .vw-dialog.vw-sheet { width: 100%; max-width: none; margin: auto 0 0; border-radius: var(--r-xl) var(--r-xl) 0 0; padding-bottom: calc(var(--s5) + env(safe-area-inset-bottom)); }
   .vw-dialog .btn { min-height: 44px; }
 }
+.vw-pick { display: grid; gap: var(--s1); }
+.vw-pickbtn { width: 100%; border: 0; background: transparent; font: inherit; cursor: pointer; text-align: left; }

@@ -18,7 +18,7 @@ internal static class FxTexts
         "files.fx.replace_title", "files.fx.retry", "files.fx.same_name", "files.fx.size", "files.fx.skipped", "files.fx.sort", "files.fx.tree", "files.fx.truncated",
         "files.fx.type", "files.fx.type_file", "files.fx.type_folder", "files.fx.type_plain", "files.fx.unpin", "files.fx.up", "files.fx.upload", "files.fx.uploaded", "files.fx.uploading",
         "files.fx.view_list", "files.fx.view_tiles",
-        "files.fx.share", "files.fx.link_create",
+        "files.fx.share", "files.fx.link_create", "files.fx.share_file",
         "files.fx.trashed_n", "files.fx.undo", "files.fx.restored_n", "files.fx.delete_forever", "files.fx.nav_trash", "files.fx.nav_links", "files.fx.start_more", "files.fx.bin_hint", "files.fx.bin_from", "files.fx.bin_restore", "files.fx.bin_empty_btn", "files.fx.bin_none", "files.fx.bin_empty_ask", "files.fx.bin_purge_ask", "files.fx.bin_deleted", "files.fx.links_none", "files.fx.links_until", "files.fx.links_dl_n", "files.fx.links_dl_none", "files.fx.links_end", "files.fx.links_ended", "files.fx.links_end_ask", "files.fx.links_hint", "files.fx.link_active_one", "files.fx.link_active_n", "files.fx.clip_cut_one", "files.fx.clip_cut_n", "files.fx.clip_copy_one", "files.fx.clip_copy_n", "files.fx.clip_hint", "files.fx.paste_here",
         // the link dialog is the viewer's: the same words
         "files.vw.share_title", "files.vw.share_text", "files.vw.share_days", "files.vw.share_day", "files.vw.share_week", "files.vw.share_month", "files.vw.share_create", "files.vw.share_ready", "files.vw.share_copy", "files.vw.share_copied", "files.vw.share_copy_failed",

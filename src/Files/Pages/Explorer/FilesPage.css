@@ -219,10 +219,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-status-l { display: flex; align-items: baseline; gap: var(--s3); }
 .fx-status strong { color: var(--text); font-weight: 600; }
 .fx-status-r { color: var(--text-3); }
-.fx-views { display: flex; gap: var(--s1); }
-.fx .fx-views .btn.icon-only { width: 32px; min-width: 32px; height: 28px; min-height: 28px; }
-.fx-views .btn .icon { width: 16px; height: 16px; }
-
+.fx 
 /* the context menu and the dialogs */
 .fx-menu { position: fixed; z-index: 30; min-width: 220px; max-width: 320px; padding: var(--s1); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow-float); }
 .fx-mi { display: flex; align-items: center; gap: var(--s2); width: 100%; height: 32px; padding: 0 var(--s2); border: 0; border-radius: var(--r-s); background: transparent; color: var(--text); font: inherit; font-size: var(--text-s); text-align: left; cursor: pointer; }
