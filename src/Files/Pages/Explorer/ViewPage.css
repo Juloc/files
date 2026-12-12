@@ -85,3 +85,29 @@
   /* the old toolbar row, the count, the zoom buttons (pinch and double tap stay) */
   .vw-bar { display: none; }
 }
+
+/* the black stage and the phone's bottom bar (decision 54): a picture and a video are looked at on black in both themes */
+.vw-stage.vw-black { background: oklch(0 0 0); }
+.vw-stage.vw-black .vw-error { color: oklch(0.85 0 0); }
+.vw-bottom { display: none; }
+.vw-toast:has(.vw-toast-act) { display: flex; align-items: center; gap: var(--s3); background: var(--text); color: var(--surface); }
+.vw-toast-t { flex: 1; min-width: 0; }
+.vw-toast-act { flex: none; min-height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--r-s); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.vw-facts { display: grid; gap: var(--s2); margin: 0; }
+.vw-fact { display: grid; grid-template-columns: minmax(80px, 30%) minmax(0, 1fr); gap: var(--s3); font-size: var(--text-s); }
+.vw-fact span:first-child { color: var(--text-2); }
+.vw-fact span:last-child { overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  /* the four actions under the picture; on a picture and a video the bar is black like the stage */
+  .vw-bottom { display: grid; grid-template-columns: repeat(4, 1fr); flex: none; }
+  .vw-tab4 { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; min-width: 44px; padding: var(--s1) 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+  .vw-tab4 .icon { width: 22px; height: 22px; }
+  .vw-tab4[hidden] { display: none; }
+  .vw-dark .vw-view { background: oklch(0 0 0); border-radius: var(--r-l); overflow: hidden; }
+  .vw-dark .vw-tab4 { color: oklch(0.96 0 0); }
+  .vw-dark .vw-stage.vw-black { border-radius: 0; }
+  .vw-toast { bottom: calc(var(--s4) + 64px + env(safe-area-inset-bottom)); }
+  /* the info and the question are a sheet at the bottom of the screen */
+  .vw-dialog.vw-sheet { width: 100%; max-width: none; margin: auto 0 0; border-radius: var(--r-xl) var(--r-xl) 0 0; padding-bottom: calc(var(--s5) + env(safe-area-inset-bottom)); }
+  .vw-dialog .btn { min-height: 44px; }
+}

@@ -52,10 +52,17 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   const bDownload = el('a', { class: 'btn ghost icon-only', title: t('files.vw.download'), 'aria-label': t('files.vw.download') }, icon('download'));
   const bTab = el('a', { class: 'btn ghost icon-only', target: '_blank', rel: 'noopener', title: t('files.vw.open_tab'), 'aria-label': t('files.vw.open_tab') }, icon('external'));
   const bShare = btn('upload', t('files.vw.share'), () => share());
+  const bInfo = btn('info', t('files.vw.info'), () => infoDialog());
+  const bRename = btn('edit', t('files.vw.rename'), () => renameDialog());
+  const bDelete = btn('trash', t('files.vw.delete'), () => remove());
+  // the phone's bottom bar (decision 54): the four things a person does with the picture in front of them, 44 px targets; the wide screen has the same four as icons in the bar above
+  const tabButton = (nm, label, run) => el('button', { type: 'button', class: 'vw-tab4', onclick: run }, icon(nm), el('span', { text: label }));
+  const bottom = el('div', { class: 'vw-bottom' }, tabButton('upload', t('files.vw.share'), () => share()), tabButton('info', t('files.vw.info'), () => infoDialog()), tabButton('edit', t('files.vw.rename'), () => renameDialog()), tabButton('trash', t('files.vw.delete'), () => remove()));
   const zoomTools = el('div', { class: 'vw-zoomtools' }, bOut, zoomLabel, bIn, bFit, bActual);
   const bar = el('div', { class: 'vw-bar' }, el('a', { class: 'btn ghost icon-only', href: back, title: t('files.vw.back'), 'aria-label': t('files.vw.back') }, icon('left')),
-    el('div', { class: 'vw-name' }, title, pos), el('div', { class: 'vw-tools' }, bPrev, bNext, pageTools, zoomTools, bShare, bDownload, bTab));
-  root.replaceChildren(el('div', { class: 'vw-view' }, bar, stage));
+    el('div', { class: 'vw-name' }, title, pos), el('div', { class: 'vw-tools' }, bPrev, bNext, pageTools, zoomTools, bShare, bInfo, bRename, bDelete, bDownload, bTab));
+  root.replaceChildren(el('div', { class: 'vw-view' }, bar, stage, bottom));
+  if (isRoot) { bRename.hidden = bDelete.hidden = true; bottom.querySelectorAll('.vw-tab4').forEach((b, i) => { if (i > 1) b.hidden = true; }); }
   root.classList.add('vw-on');
 
   // the phone's bar lives in the app's top bar (the page's slot); the wide toolbar above is hidden there and this one on a wide screen (ViewPage.css)
@@ -63,23 +70,25 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   const pDot = el('span', { class: 'vw-dot', hidden: true });
   const pMore = el('button', { type: 'button', class: 'btn ghost icon-only vw-more', title: t('files.vw.more'), 'aria-label': t('files.vw.more'), 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => toggleMenu() }, icon('more'), pDot);
   const pBar = el('div', { class: 'vw-pbar' },
-    el('a', { class: 'btn ghost icon-only', href: back, title: t('files.vw.back'), 'aria-label': t('files.vw.back') }, icon('left')), pTitle,
-    btn('upload', t('files.vw.share'), () => share()), pMore);
+    el('a', { class: 'btn ghost icon-only', href: back, title: t('files.vw.back'), 'aria-label': t('files.vw.back') }, icon('left')), pTitle, pMore);
   const slot = document.getElementById('vw-slot');
   if (slot) slot.append(pBar);
 
   // ---------- the neighbours: the files of the same kind in the folder, in the explorer's order ----------
   let siblings = [path];
-  (async () => {
+  const facts = new Map();         // path -> { size, modified } of the files of the folder, for the Info dialog
+  async function loadSiblings() {
     try {
       const r = await fetch(`/api/files/list?place=${encodeURIComponent(place)}&path=${encodeURIComponent(parent(path))}`, { credentials: 'same-origin' });
       if (!r.ok) return;
       const d = await r.json();
       const mine = group(name);
+      for (const e of d.entries) facts.set(e.path, { size: e.size, modified: e.modified });
       siblings = d.entries.filter((e) => !e.openable && group(e.name) === mine).sort((a, b) => collator.compare(a.name, b.name)).map((e) => e.path);
       paintPos();
     } catch { /* no neighbours: one file is shown */ }
-  })();
+  }
+  loadSiblings();
   const index = () => siblings.indexOf(path);
   function paintPos() {
     const i = index();
@@ -89,7 +98,11 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   function go(step) {
     const i = index();
     if (i < 0 || siblings.length < 2) return;
-    path = siblings[(i + step + siblings.length) % siblings.length];
+    setPath(siblings[(i + step + siblings.length) % siblings.length]);
+  }
+  /** Shows another file of the folder (also after a rename, a delete and an undo). */
+  function setPath(p) {
+    path = p;
     name = path.slice(path.lastIndexOf('/') + 1);
     src = previewUrl(path); download = downloadUrl(path);
     history.replaceState(null, '', `/files/view?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}`);
@@ -391,7 +404,9 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     pageTools.hidden = extOf(name) !== 'pdf';
     paintPos();
     stage.removeEventListener('wheel', onWheel);
-    stage.className = 'vw-stage';
+    const dark = IMAGE.has(extOf(name)) || ['mp4', 'webm'].includes(extOf(name));
+    stage.className = dark ? 'vw-stage vw-black' : 'vw-stage';
+    root.classList.toggle('vw-dark', dark);
     zoomLabel.textContent = '';
     const ext = extOf(name);
     if (IMAGE.has(ext)) { noteOpened(); showImage(); }
@@ -419,8 +434,9 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   }, { passive: true });
 
   // ---------- small things: a note at the bottom, the doors ----------
-  function toast(text, kind = '', ms = 4500) {
-    const n = el('div', { class: `vw-toast ${kind}`.trim(), text, role: kind === 'danger' ? 'alert' : 'status' });
+  function toast(text, kind = '', ms = 4500, action = null) {
+    const n = el('div', { class: `vw-toast ${kind}`.trim(), text: action ? null : text, role: kind === 'danger' ? 'alert' : 'status' },
+      action ? [el('span', { class: 'vw-toast-t', text }), el('button', { type: 'button', class: 'vw-toast-act', text: action.label, onclick: () => { n.remove(); action.run(); } })] : null);
     root.append(n);
     if (ms) setTimeout(() => n.remove(), ms);
     return n;
@@ -441,6 +457,93 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
       throw { code, status: r.status };
     }
     return data;
+  }
+
+  // ---------- info, rename, delete (decision 54) ----------
+  const hasBin = place === 'mine' || place === 'shared';          // the own places have a recycle bin, a machine has none
+  const lang = document.documentElement.lang || 'en';
+  const fmtBytes = (n) => { if (n < 1024) return `${n} B`; const u = ['KiB', 'MiB', 'GiB', 'TiB']; let v = n / 1024, i = 0; while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; } return `${v.toLocaleString(lang, { maximumFractionDigits: v < 10 ? 1 : 0 })} ${u[i]}`; };
+  const fmtDate = (iso) => { const d = new Date(iso); return isNaN(d) || d.getFullYear() < 1980 ? '' : new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(d); };
+  /** A small modal: a sheet at the bottom of a phone, a dialog on a computer. */
+  function modal(titleText, body, actions) {
+    const dlg = el('dialog', { class: 'vw-dialog vw-sheet', 'aria-labelledby': 'vw-dlg-title' });
+    dlg.append(el('h2', { id: 'vw-dlg-title', text: titleText }), body, el('div', { class: 'vw-dlg-actions' }, actions(dlg)));
+    dlg.addEventListener('close', () => dlg.remove());
+    dlg.addEventListener('click', (ev) => { if (ev.target === dlg) dlg.close(); });
+    root.append(dlg); dlg.showModal();
+    return dlg;
+  }
+  const closeBtn = (dlg) => el('button', { type: 'button', class: 'btn ghost', text: t('files.vw.close'), onclick: () => dlg.close() });
+  function infoDialog() {
+    closeMenu();
+    const f = facts.get(path);
+    const where = [hasBin ? t('files.vw.place_' + place) : place, ...parent(path).split('/').filter(Boolean)].join(' › ');
+    const rows = [[t('files.vw.f_name'), name], [t('files.vw.f_type'), extOf(name).toUpperCase()], [t('files.vw.f_size'), f ? (f.size < 1024 ? fmtBytes(f.size) : `${fmtBytes(f.size)} (${f.size.toLocaleString(lang)} B)`) : ''],
+      [t('files.vw.f_modified'), f ? fmtDate(f.modified) : ''], [t('files.vw.f_dims'), img && img.naturalWidth ? `${img.naturalWidth} × ${img.naturalHeight}` : ''], [t('files.vw.f_place'), where]].filter((r) => r[1]);
+    modal(t('files.vw.info'), el('div', { class: 'vw-facts' }, rows.map(([a, b]) => el('div', { class: 'vw-fact' }, el('span', { text: a }), el('span', { text: b })))), (dlg) => [closeBtn(dlg)]);
+  }
+  async function renameTo(newName) {
+    await api('/api/files/rename', { place, path, name: newName, overwrite: false });
+    const from = path, to = parent(path) === '/' ? '/' + newName : parent(path) + '/' + newName;
+    siblings = siblings.map((p) => (p === from ? to : p));
+    if (facts.has(from)) { facts.set(to, facts.get(from)); facts.delete(from); }
+    setPath(to);
+  }
+  function renameDialog() {
+    closeMenu();
+    const input = el('input', { class: 'input', type: 'text', value: name, 'aria-label': t('files.vw.f_name'), autocomplete: 'off', spellcheck: 'false', maxlength: '255' });
+    const msg = el('p', { class: 'vw-dlg-error', role: 'alert', hidden: true });
+    const form = el('form', { method: 'dialog' }, el('label', { class: 'vw-dlg-label', text: t('files.vw.f_name') }, input), msg);
+    const dlg = modal(t('files.vw.rename'), form, (d) => [closeBtn(d), el('button', { type: 'submit', class: 'btn go', text: t('files.vw.rename'), onclick: () => form.requestSubmit() })]);
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const v = input.value.trim();
+      if (!v) { msg.textContent = t('files.vw.name_required'); msg.hidden = false; return; }
+      if (v === name) { dlg.close(); return; }
+      try { await renameTo(v); dlg.close(); } catch (e) { if (e.code !== 'stepup.needed') { msg.textContent = errText(e); msg.hidden = false; } }
+    });
+    input.focus();
+    const dot = name.lastIndexOf('.');
+    input.setSelectionRange(0, dot > 0 ? dot : name.length);
+  }
+  const delDoor = (permanent) => api('/api/files/delete', permanent ? { place, paths: [path], recursive: false, permanent: true } : { place, paths: [path], recursive: false });
+  /** Delete: into the recycle bin at once (a machine asks first), the viewer goes on to the next file, and the note offers "Undo" for exactly this item; the last file goes back to the folder, which shows the note. */
+  async function remove() {
+    closeMenu();
+    if (!hasBin && !await confirmAsk(t('files.vw.delete_ask', name))) return;
+    const idx = index(), was = path;
+    let d;
+    try {
+      try { d = await delDoor(false); } catch (e) {
+        if (e.code !== 'files.trash_other_disk') throw e;
+        if (!await confirmAsk(errText(e), t('files.vw.delete_forever'))) return;
+        d = await delDoor(true);
+      }
+    } catch (e) { if (e.code !== 'stepup.needed') toast(errText(e), 'danger', 7000); return; }
+    const ids = d.trash ?? [];
+    siblings = siblings.filter((p) => p !== was);
+    if (!siblings.length) {
+      if (ids.length) { try { sessionStorage.setItem('files.undo', JSON.stringify({ ids, at: Date.now() })); } catch { /* the bin has it all the same */ } }
+      location.assign(back);
+      return;
+    }
+    setPath(siblings[Math.min(idx, siblings.length - 1)]);
+    if (ids.length) toast(t('files.vw.trashed_n', ids.length), '', 8000, { label: t('files.vw.undo'), run: () => undo(ids) });
+  }
+  async function undo(ids) {
+    try {
+      const r = await api('/api/files/trash/restore', { ids });
+      if (r.error) throw { code: r.error.includes('.') ? r.error : 'files.' + r.error };
+      await loadSiblings();
+      if (r.restored?.[0]) setPath(r.restored[0].path);
+      toast(t('files.vw.restored_n', r.restored?.length ?? 0));
+    } catch (e) { toast(errText(e), 'danger', 7000); }
+  }
+  function confirmAsk(text, okLabel) {
+    return new Promise((resolve) => {
+      const dlg = modal(t('files.vw.delete'), el('p', { class: 'vw-dlg-text', text }), (d) => [closeBtn(d), el('button', { type: 'button', class: 'btn dgo', text: okLabel || t('files.vw.delete'), onclick: () => { d.dataset.ok = '1'; d.close(); } })]);
+      dlg.addEventListener('close', () => resolve(dlg.dataset.ok === '1'));
+    });
   }
 
   // ---------- share: the file to the phone's share sheet, or else a link ----------
@@ -490,6 +593,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
       try {
         const d = await api('/api/files/links', { place, path, days });
         link.value = new URL(d.url, location.origin).href;
+        try { const m = JSON.parse(sessionStorage.getItem('files.linkurls') || '{}'); m[d.id] = link.value; sessionStorage.setItem('files.linkurls', JSON.stringify(m)); } catch { /* not remembered: no Copy in the list of links */ }
         const when = d.expires ? new Date(d.expires) : null;
         ready.textContent = t('files.vw.share_ready', when && !isNaN(when) ? when.toLocaleDateString(document.documentElement.lang || undefined, { dateStyle: 'medium' }) : '');
         choice.hidden = true; create.hidden = true; result.hidden = false;
@@ -544,12 +648,15 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   });
   show();
 
-  // a link that waited for the proof of the person is made now (a stored request, at most two minutes old)
+  // a step that waited for the proof of the person is done now (a stored request for this file, at most two minutes old): a link, a rename, a delete
   try {
     const pending = JSON.parse(sessionStorage.getItem('files.pending') || 'null');
-    if (pending && pending.path === '/api/files/links') {
+    const mine = pending && Date.now() - pending.at < 120000 && pending.body && (pending.body.path === path || pending.body.paths?.[0] === path);
+    if (pending && ['/api/files/links', '/api/files/rename', '/api/files/delete'].includes(pending.path)) {
       sessionStorage.removeItem('files.pending');
-      if (Date.now() - pending.at < 120000 && pending.body && pending.body.path === path) linkDialog({ days: pending.body.days });
+      if (mine && pending.path === '/api/files/links') linkDialog({ days: pending.body.days });
+      else if (mine && pending.path === '/api/files/rename') renameTo(pending.body.name).catch((e) => toast(errText(e), 'danger', 7000));
+      else if (mine) remove();
     }
   } catch { /* nothing stored */ }
 })();
