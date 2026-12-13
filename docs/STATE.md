@@ -7,7 +7,9 @@
 
 ## Waiting
 
-- **base 2.0.0** (not tagged yet, last tag dev.74): then sync with `scripts/sync-base.sh`, run `base/tools/check.sh`, and release 0.1.2 with the owner's yes. Remove the stopgaps the base takes over (calm bar in `FilesPage.css`, viewer bar in the top bar, one ⋮ on a phone).
+- **base 2.0.0** (not tagged yet, last tag dev.74; Files 0.1.1 already runs on dev.74): then sync with `scripts/sync-base.sh`, run `base/tools/check.sh`, look at all sizes. A 0.1.2 only when the sync changes something visible; report "release-ready" to the coordinator, who releases with the owner's yes.
+- **Phone ⋮ stopgap stays** (decision 63): base's ⋮ part works only for server-drawn pages; the base chief builds one for browser-built pages after v2.0.0, then Files switches and drops its own.
+- **Open small faults:** pictures over 40 megapixels show their badge only after about two seconds; panes and view modes are kept per browser, not per account (base has no store for personal prefs yet).
 - **Dependabot:** xunit.v3 4.0.3 to 4.0.4 waits on its branch; take it with the next base sync and test run.
 
 ## Next step
