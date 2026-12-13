@@ -541,7 +541,7 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
         Assert.Equal(2, probe.Made);
         await (await hosts.OpenAsync(user, id, null, null, default)).Session.DisposeAsync();      // the idle one is still there and still good
         Assert.Equal(2, probe.Made);
-        Assert.Equal(1, probe.Open);
+        Assert.Equal(1, await probe.OpenSettledAsync(1));   // the failed logon's connection is closed (seen by the probe a moment later)
 
         // a right one logs on afresh, is remembered when asked, and the new connection takes the place of the idle one
         await (await hosts.OpenAsync(user, id, new PlaceLogon(null, Server.Password, true), null, default)).Session.DisposeAsync();
@@ -611,6 +611,12 @@ internal sealed class TcpProbe : IDisposable
     public int Port => ((System.Net.IPEndPoint)_listener.LocalEndpoint).Port;
     public int Made => Volatile.Read(ref _made);
     public int Open => Volatile.Read(ref _open);
+    /// <summary>The open count once closing connections have been seen (a closed client reaches the probe a moment later); waits at most 3 s for <paramref name="expected"/>.</summary>
+    public async Task<int> OpenSettledAsync(int expected)
+    {
+        for (var i = 0; i < 60 && Open != expected; i++) await Task.Delay(50);
+        return Open;
+    }
 
     public TcpProbe(int upstreamPort)
     {
