@@ -12,9 +12,9 @@ namespace Files.Tests.Connections;
 /// </summary>
 public sealed class JulosClientTests
 {
-    private const string Base = "https://julos.example.com", Key = "jos_made-up-key", Sub = "00000000-0000-4000-8000-000000000001";
+    private const string Origin = "https://julos.example.com", Key = "jos_made-up-key", Sub = "00000000-0000-4000-8000-000000000001";
 
-    private static readonly JulosAccess Access = new(Base, Key, Sub, [JulosScopes.Hosts, JulosScopes.Vault]);
+    private static readonly JulosAccess Access = new(Origin, Key, Sub, [JulosScopes.Hosts, JulosScopes.Vault]);
 
     private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler
     {
@@ -55,7 +55,7 @@ public sealed class JulosClientTests
         Assert.False(result.Value[1].AgentOnline);
         var seen = Assert.Single(handler.Seen);
         Assert.Equal(HttpMethod.Get, seen.Method);
-        Assert.Equal(Base + "/api/hosts/v1", seen.Url);
+        Assert.Equal(Origin + "/api/hosts/v1", seen.Url);
         Assert.Equal("Bearer " + Key, seen.Auth);
         Assert.Equal(Sub, seen.Person);
     }
@@ -70,7 +70,7 @@ public sealed class JulosClientTests
         var put = await client.PutEntryAsync(Access, "files.conn.x", new JsonObject { ["a"] = 1 }, 2, TestContext.Current.CancellationToken);
         Assert.Equal(3, put.Value);
         Assert.True((await client.DeleteEntryAsync(Access, "files.conn.x", 3, TestContext.Current.CancellationToken)).Ok);
-        Assert.All(handler.Seen, s => { Assert.Equal(Base + "/api/vault/v1/entries/files.conn.x", s.Url); Assert.Equal(Sub, s.Person); Assert.Equal("Bearer " + Key, s.Auth); });
+        Assert.All(handler.Seen, s => { Assert.Equal(Origin + "/api/vault/v1/entries/files.conn.x", s.Url); Assert.Equal(Sub, s.Person); Assert.Equal("Bearer " + Key, s.Auth); });
         Assert.Null(handler.Seen[0].IfMatch);
         Assert.Equal("2", handler.Seen[1].IfMatch);
         Assert.Equal("""{"a":1}""", handler.Seen[1].Body);
@@ -154,7 +154,7 @@ public sealed class JulosClientTests
     [Fact]
     public void Every_code_has_a_kind_and_a_text_in_both_languages_and_the_app_asks_for_hosts_and_vault()
     {
-        Assert.Equal(["hosts", "vault"], FilesHost.Options.HubScopes);
+        Assert.Equal(new[] { "hosts", "vault" }, FilesHost.Options.HubScopes.ToArray());
         var dir = AppContext.BaseDirectory;
         while (dir is not null && !File.Exists(Path.Combine(dir, "src", "Files", "Texts", "en.txt"))) dir = Path.GetDirectoryName(dir);
         Assert.NotNull(dir);
@@ -173,7 +173,7 @@ public sealed class JulosClientTests
     [Fact]
     public void The_access_of_a_person_needs_a_sign_in_through_JulOS_the_connection_and_the_right()
     {
-        var connection = new Base.Accounts.AppConnection("https://julos.example.com", Base, Key, [JulosScopes.Hosts]);
+        var connection = new Base.Accounts.AppConnection("https://julos.example.com", Origin, Key, [JulosScopes.Hosts]);
         Assert.Equal("files.julos_not_connected", JulosLink.From(null, connection, JulosScopes.Hosts).Error!.Code);
         Assert.Equal("files.julos_not_connected", JulosLink.From(Sub, null, JulosScopes.Hosts).Error!.Code);
         Assert.Equal("files.julos_no_right", JulosLink.From(Sub, connection, JulosScopes.Vault).Error!.Code);

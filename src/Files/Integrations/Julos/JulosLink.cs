@@ -30,7 +30,7 @@ public sealed class JulosLink(NpgsqlDataSource db, AppConnections connections) :
     }
 
     /// <summary>The access of a person from the two parts (pure: the tests use it). Null parts are "not there".</summary>
-    internal static Result<JulosAccess> From(string? sub, AppConnection? connection, string scope)
+    public static Result<JulosAccess> From(string? sub, AppConnection? connection, string scope)
     {
         if (string.IsNullOrWhiteSpace(sub) || connection is null) return Fail(JulosCodes.NotConnected);
         if (!connection.Scopes.Contains(scope, StringComparer.Ordinal)) return Fail(JulosCodes.NoRight);

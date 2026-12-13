@@ -31,7 +31,8 @@ public sealed class ListJulosHosts(IJulosLink link, IJulosDoors doors) : Service
         var opened = await link.OpenAsync(c.UserId, JulosScopes.Hosts, c.Ct);
         if (!opened.Ok) return opened.Error!;
         var hosts = await doors.ListHostsAsync(opened.Value, c.Ct);
-        return hosts.Ok ? new Result<IReadOnlyList<HostRow>>(hosts.Value!) : FileErrors.Of(JulosCodes.Of(hosts.Failure));
+        if (!hosts.Ok) return FileErrors.Of(JulosCodes.Of(hosts.Failure));
+        return hosts.Value!.ToList();      // a list, not the interface: a conversion to Result does not start from an interface type
     }
 }
 

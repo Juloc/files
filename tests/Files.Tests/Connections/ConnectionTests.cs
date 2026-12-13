@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using Files.Connections;
 using Files.Julos;
@@ -215,8 +216,8 @@ public sealed class ConnectionTests
         // Bob's own connection is his, and Alice's list does not get it
         var bobs = (await env.AddAsync(Input("Bob's server", "192.0.2.20", "bobs-own-secret-3"), alice: false)).Value;
         Assert.Equal(2, env.Julos.Vault.Count);
-        Assert.Equal(["Alice's server"], (await env.RunAs(env.Alice, env.AliceToken, env.Svc<ListConnections>(), new None())).Value.Select(c => c.Name));
-        Assert.Equal(["Bob's server"], (await env.RunAs(env.Bob, env.BobToken, env.Svc<ListConnections>(), new None())).Value.Select(c => c.Name));
+        Assert.Equal(new[] { "Alice's server" }, (await env.ListAsync()).Select(c => c.Name).ToArray());
+        Assert.Equal(new[] { "Bob's server" }, (await env.ListAsync(alice: false)).Select(c => c.Name).ToArray());
         Assert.Equal("files.connection_not_found", (await env.Kit.App.Services.GetRequiredService<ReadConnectionSecret>().ReadAsync(env.Alice, bobs.Id, CancellationToken.None)).Error!.Code);
     }
 
@@ -266,7 +267,7 @@ public sealed class ConnectionTests
         var made = (await env.AddAsync(Input())).Value;
         Assert.True(await ConnectionStore.SetHostKeyAsync(env.Kit.Data, env.Alice, made.Id, "ssh-ed25519", "SHA256:made-up-fingerprint", DateTimeOffset.UtcNow, CancellationToken.None));
         var calls = env.Julos.Calls.Count;
-        var renamed = await env.RunAs(env.Alice, env.AliceToken, env.Svc<ChangeConnection>(), new ChangeConnectionInput(made.Id.ToString(), Input("Renamed")));
+        var renamed = await env.RunAs(env.Alice, env.AliceToken, env.Svc<ChangeConnection>(), new ChangeConnectionInput(made.Id.ToString(), Input("Renamed") with { Secret = null }));
         Assert.True(renamed.Ok, renamed.Error?.Code);
         Assert.Equal(("Renamed", "SHA256:made-up-fingerprint"), (renamed.Value.Name, renamed.Value.HostKeyFingerprint));      // same machine: the confirmed key stays
         Assert.Equal(calls, env.Julos.Calls.Count);                                                                             // no vault call at all
@@ -330,14 +331,15 @@ public sealed class ConnectionTests
         var read = env.Kit.App.Services.GetRequiredService<ReadConnectionSecret>();
         var opened = await read.ReadAsync(env.Alice, made.Id, CancellationToken.None);
         Assert.True(opened.Ok, opened.Error?.Code);
-        Assert.Equal(("password", Pw, null), (opened.Value.Secret.Kind, opened.Value.Secret.Secret, opened.Value.Secret.Passphrase));
+        Assert.Equal(("password", Pw), (opened.Value.Secret.Kind, opened.Value.Secret.Secret));
+        Assert.Null(opened.Value.Secret.Passphrase);
         Assert.Equal(made.Id, opened.Value.Connection.Id);
         // a secret is never printed
         Assert.DoesNotContain(Pw, opened.Value.Secret.ToString());
         Assert.DoesNotContain(Pw, opened.Value.ToString());
         Assert.DoesNotContain(Pw, string.Join("\n", env.Logs.Lines));
         // it is no service (no door, no tool): only the engine's code reaches it
-        Assert.DoesNotContain(env.Kit.App.Services.GetServices<IService>(), s => s is ReadConnectionSecret);
+        Assert.DoesNotContain(env.Kit.App.Services.GetServices<IService>(), s => s.GetType() == typeof(ReadConnectionSecret));
         env.Julos.Vault.Clear();
         Assert.Equal("files.vault_missing", (await read.ReadAsync(env.Alice, made.Id, CancellationToken.None)).Error!.Code);
         env.Julos.NotConnected.Add(env.Alice);
