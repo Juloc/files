@@ -39,3 +39,7 @@ Build A now; add B only when big files really hurt. Costs nothing now and keeps 
 3. `SftpHostFiles : IHostFiles` with SSH.NET: strict host key check (decision 7), a password typed for one attempt when the vault has none, the pool (60 s idle, four per person), the `PlaceProblem` codes.
 4. Read first (list, look, download), tested against a throwaway SSH server in a probe container; then writing; then `review-light`.
 5. Separately: used space of the own places on the start page (decision 65); the keep-or-delete list for folders of deleted persons (decision 66).
+
+## Coming: "NAS aufwecken?" (with the NAS app)
+
+The NAS app's first release waits for this (the owner's wish, told by the NAS chief on 2026-12-13). When a place lies on the NAS and the NAS app says it is asleep, Files shows a blocking dialog with "NAS aufwecken", live progress until the share is ready, and keeps a lease while the folder is open. Door `/api/nas/v1` (rights `nas.status`, `nas.wake`): `GET /status`, `POST /leases`, `POST /leases/{id}/renew` every 5 minutes, `DELETE /leases/{id}`. Built after the NAS chief sends the final door and the dialog part (base or stopgap); the dialog needs the owner's look first.
