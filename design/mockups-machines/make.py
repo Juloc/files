@@ -85,7 +85,7 @@ def add_dialog():
 <div class="field"><label for="f-name">Name</label><input class="input" id="f-name" name="name" type="text" value="Werkstatt-PC"></div>
 <div class="fld-pair"><div class="field"><label for="f-port">Port</label><input class="input" id="f-port" name="port" type="number" value="22" inputmode="numeric"></div><div class="field"><label for="f-login">Login</label><input class="input" id="f-login" name="login" type="text" value="pia" autocomplete="off"></div></div>
 <div class="field"><label for="f-pw">Passwort</label><input class="input" id="f-pw" name="password" type="password" autocomplete="off" placeholder="Leer lassen, wenn du eine Schlüsseldatei nutzt"><p class="field-hint">Es wird im Tresor von JulOS gespeichert. Ohne Passwort fragt Files bei jedem Öffnen.</p></div>
-<div class="field"><label for="f-key">Oder Schlüsseldatei</label><input class="input" id="f-key" name="key" type="file"></div>
+<div class="field"><label for="f-key">Oder Schlüsseldatei</label><label class="btn" for="f-key">Schlüsseldatei wählen</label><input class="sr-only" id="f-key" name="key" type="file"></div>
 </form>'''
     dlg = f'''<div class="sheet-scrim"></div><dialog class="sheet" aria-labelledby="sheet-title" open>
 <div class="sheet-head"><h1 class="sheet-title" id="sheet-title">Rechner hinzufügen</h1><a class="btn ghost icon-only" href="#" aria-label="Schließen">{ic("x")}</a></div>
@@ -141,18 +141,18 @@ def explorer(cards, dialog="", with_tree=True):
             f'<div class="fx-main"><div class="fx-start">{start_inner(cards)}</div></div></div></div>{dialog}</div>')
     return body, ptop
 
-CARDS_MACH = (drive("folder", "Meine Dateien", "App-Speicher", "3,2 GB belegt") + drive("user", "Geteilt", "App-Speicher, geteilt", "12,8 GB belegt")
+CARDS_MACH = (drive("folder", "Meine Dateien", "App-Speicher", "3,2 GB belegt", 8, "11 GiB frei von 12 GiB") + drive("user", "Geteilt", "App-Speicher, geteilt", "12,8 GB belegt", 8, "11 GiB frei von 12 GiB")
               + drive("monitor", "Werkstatt-PC", "Rechner", "") + drive("database", "NAS", "Rechner", ""))
 
 def dlg_password():
-    return f'''<dialog class="fx-dialog" aria-labelledby="fx-dlg-title" open style="position:fixed;inset:0;margin:auto;z-index:50">
+    return f'''<div class="sheet-scrim"></div><dialog class="fx-dialog" aria-labelledby="fx-dlg-title" open style="position:fixed;inset:0;margin:auto;z-index:50">
 <form method="dialog"><h2 id="fx-dlg-title">Passwort für Werkstatt-PC</h2>
 <p class="fx-dlg-text">Dieser Rechner fragt nach einem Passwort. Es gilt nur für dieses eine Öffnen und wird nicht gespeichert.</p>
 <label class="fx-dlg-label">Passwort für pia<input class="input" type="password" value="••••••••••" aria-label="Passwort"></label>
 <div class="fx-dlg-actions"><button type="button" class="btn ghost">Abbrechen</button><button type="submit" class="btn go">Weiter</button></div></form></dialog>'''
 
 def dlg_hostkey():
-    return f'''<dialog class="fx-dialog" aria-labelledby="fx-dlg-title" open style="position:fixed;inset:0;margin:auto;z-index:50">
+    return f'''<div class="sheet-scrim"></div><dialog class="fx-dialog" aria-labelledby="fx-dlg-title" open style="position:fixed;inset:0;margin:auto;z-index:50">
 <form method="dialog"><h2 id="fx-dlg-title">Diesem Rechner vertrauen?</h2>
 <p class="fx-dlg-text">Werkstatt-PC zeigt seinen Schlüssel zum ersten Mal. Vergleiche den Fingerabdruck mit dem auf dem Rechner, bevor du ihm vertraust.</p>
 <dl class="facts"><dt>Art des Schlüssels</dt><dd>ssh-ed25519</dd><dt>Fingerabdruck</dt><dd style="font-family:var(--font-mono,monospace);overflow-wrap:anywhere">SHA256:3rQx0mWvK9tYb7LdE2uHn5PzC1aJf8sGoXiVhR4kTwM</dd></dl>
@@ -167,7 +167,7 @@ def explorer_page(cards, dialog, scrim=True):
 # ---------- e: Administration > Frühere Personen ----------
 def former():
     def r(idn, size, files, when):
-        return (f'<div class="row wrap" tabindex="0"><div class="dot">{ic("folder","ic sm")}</div><div class="g"><div class="rn">Ordner {idn}</div><div class="rm">{size} · {files} Dateien · Person gelöscht am {when}</div></div>'
+        return (f'<div class="row wrap" tabindex="0"><div class="dot">{ic("folder","ic sm")}</div><div class="g"><div class="rn">Ordner {idn}</div><div class="rm">{size} · {files} Dateien</div></div>'
                 f'<div class="row-end"><a class="btn" href="#">{ic("arrows")}<span>Behalten</span></a><a class="btn danger" href="#">{ic("trash")}<span>Löschen</span></a></div></div>')
     rows = r("k7f2q9", "1,4 GB", 212, "02.12.2026") + r("m3x8d1", "86 MB", 19, "18.11.2026") + r("p0c5t4", "5,7 GB", 1.0e3 and "1.348", "30.10.2026")
     return head("Frühere Personen", "Ordner von gelöschten Personen", "#") + f'''<div class="stack"><section class="card pad stack"><h2 class="ct">Übrig gebliebene Ordner</h2>
