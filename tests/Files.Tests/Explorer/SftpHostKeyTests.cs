@@ -11,15 +11,14 @@ public class SftpHostKeyTests
     private const string Algo = "ssh-ed25519", Print = "SHA256:made-up-fingerprint-1", Other = "SHA256:made-up-fingerprint-2";
 
     [Fact]
-    public void A_first_key_is_never_trusted_by_itself()
+    public void A_first_key_is_trusted_and_saved_without_a_question()
     {
         var d = SftpHostKeys.Decide(null, null, Algo, Print, null);
-        Assert.False(d.Trust);
-        Assert.Equal("host_key_new", d.Problem!.Code);
-        Assert.Equal(Algo, d.Problem.Detail!["algorithm"]);
-        Assert.Equal(Print, d.Problem.Detail["fingerprint"]);
-        Assert.Equal(SftpHostKeys.KeyId(Algo, Print), d.Problem.Detail["key"]);
-        Assert.False(d.Problem.Detail.ContainsKey("known"));
+        Assert.True(d.Trust);
+        Assert.True(d.Save);
+        Assert.Null(d.Problem);
+        Assert.Equal((Algo, Print), (d.Algorithm, d.Fingerprint));
+        Assert.True(SftpHostKeys.Decide("", "", Algo, Print, null).Save);         // nothing known: empty counts as null
     }
 
     [Fact]
@@ -49,23 +48,21 @@ public class SftpHostKeyTests
     }
 
     [Fact]
-    public void A_confirmation_of_exactly_this_key_trusts_and_saves_it_for_a_new_and_a_changed_key()
+    public void A_confirmation_of_exactly_this_key_trusts_and_saves_a_changed_key()
     {
         var id = SftpHostKeys.KeyId(Algo, Print);
-        var fresh = SftpHostKeys.Decide(null, null, Algo, Print, id);
-        Assert.True(fresh.Trust); Assert.True(fresh.Save); Assert.Equal((Algo, Print), (fresh.Algorithm, fresh.Fingerprint));
         var changed = SftpHostKeys.Decide(Algo, Other, Algo, Print, id);
         Assert.True(changed.Trust); Assert.True(changed.Save);
     }
 
     [Fact]
-    public void A_confirmation_of_another_key_does_not_count()
+    public void A_confirmation_of_another_key_does_not_count_for_a_changed_key()
     {
-        var d = SftpHostKeys.Decide(null, null, Algo, Print, SftpHostKeys.KeyId(Algo, Other));
+        var d = SftpHostKeys.Decide(Algo, Other, Algo, Print, SftpHostKeys.KeyId(Algo, Other));
         Assert.False(d.Trust);
-        Assert.Equal("host_key_new", d.Problem!.Code);
-        Assert.False(SftpHostKeys.Decide(null, null, Algo, Print, "").Trust);
-        Assert.False(SftpHostKeys.Decide(null, null, Algo, Print, Print).Trust);
+        Assert.Equal("host_key_changed", d.Problem!.Code);
+        Assert.False(SftpHostKeys.Decide(Algo, Other, Algo, Print, "").Trust);
+        Assert.False(SftpHostKeys.Decide(Algo, Other, Algo, Print, Print).Trust);
     }
 
     // ---- the engine without a server

@@ -31,7 +31,7 @@ public sealed class PlaceProblem(string code, string message, IReadOnlyDictionar
 
 /// <summary>
 /// THE SEAM between the explorer (services, pages, doors, limits, history) and the machines (step 6 and 7: connections, SSH.NET, the agent link). The explorer never opens an SSH session or talks to an agent itself; it asks this, per person.
-/// What an implementation takes over from the old JulOS: the SSH logon with the login of the host (or the connection's own), the strict host key check (the first key too must be confirmed), the pool of sessions (60 s idle, at most four per person: a lease that is
+/// What an implementation takes over from the old JulOS: the SSH logon with the login of the host (or the connection's own), the host key check (trust on first use, a changed key must be confirmed; decision 70), the pool of sessions (60 s idle, at most four per person: a lease that is
 /// disposed goes back to the pool), and for the root places the keys of the old FILES.md (agent online and 0.8.0 or later, level "full", pause off, the word <c>files-root</c>), checked again on EVERY <see cref="OpenAsync"/> and in the session's calls. Every method
 /// belongs to ONE person: a person sees and opens only the places of their own connections and of the hosts they may use.
 /// </summary>

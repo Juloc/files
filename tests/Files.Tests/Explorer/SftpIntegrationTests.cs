@@ -63,7 +63,7 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
 
     private const string Own = "*";
 
-    /// <summary>A person with one connection to the server whose key is already confirmed (what the page does with one click, through the engine itself) and a FRESH engine: nothing pooled, no password known to it.</summary>
+    /// <summary>A person with one connection to the server whose key is already saved (trust on first use, through the engine itself) and a FRESH engine: nothing pooled, no password known to it.</summary>
     private async Task<(FakeFileConnections Vault, Guid User, ConnectionMeta Meta, SftpHostFiles Hosts)> SetupAsync(string? vaultPassword = Own)
     {
         Assert.SkipWhen(fx.Server is null, "Docker or the SSH image is not available");
@@ -73,8 +73,7 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
         var id = added.Id.ToString();
         using (var first = new SftpHostFiles(vault, Quiet))
         {
-            var e = await Assert.ThrowsAsync<PlaceProblem>(() => first.OpenAsync(user, id, new PlaceLogon(null, Server.Password, false), null, default));
-            await (await first.OpenAsync(user, id, new PlaceLogon(null, Server.Password, false), e.Detail!["key"], default)).Session.DisposeAsync();
+            await (await first.OpenAsync(user, id, new PlaceLogon(null, Server.Password, false), null, default)).Session.DisposeAsync();      // the first key is trusted and saved
         }
         var meta = (await vault.ListAsync(user, default)).Single();
         Assert.NotNull(meta.HostKeyFingerprint);
@@ -114,7 +113,7 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
     // ---- host key
 
     [Fact]
-    public async Task A_new_key_is_refused_until_the_person_confirms_it_then_it_is_saved()
+    public async Task A_first_key_is_trusted_and_saved_and_the_same_key_later_is_enough()
     {
         Assert.SkipWhen(fx.Server is null, "no Docker");
         var vault = new FakeFileConnections();
@@ -122,25 +121,17 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
         var meta = vault.Add(user, "127.0.0.1", Server.Port, ThrowawaySshServer.User, new ConnectionSecret(Server.Password));
         using var hosts = new SftpHostFiles(vault, Quiet);
 
-        var e = await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, meta.Id.ToString(), null, null, default));
-        Assert.Equal("host_key_new", e.Code);
-        var d = e.Detail!;
-        Assert.Equal("ssh-ed25519", d["algorithm"]);
-        Assert.StartsWith("SHA256:", d["fingerprint"]);
-        Assert.Empty(vault.SavedKeys);                 // nothing is saved by a question
-
-        // a confirmation of another key does not work
-        await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, meta.Id.ToString(), null, "ssh-ed25519 SHA256:not-this-one", default));
-
-        await using (var session = (await hosts.OpenAsync(user, meta.Id.ToString(), null, d["key"], default)).Session)
+        await using (var session = (await hosts.OpenAsync(user, meta.Id.ToString(), null, null, default)).Session)       // no question about the key
             Assert.NotNull(await session.StatAsync("/", true, default));
         var saved = Assert.Single(vault.SavedKeys);
-        Assert.Equal(("ssh-ed25519", d["fingerprint"]), (saved.Algorithm, saved.Fingerprint));
+        Assert.Equal("ssh-ed25519", saved.Algorithm);
+        Assert.StartsWith("SHA256:", saved.Fingerprint);
 
-        // later (a new engine, nothing pooled) the saved key is enough
+        // later (a new engine, nothing pooled) the saved key is the same: trusted, not saved again
         using var again = new SftpHostFiles(vault, Quiet);
         await using var second = (await again.OpenAsync(user, meta.Id.ToString(), null, null, default)).Session;
         Assert.NotNull(await second.StatAsync("/", true, default));
+        Assert.Single(vault.SavedKeys);
     }
 
     [Fact]
@@ -154,6 +145,8 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
         var e = await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, meta.Id.ToString(), null, null, default));
         Assert.Equal("host_key_changed", e.Code);
         Assert.Equal("SHA256:an-older-key-made-up", e.Detail!["known"]);
+        await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, meta.Id.ToString(), null, "ssh-ed25519 SHA256:not-this-one", default));   // another key's id does not count
+        Assert.Empty(vault.SavedKeys);
         await (await hosts.OpenAsync(user, meta.Id.ToString(), null, e.Detail["key"], default)).Session.DisposeAsync();
         Assert.Equal(e.Detail["fingerprint"], (await vault.ListAsync(user, default)).Single().HostKeyFingerprint);   // replaced by the confirmed one
     }
@@ -206,11 +199,6 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
         var plain = vault.Add(user, "127.0.0.1", Server.Port, ThrowawaySshServer.User, new ConnectionSecret(PrivateKey: keys.Plain), auth: ConnectionAuth.Key);
         var prot = vault.Add(user, "127.0.0.1", Server.Port, ThrowawaySshServer.User, new ConnectionSecret(PrivateKey: keys.Protected, Passphrase: keys.Phrase), auth: ConnectionAuth.Key);
         var noPhrase = vault.Add(user, "127.0.0.1", Server.Port, ThrowawaySshServer.User, new ConnectionSecret(PrivateKey: keys.Protected), auth: ConnectionAuth.Key);
-        foreach (var c in new[] { plain, prot })
-        {
-            var e = await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, c.Id.ToString(), null, null, default));
-            await (await hosts.OpenAsync(user, c.Id.ToString(), null, e.Detail!["key"], default)).Session.DisposeAsync();
-        }
         foreach (var c in new[] { plain, prot })
         {
             await using var s = (await hosts.OpenAsync(user, c.Id.ToString(), null, null, default)).Session;

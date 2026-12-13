@@ -10,8 +10,8 @@ namespace Files.Explorer;
 public sealed record HostKeyDecision(bool Trust, bool Save, PlaceProblem? Problem, string Algorithm, string Fingerprint);
 
 /// <summary>
-/// The strict host key check (decision 7), as a pure rule: the key a server shows is trusted only when it is the key the person confirmed before (same algorithm, same SHA256 fingerprint) or when the person confirms exactly THIS key now
-/// (<c>acceptHostKey</c> is its id). A first key is never trusted by itself (<c>host_key_new</c>), a different key is a warning (<c>host_key_changed</c>, with the known fingerprint). The check runs before any password is sent.
+/// The host key rule (decisions 7 and 70, changed by 70): trust on first use. A machine with no saved key is trusted and its key is saved (no question); the saved key again is trusted; a DIFFERENT key stops the opening with <c>host_key_changed</c> (with the known
+/// fingerprint) and is trusted, and saved, only when the person confirmed exactly THIS key (<c>acceptHostKey</c> is its id). The check runs before any password is sent. <c>host_key_new</c> is no longer raised.
 /// </summary>
 public static class SftpHostKeys
 {
@@ -21,18 +21,18 @@ public static class SftpHostKeys
     public static HostKeyDecision Decide(string? knownAlgorithm, string? knownFingerprint, string algorithm, string fingerprint, string? acceptHostKey)
     {
         var known = !string.IsNullOrEmpty(knownAlgorithm) && !string.IsNullOrEmpty(knownFingerprint);
-        if (known && string.Equals(knownAlgorithm, algorithm, StringComparison.Ordinal) && string.Equals(knownFingerprint, fingerprint, StringComparison.Ordinal)) return new(true, false, null, algorithm, fingerprint);
+        if (!known) return new(true, true, null, algorithm, fingerprint);       // first use: trust and save
+        if (string.Equals(knownAlgorithm, algorithm, StringComparison.Ordinal) && string.Equals(knownFingerprint, fingerprint, StringComparison.Ordinal)) return new(true, false, null, algorithm, fingerprint);
         var id = KeyId(algorithm, fingerprint);
         if (acceptHostKey is not null && string.Equals(acceptHostKey, id, StringComparison.Ordinal)) return new(true, true, null, algorithm, fingerprint);
-        var detail = new Dictionary<string, string> { ["key"] = id, ["fingerprint"] = fingerprint, ["algorithm"] = algorithm };
-        if (known) detail["known"] = knownFingerprint!;
-        return new(false, false, new PlaceProblem(known ? "host_key_changed" : "host_key_new", known ? "The key of the machine has changed." : "The key of the machine is new.", detail), algorithm, fingerprint);
+        var detail = new Dictionary<string, string> { ["key"] = id, ["fingerprint"] = fingerprint, ["algorithm"] = algorithm, ["known"] = knownFingerprint! };
+        return new(false, false, new PlaceProblem("host_key_changed", "The key of the machine has changed.", detail), algorithm, fingerprint);
     }
 }
 
 /// <summary>
 /// THE ENGINE of the machine places (decisions 7, 64 and 67): <see cref="IHostFiles"/> over SFTP with SSH.NET. The connections of a person come from <see cref="IFileConnections"/> (the JulOS vault; Files keeps no secret). <see cref="OpenAsync"/> checks that the
-/// connection is the CALLER's (a connection of another person is <c>connection_not_found</c>), checks the host key strictly before any password leaves, logs on with the secret of the vault or with the password typed for this one attempt (never kept: not in a field,
+/// connection is the CALLER's (a connection of another person is <c>connection_not_found</c>), checks the host key before any password leaves (trust on first use, decision 70), logs on with the secret of the vault or with the password typed for this one attempt (never kept: not in a field,
 /// a log, an exception or the history), and keeps the connection in a pool (<see cref="SessionPool"/>: at most four per person, 60 seconds idle). Used space only where the server offers statvfs@openssh.com.
 /// </summary>
 public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHostFiles> log, TimeProvider? time = null) : IHostFiles, IDisposable
