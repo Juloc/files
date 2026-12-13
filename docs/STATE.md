@@ -13,9 +13,21 @@
 - **Phone ⋮ stopgap stays** (decision 63): base's ⋮ part works only for server-drawn pages; the base chief builds one for browser-built pages after v2.0.0, then Files switches and drops its own.
 - **Open small faults:** pictures over 40 megapixels show their badge only after about two seconds; panes and view modes are kept per browser, not per account (base has no store for personal prefs yet).
 
-## Next step
+## Next step (hand-over of 13 Dec, 18:30, move to the dev VM)
 
-Machines through Files' own SFTP, secrets in the JulOS vault (decision 64, plan [PLAN-MACHINES.md](PLAN-MACHINES.md)). Waiting for the owner's own yes to the package SSH.NET in this chat (C-04). Without the package: the JulOS connection and the connections list can start; used space on the start page (decision 65); keep or delete a deleted person's folder (decision 66, base hook asked).
+Nothing of the machines work is on `dev` yet. Everything is pushed; nothing is only on the old PC.
+
+Branches:
+- `files-machines`: machines server side (JulOS link, SFTP engine with SSH.NET, two modes, logon with remember, trust on first use, add/remove machine, usage door). Quick checks green.
+- `files-bundle-1213` (the one to go on with) = `files-machines` + `files-machines-u1` (machine screens: logon card and dialog, changed-key warning, drives with space, add page without JulOS) + `files-machines-tidy` (orphan list and dead form services removed; its own quick check green) + `docs/reviews/2026-12-13-*` (review wave, confirmed fixes in `...-FIXES.md`) + a longer STATE. **Never compiled as a whole; U1 was never compiled at all.** Expect the door-count test to need 30 (U1 adds `POST /api/files/list`).
+- `files-sftp-fixes` (WIP, never compiled): review fixes A1-1..7; the pool serialises one connection per person, place and login.
+- `files-local-fixes` (WIP, never compiled): review fixes A3-1..6.
+- `files-mockups-machines`: the approved machine pictures (f1-f3, g1-g2).
+- `files-machines-s1`, `-wire`, `files-sftp`, `files-julos-link`: already merged into `files-machines`; can be deleted.
+
+Order: quick check on `files-bundle-1213` and fix; merge the two fix branches, check; brief builders for A2-1..4/7 and A4-1..7; review A6-A8 (not done); full check with walkthrough, look at 375/1440 light/dark; merge into `dev`. Not tested against a real JulOS or NAS.
+
+Also open: keep or delete a deleted person's folder (decision 66, waits for base hook); NAS wake dialog (waits for the NAS door); 5 stopgaps wait for base parts (no release before). No open owner questions, no running deploys.
 
 ## How to start and test
 
