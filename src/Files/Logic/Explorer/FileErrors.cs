@@ -24,6 +24,10 @@ public static class FileErrors
         ["host_key_new"] = ErrorKind.Conflict, ["host_key_changed"] = ErrorKind.Conflict, ["too_many_sessions"] = ErrorKind.TooMany,
         ["refused"] = ErrorKind.Forbidden, ["rate_limited"] = ErrorKind.TooMany, ["busy"] = ErrorKind.TooMany, ["job_not_found"] = ErrorKind.NotFound, ["cancelled"] = ErrorKind.Invalid, ["too_many_pins"] = ErrorKind.TooLarge, ["changed"] = ErrorKind.Conflict,
         ["link_place"] = ErrorKind.Invalid, ["search_place"] = ErrorKind.Invalid, ["trash_place"] = ErrorKind.Invalid, ["trash_lost"] = ErrorKind.NotFound, ["trash_other_disk"] = ErrorKind.Conflict, ["too_many_links"] = ErrorKind.TooLarge,
+        // JulOS and its vault (decision 64): the codes of Files.Julos.JulosCodes
+        ["julos_not_connected"] = ErrorKind.Unavailable, ["julos_no_right"] = ErrorKind.Forbidden, ["julos_denied"] = ErrorKind.Unavailable, ["julos_unknown_person"] = ErrorKind.Unavailable,
+        ["julos_unreachable"] = ErrorKind.BadGateway, ["julos_busy"] = ErrorKind.TooMany, ["julos_failed"] = ErrorKind.BadGateway,
+        ["vault_missing"] = ErrorKind.NotFound, ["vault_conflict"] = ErrorKind.Conflict, ["vault_full"] = ErrorKind.TooLarge, ["vault_too_large"] = ErrorKind.TooLarge,
     };
 
     public static bool Known(string code) => Kinds.ContainsKey(code);
