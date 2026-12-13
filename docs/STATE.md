@@ -13,7 +13,7 @@
 
 ## Next step
 
-Machines through JulOS: the plan with variants is [PLAN-MACHINES.md](PLAN-MACHINES.md) (recommended: only through the JulOS agent, no secrets in Files). Waiting for the owner's choices (variant, quota for My files, a deleted person's folder), asked through the coordinator on 2026-12-13.
+Machines through Files' own SFTP, secrets in the JulOS vault (decision 64, plan [PLAN-MACHINES.md](PLAN-MACHINES.md)). Waiting for the owner's own yes to the package SSH.NET in this chat (C-04). Without the package: the JulOS connection and the connections list can start; used space on the start page (decision 65); keep or delete a deleted person's folder (decision 66, base hook asked).
 
 ## How to start and test
 
