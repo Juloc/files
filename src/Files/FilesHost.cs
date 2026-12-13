@@ -110,6 +110,7 @@ public static class FilesHost
         services.AddSingleton<ConnectionVault>();        // the secrets of the connections in the vault
         services.AddSingleton<ConnectionAudit>();
         services.AddSingleton<ReadConnectionSecret>();   // for the SFTP engine only: no service, no door, no tool
+        services.TryAddSingleton<IFileConnections, VaultFileConnections>();   // the connections of the vault for the SFTP engine (decision 64); a test may register its own first
         // the machines (decisions 7, 64, 67): with a vault behind IFileConnections the SFTP engine, else no machine places (a test registers its own IHostFiles first)
         services.TryAddSingleton<IHostFiles>(sp => sp.GetService<IFileConnections>() is { } connections
             ? new SftpHostFiles(connections, sp.GetRequiredService<ILogger<SftpHostFiles>>(), sp.GetService<TimeProvider>())

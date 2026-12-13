@@ -1,0 +1,136 @@
+using Files.Connections;
+using Files.Explorer;
+using Files.Julos;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Files.Tests.Connections;
+
+/// <summary>
+/// The vault behind the seam of the SFTP engine (decisions 64 and 67): only the person's own rows, no secret of another person, a missing vault entry is "no secret", any other failure is a generic "unreachable", the host key is kept on the own row only.
+/// Everything is made up (SEC-06): example.com, 192.0.2.x, throwaway secrets.
+/// </summary>
+public sealed class VaultFileConnectionsTests
+{
+    private const string Pw = "made-up-password-4410", KeyText = "-----BEGIN MADE UP KEY-----\nmade-up-key-material-9087\n-----END MADE UP KEY-----";
+
+    private sealed class Env : IAsyncDisposable
+    {
+        public required AppKit Kit { get; init; }
+        public required FakeJulos Julos { get; init; }
+        public Guid Alice { get; set; }
+        public Guid Bob { get; set; }
+
+        public IFileConnections Seam => Kit.App.Services.GetRequiredService<IFileConnections>();
+
+        public async ValueTask DisposeAsync() => await Kit.DisposeAsync();
+
+        /// <summary>A connection row of the person, and its secret in the vault of the fake JulOS (none when <paramref name="secret"/> is null).</summary>
+        public async Task<Guid> AddAsync(Guid person, string name, string kind, string? secret, string address = "192.0.2.10", string? passphrase = null)
+        {
+            var id = Guid.NewGuid();
+            Assert.NotNull(await ConnectionStore.AddAsync(Kit.Data, person, id, name, null, address, 22, "login", kind, DateTimeOffset.UtcNow, CancellationToken.None));
+            if (secret is not null) Julos.Vault[(FakeJulos.SubOf(person), ConnectionVault.KeyOf(id))] = (1, ConnectionVault.DocumentOf(kind, secret, passphrase));
+            return id;
+        }
+    }
+
+    private static async Task<Env> StartAsync()
+    {
+        var julos = new FakeJulos();
+        var kit = await AppKit.StartAsync(background: false, services: s =>
+        {
+            s.AddSingleton<IJulosDoors>(julos);
+            s.AddSingleton<IJulosLink>(julos);
+        });
+        var env = new Env { Kit = kit, Julos = julos };
+        env.Alice = (await kit.AddPersonAsync("Alice Example", "member")).Id;
+        env.Bob = (await kit.AddPersonAsync("Bob Example", "member")).Id;
+        return env;
+    }
+
+    [Fact]
+    public async Task The_list_holds_the_own_rows_only_and_the_kinds_map_to_the_enum()
+    {
+        await using var env = await StartAsync();
+        var pw = await env.AddAsync(env.Alice, "Box", "password", Pw);
+        var key = await env.AddAsync(env.Alice, "Key box", "key", KeyText);
+        var bobs = await env.AddAsync(env.Bob, "Bob's box", "password", "bobs-made-up-secret-1");
+        var mine = await env.Seam.ListAsync(env.Alice, CancellationToken.None);
+        Assert.Equal(new[] { pw, key }.Order(), mine.Select(c => c.Id).Order());
+        Assert.DoesNotContain(mine, c => c.Id == bobs);
+        Assert.Equal(ConnectionAuth.Password, mine.Single(c => c.Id == pw).AuthKind);
+        Assert.Equal(ConnectionAuth.Key, mine.Single(c => c.Id == key).AuthKind);
+        Assert.Equal(("Box", "192.0.2.10", 22, "login", null, null), (mine.Single(c => c.Id == pw).Name, mine.Single(c => c.Id == pw).Address, mine.Single(c => c.Id == pw).Port, mine.Single(c => c.Id == pw).Login, mine.Single(c => c.Id == pw).HostKeyAlgorithm, mine.Single(c => c.Id == pw).HostKeyFingerprint));
+        Assert.Equal(bobs, Assert.Single(await env.Seam.ListAsync(env.Bob, CancellationToken.None)).Id);
+        Assert.Empty(await env.Seam.ListAsync(Guid.NewGuid(), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task The_secret_of_an_own_connection_is_given_and_another_persons_id_gives_nothing()
+    {
+        await using var env = await StartAsync();
+        var pw = await env.AddAsync(env.Alice, "Box", "password", Pw);
+        var key = await env.AddAsync(env.Alice, "Key box", "key", KeyText, passphrase: "made-up-phrase-3321");
+        var password = await env.Seam.SecretAsync(env.Alice, pw, CancellationToken.None);
+        Assert.Equal((Pw, null, null), (password!.Password, password.PrivateKey, password.Passphrase));
+        var private_ = await env.Seam.SecretAsync(env.Alice, key, CancellationToken.None);
+        Assert.Equal((null, KeyText, "made-up-phrase-3321"), (private_!.Password, private_.PrivateKey, private_.Passphrase));
+        // Bob asks for Alice's connection: nothing, and the vault was not even asked for it
+        env.Julos.Calls.Clear();
+        Assert.Null(await env.Seam.SecretAsync(env.Bob, pw, CancellationToken.None));
+        Assert.Null(await env.Seam.SecretAsync(env.Bob, Guid.NewGuid(), CancellationToken.None));
+        Assert.DoesNotContain(env.Julos.Calls, c => c.StartsWith("get"));
+        Assert.DoesNotContain(Pw, private_.ToString() + password);
+    }
+
+    [Fact]
+    public async Task A_missing_vault_entry_gives_null_and_any_other_failure_is_a_generic_unreachable()
+    {
+        await using var env = await StartAsync();
+        var lost = await env.AddAsync(env.Alice, "Lost", "password", null);
+        Assert.Null(await env.Seam.SecretAsync(env.Alice, lost, CancellationToken.None));       // vault_missing: the engine asks for a typed password
+        var pw = await env.AddAsync(env.Alice, "Box", "password", Pw);
+        env.Julos.Fail["get"] = DoorFailure.Unavailable;
+        var problem = await Assert.ThrowsAsync<PlaceProblem>(() => env.Seam.SecretAsync(env.Alice, pw, CancellationToken.None));
+        Assert.Equal("unreachable", problem.Code);
+        Assert.DoesNotContain(Pw, problem.Message);
+        Assert.DoesNotContain("julos", problem.Message, StringComparison.OrdinalIgnoreCase);
+        env.Julos.Fail.Clear();
+        env.Julos.NotConnected.Add(env.Alice);
+        Assert.Equal("unreachable", (await Assert.ThrowsAsync<PlaceProblem>(() => env.Seam.SecretAsync(env.Alice, pw, CancellationToken.None))).Code);
+        env.Julos.NotConnected.Clear();
+        // an entry that is not what Files wrote is no secret to use either
+        env.Julos.Vault[(FakeJulos.SubOf(env.Alice), ConnectionVault.KeyOf(pw))] = (2, ConnectionVault.DocumentOf("key", KeyText, null));
+        Assert.Equal("unreachable", (await Assert.ThrowsAsync<PlaceProblem>(() => env.Seam.SecretAsync(env.Alice, pw, CancellationToken.None))).Code);
+    }
+
+    [Fact]
+    public async Task The_host_key_is_saved_on_the_own_row_only_and_replaces_an_earlier_one()
+    {
+        await using var env = await StartAsync();
+        var mine = await env.AddAsync(env.Alice, "Box", "password", Pw);
+        var bobs = await env.AddAsync(env.Bob, "Bob's box", "password", "bobs-made-up-secret-1");
+        await env.Seam.SaveHostKeyAsync(env.Alice, mine, "ssh-ed25519", "SHA256:made-up-first", CancellationToken.None);
+        var row = Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None));
+        Assert.Equal(("ssh-ed25519", "SHA256:made-up-first"), (row.HostKeyAlgorithm, row.HostKeyFingerprint));
+        await env.Seam.SaveHostKeyAsync(env.Alice, mine, "ssh-rsa", "SHA256:made-up-second", CancellationToken.None);
+        Assert.Equal("SHA256:made-up-second", Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None)).HostKeyFingerprint);
+        // Alice cannot set a key on Bob's row, and Bob's row stays without one
+        await env.Seam.SaveHostKeyAsync(env.Alice, bobs, "ssh-ed25519", "SHA256:made-up-hijack", CancellationToken.None);
+        var bobRow = Assert.Single(await env.Seam.ListAsync(env.Bob, CancellationToken.None));
+        Assert.Null(bobRow.HostKeyFingerprint);
+        Assert.Null(bobRow.HostKeyAlgorithm);
+    }
+
+    [Fact]
+    public async Task With_the_vault_registered_the_apps_machines_are_the_SFTP_engine()
+    {
+        await using var env = await StartAsync();
+        Assert.IsType<VaultFileConnections>(env.Seam);
+        Assert.IsType<SftpHostFiles>(env.Kit.App.Services.GetRequiredService<IHostFiles>());
+        var id = await env.AddAsync(env.Alice, "Box", "password", Pw);
+        var places = await env.Kit.App.Services.GetRequiredService<IHostFiles>().PlacesAsync(env.Alice, CancellationToken.None);
+        Assert.Equal(id.ToString("D"), Assert.Single(places).Id);
+        Assert.Empty(await env.Kit.App.Services.GetRequiredService<IHostFiles>().PlacesAsync(env.Bob, CancellationToken.None));
+    }
+}

@@ -159,7 +159,7 @@ public class SftpHostKeyTests
     }
 }
 
-/// <summary>Which engine the app registers (decision 7): the SFTP engine only when connections are registered, else no machine places.</summary>
+/// <summary>Which engine the app registers (decisions 7 and 64): the app registers the vault's connections itself, so the SFTP engine is the default; a test's own connections come first. <see cref="NoHostFiles"/> stays for a host without any.</summary>
 public class SftpRegistrationTests
 {
     private static async Task<Type> EngineAsync(Action<IServiceCollection>? services)
@@ -175,9 +175,9 @@ public class SftpRegistrationTests
     }
 
     [Fact]
-    public async Task Without_connections_there_are_no_machine_places_and_with_them_the_sftp_engine()
+    public async Task The_app_has_the_sftp_engine_with_its_vault_and_a_connection_registered_first_wins()
     {
-        Assert.Equal(typeof(NoHostFiles), await EngineAsync(null));
+        Assert.Equal(typeof(SftpHostFiles), await EngineAsync(null));
         Assert.Equal(typeof(SftpHostFiles), await EngineAsync(s => s.AddSingleton<IFileConnections>(new FakeFileConnections())));
     }
 }
