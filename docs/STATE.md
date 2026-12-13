@@ -13,7 +13,7 @@
 
 ## Next step
 
-Machines through JulOS. `IHostFiles` is the seam (`NoHostFiles` is registered until something else is); an implementation must list the places of a person and open one (SSH logon, strict host key, a password typed per attempt, root places), see decision 7. Open questions for the owner: where the connections to machines are kept (a vault in JulOS, so Files holds no secrets), how Files learns the list of hosts, and whether an agent path replaces SSH. Also open: a quota per person for the own places, and what happens to `people/<id>` when a person is deleted.
+Machines through JulOS: the plan with variants is [PLAN-MACHINES.md](PLAN-MACHINES.md) (recommended: only through the JulOS agent, no secrets in Files). Waiting for the owner's choices (variant, quota for My files, a deleted person's folder), asked through the coordinator on 2026-12-13.
 
 ## How to start and test
 
