@@ -17,9 +17,14 @@
 
 ## Next step
 
-Machines, server side of decisions 69 and 70 built on branch `files-machines-s1` (two modes, logon with remember, trust on first use, add and remove a machine, usage door; tests green with `check.sh --quick`, no real JulOS, no `review-light` yet). The screens of decisions 69 and 70 are built on branch `files-machines-u1` (logon card and dialog, the changed-key warning, machine drives with space, add page without JulOS); looked at in a browser, not yet walked with a real machine.
+Stand 13 Dec, 17:15 (paused until midnight by the coordinator's limit stop).
 
-Machines through Files' own SFTP, secrets in the JulOS vault (decision 64, plan [PLAN-MACHINES.md](PLAN-MACHINES.md)). SSH.NET is approved (decision 67) and the engine is built; next the JulOS side of `IFileConnections`, the connections page and `review-light`. Also open: used space on the start page (decision 65); keep or delete a deleted person's folder (decision 66, base hook asked).
+- Branch `files-bundle-1213` = `files-machines` + `files-machines-u1` (machine screens) + `files-machines-tidy` (orphan list and dead form services removed). **Never compiled**: U1's and the bundle's quick checks never got a devq slot. First: `check.sh --quick` on this branch, fix, then full check with walkthrough and look at the pages (375/1440, light/dark).
+- Review wave of 13 Dec: `docs/reviews/2026-12-13-*.md`; checked findings in `docs/reviews/2026-12-13-FIXES.md`. Reviewed: A1 SFTP, A2 credentials, A3 local places, A4 services, A5 links/thumbs. Not reviewed: server pages (A6), explorer script (A7, stopped), viewer scripts (A8).
+- Fix builders, paused with a WIP commit: `files-sftp-fixes` (A1-1..7), `files-local-fixes` (A3-1..6). Not briefed yet: A2-1..4/7 and A4-1..7 (after the bundle compiles, they touch the same files). A5 waits for the base parts that replace links and thumbs.
+- Then merge all into `files-machines`, full check, merge into `dev`.
+
+Also open: keep or delete a deleted person's folder (decision 66, waits for base hook); NAS wake dialog (waits for the NAS door).
 
 ## How to start and test
 
