@@ -29,14 +29,14 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     }
 
     /// <summary>Opens a place of this person. Throws <see cref="PlaceProblem"/> (a code the page has a text for); an id nobody has is <c>connection_not_found</c>.</summary>
-    public async Task<OpenedPlace> OpenAsync(Guid userId, string? placeId, string? typedPassword, string? acceptHostKey, CancellationToken ct)
+    public async Task<OpenedPlace> OpenAsync(Guid userId, string? placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
     {
         if (string.IsNullOrEmpty(placeId) || placeId.Length > 64) throw new PlaceProblem("connection_not_found", "No such place.");
         // the folder of "mine" comes from the caller's id and nothing else (decision 15)
         if (placeId == FilePlaces.MineId) return new OpenedPlace(MinePlace, new LocalFiles(roots.Mine(userId), links, FilePlaces.MineId, userId));
         if (placeId == FilePlaces.SharedId) return new OpenedPlace(SharedPlace, new LocalFiles(roots.Shared, links, FilePlaces.SharedId));
-        if (typedPassword is { Length: > 256 }) throw new PlaceProblem("invalid_request", "The password is too long.");
-        return await hosts.OpenAsync(userId, placeId, typedPassword, acceptHostKey, ct);
+        if (logon is { Password.Length: > 256 } or { Login.Length: > 64 }) throw new PlaceProblem("invalid_request", "The logon is too long.");
+        return await hosts.OpenAsync(userId, placeId, logon, acceptHostKey, ct);
     }
 
     /// <summary>The person is within <paramref name="perMinute"/> requests of this kind in this minute (counted).</summary>

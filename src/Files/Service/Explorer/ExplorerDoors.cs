@@ -28,6 +28,8 @@ internal static class ExplorerDoors
         app.MapGet(ExplorerPaths.Job, ctx => Get(ctx, (s, c) => Guid.TryParse(Q(ctx, "id"), out var id)
             ? Reply(ctx, s.Run(c.GetRequiredService<ReadJob>(), id, ctx.RequestAborted), j => j) : Fail(ctx, FileErrors.Of("job_not_found"))));
         app.MapGet(ExplorerPaths.Pins, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadPins>(), default, ctx.RequestAborted), p => p)));
+        // one machine at a time (decision 69): the usage of the place as the start list gives it, or the JSON null when nothing is known
+        app.MapGet(ExplorerPaths.Usage, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadPlaceUsage>(), Q(ctx, "place"), ctx.RequestAborted), usage => usage)));
         app.MapGet(ExplorerPaths.Start, ctx => Get(ctx, async (s, c) =>
         {
             var usage = await s.Run(c.GetRequiredService<ReadUsage>(), default, ctx.RequestAborted);

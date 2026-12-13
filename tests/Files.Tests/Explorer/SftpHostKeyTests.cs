@@ -11,15 +11,14 @@ public class SftpHostKeyTests
     private const string Algo = "ssh-ed25519", Print = "SHA256:made-up-fingerprint-1", Other = "SHA256:made-up-fingerprint-2";
 
     [Fact]
-    public void A_first_key_is_never_trusted_by_itself()
+    public void A_first_key_is_trusted_and_saved_without_a_question()
     {
         var d = SftpHostKeys.Decide(null, null, Algo, Print, null);
-        Assert.False(d.Trust);
-        Assert.Equal("host_key_new", d.Problem!.Code);
-        Assert.Equal(Algo, d.Problem.Detail!["algorithm"]);
-        Assert.Equal(Print, d.Problem.Detail["fingerprint"]);
-        Assert.Equal(SftpHostKeys.KeyId(Algo, Print), d.Problem.Detail["key"]);
-        Assert.False(d.Problem.Detail.ContainsKey("known"));
+        Assert.True(d.Trust);
+        Assert.True(d.Save);
+        Assert.Null(d.Problem);
+        Assert.Equal((Algo, Print), (d.Algorithm, d.Fingerprint));
+        Assert.True(SftpHostKeys.Decide("", "", Algo, Print, null).Save);         // nothing known: empty counts as null
     }
 
     [Fact]
@@ -49,23 +48,21 @@ public class SftpHostKeyTests
     }
 
     [Fact]
-    public void A_confirmation_of_exactly_this_key_trusts_and_saves_it_for_a_new_and_a_changed_key()
+    public void A_confirmation_of_exactly_this_key_trusts_and_saves_a_changed_key()
     {
         var id = SftpHostKeys.KeyId(Algo, Print);
-        var fresh = SftpHostKeys.Decide(null, null, Algo, Print, id);
-        Assert.True(fresh.Trust); Assert.True(fresh.Save); Assert.Equal((Algo, Print), (fresh.Algorithm, fresh.Fingerprint));
         var changed = SftpHostKeys.Decide(Algo, Other, Algo, Print, id);
         Assert.True(changed.Trust); Assert.True(changed.Save);
     }
 
     [Fact]
-    public void A_confirmation_of_another_key_does_not_count()
+    public void A_confirmation_of_another_key_does_not_count_for_a_changed_key()
     {
-        var d = SftpHostKeys.Decide(null, null, Algo, Print, SftpHostKeys.KeyId(Algo, Other));
+        var d = SftpHostKeys.Decide(Algo, Other, Algo, Print, SftpHostKeys.KeyId(Algo, Other));
         Assert.False(d.Trust);
-        Assert.Equal("host_key_new", d.Problem!.Code);
-        Assert.False(SftpHostKeys.Decide(null, null, Algo, Print, "").Trust);
-        Assert.False(SftpHostKeys.Decide(null, null, Algo, Print, Print).Trust);
+        Assert.Equal("host_key_changed", d.Problem!.Code);
+        Assert.False(SftpHostKeys.Decide(Algo, Other, Algo, Print, "").Trust);
+        Assert.False(SftpHostKeys.Decide(Algo, Other, Algo, Print, Print).Trust);
     }
 
     // ---- the engine without a server
@@ -83,7 +80,7 @@ public class SftpHostKeyTests
         Assert.Single(await hosts.PlacesAsync(alice, default));
         Assert.Empty(await hosts.PlacesAsync(mallory, default));
         foreach (var id in new[] { c.Id.ToString("D"), "shared", "", "../etc", Guid.NewGuid().ToString("D") })
-            Assert.Equal("connection_not_found", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(mallory, id, "pw-made-up-1", null, default))).Code);
+            Assert.Equal("connection_not_found", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(mallory, id, new PlaceLogon(null, "pw-made-up-1", false), null, default))).Code);
         Assert.Equal(0, vault.SecretReads);            // refused before the vault gave any secret
         Assert.Null(await hosts.UsageAsync(mallory, c.Id.ToString("D"), default));
     }
@@ -108,9 +105,31 @@ public class SftpHostKeyTests
         using var hosts = new SftpHostFiles(vault, Quiet);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         Assert.Equal("password_required", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(u, c.Id.ToString(), null, null, default))).Code);
-        Assert.Equal("password_required", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(u, c.Id.ToString(), "", null, default))).Code);
+        Assert.Equal("password_required", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(u, c.Id.ToString(), new PlaceLogon(null, "", false), null, default))).Code);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3));
         Assert.Null(await hosts.UsageAsync(u, c.Id.ToString(), default));    // the start page never gets a question
+    }
+
+    [Fact]
+    public async Task Without_a_known_login_the_page_is_asked_for_user_and_password_and_with_a_login_only_for_the_password()
+    {
+        var vault = new FakeFileConnections();
+        var u = Guid.NewGuid();
+        var c = vault.Add(u, "192.0.2.10", 22, "", null);              // a machine nobody logged on to yet: no login known
+        using var hosts = new SftpHostFiles(vault, Quiet);
+        var id = c.Id.ToString();
+        Assert.Equal("login_required", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(u, id, null, null, default))).Code);
+        Assert.Equal("login_required", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(u, id, new PlaceLogon(null, "pw-made-up-1", false), null, default))).Code);
+        Assert.Equal("password_required", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(u, id, new PlaceLogon("alice", null, true), null, default))).Code);
+        Assert.Null(await hosts.UsageAsync(u, id, default));          // the start page is never asked a question
+    }
+
+    [Fact]
+    public void A_logon_prints_nothing()
+    {
+        var text = new PlaceLogon("alice-made-up", "pw-made-up-1", true).ToString();
+        Assert.DoesNotContain("pw-made-up-1", text);
+        Assert.DoesNotContain("alice-made-up", text);
     }
 
     [Fact]
@@ -133,7 +152,7 @@ public class SftpHostKeyTests
         var u = Guid.NewGuid();
         var c = vault.Add(u, "127.0.0.1", 1, "alice", null);
         using var hosts = new SftpHostFiles(vault, Quiet);
-        var e = await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(u, c.Id.ToString(), typed, null, default));
+        var e = await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(u, c.Id.ToString(), new PlaceLogon(null, typed, false), null, default));
         Assert.Equal("unreachable", e.Code);
         Assert.DoesNotContain(typed, e.ToString());
         Assert.Empty(vault.SavedKeys);

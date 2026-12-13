@@ -81,6 +81,7 @@ public static class FilesHost
         app.MapFileDoors();            // the explorer's upload, download and preview (ExplorerPaths.RawDoors)
         app.MapExplorerDoors();        // the JSON doors of the explorer's script, over the same services
         app.MapThumbDoor();            // GET /api/files/thumb (decision 31)
+        app.MapMachineDoors();          // add, remove and the mode of the machines (decision 69)
         app.MapTrashDoors();           // the JSON doors of the recycle bin (decision 47)
         app.MapPeopleDoors();          // the folders of former people (decision 66)
         app.MapLinkDoors();            // the JSON doors of the share links (decision 32)
@@ -98,6 +99,7 @@ public static class FilesHost
         services.AddSingleton<FilesSettings>();
         services.AddSingleton<FileAudit>();
         services.AddSingleton<FormerPeople>();       // the folders of persons who no longer exist (decision 66)
+        services.AddSingleton<UsageCache>();         // what one machine's usage door answered lately, 60 s (decision 69)
         services.AddSingleton<FolderSize>();         // the used bytes of the own places for the start page (decision 65)
         services.AddSingleton<FileJobs>();
         services.AddSingleton<RootTickets>();
@@ -113,6 +115,7 @@ public static class FilesHost
         services.TryAddSingleton<IJulosLink, JulosLink>();
         services.AddSingleton<ConnectionVault>();        // the secrets of the connections in the vault
         services.AddSingleton<ConnectionAudit>();
+        services.AddSingleton<SealedSecrets>();          // the remembered password of an own machine, sealed (no JulOS, decision 69)
         services.AddSingleton<ReadConnectionSecret>();   // for the SFTP engine only: no service, no door, no tool
         services.TryAddSingleton<IFileConnections, VaultFileConnections>();   // the connections of the vault for the SFTP engine (decision 64); a test may register its own first
         // the machines (decisions 7, 64, 67): with a vault behind IFileConnections the SFTP engine, else no machine places (a test registers its own IHostFiles first)

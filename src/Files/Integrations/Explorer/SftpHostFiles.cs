@@ -10,8 +10,8 @@ namespace Files.Explorer;
 public sealed record HostKeyDecision(bool Trust, bool Save, PlaceProblem? Problem, string Algorithm, string Fingerprint);
 
 /// <summary>
-/// The strict host key check (decision 7), as a pure rule: the key a server shows is trusted only when it is the key the person confirmed before (same algorithm, same SHA256 fingerprint) or when the person confirms exactly THIS key now
-/// (<c>acceptHostKey</c> is its id). A first key is never trusted by itself (<c>host_key_new</c>), a different key is a warning (<c>host_key_changed</c>, with the known fingerprint). The check runs before any password is sent.
+/// The host key rule (decisions 7 and 70, changed by 70): trust on first use. A machine with no saved key is trusted and its key is saved (no question); the saved key again is trusted; a DIFFERENT key stops the opening with <c>host_key_changed</c> (with the known
+/// fingerprint) and is trusted, and saved, only when the person confirmed exactly THIS key (<c>acceptHostKey</c> is its id). The check runs before any password is sent. <c>host_key_new</c> is no longer raised.
 /// </summary>
 public static class SftpHostKeys
 {
@@ -21,18 +21,18 @@ public static class SftpHostKeys
     public static HostKeyDecision Decide(string? knownAlgorithm, string? knownFingerprint, string algorithm, string fingerprint, string? acceptHostKey)
     {
         var known = !string.IsNullOrEmpty(knownAlgorithm) && !string.IsNullOrEmpty(knownFingerprint);
-        if (known && string.Equals(knownAlgorithm, algorithm, StringComparison.Ordinal) && string.Equals(knownFingerprint, fingerprint, StringComparison.Ordinal)) return new(true, false, null, algorithm, fingerprint);
+        if (!known) return new(true, true, null, algorithm, fingerprint);       // first use: trust and save
+        if (string.Equals(knownAlgorithm, algorithm, StringComparison.Ordinal) && string.Equals(knownFingerprint, fingerprint, StringComparison.Ordinal)) return new(true, false, null, algorithm, fingerprint);
         var id = KeyId(algorithm, fingerprint);
         if (acceptHostKey is not null && string.Equals(acceptHostKey, id, StringComparison.Ordinal)) return new(true, true, null, algorithm, fingerprint);
-        var detail = new Dictionary<string, string> { ["key"] = id, ["fingerprint"] = fingerprint, ["algorithm"] = algorithm };
-        if (known) detail["known"] = knownFingerprint!;
-        return new(false, false, new PlaceProblem(known ? "host_key_changed" : "host_key_new", known ? "The key of the machine has changed." : "The key of the machine is new.", detail), algorithm, fingerprint);
+        var detail = new Dictionary<string, string> { ["key"] = id, ["fingerprint"] = fingerprint, ["algorithm"] = algorithm, ["known"] = knownFingerprint! };
+        return new(false, false, new PlaceProblem("host_key_changed", "The key of the machine has changed.", detail), algorithm, fingerprint);
     }
 }
 
 /// <summary>
 /// THE ENGINE of the machine places (decisions 7, 64 and 67): <see cref="IHostFiles"/> over SFTP with SSH.NET. The connections of a person come from <see cref="IFileConnections"/> (the JulOS vault; Files keeps no secret). <see cref="OpenAsync"/> checks that the
-/// connection is the CALLER's (a connection of another person is <c>connection_not_found</c>), checks the host key strictly before any password leaves, logs on with the secret of the vault or with the password typed for this one attempt (never kept: not in a field,
+/// connection is the CALLER's (a connection of another person is <c>connection_not_found</c>), checks the host key before any password leaves (trust on first use, decision 70), logs on with the secret of the vault or with the password typed for this one attempt (never kept: not in a field,
 /// a log, an exception or the history), and keeps the connection in a pool (<see cref="SessionPool"/>: at most four per person, 60 seconds idle). Used space only where the server offers statvfs@openssh.com.
 /// </summary>
 public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHostFiles> log, TimeProvider? time = null) : IHostFiles, IDisposable
@@ -45,18 +45,22 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
     private readonly SessionPool _pool = new(time);
 
     public async Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct) =>
-        (await connections.ListAsync(userId, ct)).Select(c => new FilePlace(c.Id.ToString("D"), c.Name)).ToList();
+        (await connections.ListAsync(userId, ct)).Select(PlaceOf).ToList();
 
-    public async Task<OpenedPlace> OpenAsync(Guid userId, string placeId, string? typedPassword, string? acceptHostKey, CancellationToken ct)
+    private static FilePlace PlaceOf(ConnectionMeta m) => new(m.PlaceId, m.Name, false, m.Sub);
+
+    public async Task<OpenedPlace> OpenAsync(Guid userId, string placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
     {
         var meta = await FindAsync(userId, placeId, ct);
-        var place = new FilePlace(meta.Id.ToString("D"), meta.Name);
-        var key = PoolKey(meta);
+        var place = PlaceOf(meta);
+        // the user name typed for this opening wins over the one known (a session is pooled under the one it logged on with)
+        var login = !string.IsNullOrEmpty(logon?.Login) ? logon.Login : meta.Login;
+        var key = PoolKey(meta, login);
         if (_pool.Take(userId, key) is SftpLink pooled) return new(place, new SftpFileSession(pooled, _pool));
 
         _pool.Reserve(userId);
         SftpLink link;
-        try { link = await ConnectAsync(userId, meta, typedPassword, acceptHostKey, ct); }
+        try { link = await ConnectAsync(userId, meta, logon, acceptHostKey, ct); }
         catch { _pool.Cancel(userId); throw; }
         _pool.Add(userId, key, link);
         return new(place, new SftpFileSession(link, _pool));
@@ -76,23 +80,29 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
 
     private async Task<ConnectionMeta> FindAsync(Guid userId, string placeId, CancellationToken ct)
     {
-        if (!Guid.TryParse(placeId, out var id)) throw new PlaceProblem("connection_not_found", "No such place.");
-        // the list of THIS person: another person's connection is not in it, and that is all the caller learns
-        var meta = (await connections.ListAsync(userId, ct)).FirstOrDefault(c => c.Id == id);
+        if (string.IsNullOrEmpty(placeId) || placeId.Length > 64) throw new PlaceProblem("connection_not_found", "No such place.");
+        // the list of THIS person: another person's connection (or host) is not in it, and that is all the caller learns
+        var meta = (await connections.ListAsync(userId, ct)).FirstOrDefault(c => string.Equals(c.PlaceId, placeId, StringComparison.OrdinalIgnoreCase));
         return meta ?? throw new PlaceProblem("connection_not_found", "No such place.");
     }
 
-    /// <summary>A connection whose address, port, login or kind of logon was edited is another connection for the pool: its old session is not reused.</summary>
-    private static string PoolKey(ConnectionMeta m) => string.Join('|', m.Id.ToString("N"), m.Address, m.Port, m.Login, m.AuthKind);
+    /// <summary>A connection whose address, port, login or kind of logon was edited is another connection for the pool: its old session is not reused. The place id is stable from the first logon on (a JulOS host gets its row then).</summary>
+    private static string PoolKey(ConnectionMeta m, string login) => string.Join('|', m.PlaceId, m.Address, m.Port, login, m.AuthKind);
 
-    private async Task<SftpLink> ConnectAsync(Guid userId, ConnectionMeta meta, string? typedPassword, string? acceptHostKey, CancellationToken ct)
+    private async Task<SftpLink> ConnectAsync(Guid userId, ConnectionMeta meta, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(meta.Address) || meta.Address.Any(char.IsControl) || meta.Port is < 1 or > 65535 || string.IsNullOrEmpty(meta.Login))
+        if (string.IsNullOrWhiteSpace(meta.Address) || meta.Address.Any(char.IsControl) || meta.Port is < 1 or > 65535)
             throw new PlaceProblem("unreachable", "The address of the machine is not usable.");
+        // the user name typed for this opening wins over the one of the connection; with neither the page asks for user name and password (decision 69)
+        var login = !string.IsNullOrEmpty(logon?.Login) ? logon.Login : meta.Login;
+        if (string.IsNullOrEmpty(login)) throw new PlaceProblem("login_required", "A user name and a password are needed.");
+        if (login.Length > 64 || login.StartsWith('-') || login.Any(char.IsControl)) throw new PlaceProblem("logon_failed", "The logon failed.");
 
-        var secret = await connections.SecretAsync(userId, meta.Id, ct);
+        // a JulOS host that was never logged on to has no row and so no secret
+        var secret = meta.HasRow ? await connections.SecretAsync(userId, meta.RowId ?? meta.Id, ct) : null;
         var methods = new List<AuthenticationMethod>();
         byte[]? passwordBytes = null;
+        var typed = false;
         try
         {
             if (meta.AuthKind == ConnectionAuth.Key)
@@ -101,7 +111,7 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
                 try
                 {
                     using var keyStream = new MemoryStream(Encoding.UTF8.GetBytes(secret.PrivateKey));
-                    methods.Add(new PrivateKeyAuthenticationMethod(meta.Login, new PrivateKeyFile(keyStream, string.IsNullOrEmpty(secret.Passphrase) ? null : secret.Passphrase)));
+                    methods.Add(new PrivateKeyAuthenticationMethod(login, new PrivateKeyFile(keyStream, string.IsNullOrEmpty(secret.Passphrase) ? null : secret.Passphrase)));
                 }
                 catch (Exception e) when (e is SshException or ArgumentException or NotSupportedException or IOException or FormatException or InvalidOperationException)
                 {
@@ -111,12 +121,13 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
             else
             {
                 // the password typed for this attempt is the person's deliberate act and wins over the vault's (a changed password then still works); without either the page asks
-                var password = !string.IsNullOrEmpty(typedPassword) ? typedPassword : secret?.Password;
+                typed = !string.IsNullOrEmpty(logon?.Password);
+                var password = typed ? logon!.Password : secret?.Password;
                 if (string.IsNullOrEmpty(password)) throw new PlaceProblem("password_required", "A password is needed.");
                 passwordBytes = Encoding.UTF8.GetBytes(password);
-                methods.Add(new PasswordAuthenticationMethod(meta.Login, passwordBytes));
+                methods.Add(new PasswordAuthenticationMethod(login, passwordBytes));
                 var answered = false;
-                var interactive = new KeyboardInteractiveAuthenticationMethod(meta.Login);
+                var interactive = new KeyboardInteractiveAuthenticationMethod(login);
                 interactive.AuthenticationPrompt += (_, e) =>
                 {
                     if (answered) return;
@@ -126,7 +137,7 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
                 methods.Add(interactive);
             }
 
-            var info = new Renci.SshNet.ConnectionInfo(meta.Address, meta.Port, meta.Login, methods.ToArray()) { Timeout = ConnectTimeout };
+            var info = new Renci.SshNet.ConnectionInfo(meta.Address, meta.Port, login, methods.ToArray()) { Timeout = ConnectTimeout };
             var client = new SftpClient(info) { OperationTimeout = OperationTimeout };
             HostKeyDecision? decision = null;
             client.HostKeyReceived += (_, e) =>
@@ -140,11 +151,12 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
             {
                 client.Dispose();
                 if (e is OperationCanceledException && ct.IsCancellationRequested) throw;
-                // a key that was just confirmed is kept even when the logon then fails: the person is not asked about it twice
-                await SaveKeyAsync(userId, meta, decision, ct);
-                throw Problem(meta, decision, e);
+                // a key that was just saved or confirmed is kept even when the logon then fails: the person is not asked about it twice (a JulOS host without a row waits for its first logon)
+                if (meta.HasRow) await SaveKeyAsync(userId, meta, decision, ct);
+                throw Problem(meta, decision, e, rememberedPassword: meta.AuthKind == ConnectionAuth.Password && !typed);
             }
-            await SaveKeyAsync(userId, meta, decision, ct);
+            if (meta.HasRow) await SaveKeyAsync(userId, meta, decision, ct);
+            await SaveLogonAsync(userId, meta, login, logon, typed, decision, ct);
             var home = RemotePath.Normalize(client.WorkingDirectory, null) is { Length: > 0 } h ? h : "/";
             return new SftpLink(client, home);
         }
@@ -154,20 +166,33 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
         }
     }
 
+    /// <summary>
+    /// After a good logon: the row of a JulOS host that has none is made (with the host key), a new user name is kept, and with "remember" the typed password goes where the mode keeps it. The session works even when this fails (it is logged by type only).
+    /// </summary>
+    private async Task SaveLogonAsync(Guid userId, ConnectionMeta meta, string login, PlaceLogon? logon, bool typedPassword, HostKeyDecision? decision, CancellationToken ct)
+    {
+        var remember = meta.AuthKind == ConnectionAuth.Password && typedPassword && logon is { Remember: true } ? logon.Password : null;
+        var key = decision is { Trust: true, Save: true } && !meta.HasRow ? decision : null;
+        if (meta.HasRow && remember is null && string.Equals(login, meta.Login, StringComparison.Ordinal)) return;
+        try { await connections.SaveLogonAsync(userId, meta, login, remember, key?.Algorithm, key?.Fingerprint, ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("The logon of {Place} could not be kept ({Type})", meta.PlaceId, e.GetType().Name); }
+    }
+
     private async Task SaveKeyAsync(Guid userId, ConnectionMeta meta, HostKeyDecision? decision, CancellationToken ct)
     {
         if (decision is not { Trust: true, Save: true }) return;
         // when the vault cannot keep it the session still works; the person is asked again next time
-        try { await connections.SaveHostKeyAsync(userId, meta.Id, decision.Algorithm, decision.Fingerprint, ct); }
-        catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("The host key of {Connection} could not be saved ({Type})", meta.Id, e.GetType().Name); }
+        try { await connections.SaveHostKeyAsync(userId, meta.RowId ?? meta.Id, decision.Algorithm, decision.Fingerprint, ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("The host key of {Connection} could not be saved ({Type})", meta.PlaceId, e.GetType().Name); }
     }
 
-    private PlaceProblem Problem(ConnectionMeta meta, HostKeyDecision? decision, Exception e)
+    /// <summary>A password that was remembered and now fails is NOT deleted: the page is asked for a new one (<c>password_required</c>); a password typed just now that fails is <c>logon_failed</c>.</summary>
+    private PlaceProblem Problem(ConnectionMeta meta, HostKeyDecision? decision, Exception e, bool rememberedPassword)
     {
         if (decision?.Problem is { } p) return p;
         var code = e switch
         {
-            SshAuthenticationException => "logon_failed",
+            SshAuthenticationException => rememberedPassword ? "password_required" : "logon_failed",
             SshOperationTimeoutException or TimeoutException => "timeout",
             OperationCanceledException => "timeout",
             SocketException or SshConnectionException => "unreachable",
@@ -175,10 +200,11 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
             _ => "unreachable",
         };
         // the type of the failure and the connection, never the words of the library (and never a secret)
-        log.LogWarning("SFTP place {Connection} could not be opened: {Code} ({Type})", meta.Id, code, e.GetType().Name);
+        log.LogWarning("SFTP place {Connection} could not be opened: {Code} ({Type})", meta.PlaceId, code, e.GetType().Name);
         return new PlaceProblem(code, code switch
         {
             "logon_failed" => "The logon failed.",
+            "password_required" => "A password is needed.",
             "timeout" => "The machine did not answer in time.",
             "sftp_unavailable" => "The machine offers no file transfer.",
             _ => "The machine cannot be reached.",

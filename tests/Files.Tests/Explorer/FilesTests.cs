@@ -212,7 +212,7 @@ public class FilesTests
             .SelectMany(e => (e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["*"]).Select(m => (m, e.RoutePattern.RawText!)))
             .OrderBy(d => d.Item2).ThenBy(d => d.m).ToList();
         var listed = RawDoors.Of(FilesHost.Options).Where(d => d.Path.StartsWith("/api/files/")).Select(d => (d.Method, d.Path)).OrderBy(d => d.Path).ThenBy(d => d.Method).ToList();
-        Assert.Equal(28, listed.Count);
+        Assert.Equal(32, listed.Count);
         Assert.Equal(listed, mapped);
         Assert.All(ExplorerPaths.RawDoors, d => Assert.Equal(DoorProof.Session, d.Proof));
     }
@@ -562,7 +562,7 @@ public class FilesTests
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("keyed", "inside.txt", "x");
         var ask = await h.GetAsync("/files?place=keyed");
-        Assert.Contains("A new host key", ask.Body);
+        Assert.Contains("The host key changed", ask.Body);
         Assert.Contains("SHA256:made-up-fingerprint", ask.Body);
         Assert.DoesNotContain("inside.txt", ask.Body);
         var accepted = await h.PostAsync("/files?place=keyed", h.Admin, ("accept", FakeHostFiles.KeyId));

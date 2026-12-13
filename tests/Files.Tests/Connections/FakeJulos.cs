@@ -12,6 +12,16 @@ internal sealed class FakeJulos : IJulosDoors, IJulosLink
 
     public List<HostRow> Hosts { get; } = [];
 
+    private readonly Dictionary<string, List<HostRow>> _perPerson = [];
+
+    /// <summary>The hosts of ONE person (as JulOS lists per person); a person without a list of their own gets <see cref="Hosts"/>.</summary>
+    public List<HostRow> HostsOf(Guid person)
+    {
+        var sub = SubOf(person);
+        if (!_perPerson.TryGetValue(sub, out var list)) _perPerson[sub] = list = [];
+        return list;
+    }
+
     /// <summary>The persons for whom JulOS is not connected (no sub, or no connection).</summary>
     public HashSet<Guid> NotConnected { get; } = [];
 
@@ -35,7 +45,7 @@ internal sealed class FakeJulos : IJulosDoors, IJulosLink
     public Task<DoorResult<IReadOnlyList<HostRow>>> ListHostsAsync(JulosAccess access, CancellationToken ct)
     {
         Calls.Add("hosts");
-        return Task.FromResult(Fail.TryGetValue("hosts", out var f) ? DoorResult<IReadOnlyList<HostRow>>.Fail(f) : new DoorResult<IReadOnlyList<HostRow>>(Hosts));
+        return Task.FromResult(Fail.TryGetValue("hosts", out var f) ? DoorResult<IReadOnlyList<HostRow>>.Fail(f) : new DoorResult<IReadOnlyList<HostRow>>(_perPerson.TryGetValue(access.Sub, out var own) ? own : Hosts));
     }
 
     public Task<DoorResult<VaultDocument>> GetEntryAsync(JulosAccess access, string key, CancellationToken ct)

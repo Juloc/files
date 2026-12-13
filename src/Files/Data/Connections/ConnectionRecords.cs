@@ -23,6 +23,9 @@ public sealed partial record ConnectionInput(string? Name, Guid? HostId, string?
     [GeneratedRegex(@"^[A-Za-z0-9_\[\]:%.][A-Za-z0-9_\[\]:%.\-]*$")]
     private static partial Regex AddressPattern();
 
+    /// <summary>Is this a usable address of a machine (a name or an IP address, no space, slash or @, no dash first)? For a host name that comes from outside (the JulOS list).</summary>
+    public static bool ValidAddress(string? address) => !string.IsNullOrEmpty(address) && address.Length <= MaxAddress && AddressPattern().IsMatch(address);
+
     /// <summary>The checked and trimmed values, or the error that names every wrong field. <paramref name="secretRequired"/>: a new connection needs its password or key, a change keeps the stored one when none is given.</summary>
     public Error? Check(bool secretRequired) => Parse(secretRequired).Error;
 
@@ -53,6 +56,27 @@ public sealed partial record ConnectionInput(string? Name, Guid? HostId, string?
         return true;
     }
 }
+
+/// <summary>
+/// A machine a person adds without JulOS (decision 69): its address and the name they give it, nothing else. The port is 22; the user name and the password are asked for at the first opening. The address is checked as for <see cref="ConnectionInput"/>.
+/// </summary>
+public sealed record MachineInput(string? Address, string? Name)
+{
+    public const int MaxName = 60;
+
+    /// <summary>The clean values with the error that names every wrong field; use the values only when the error is null.</summary>
+    public (Error? Error, string Address, string Name) Parse()
+    {
+        var v = new Validator();
+        var name = v.Text("name", Name, MaxName);
+        var address = v.Text("address", Address, ConnectionInput.MaxAddress);
+        if (address.Length > 0 && !ConnectionInput.ValidAddress(address)) v.Fail("address", Validator.NotValid);
+        return (v.Error, address, name);
+    }
+}
+
+/// <summary>Whether the person's machines are JulOS's hosts (<see cref="Julos"/>: JulOS mode, no typed form) or their own added machines.</summary>
+public sealed record MachineMode(bool Julos);
 
 /// <summary>The input of a change: which connection and the new values. No secret in <see cref="Data"/> keeps the stored one (only a change of the kind needs a new one); a changed address or port forgets the confirmed host key.</summary>
 public sealed record ChangeConnectionInput(string? Id, ConnectionInput Data);

@@ -30,6 +30,22 @@ public static class ConnectionStore
             returning {Columns}
             """, Read, ct, id, person, name, host, address, port, login, authKind, now, MaxPerPerson)).FirstOrDefault();
 
+    /// <summary>
+    /// Makes the row of a JulOS host at its first logon (decision 69), once per person and host: null when the person has one for this host already (a second logon at the same moment) or has <see cref="MaxPerPerson"/> rows.
+    /// </summary>
+    public static async Task<ConnectionView?> AddForHostAsync(NpgsqlDataSource db, Guid person, Guid id, string name, Guid host, string address, int port, string login, DateTimeOffset now, CancellationToken ct) =>
+        (await db.QueryAsync($"""
+            insert into files_connections (id, user_id, name, host_id, address, port, login, auth_kind, created_at, changed_at)
+            select $1, $2, $3, $4, $5, $6, $7, 'password', $8, $8
+            where (select count(*) from files_connections where user_id = $2) < $9
+              and not exists (select 1 from files_connections where user_id = $2 and host_id = $4)
+            returning {Columns}
+            """, Read, ct, id, person, name, host, address, port, login, now, MaxPerPerson)).FirstOrDefault();
+
+    /// <summary>The login of a row, after a logon with another one (or the first one of an own machine).</summary>
+    public static async Task<bool> SetLoginAsync(NpgsqlDataSource db, Guid person, Guid id, string login, DateTimeOffset now, CancellationToken ct) =>
+        await db.ExecAsync("update files_connections set login = $3, changed_at = $4 where user_id = $1 and id = $2", ct, person, id, login, now) == 1;
+
     /// <summary>Changes the row of the person. A new address or port is another machine: the confirmed host key goes (null columns). Null when the person has no such connection.</summary>
     public static async Task<ConnectionView?> ChangeAsync(NpgsqlDataSource db, Guid person, Guid id, string name, Guid? host, string address, int port, string login, string authKind, DateTimeOffset now, CancellationToken ct) =>
         (await db.QueryAsync($"""

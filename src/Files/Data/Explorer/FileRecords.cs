@@ -2,8 +2,9 @@ namespace Files.Explorer;
 
 // The inputs and outputs of the services of the explorer (SVC-01). Paths are checked by RemotePath in the logic, never trusted here.
 
-/// <summary>A place and, inside it, a path (a folder to list). The password is typed for this one attempt and never kept; <see cref="AcceptHostKey"/> is the id of the key the person confirmed.</summary>
-public sealed record ListInput(string? Place, string? Path, string? Password = null, string? AcceptHostKey = null);
+/// <summary>A place and, inside it, a path (a folder to list). <see cref="Login"/> and <see cref="Password"/> are typed for this opening and never logged (<see cref="Remember"/>: keep them, decision 69); <see cref="AcceptHostKey"/> is the id of the key the person confirmed after a change.
+/// (Login and Remember stand after AcceptHostKey so the positional callers keep their meaning.)</summary>
+public sealed record ListInput(string? Place, string? Path, string? Password = null, string? AcceptHostKey = null, string? Login = null, bool Remember = false);
 
 public sealed record PlacesView(IReadOnlyList<FilePlace> Places, FilesConfig Config);
 
