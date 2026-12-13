@@ -121,7 +121,7 @@ public sealed class VaultFileConnections(NpgsqlDataSource db, ReadConnectionSecr
                 if (await vault.PutAsync(user, rowId, ConnectionInput.Password, rememberPassword, null, create: false, ct) is { } refused)
                     throw new InvalidOperationException("The vault refused the password: " + refused.Code);
             }
-            else await sealedSecrets.WriteAsync(user, rowId, rememberPassword, ct);       // standalone: sealed in Files, and ONLY there
+            else if (!await sealedSecrets.WriteAsync(user, rowId, rememberPassword, ct)) throw new InvalidOperationException("The password could not be sealed.");       // standalone: sealed in Files, and ONLY there
             await audit.DoneAsync(user, rowId, meta.Name, ConnectionAudit.Change, null);
         }
         return rowId;

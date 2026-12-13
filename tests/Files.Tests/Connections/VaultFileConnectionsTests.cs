@@ -1,3 +1,4 @@
+using Base.Data;
 using Files.Connections;
 using Files.Explorer;
 using Files.Julos;
@@ -246,5 +247,67 @@ public sealed class VaultFileConnectionsTests
         Assert.Equal(Pw, (await env.Seam.SecretAsync(env.Alice, id, CancellationToken.None))!.Password);
         Assert.Null(await env.Sealed.ReadAsync(env.Alice, id, CancellationToken.None));
         Assert.DoesNotContain(Pw, string.Join('|', env.Julos.Calls));
+    }
+
+    // ---- the remembered password without JulOS: sealed in Files (decision 69)
+
+    private static async Task<byte[]?> RawSealedAsync(Env env, Guid id) =>
+        (await Base.Data.Db.QueryAsync(env.Kit.Data, "select secret_sealed from files_connections where id = $1", static r => r.IsDBNull(0) ? null : r.GetFieldValue<byte[]>(0), CancellationToken.None, id)).Single();
+
+    [Fact]
+    public async Task Remember_without_JulOS_seals_the_password_into_the_row_and_never_touches_the_vault()
+    {
+        await using var env = await StartAsync();
+        env.Julos.NotConnected.Add(env.Alice);
+        var nas = await env.AddOwnAsync(env.Alice, "NAS");
+        var meta = Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None));
+        Assert.Null(await env.Seam.SecretAsync(env.Alice, nas, CancellationToken.None));
+        await env.Seam.SaveLogonAsync(env.Alice, meta, "alice", Pw, null, null, CancellationToken.None);
+        Assert.Equal(Pw, (await env.Seam.SecretAsync(env.Alice, nas, CancellationToken.None))!.Password);
+        Assert.Empty(env.Julos.Vault);
+        Assert.DoesNotContain(env.Julos.Calls, c => c.StartsWith("put") || c.StartsWith("get"));
+        var raw = await RawSealedAsync(env, nas);
+        Assert.NotNull(raw);
+        Assert.DoesNotContain(Pw, System.Text.Encoding.UTF8.GetString(raw!));                          // sealed, not plain
+        Assert.DoesNotContain(Pw, System.Convert.ToBase64String(raw));
+        var row = Assert.Single(await ConnectionStore.ListAsync(env.Kit.Data, env.Alice, CancellationToken.None));
+        Assert.Equal("alice", row.Login);                                                                // the login was kept by the same call
+        // no list, no view, no history line holds the secret
+        Assert.DoesNotContain(Pw, System.Text.Json.JsonSerializer.Serialize(row));
+        Assert.DoesNotContain(Pw, System.Text.Json.JsonSerializer.Serialize(await env.Seam.ListAsync(env.Alice, CancellationToken.None)));
+        var history = await Base.Data.Db.QueryAsync(env.Kit.Data, "select to_jsonb(a)::text from files_audit a", static r => r.GetString(0), CancellationToken.None);
+        Assert.NotEmpty(history);
+        Assert.All(history, line => Assert.DoesNotContain(Pw, line));
+    }
+
+    [Fact]
+    public async Task A_sealed_password_of_another_row_or_another_person_does_not_open()
+    {
+        await using var env = await StartAsync();
+        env.Julos.NotConnected.Add(env.Alice);
+        var first = await env.AddOwnAsync(env.Alice, "First", login: "alice");
+        var second = await env.AddOwnAsync(env.Alice, "Second", login: "alice");
+        Assert.True(await env.Sealed.WriteAsync(env.Alice, first, Pw, CancellationToken.None));
+        Assert.Equal(Pw, await env.Sealed.ReadAsync(env.Alice, first, CancellationToken.None));
+        // the same bytes moved to the other row (what a copied column would be): bound to the id of the row, so nothing comes out
+        await env.Kit.Data.ExecAsync("update files_connections set secret_sealed = (select secret_sealed from files_connections where id = $1) where id = $2", CancellationToken.None, first, second);
+        Assert.NotNull(await RawSealedAsync(env, second));
+        Assert.Null(await env.Sealed.ReadAsync(env.Alice, second, CancellationToken.None));
+        Assert.Null(await env.Seam.SecretAsync(env.Alice, second, CancellationToken.None));
+        // another person gets neither the secret nor a write
+        Assert.Null(await env.Sealed.ReadAsync(env.Bob, first, CancellationToken.None));
+        Assert.False(await env.Sealed.WriteAsync(env.Bob, first, "bobs-made-up-secret-1", CancellationToken.None));
+        Assert.Equal(Pw, await env.Sealed.ReadAsync(env.Alice, first, CancellationToken.None));
+        await env.Sealed.ClearAsync(env.Alice, first, CancellationToken.None);
+        Assert.Null(await env.Sealed.ReadAsync(env.Alice, first, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task A_row_of_a_JulOS_host_never_takes_a_sealed_password()
+    {
+        await using var env = await StartAsync();
+        var row = await env.AddAsync(env.Alice, "Box", "password", null);
+        Assert.False(await env.Sealed.WriteAsync(env.Alice, row, Pw, CancellationToken.None));
+        Assert.Null(await RawSealedAsync(env, row));
     }
 }
