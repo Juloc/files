@@ -8,6 +8,8 @@
 
 ## Waiting
 
+- **No release while any stopgap is in the app** (the owner, 2026-12-13; dev pre-releases for testing stay allowed). Files has five from 0.1.1 (path share links, path thumbnails, the "fills the window" page option, the calm phone bar, page items in the bar's ⋮); the list is with the base chief. Each goes when base tags its real part.
+
 - **Phone ⋮ stopgap stays** (decision 63): base's ⋮ part works only for server-drawn pages; the base chief builds one for browser-built pages after v2.0.0, then Files switches and drops its own.
 - **Open small faults:** pictures over 40 megapixels show their badge only after about two seconds; panes and view modes are kept per browser, not per account (base has no store for personal prefs yet).
 
