@@ -27,6 +27,8 @@
 - **Viewer previews** (decision 23, 2026-12-09): PDF, Word (.docx), Excel (.xlsx) and .csv in the viewer with the old JulOS libraries vendored in `src/Files/Vendor/` (`ViewPage.js`, `ViewOffice.js`); Word needs `StyleNonce` on the viewer page.
 - Tests: 95 (the start page test is new; `VendorTests`) (`ExplorerDoorsTests`, `ExplorerScriptTests` are new) green against a throwaway PostgreSQL; `check-app.sh --head` clean.
 
+- `files-011`: phone bin and links views drop the doubled heading (screen reader only).
+
 ## Next step
 
 Machines through JulOS. `IHostFiles` is the seam (`NoHostFiles` is registered until something else is); an implementation must list the places of a person and open one (SSH logon, strict host key, a password typed per attempt, root places), see decision 7. Open questions for the owner: where the connections to machines are kept (a vault in JulOS, so Files holds no secrets), how Files learns the list of hosts, and whether an agent path replaces SSH. Also open: a quota per person for the own places, and what happens to `people/<id>` when a person is deleted.

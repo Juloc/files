@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- **Phone:** the Bin and Shared links views no longer show their title twice (the bar names the view).
+
 ## 0.1.0 (2026-12-13)
 
 - **Panes and view modes like the Windows explorer:** the View menu has the modes Details, List and Tiles and the group Panes (navigation, details, preview; details and preview never together). Defaults: navigation on, no side pane, Details. The preview pane shows the chosen file large. On a phone, Properties opens a small dialog and Files' menus open as a sheet from below.
