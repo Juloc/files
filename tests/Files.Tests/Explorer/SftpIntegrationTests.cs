@@ -372,6 +372,29 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
     }
 
     [Fact]
+    public async Task Renaming_a_link_over_a_link_with_overwrite_removes_the_link_and_never_its_target()
+    {
+        var (_, user, meta, hosts) = await SetupAsync();
+        using var _h = hosts;
+        await using var s = await OpenAsync(hosts, user, meta);
+        var dir = NewDir();
+        await s.CreateDirectoryAsync(dir, default);
+        await Put(s, dir + "/keep.txt", "keep"u8.ToArray());
+        await Put(s, dir + "/other.txt", "other"u8.ToArray());
+        using (var raw = Raw())
+        {
+            raw.SymbolicLink(dir + "/keep.txt", dir + "/at-destination");
+            raw.SymbolicLink(dir + "/other.txt", dir + "/moving");
+        }
+        await s.RenameAsync(dir + "/moving", dir + "/at-destination", true, fromIsLink: true, default);
+        Assert.Equal("keep"u8.ToArray(), await Get(s, dir + "/keep.txt"));                                  // the target of the replaced link is untouched
+        Assert.Equal(RemoteKind.Link, (await s.StatAsync(dir + "/at-destination", false, default))!.Kind);
+        Assert.Equal(RemoteKind.File, (await s.StatAsync(dir + "/at-destination", true, default))!.Kind);
+        Assert.Equal("other"u8.ToArray(), await Get(s, dir + "/at-destination"));                            // it now points where the moved link pointed
+        Assert.Null(await s.StatAsync(dir + "/moving", false, default));
+    }
+
+    [Fact]
     public async Task Paths_that_leave_the_place_or_break_the_rules_are_refused_before_they_reach_the_server()
     {
         var (_, user, meta, hosts) = await SetupAsync();
@@ -394,25 +417,139 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
     // ---- pool
 
     [Fact]
-    public async Task At_most_four_sessions_are_open_a_disposed_one_goes_back_and_is_reused()
+    public async Task Overlapping_requests_share_the_one_connection_in_turn_and_none_fails_or_logs_on_again()
     {
         var (vault, user, meta, hosts) = await SetupAsync();
         using var _h = hosts;
         var id = meta.Id.ToString();
-        var open = new List<IFileSession>();
-        for (var i = 0; i < 4; i++) open.Add((await hosts.OpenAsync(user, id, null, null, default)).Session);
         var reads = vault.SecretReads;
-        Assert.Equal("too_many_sessions", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, id, null, null, default))).Code);
-
-        await open[0].DisposeAsync();
-        await using var fifth = (await hosts.OpenAsync(user, id, null, null, default)).Session;   // took the one that went back
-        Assert.Equal(reads, vault.SecretReads);                                                    // no new logon: the secret was not read again
-        Assert.NotNull(await fifth.StatAsync("/", true, default));
-        foreach (var s in open.Skip(1)) await s.DisposeAsync();
+        var first = (await hosts.OpenAsync(user, id, null, null, default)).Session;
+        // more requests than the limit of four arrive while the first one holds the connection (a folder of pictures asks for thumbnails at once)
+        var others = Enumerable.Range(0, 8).Select(_ => Task.Run(async () =>
+        {
+            await using var s = (await hosts.OpenAsync(user, id, null, null, default)).Session;
+            return await s.StatAsync("/", true, default);
+        })).ToList();
+        await Task.Delay(300);
+        Assert.All(others, t => Assert.False(t.IsCompleted));
+        Assert.NotNull(await first.StatAsync("/", true, default));
+        await first.DisposeAsync();
+        Assert.All(await Task.WhenAll(others).WaitAsync(TimeSpan.FromSeconds(60)), Assert.NotNull);
+        Assert.Equal(reads + 1, vault.SecretReads);                   // one logon only: the secret was read once
 
         // another person's pool is their own
         var other = Guid.NewGuid();
         Assert.Empty(await hosts.PlacesAsync(other, default));
+    }
+
+    [Fact]
+    public async Task A_typed_password_that_was_not_remembered_serves_the_requests_that_overlap_it()
+    {
+        Assert.SkipWhen(fx.Server is null, "no Docker");
+        using var probe = new TcpProbe(Server.Port);
+        var vault = new FakeFileConnections();
+        var user = Guid.NewGuid();
+        var meta = vault.Add(user, "127.0.0.1", probe.Port, ThrowawaySshServer.User, null);
+        using var hosts = new SftpHostFiles(vault, Quiet);
+        var id = meta.Id.ToString();
+        var first = (await hosts.OpenAsync(user, id, new PlaceLogon(null, Server.Password, false), null, default)).Session;
+        var overlapping = Enumerable.Range(0, 5).Select(_ => Task.Run(async () =>
+        {
+            await using var s = (await hosts.OpenAsync(user, id, null, null, default)).Session;      // no password to hand: it must not need one
+            return await s.StatAsync("/", true, default);
+        })).ToList();
+        await first.DisposeAsync();
+        Assert.All(await Task.WhenAll(overlapping).WaitAsync(TimeSpan.FromSeconds(60)), Assert.NotNull);
+        Assert.Equal(1, probe.Made);                                   // one logon for all of them
+    }
+
+    [Fact]
+    public async Task A_connection_that_logged_on_is_closed_when_the_request_is_cancelled_while_the_logon_is_kept()
+    {
+        Assert.SkipWhen(fx.Server is null, "no Docker");
+        using var probe = new TcpProbe(Server.Port);
+        var vault = new FakeFileConnections { SaveLogonThrows = new OperationCanceledException() };
+        var user = Guid.NewGuid();
+        var meta = vault.Add(user, "127.0.0.1", probe.Port, ThrowawaySshServer.User, null);
+        using var hosts = new SftpHostFiles(vault, Quiet);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => hosts.OpenAsync(user, meta.Id.ToString(), new PlaceLogon(null, Server.Password, true), null, default));
+        Assert.Equal(1, probe.Made);                                   // the logon did happen
+        await Eventually(() => probe.Open == 0);                       // and the connection did not stay open on the machine
+        // the slot is free again: a later request logs on normally
+        vault.SaveLogonThrows = null;
+        await using var s = (await hosts.OpenAsync(user, meta.Id.ToString(), new PlaceLogon(null, Server.Password, true), null, default)).Session;
+        Assert.NotNull(await s.StatAsync("/", true, default));
+    }
+
+    private static async Task Eventually(Func<bool> done)
+    {
+        for (var i = 0; i < 300 && !done(); i++) await Task.Delay(20);
+        Assert.True(done());
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 13, 12, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public async Task A_remembered_password_that_failed_is_not_sent_again_until_a_typed_one_works()
+    {
+        var (vault, user, meta, setup) = await SetupAsync("stale-pw-made-up");
+        setup.Dispose();
+        var clock = new Clock();
+        using var hosts = new SftpHostFiles(vault, Quiet, clock);
+        var id = meta.Id.ToString();
+        var reads = vault.SecretReads;
+        Assert.Equal("password_required", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, id, null, null, default))).Code);
+        Assert.Equal(reads + 1, vault.SecretReads);                    // this one went to the machine
+        for (var i = 0; i < 3; i++)                                    // the usage door, thumbnails and downloads ask quietly: no more attempts with the stale password
+        {
+            Assert.Equal("password_required", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, id, null, null, default))).Code);
+            Assert.Null(await hosts.UsageAsync(user, id, default));
+        }
+        Assert.Equal(reads + 1, vault.SecretReads);
+        Assert.Equal("stale-pw-made-up", (await vault.SecretAsync(user, meta.Id, default))!.Password);   // never deleted by the engine
+
+        // a typed password that is wrong keeps it so; one that works (and is remembered) ends it
+        Assert.Equal("logon_failed", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, id, new PlaceLogon(null, "wrong-pw-made-up-9", false), null, default))).Code);
+        Assert.Equal("password_required", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, id, null, null, default))).Code);
+        await (await hosts.OpenAsync(user, id, new PlaceLogon(null, Server.Password, true), null, default)).Session.DisposeAsync();
+        clock.Now += SessionPool.IdleLimit + TimeSpan.FromSeconds(1);     // the pooled connection is gone: a quiet open must log on by itself again
+        var before = vault.SecretReads;
+        await using var quiet = (await hosts.OpenAsync(user, id, null, null, default)).Session;
+        Assert.Equal(before + 1, vault.SecretReads);
+        Assert.NotNull(await quiet.StatAsync("/", true, default));
+    }
+
+    [Fact]
+    public async Task A_typed_password_always_logs_on_afresh_checks_the_password_honours_remember_and_replaces_the_idle_connection()
+    {
+        Assert.SkipWhen(fx.Server is null, "no Docker");
+        using var probe = new TcpProbe(Server.Port);
+        var vault = new FakeFileConnections();
+        var user = Guid.NewGuid();
+        var meta = vault.Add(user, "127.0.0.1", probe.Port, ThrowawaySshServer.User, new ConnectionSecret(Server.Password));
+        using var hosts = new SftpHostFiles(vault, Quiet);
+        var id = meta.Id.ToString();
+        await (await hosts.OpenAsync(user, id, null, null, default)).Session.DisposeAsync();      // an idle connection of the key is pooled
+        Assert.Equal(1, probe.Made);
+
+        // a wrong typed password is NOT accepted because a connection happens to be idle
+        Assert.Equal("logon_failed", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, id, new PlaceLogon(null, "wrong-pw-made-up-9", false), null, default))).Code);
+        Assert.Equal(2, probe.Made);
+        await (await hosts.OpenAsync(user, id, null, null, default)).Session.DisposeAsync();      // the idle one is still there and still good
+        Assert.Equal(2, probe.Made);
+        Assert.Equal(1, probe.Open);
+
+        // a right one logs on afresh, is remembered when asked, and the new connection takes the place of the idle one
+        await (await hosts.OpenAsync(user, id, new PlaceLogon(null, Server.Password, true), null, default)).Session.DisposeAsync();
+        Assert.Equal(3, probe.Made);
+        Assert.Equal(Server.Password, Assert.Single(vault.Logons).Remembered);
+        await Eventually(() => probe.Open == 1);
+        await (await hosts.OpenAsync(user, id, null, null, default)).Session.DisposeAsync();
+        Assert.Equal(3, probe.Made);
     }
 
     [Fact]
@@ -462,4 +599,52 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
         Assert.Null(await fresh.UsageAsync(u, noPassword.Id.ToString(), default));
     }
 
+}
+
+/// <summary>A TCP relay between the engine and the throwaway server that counts the connections: how many were made and how many are still open (the client side has not closed). It shows what a test cannot see from the engine: a logon that was made, a connection that was closed.</summary>
+internal sealed class TcpProbe : IDisposable
+{
+    private readonly System.Net.Sockets.TcpListener _listener = new(System.Net.IPAddress.Loopback, 0);
+    private readonly CancellationTokenSource _stop = new();
+    private int _made, _open;
+
+    public int Port => ((System.Net.IPEndPoint)_listener.LocalEndpoint).Port;
+    public int Made => Volatile.Read(ref _made);
+    public int Open => Volatile.Read(ref _open);
+
+    public TcpProbe(int upstreamPort)
+    {
+        _listener.Start();
+        _ = Task.Run(async () =>
+        {
+            while (!_stop.IsCancellationRequested)
+            {
+                System.Net.Sockets.TcpClient client;
+                try { client = await _listener.AcceptTcpClientAsync(_stop.Token); } catch { return; }
+                _ = Task.Run(() => Relay(client, upstreamPort));
+            }
+        });
+    }
+
+    private async Task Relay(System.Net.Sockets.TcpClient client, int upstreamPort)
+    {
+        Interlocked.Increment(ref _made);
+        Interlocked.Increment(ref _open);
+        using var c = client;
+        using var up = new System.Net.Sockets.TcpClient();
+        try
+        {
+            await up.ConnectAsync(System.Net.IPAddress.Loopback, upstreamPort, _stop.Token);
+            var a = c.GetStream();
+            var b = up.GetStream();
+            // the connection is over as soon as the CLIENT side ends
+            var toServer = a.CopyToAsync(b, _stop.Token);
+            var toClient = b.CopyToAsync(a, _stop.Token);
+            await Task.WhenAny(toServer, toClient);
+        }
+        catch { /* the relay ends with the test */ }
+        finally { Interlocked.Decrement(ref _open); }
+    }
+
+    public void Dispose() { _stop.Cancel(); _listener.Stop(); }
 }
