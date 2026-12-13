@@ -514,3 +514,5 @@ files.audit.action.purge = Aus dem Papierkorb entfernt
 share.title = Geteilte Datei
 share.until = gilt bis
 share.download = Herunterladen
+linkto.want.hosts = Die Liste deiner Rechner
+linkto.want.vault = Zugriff auf deinen Tresor (Passwörter und Schlüssel deiner Rechner-Verbindungen)

@@ -6,6 +6,7 @@ using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
 using Files.Explorer;
+using Files.Julos;
 using Files.Links;
 using Files.Trash;
 using Files.Thumbs;
@@ -38,6 +39,8 @@ public static class FilesHost
         AccentColor = "#1f1f1f",
         // the base tags its admin-only areas (People) like ours, "Admin" after the name (decision 441)
         TagAdminAreas = true,
+        // JulOS is the hub: its one connection carries the sign-in, the AI and these two rights (decisions 64 and 416): the list of machines and the vault that holds the secrets of the connections
+        HubScopes = JulosScopes.All,
         // the three instance settings of the explorer (decision 4, OPS-03)
         Settings = [FilesSettings.WriteRule, FilesSettings.MaxRule, FilesSettings.PreviewRule],
         // the explorer's doors for the bytes of a file (SEC-03, SEC-07): the base's ONE list, compared by a test with what the host maps

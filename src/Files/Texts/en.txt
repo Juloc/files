@@ -514,3 +514,5 @@ files.audit.action.purge = Removed from the recycle bin
 share.title = Shared file
 share.until = works until
 share.download = Download
+linkto.want.hosts = The list of your machines
+linkto.want.vault = Access to your vault (the passwords and keys of your machine connections)
