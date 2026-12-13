@@ -19,7 +19,7 @@ public static class FileErrors
         ["invalid_name"] = ErrorKind.Invalid, ["invalid_path"] = ErrorKind.Invalid, ["invalid_request"] = ErrorKind.Invalid,
         ["not_text"] = ErrorKind.Invalid, ["preview_type"] = ErrorKind.Invalid, ["preview_content"] = ErrorKind.Invalid, ["preview_too_large"] = ErrorKind.TooLarge, ["preview_root_type"] = ErrorKind.Invalid,
         ["write_off"] = ErrorKind.Forbidden, ["root_ticket"] = ErrorKind.Forbidden, ["audit_failed"] = ErrorKind.Failed,
-        ["connection_not_found"] = ErrorKind.NotFound, ["target_not_allowed"] = ErrorKind.Forbidden, ["password_required"] = ErrorKind.Conflict, ["login_required"] = ErrorKind.Conflict, ["password_unreadable"] = ErrorKind.Conflict,
+        ["connection_not_found"] = ErrorKind.NotFound, ["target_not_allowed"] = ErrorKind.Forbidden, ["password_required"] = ErrorKind.Conflict, ["login_required"] = ErrorKind.Conflict, ["julos_mode"] = ErrorKind.Conflict, ["password_unreadable"] = ErrorKind.Conflict,
         ["logon_failed"] = ErrorKind.Invalid, ["unreachable"] = ErrorKind.BadGateway, ["timeout"] = ErrorKind.GatewayTimeout, ["sftp_unavailable"] = ErrorKind.BadGateway,
         ["host_key_new"] = ErrorKind.Conflict, ["host_key_changed"] = ErrorKind.Conflict, ["too_many_sessions"] = ErrorKind.TooMany,
         ["refused"] = ErrorKind.Forbidden, ["rate_limited"] = ErrorKind.TooMany, ["busy"] = ErrorKind.TooMany, ["job_not_found"] = ErrorKind.NotFound, ["cancelled"] = ErrorKind.Invalid, ["too_many_pins"] = ErrorKind.TooLarge, ["changed"] = ErrorKind.Conflict,

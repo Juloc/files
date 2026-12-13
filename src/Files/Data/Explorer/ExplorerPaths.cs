@@ -20,6 +20,9 @@ public static class ExplorerPaths
     /// <summary>The folders of persons who no longer exist, for the administrator (decision 66): the list, keeping one in Shared, deleting one for good.</summary>
     public const string FormerPeople = "/api/files/people/former", FormerKeep = "/api/files/people/former/keep", FormerDelete = "/api/files/people/former/delete";
 
+    /// <summary>The machines of a person (decision 69): add one without JulOS, remove one, and whether JulOS decides them (<c>GET</c> answers {julos}).</summary>
+    public const string Machines = "/api/files/machines", MachineRemove = "/api/files/machines/remove", MachineMode = "/api/files/machines/mode";
+
     /// <summary>The public page of a link (a page, no account) and the door of its bytes: a stranger opens them with the token alone (FILE-04). The page is no raw door; the bytes are.</summary>
     public const string SharePage = "/s/{token}", ShareFile = "/s/{token}/file";
 
@@ -56,5 +59,8 @@ public static class ExplorerPaths
         new("GET", FormerPeople, DoorProof.Session),
         new("POST", FormerKeep, DoorProof.Session),
         new("POST", FormerDelete, DoorProof.Session),
+        new("POST", Machines, DoorProof.Session),
+        new("POST", MachineRemove, DoorProof.Session),
+        new("GET", MachineMode, DoorProof.Session),
     ];
 }

@@ -1,0 +1,179 @@
+using System.Net;
+using System.Text.Json;
+using Base.Core;
+using Base.Data;
+using Base.Service;
+using Files.Connections;
+using Files.Explorer;
+using Files.Julos;
+using Files.Tests.Explorer;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Files.Tests.Connections;
+
+/// <summary>
+/// The machines a person adds without JulOS and the mode that decides it (decision 69): added only without JulOS, only with the proof, only the own ones removed, nothing secret in the answers, and the doors over the same services. Everything is made up (SEC-06).
+/// </summary>
+public sealed class MachineTests
+{
+    private const string Pw = "made-up-password-5521";
+
+    private sealed class Env : IAsyncDisposable
+    {
+        public required AppKit Kit { get; init; }
+        public required FakeJulos Julos { get; init; }
+        public Guid Alice { get; set; }
+        public string AliceToken { get; set; } = "";
+        public Guid Bob { get; set; }
+        public string BobToken { get; set; } = "";
+
+        public async ValueTask DisposeAsync() => await Kit.DisposeAsync();
+
+        public async Task<Result<TOut>> RunAs<TIn, TOut>(Guid person, string token, Service<TIn, TOut> service, TIn input, bool proof = true)
+        {
+            if (proof) await Kit.Data.ExecAsync("update sessions set confirmed_at = now() where user_id = $1", CancellationToken.None, person);
+            await using var scope = Kit.App.Services.CreateAsyncScope();
+            var rs = scope.ServiceProvider.GetRequiredService<RequestScope>();
+            rs.Enter();
+            rs.SetClient(new ClientInfo("192.0.2.7", "test", "192.0.2.7"));
+            await rs.ResolveCallerAsync(token, CancellationToken.None);
+            return await rs.Run(service, input, CancellationToken.None);
+        }
+
+        public T Svc<T>() where T : class => Kit.App.Services.GetServices<IService>().OfType<T>().Single();
+
+        public Task<Result<ConnectionView>> Add(string? address, string? name, bool proof = true) => RunAs(Alice, AliceToken, Svc<AddMachine>(), new MachineInput(address, name), proof);
+
+        public Task<long> Count(string sql, params object[] args) => Kit.Data.ScalarAsync<long>(sql, CancellationToken.None, args);
+    }
+
+    private static async Task<Env> StartAsync(bool julos)
+    {
+        var fake = new FakeJulos();
+        var kit = await AppKit.StartAsync(background: false, services: s =>
+        {
+            s.AddSingleton<IJulosDoors>(fake);
+            s.AddSingleton<IJulosLink>(fake);
+        });
+        var env = new Env { Kit = kit, Julos = fake };
+        (env.Alice, env.AliceToken) = await kit.AddPersonAsync("Alice Example", "member");
+        (env.Bob, env.BobToken) = await kit.AddPersonAsync("Bob Example", "member");
+        if (!julos) { fake.NotConnected.Add(env.Alice); fake.NotConnected.Add(env.Bob); }
+        return env;
+    }
+
+    [Fact]
+    public async Task Without_JulOS_a_machine_is_added_by_address_and_name_with_port_22_and_no_login()
+    {
+        await using var env = await StartAsync(julos: false);
+        var made = await env.Add(" nas.example.com ", " Family NAS ");
+        Assert.True(made.Ok, made.Error?.Code);
+        Assert.Equal(("Family NAS", "nas.example.com", 22, "", "password", null), (made.Value.Name, made.Value.Address, made.Value.Port, made.Value.Login, made.Value.AuthKind, made.Value.HostId));
+        var place = Assert.Single(await env.Kit.App.Services.GetRequiredService<IHostFiles>().PlacesAsync(env.Alice, CancellationToken.None));
+        Assert.Equal((made.Value.Id.ToString("D"), "nas.example.com"), (place.Id, place.Sub));
+        Assert.Equal("files.sub_own", FilePlaces.SubKey(place));
+        Assert.Empty(await env.Kit.App.Services.GetRequiredService<IHostFiles>().PlacesAsync(env.Bob, CancellationToken.None));
+        Assert.Empty(env.Julos.Vault);
+        // the history names the machine and never its address
+        Assert.Equal(1, await env.Count("select count(*) from files_audit where action = 'conn_add' and result = 'ok' and user_id = $1", env.Alice));
+        Assert.DoesNotContain("nas.example.com", await env.Kit.Data.ScalarAsync<string>("select coalesce(string_agg(row_to_json(a)::text, ' '), '') from files_audit a", CancellationToken.None) ?? "");
+        // the first opening asks for the user name and the password
+        var opened = await Assert.ThrowsAsync<PlaceProblem>(() => env.Kit.App.Services.GetRequiredService<IHostFiles>().OpenAsync(env.Alice, place.Id, null, null, CancellationToken.None));
+        Assert.Equal("login_required", opened.Code);
+    }
+
+    [Fact]
+    public async Task With_JulOS_adding_a_machine_is_refused_and_nothing_is_stored()
+    {
+        await using var env = await StartAsync(julos: true);
+        var refused = await env.Add("nas.example.com", "NAS");
+        Assert.Equal("files.julos_mode", refused.Error!.Code);
+        Assert.Equal(0, await env.Count("select count(*) from files_connections"));
+        Assert.Equal(0, await env.Count("select count(*) from files_audit where action = 'conn_add'"));
+    }
+
+    [Fact]
+    public async Task Adding_a_machine_needs_the_proof_and_valid_fields_and_a_limit()
+    {
+        await using var env = await StartAsync(julos: false);
+        var needed = await env.Add("nas.example.com", "NAS", proof: false);
+        Assert.Equal("stepup.needed", needed.Error!.Code);
+        Assert.Equal("files.write", needed.Error.Fields!["purpose"]);
+        Assert.Equal(0, await env.Count("select count(*) from files_connections"));
+        foreach (var (address, name) in new[] { ("a b", "NAS"), ("-oProxyCommand=x", "NAS"), ("nas/example", "NAS"), ("user@nas", "NAS"), ("", "NAS"), ("nas.example.com", ""), ("nas.example.com", new string('n', 61)), ("nas.example.com", "two\nlines") })
+        {
+            var bad = await env.Add(address, name);
+            Assert.Equal("invalid", bad.Error!.Code);
+        }
+        Assert.Equal(("required", "required"), ((await env.Add("", "")).Error!.Fields!["address"], (await env.Add("", "")).Error!.Fields!["name"]));
+        Assert.True((await env.Add("192.0.2.10", new string('n', 60))).Ok);
+        for (var i = 1; i < ConnectionStore.MaxPerPerson; i++) Assert.True((await env.Add("192.0.2." + (i % 200 + 1), "n" + i)).Ok);
+        Assert.Equal("files.too_many_items", (await env.Add("192.0.2.9", "one too many")).Error!.Code);
+    }
+
+    [Fact]
+    public async Task Removing_a_machine_takes_the_row_and_its_sealed_password_and_only_the_own_one()
+    {
+        await using var env = await StartAsync(julos: false);
+        var mine = (await env.Add("nas.example.com", "NAS")).Value;
+        Assert.True(await env.Kit.App.Services.GetRequiredService<SealedSecrets>().WriteAsync(env.Alice, mine.Id, Pw, CancellationToken.None));
+        var bobs = Guid.NewGuid();
+        await ConnectionStore.AddAsync(env.Kit.Data, env.Bob, bobs, "Bobs", null, "192.0.2.4", 22, "", "password", DateTimeOffset.UtcNow, CancellationToken.None);
+        var bobTries = await env.RunAs(env.Bob, env.BobToken, env.Svc<RemoveMachine>(), mine.Id.ToString());
+        Assert.Equal("files.connection_not_found", bobTries.Error!.Code);
+        Assert.Equal("files.connection_not_found", (await env.RunAs(env.Alice, env.AliceToken, env.Svc<RemoveMachine>(), bobs.ToString())).Error!.Code);
+        Assert.Equal("invalid", (await env.RunAs(env.Alice, env.AliceToken, env.Svc<RemoveMachine>(), "nonsense")).Error!.Code);
+        await env.Kit.Data.ExecAsync("update sessions set confirmed_at = null where user_id = $1", CancellationToken.None, env.Alice);
+        Assert.Equal("stepup.needed", (await env.RunAs(env.Alice, env.AliceToken, env.Svc<RemoveMachine>(), mine.Id.ToString(), proof: false)).Error!.Code);
+        Assert.Equal(2, await env.Count("select count(*) from files_connections"));
+        Assert.True((await env.RunAs(env.Alice, env.AliceToken, env.Svc<RemoveMachine>(), mine.Id.ToString())).Ok);
+        Assert.Equal(0, await env.Count("select count(*) from files_connections where user_id = $1", env.Alice));
+        Assert.Equal(1, await env.Count("select count(*) from files_connections where user_id = $1", env.Bob));
+    }
+
+    [Fact]
+    public async Task Removing_the_row_of_a_JulOS_host_takes_its_vault_entry_first_and_the_host_stays_in_the_list()
+    {
+        await using var env = await StartAsync(julos: true);
+        var host = Guid.NewGuid();
+        env.Julos.HostsOf(env.Alice).Add(new HostRow(host, "Server", "srv.example.com", "Debian", true));
+        var connections = env.Kit.App.Services.GetRequiredService<IFileConnections>();
+        var meta = Assert.Single(await connections.ListAsync(env.Alice, CancellationToken.None));
+        var row = await connections.SaveLogonAsync(env.Alice, meta, "alice", Pw, null, null, CancellationToken.None);
+        Assert.Single(env.Julos.Vault);
+        // JulOS cannot be reached: the row stays
+        env.Julos.Fail["get"] = DoorFailure.Unavailable;
+        Assert.False((await env.RunAs(env.Alice, env.AliceToken, env.Svc<RemoveMachine>(), "h-" + host.ToString("N"))).Ok);
+        Assert.Equal(1, await env.Count("select count(*) from files_connections"));
+        env.Julos.Fail.Clear();
+        Assert.True((await env.RunAs(env.Alice, env.AliceToken, env.Svc<RemoveMachine>(), "h-" + host.ToString("N"))).Ok);
+        Assert.Empty(env.Julos.Vault);
+        Assert.Equal(0, await env.Count("select count(*) from files_connections"));
+        var again = Assert.Single(await connections.ListAsync(env.Alice, CancellationToken.None));
+        Assert.False(again.HasRow);
+        Assert.NotEqual(row, again.Id);
+    }
+
+    [Fact]
+    public async Task The_mode_door_says_whether_JulOS_decides_and_the_machine_doors_follow_the_services()
+    {
+        await using var h = await ExplorerHost.StartAsync();           // no JulOS connected: the app's own link finds none
+        static JsonElement J(ExplorerHost.R r) => JsonDocument.Parse(r.Body).RootElement;
+        Assert.Equal(HttpStatusCode.Unauthorized, (await h.AnonymousGetAsync("/api/files/machines/mode")).Status);
+        Assert.False(J(await h.GetAsync("/api/files/machines/mode", h.Admin)).GetProperty("julos").GetBoolean());
+        var body = new { address = "nas.example.com", name = "NAS" };
+        Assert.Equal(HttpStatusCode.Forbidden, (await h.PostJsonAsync("/api/files/machines", body, withHeader: false)).Status);
+        Assert.Equal("stepup.needed", J(await h.PostJsonAsync("/api/files/machines", body)).GetProperty("error").GetString());
+        await h.ProofAsync(h.AdminId);
+        var made = await h.PostJsonAsync("/api/files/machines", body);
+        Assert.Equal(HttpStatusCode.OK, made.Status);
+        var id = J(made).GetProperty("id").GetString()!;
+        Assert.Equal("NAS", J(made).GetProperty("name").GetString());
+        // the other person does not see it and cannot remove it
+        await h.ProofAsync(h.MemberId);
+        Assert.NotEqual(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/machines/remove", new { id }, h.Member)).Status);
+        Assert.Equal(1, await h.Kit.Data.ScalarAsync<long>("select count(*) from files_connections", CancellationToken.None));
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/machines/remove", new { id })).Status);
+        Assert.Equal(0, await h.Kit.Data.ScalarAsync<long>("select count(*) from files_connections", CancellationToken.None));
+    }
+}

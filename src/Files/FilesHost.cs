@@ -81,6 +81,7 @@ public static class FilesHost
         app.MapFileDoors();            // the explorer's upload, download and preview (ExplorerPaths.RawDoors)
         app.MapExplorerDoors();        // the JSON doors of the explorer's script, over the same services
         app.MapThumbDoor();            // GET /api/files/thumb (decision 31)
+        app.MapMachineDoors();          // add, remove and the mode of the machines (decision 69)
         app.MapTrashDoors();           // the JSON doors of the recycle bin (decision 47)
         app.MapPeopleDoors();          // the folders of former people (decision 66)
         app.MapLinkDoors();            // the JSON doors of the share links (decision 32)

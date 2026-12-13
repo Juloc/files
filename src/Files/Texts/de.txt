@@ -214,6 +214,7 @@ err.files.connection_not_found = Diesen Ort gibt es nicht.
 err.files.target_not_allowed = Das Ziel ist dir nicht erlaubt.
 err.files.password_required = Dieser Ort braucht ein Passwort.
 err.files.login_required = Melde dich mit Benutzername und Passwort an.
+err.files.julos_mode = Mit JulOS kommen die Rechner aus JulOS. Hier lässt sich keiner hinzufügen.
 err.files.password_unreadable = Das gespeicherte Passwort lässt sich nicht lesen. Gib es erneut ein.
 err.files.logon_failed = Die Anmeldung wurde abgelehnt.
 err.files.unreachable = Der Rechner ist nicht erreichbar.
