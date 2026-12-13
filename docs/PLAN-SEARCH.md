@@ -16,6 +16,12 @@ Status: direction from the owner (2026-12-13), not built. The base chief plans a
 - The AI searches through the base's generated `search`/`query` tools (AI-01); the walk worker is base's B4 (budgeted, nightly and "walk again").
 - Files' steps: F1 the names of My files and Shared; F2 machines with a remembered logon; F3 contents.
 
-## Open (the owner's choices, asked by the base chief)
+## The owner's choices (2026-12-13, relayed by the coordinator; the base keeps them in its PLAN-SEARCH)
 
-- Which machines are walked, the caps for contents, how often.
+- Only places marked "in Suche aufnehmen" are walked (a switch per place; a machine needs a remembered logon).
+- Names everywhere; contents up to 20 MB per file, with a cap per device; contents are read at night.
+- A nightly walk plus a button "jetzt neu".
+- Photos: EXIF place and tags (an offline city list; an online refinement exists but is off by default).
+- PostgreSQL per app, tolerant of typos; a search by meaning is planned too.
+
+Build when the base's B1 is released; nothing waits on the owner.
