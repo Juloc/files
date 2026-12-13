@@ -6,6 +6,8 @@
 - Tests green against a throwaway PostgreSQL at the 0.1.1 release.
 - **On base 2.0.0** (2026-12-13, with xunit.v3 4.0.4): `base/tools/check.sh` green with the walkthrough; pictures looked at (start wide light, phone dark, history phone and wide dark). Nothing visible changed for Files, so no 0.1.2 (the base fixes are chart, flush-card titles, leading dots, `?nodesk=1`).
 
+- **JulOS link and connections built, server side only** (13 Dec, branch `files-julos-link`, decision 64, plan steps 1 and 2): rights `hosts` and `vault`, the client, the `files_connections` table and the five services with `ReadConnectionSecret` for the engine; tested with JulOS in memory, not against a real JulOS. No screen yet (waits for the owner's look).
+
 ## Waiting
 
 - **Phone ⋮ stopgap stays** (decision 63): base's ⋮ part works only for server-drawn pages; the base chief builds one for browser-built pages after v2.0.0, then Files switches and drops its own.

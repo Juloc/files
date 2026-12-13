@@ -6,6 +6,8 @@ using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
 using Files.Explorer;
+using Files.Connections;
+using Files.Julos;
 using Files.Links;
 using Files.Trash;
 using Files.Thumbs;
@@ -38,6 +40,8 @@ public static class FilesHost
         AccentColor = "#1f1f1f",
         // the base tags its admin-only areas (People) like ours, "Admin" after the name (decision 441)
         TagAdminAreas = true,
+        // JulOS is the hub: its one connection carries the sign-in, the AI and these two rights (decisions 64 and 416): the list of machines and the vault that holds the secrets of the connections
+        HubScopes = JulosScopes.All,
         // the three instance settings of the explorer (decision 4, OPS-03)
         Settings = [FilesSettings.WriteRule, FilesSettings.MaxRule, FilesSettings.PreviewRule],
         // the explorer's doors for the bytes of a file (SEC-03, SEC-07): the base's ONE list, compared by a test with what the host maps
@@ -100,6 +104,13 @@ public static class FilesHost
         services.AddHostedService<Files.Thumbs.ThumbSweeper>();
         services.AddSingleton(sp => new Files.Thumbs.ThumbCache(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<ILogger<Files.Thumbs.ThumbCache>>(), sp.GetService<TimeProvider>()));       // the thumbnails by path (decision 31)
         services.TryAddSingleton<IHostFiles, NoHostFiles>();
+        // JulOS (decision 64): the list of machines and the vault of the secrets; TryAdd, so a test puts JulOS in memory before. No redirect is followed: the key goes only to the address of the connection.
+        services.AddHttpClient(JulosClient.ClientName).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) });
+        services.TryAddSingleton<IJulosDoors, JulosClient>();
+        services.TryAddSingleton<IJulosLink, JulosLink>();
+        services.AddSingleton<ConnectionVault>();        // the secrets of the connections in the vault
+        services.AddSingleton<ConnectionAudit>();
+        services.AddSingleton<ReadConnectionSecret>();   // for the SFTP engine only: no service, no door, no tool
     }
 
     /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>
