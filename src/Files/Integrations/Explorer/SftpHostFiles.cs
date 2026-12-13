@@ -47,7 +47,7 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
     public async Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct) =>
         (await connections.ListAsync(userId, ct)).Select(c => new FilePlace(c.Id.ToString("D"), c.Name)).ToList();
 
-    public async Task<OpenedPlace> OpenAsync(Guid userId, string placeId, string? typedPassword, string? acceptHostKey, CancellationToken ct)
+    public async Task<OpenedPlace> OpenAsync(Guid userId, string placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
     {
         var meta = await FindAsync(userId, placeId, ct);
         var place = new FilePlace(meta.Id.ToString("D"), meta.Name);
@@ -56,7 +56,7 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
 
         _pool.Reserve(userId);
         SftpLink link;
-        try { link = await ConnectAsync(userId, meta, typedPassword, acceptHostKey, ct); }
+        try { link = await ConnectAsync(userId, meta, logon, acceptHostKey, ct); }
         catch { _pool.Cancel(userId); throw; }
         _pool.Add(userId, key, link);
         return new(place, new SftpFileSession(link, _pool));
@@ -85,14 +85,19 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
     /// <summary>A connection whose address, port, login or kind of logon was edited is another connection for the pool: its old session is not reused.</summary>
     private static string PoolKey(ConnectionMeta m) => string.Join('|', m.Id.ToString("N"), m.Address, m.Port, m.Login, m.AuthKind);
 
-    private async Task<SftpLink> ConnectAsync(Guid userId, ConnectionMeta meta, string? typedPassword, string? acceptHostKey, CancellationToken ct)
+    private async Task<SftpLink> ConnectAsync(Guid userId, ConnectionMeta meta, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(meta.Address) || meta.Address.Any(char.IsControl) || meta.Port is < 1 or > 65535 || string.IsNullOrEmpty(meta.Login))
+        if (string.IsNullOrWhiteSpace(meta.Address) || meta.Address.Any(char.IsControl) || meta.Port is < 1 or > 65535)
             throw new PlaceProblem("unreachable", "The address of the machine is not usable.");
+        // the user name typed for this opening wins over the one of the connection; with neither the page asks for user name and password (decision 69)
+        var login = !string.IsNullOrEmpty(logon?.Login) ? logon.Login : meta.Login;
+        if (string.IsNullOrEmpty(login)) throw new PlaceProblem("login_required", "A user name and a password are needed.");
+        if (login.Length > 64 || login.StartsWith('-') || login.Any(char.IsControl)) throw new PlaceProblem("logon_failed", "The logon failed.");
 
         var secret = await connections.SecretAsync(userId, meta.Id, ct);
         var methods = new List<AuthenticationMethod>();
         byte[]? passwordBytes = null;
+        var typed = false;
         try
         {
             if (meta.AuthKind == ConnectionAuth.Key)
@@ -101,7 +106,7 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
                 try
                 {
                     using var keyStream = new MemoryStream(Encoding.UTF8.GetBytes(secret.PrivateKey));
-                    methods.Add(new PrivateKeyAuthenticationMethod(meta.Login, new PrivateKeyFile(keyStream, string.IsNullOrEmpty(secret.Passphrase) ? null : secret.Passphrase)));
+                    methods.Add(new PrivateKeyAuthenticationMethod(login, new PrivateKeyFile(keyStream, string.IsNullOrEmpty(secret.Passphrase) ? null : secret.Passphrase)));
                 }
                 catch (Exception e) when (e is SshException or ArgumentException or NotSupportedException or IOException or FormatException or InvalidOperationException)
                 {
@@ -111,12 +116,13 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
             else
             {
                 // the password typed for this attempt is the person's deliberate act and wins over the vault's (a changed password then still works); without either the page asks
-                var password = !string.IsNullOrEmpty(typedPassword) ? typedPassword : secret?.Password;
+                typed = !string.IsNullOrEmpty(logon?.Password);
+                var password = typed ? logon!.Password : secret?.Password;
                 if (string.IsNullOrEmpty(password)) throw new PlaceProblem("password_required", "A password is needed.");
                 passwordBytes = Encoding.UTF8.GetBytes(password);
-                methods.Add(new PasswordAuthenticationMethod(meta.Login, passwordBytes));
+                methods.Add(new PasswordAuthenticationMethod(login, passwordBytes));
                 var answered = false;
-                var interactive = new KeyboardInteractiveAuthenticationMethod(meta.Login);
+                var interactive = new KeyboardInteractiveAuthenticationMethod(login);
                 interactive.AuthenticationPrompt += (_, e) =>
                 {
                     if (answered) return;
@@ -126,7 +132,7 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
                 methods.Add(interactive);
             }
 
-            var info = new Renci.SshNet.ConnectionInfo(meta.Address, meta.Port, meta.Login, methods.ToArray()) { Timeout = ConnectTimeout };
+            var info = new Renci.SshNet.ConnectionInfo(meta.Address, meta.Port, login, methods.ToArray()) { Timeout = ConnectTimeout };
             var client = new SftpClient(info) { OperationTimeout = OperationTimeout };
             HostKeyDecision? decision = null;
             client.HostKeyReceived += (_, e) =>
@@ -142,7 +148,7 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
                 if (e is OperationCanceledException && ct.IsCancellationRequested) throw;
                 // a key that was just confirmed is kept even when the logon then fails: the person is not asked about it twice
                 await SaveKeyAsync(userId, meta, decision, ct);
-                throw Problem(meta, decision, e);
+                throw Problem(meta, decision, e, rememberedPassword: meta.AuthKind == ConnectionAuth.Password && !typed);
             }
             await SaveKeyAsync(userId, meta, decision, ct);
             var home = RemotePath.Normalize(client.WorkingDirectory, null) is { Length: > 0 } h ? h : "/";
@@ -162,12 +168,13 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
         catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("The host key of {Connection} could not be saved ({Type})", meta.Id, e.GetType().Name); }
     }
 
-    private PlaceProblem Problem(ConnectionMeta meta, HostKeyDecision? decision, Exception e)
+    /// <summary>A password that was remembered and now fails is NOT deleted: the page is asked for a new one (<c>password_required</c>); a password typed just now that fails is <c>logon_failed</c>.</summary>
+    private PlaceProblem Problem(ConnectionMeta meta, HostKeyDecision? decision, Exception e, bool rememberedPassword)
     {
         if (decision?.Problem is { } p) return p;
         var code = e switch
         {
-            SshAuthenticationException => "logon_failed",
+            SshAuthenticationException => rememberedPassword ? "password_required" : "logon_failed",
             SshOperationTimeoutException or TimeoutException => "timeout",
             OperationCanceledException => "timeout",
             SocketException or SshConnectionException => "unreachable",
@@ -179,6 +186,7 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
         return new PlaceProblem(code, code switch
         {
             "logon_failed" => "The logon failed.",
+            "password_required" => "A password is needed.",
             "timeout" => "The machine did not answer in time.",
             "sftp_unavailable" => "The machine offers no file transfer.",
             _ => "The machine cannot be reached.",

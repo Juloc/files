@@ -210,6 +210,7 @@ err.files.audit_failed = The history could not be written, so nothing was done.
 err.files.connection_not_found = There is no such place.
 err.files.target_not_allowed = The target is not allowed for you.
 err.files.password_required = This place needs a password.
+err.files.login_required = Log on with a user name and a password.
 err.files.password_unreadable = The saved password cannot be read. Enter it again.
 err.files.logon_failed = The login was refused.
 err.files.unreachable = The machine cannot be reached.

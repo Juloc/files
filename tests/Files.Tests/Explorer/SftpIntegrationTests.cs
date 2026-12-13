@@ -73,8 +73,8 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
         var id = added.Id.ToString();
         using (var first = new SftpHostFiles(vault, Quiet))
         {
-            var e = await Assert.ThrowsAsync<PlaceProblem>(() => first.OpenAsync(user, id, Server.Password, null, default));
-            await (await first.OpenAsync(user, id, Server.Password, e.Detail!["key"], default)).Session.DisposeAsync();
+            var e = await Assert.ThrowsAsync<PlaceProblem>(() => first.OpenAsync(user, id, new PlaceLogon(null, Server.Password, false), null, default));
+            await (await first.OpenAsync(user, id, new PlaceLogon(null, Server.Password, false), e.Detail!["key"], default)).Session.DisposeAsync();
         }
         var meta = (await vault.ListAsync(user, default)).Single();
         Assert.NotNull(meta.HostKeyFingerprint);
@@ -82,7 +82,7 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
     }
 
     private async Task<IFileSession> OpenAsync(SftpHostFiles hosts, Guid user, ConnectionMeta meta) =>
-        (await hosts.OpenAsync(user, meta.Id.ToString(), Server.Password, null, default)).Session;
+        (await hosts.OpenAsync(user, meta.Id.ToString(), new PlaceLogon(null, Server.Password, false), null, default)).Session;
 
     private static string NewDir() => "/config/t-" + Guid.NewGuid().ToString("N")[..10];
 
@@ -168,12 +168,12 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
         var id = meta.Id.ToString();
         Assert.Equal("password_required", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, id, null, null, default))).Code);
         const string wrong = "wrong-pw-made-up-9";
-        var bad = await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, id, wrong, null, default));
+        var bad = await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, id, new PlaceLogon(null, wrong, false), null, default));
         Assert.Equal("logon_failed", bad.Code);
         Assert.DoesNotContain(wrong, bad.ToString());
         Assert.DoesNotContain(Server.Password, bad.ToString());
 
-        await (await hosts.OpenAsync(user, id, Server.Password, null, default)).Session.DisposeAsync();
+        await (await hosts.OpenAsync(user, id, new PlaceLogon(null, Server.Password, false), null, default)).Session.DisposeAsync();
         Assert.Null((await vault.SecretAsync(user, meta.Id, default))?.Password);   // the vault got nothing back
         using var fresh = new SftpHostFiles(vault, Quiet);                          // a new engine knows no password: the page is asked again
         Assert.Equal("password_required", (await Assert.ThrowsAsync<PlaceProblem>(() => fresh.OpenAsync(user, id, null, null, default))).Code);
@@ -184,8 +184,9 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
     {
         var (_, user, meta, hosts) = await SetupAsync("stale-pw-made-up");
         using var _h = hosts;
-        Assert.Equal("logon_failed", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, meta.Id.ToString(), null, null, default))).Code);
-        await using var s = (await hosts.OpenAsync(user, meta.Id.ToString(), Server.Password, null, default)).Session;
+        // a remembered password that no longer works is not deleted and not "refused": the page asks again (decision 69)
+        Assert.Equal("password_required", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, meta.Id.ToString(), null, null, default))).Code);
+        await using var s = (await hosts.OpenAsync(user, meta.Id.ToString(), new PlaceLogon(null, Server.Password, false), null, default)).Session;
         Assert.NotNull(await s.StatAsync("/", true, default));
 
         var (_, user2, meta2, hosts2) = await SetupAsync();

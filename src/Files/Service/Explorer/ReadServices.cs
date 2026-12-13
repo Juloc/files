@@ -31,7 +31,7 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
     {
         if (!access.Within(c.UserId, "list", 240)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
-        try { opened = await access.OpenAsync(c.UserId, c.In.Place, c.In.Password, c.In.AcceptHostKey, c.Ct); }
+        try { opened = await access.OpenAsync(c.UserId, c.In.Place, LogonOf(c.In), c.In.AcceptHostKey, c.Ct); }
         catch (Exception e) when (e is not OperationCanceledException) { await Failed(c, new FilePlace(c.In.Place ?? "", c.In.Place ?? ""), e); return FileErrors.Of(e); }
         await using var session = opened.Session;
         try
@@ -57,6 +57,10 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
             return FileErrors.Of(e);
         }
     }
+
+    /// <summary>What the person typed, or null when nothing was typed (the remembered logon is then used).</summary>
+    private static PlaceLogon? LogonOf(ListInput i) =>
+        string.IsNullOrEmpty(i.Login) && string.IsNullOrEmpty(i.Password) ? null : new PlaceLogon(string.IsNullOrEmpty(i.Login) ? null : i.Login, string.IsNullOrEmpty(i.Password) ? null : i.Password, i.Remember);
 
     private Task Failed(Call<ListInput> c, FilePlace place, Exception e) => access.AuditAsync(c.UserId, place, "list", c.In.Path, "failed", FileErrors.Code(e));
 }

@@ -5,17 +5,27 @@ namespace Files.Explorer;
 /// place the id of the connection, for its root place the id of the host, as in the old JulOS; the shared folder is <see cref="FilePlaces.SharedId"/>). <see cref="Root"/>: the place works as root through the agent, so every READ of a file needs a
 /// confirmation too and the page marks it (decision 3). The list itself is never confirmed.
 /// </summary>
-public sealed record FilePlace(string Id, string Name, bool Root = false);
+public sealed record FilePlace(string Id, string Name, bool Root = false, string? Sub = null);
 
 /// <summary>
-/// Why a place cannot be opened or used, as a short code the page has a text for: <c>password_required</c> (the page asks for it), <c>host_key_new</c>, <c>host_key_changed</c>, <c>logon_failed</c>, <c>unreachable</c>, <c>timeout</c>, <c>sftp_unavailable</c>,
+/// What a person typed to log on to a machine for this opening (decision 69): the user name and the password, and whether Files may remember them (<see cref="Remember"/>: the JulOS vault with JulOS, a sealed column without it). Never logged, never shown again;
+/// <see cref="ToString"/> hides everything. A null <see cref="Login"/> or <see cref="Password"/> means "not typed": the remembered ones are used.
+/// </summary>
+public sealed record PlaceLogon(string? Login, string? Password, bool Remember)
+{
+    public override string ToString() => nameof(PlaceLogon) + " { hidden }";
+}
+
+/// <summary>
+/// Why a place cannot be opened or used, as a short code the page has a text for: <c>login_required</c> (no remembered logon and no login known: the page asks for user name, password and "remember"), <c>password_required</c> (the login is known, the password is missing or no longer works),
+/// <c>host_key_changed</c> (a different key than the saved one; a first key is trusted on first use, decision 70, and <c>host_key_new</c> is no longer raised), <c>logon_failed</c>, <c>unreachable</c>, <c>timeout</c>, <c>sftp_unavailable</c>,
 /// <c>too_many_sessions</c>, <c>root_off</c>, <c>root_not_permitted</c>, <c>root_offline</c>, <c>root_outdated</c>, <c>root_paused</c>, <c>root_helper</c>, <c>target_not_allowed</c>, <c>connection_not_found</c>. Never a password or a path in the message.
 /// </summary>
 public sealed class PlaceProblem(string code, string message, IReadOnlyDictionary<string, string>? detail = null) : Exception(message)
 {
     public string Code { get; } = code;
 
-    /// <summary>For <c>host_key_new</c> and <c>host_key_changed</c>: <c>key</c> (the id the person confirms, passed back as <c>acceptHostKey</c>), <c>fingerprint</c>, <c>algorithm</c> and, for a changed key, <c>known</c> (the fingerprint known so far). Nothing else; never a secret.</summary>
+    /// <summary>For <c>host_key_changed</c>: <c>key</c> (the id the person confirms, passed back as <c>acceptHostKey</c>), <c>fingerprint</c>, <c>algorithm</c> and, for a changed key, <c>known</c> (the fingerprint known so far). Nothing else; never a secret.</summary>
     public IReadOnlyDictionary<string, string>? Detail { get; } = detail;
 }
 
@@ -31,10 +41,10 @@ public interface IHostFiles
     Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct);
 
     /// <summary>
-    /// Opens (or takes from the pool) a session at the place and says which place it is (its name goes into the history); the caller disposes the session. <paramref name="typedPassword"/> is a password typed for this one attempt (never stored by the explorer); <paramref name="acceptHostKey"/> is the id of the key the person
+    /// Opens (or takes from the pool) a session at the place and says which place it is (its name goes into the history); the caller disposes the session. <paramref name="logon"/> is what the person typed for this opening (null: nothing typed; the remembered logon is used); <paramref name="acceptHostKey"/> is the id of the key the person
     /// confirmed. Throws <see cref="PlaceProblem"/> with a code of the list above.
     /// </summary>
-    Task<OpenedPlace> OpenAsync(Guid userId, string placeId, string? typedPassword, string? acceptHostKey, CancellationToken ct);
+    Task<OpenedPlace> OpenAsync(Guid userId, string placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct);
 
     /// <summary>
     /// OPTIONAL: what the start page may say about a place as a drive (decision 24): free and total bytes and one free line ("2 drives, RAID 1"). The default knows nothing, so a machine part adds it when it can (a Synology or an agent later); the page shows
@@ -54,7 +64,7 @@ public sealed class NoHostFiles : IHostFiles
 {
     public Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct) => Task.FromResult<IReadOnlyList<FilePlace>>([]);
 
-    public Task<OpenedPlace> OpenAsync(Guid userId, string placeId, string? typedPassword, string? acceptHostKey, CancellationToken ct) =>
+    public Task<OpenedPlace> OpenAsync(Guid userId, string placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct) =>
         throw new PlaceProblem("connection_not_found", "No such place.");
 }
 

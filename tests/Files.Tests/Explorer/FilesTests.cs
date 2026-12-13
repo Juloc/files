@@ -562,7 +562,7 @@ public class FilesTests
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("keyed", "inside.txt", "x");
         var ask = await h.GetAsync("/files?place=keyed");
-        Assert.Contains("A new host key", ask.Body);
+        Assert.Contains("The host key changed", ask.Body);
         Assert.Contains("SHA256:made-up-fingerprint", ask.Body);
         Assert.DoesNotContain("inside.txt", ask.Body);
         var accepted = await h.PostAsync("/files?place=keyed", h.Admin, ("accept", FakeHostFiles.KeyId));
