@@ -11,7 +11,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - **The phone:** cut and paste across folders with a bar at the bottom, one "More" menu for what you selected, one ⋮ in the bar (the app's sort and view sit behind the sort icon), and the photo viewer has a black stage with Share, Info, Rename and Delete at the bottom. Deleting in the viewer goes to the next picture.
 - **The wide screen:** one click selects and a double click opens, Back and Forward go folder by folder, the page fits the window, the details pane opens only when you ask for it below 1100 px, and there is one Share and one place to switch list and tiles.
 - A file the viewer cannot show is downloaded instead of opening an empty page. Very large pictures show a badge instead of a broken tile.
-- Base 2.0.0-dev.70 (calm phone bar, phone shell).
+- **Settings are one page**, personal first, then administration.
+- Base 2.0.0-dev.72 (calm phone bar, phone shell, dialogs, settings in the app's menu).
 
 ## 0.1.0-dev.3 (2026-12-12, dev release)
 

@@ -6,7 +6,7 @@ Files is a small self-hosted file explorer: browse, search, upload, share and pr
 
 ## What it does
 
-- **Feels like the explorer you know.** A folder tree with favourites, a clickable path, a list you can sort or tiles with previews, a right-click menu, and the usual keys (Ctrl and Shift to select, F2 to rename, Delete, Ctrl+C, Ctrl+V, Ctrl+Z). Drag files onto a folder to move them.
+- **Feels like the explorer you know.** A folder tree with favourites, a clickable path, details, list or tiles with previews, a details or preview pane when you want one, a right-click menu, and the usual keys (Ctrl and Shift to select, F2 to rename, Delete, Ctrl+C, Ctrl+V, Ctrl+Z). Drag files onto a folder to move them.
 - **Made for the phone too.** Two lines per file, a bar at the bottom for what you selected, cut and paste across folders, and a round "+" for new files, folders and uploads.
 - **Nothing is lost by a slip.** Deleting asks nothing: the files go to the recycle bin at once, and "Undo" brings them back. The bin keeps them for 30 days.
 - **Look at your files.** Photos open in a full-screen viewer (zoom, swipe to the next one). PDFs, Word files and spreadsheets open in the viewer too; videos and sounds play in the browser; text files open in an editor. Anything else downloads.
