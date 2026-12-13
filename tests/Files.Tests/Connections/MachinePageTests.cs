@@ -26,7 +26,7 @@ public sealed class MachinePageTests
         Assert.DoesNotContain("name=\"address\"", refused.Body);
         var post = await with.PostAsync("/files/machines/add", with.Admin, ("address", "nas.example.com"), ("name", "NAS"));
         Assert.NotEqual(HttpStatusCode.SeeOther, post.Status);
-        Assert.Equal(0, await with.Kit.Data.ScalarAsync<long>("select count(*) from files_connections", CancellationToken.None));
+        Assert.Equal(0, await with.CountAsync("select count(*) from files_connections"));
     }
 
     [Fact]
