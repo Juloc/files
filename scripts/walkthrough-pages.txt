@@ -50,3 +50,8 @@
 /files/rename?place=host-1&path=%2Fhome%2Fpia%2Fa.txt
 /files/upload?place=host-1&dir=%2Fhome%2Fpia
 /files/root?place=host-1&path=%2Fetc%2Fhosts&do=download
+# adding a machine without JulOS (decision 69): the address and the name
+/files/machines/add
+# the two machines of the seed ask: a first logon (user name and password, "remember") and a password alone
+/files?place=00000000-0000-7000-8000-0000000000f1
+/files?place=00000000-0000-7000-8000-0000000000f2

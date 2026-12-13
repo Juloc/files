@@ -6,6 +6,8 @@ using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
 using Files.Explorer;
+using Files.Connections;
+using Files.Julos;
 using Files.Links;
 using Files.Trash;
 using Files.Thumbs;
@@ -38,6 +40,8 @@ public static class FilesHost
         AccentColor = "#1f1f1f",
         // the base tags its admin-only areas (People) like ours, "Admin" after the name (decision 441)
         TagAdminAreas = true,
+        // JulOS is the hub: its one connection carries the sign-in, the AI and these two rights (decisions 64 and 416): the list of machines and the vault that holds the secrets of the connections
+        HubScopes = JulosScopes.All,
         // the three instance settings of the explorer (decision 4, OPS-03)
         Settings = [FilesSettings.WriteRule, FilesSettings.MaxRule, FilesSettings.PreviewRule],
         // the explorer's doors for the bytes of a file (SEC-03, SEC-07): the base's ONE list, compared by a test with what the host maps
@@ -76,6 +80,7 @@ public static class FilesHost
         app.MapFileDoors();            // the explorer's upload, download and preview (ExplorerPaths.RawDoors)
         app.MapExplorerDoors();        // the JSON doors of the explorer's script, over the same services
         app.MapThumbDoor();            // GET /api/files/thumb (decision 31)
+        app.MapMachineDoors();          // add, remove and the mode of the machines (decision 69)
         app.MapTrashDoors();           // the JSON doors of the recycle bin (decision 47)
         app.MapLinkDoors();            // the JSON doors of the share links (decision 32)
         app.MapShareDoors();           // GET /s/{token}/file, the bytes of a share link for a stranger; the page /s/{token} is a Page
@@ -84,13 +89,15 @@ public static class FilesHost
 
     /// <summary>
     /// The explorer (decisions 1 to 11): the app's own places (<c>shared</c> and <c>people/&lt;id&gt;</c> in the data folder, made when missing, decisions 11 and 15), the settings, the history, the jobs and the one seam to the machines
-    /// (<see cref="IHostFiles"/>: until a machine engine implements it there are no machine places; a test registers its own first).
+    /// (<see cref="IHostFiles"/>: <see cref="SftpHostFiles"/> when an <see cref="IFileConnections"/> is registered, else no machine places; a test registers its own first).
     /// </summary>
     private static void AddFiles(IServiceCollection services, IConfiguration cfg)
     {
         services.AddSingleton(new LocalRoots(cfg["BASE_DATA"] ?? "data"));
         services.AddSingleton<FilesSettings>();
         services.AddSingleton<FileAudit>();
+        services.AddSingleton<UsageCache>();         // what one machine's usage door answered lately, 60 s (decision 69)
+        services.AddSingleton<FolderSize>();         // the used bytes of the own places for the start page (decision 65)
         services.AddSingleton<FileJobs>();
         services.AddSingleton<RootTickets>();
         services.AddSingleton<LinkEnder>();           // ends the share links of what is removed or replaced (decision 32)
@@ -99,7 +106,19 @@ public static class FilesHost
         services.AddHostedService<Files.Trash.TrashSweeper>();
         services.AddHostedService<Files.Thumbs.ThumbSweeper>();
         services.AddSingleton(sp => new Files.Thumbs.ThumbCache(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<ILogger<Files.Thumbs.ThumbCache>>(), sp.GetService<TimeProvider>()));       // the thumbnails by path (decision 31)
-        services.TryAddSingleton<IHostFiles, NoHostFiles>();
+        // JulOS (decision 64): the list of machines and the vault of the secrets; TryAdd, so a test puts JulOS in memory before. No redirect is followed: the key goes only to the address of the connection.
+        services.AddHttpClient(JulosClient.ClientName).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) });
+        services.TryAddSingleton<IJulosDoors, JulosClient>();
+        services.TryAddSingleton<IJulosLink, JulosLink>();
+        services.AddSingleton<ConnectionVault>();        // the secrets of the connections in the vault
+        services.AddSingleton<ConnectionAudit>();
+        services.AddSingleton<SealedSecrets>();          // the remembered password of an own machine, sealed (no JulOS, decision 69)
+        services.AddSingleton<ReadConnectionSecret>();   // for the SFTP engine only: no service, no door, no tool
+        services.TryAddSingleton<IFileConnections, VaultFileConnections>();   // the connections of the vault for the SFTP engine (decision 64); a test may register its own first
+        // the machines (decisions 7, 64, 67): with a vault behind IFileConnections the SFTP engine, else no machine places (a test registers its own IHostFiles first)
+        services.TryAddSingleton<IHostFiles>(sp => sp.GetService<IFileConnections>() is { } connections
+            ? new SftpHostFiles(connections, sp.GetRequiredService<ILogger<SftpHostFiles>>(), sp.GetService<TimeProvider>())
+            : new NoHostFiles());
     }
 
     /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>

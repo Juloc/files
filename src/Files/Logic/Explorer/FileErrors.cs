@@ -19,11 +19,15 @@ public static class FileErrors
         ["invalid_name"] = ErrorKind.Invalid, ["invalid_path"] = ErrorKind.Invalid, ["invalid_request"] = ErrorKind.Invalid,
         ["not_text"] = ErrorKind.Invalid, ["preview_type"] = ErrorKind.Invalid, ["preview_content"] = ErrorKind.Invalid, ["preview_too_large"] = ErrorKind.TooLarge, ["preview_root_type"] = ErrorKind.Invalid,
         ["write_off"] = ErrorKind.Forbidden, ["root_ticket"] = ErrorKind.Forbidden, ["audit_failed"] = ErrorKind.Failed,
-        ["connection_not_found"] = ErrorKind.NotFound, ["target_not_allowed"] = ErrorKind.Forbidden, ["password_required"] = ErrorKind.Conflict, ["password_unreadable"] = ErrorKind.Conflict,
+        ["connection_not_found"] = ErrorKind.NotFound, ["target_not_allowed"] = ErrorKind.Forbidden, ["password_required"] = ErrorKind.Conflict, ["login_required"] = ErrorKind.Conflict, ["julos_mode"] = ErrorKind.Conflict, ["password_unreadable"] = ErrorKind.Conflict,
         ["logon_failed"] = ErrorKind.Invalid, ["unreachable"] = ErrorKind.BadGateway, ["timeout"] = ErrorKind.GatewayTimeout, ["sftp_unavailable"] = ErrorKind.BadGateway,
-        ["host_key_new"] = ErrorKind.Conflict, ["host_key_changed"] = ErrorKind.Conflict, ["too_many_sessions"] = ErrorKind.TooMany,
+        ["host_key_changed"] = ErrorKind.Conflict, ["too_many_sessions"] = ErrorKind.TooMany,
         ["refused"] = ErrorKind.Forbidden, ["rate_limited"] = ErrorKind.TooMany, ["busy"] = ErrorKind.TooMany, ["job_not_found"] = ErrorKind.NotFound, ["cancelled"] = ErrorKind.Invalid, ["too_many_pins"] = ErrorKind.TooLarge, ["changed"] = ErrorKind.Conflict,
-        ["link_place"] = ErrorKind.Invalid, ["search_place"] = ErrorKind.Invalid, ["trash_place"] = ErrorKind.Invalid, ["trash_lost"] = ErrorKind.NotFound, ["trash_other_disk"] = ErrorKind.Conflict, ["too_many_links"] = ErrorKind.TooLarge,
+        ["link_place"] = ErrorKind.Invalid, ["search_place"] = ErrorKind.Invalid, ["trash_place"] = ErrorKind.Invalid, ["trash_lost"] = ErrorKind.NotFound, ["restore_parent_file"] = ErrorKind.Conflict, ["trash_other_disk"] = ErrorKind.Conflict, ["too_many_links"] = ErrorKind.TooLarge,
+        // JulOS and its vault (decision 64): the codes of Files.Julos.JulosCodes
+        ["julos_not_connected"] = ErrorKind.Unavailable, ["julos_no_right"] = ErrorKind.Forbidden, ["julos_denied"] = ErrorKind.Unavailable, ["julos_unknown_person"] = ErrorKind.Unavailable,
+        ["julos_unreachable"] = ErrorKind.BadGateway, ["julos_busy"] = ErrorKind.TooMany, ["julos_failed"] = ErrorKind.BadGateway,
+        ["vault_missing"] = ErrorKind.NotFound, ["vault_conflict"] = ErrorKind.Conflict, ["vault_full"] = ErrorKind.TooLarge, ["vault_too_large"] = ErrorKind.TooLarge,
     };
 
     public static bool Known(string code) => Kinds.ContainsKey(code);

@@ -63,8 +63,11 @@ public static class FileTransfer
 
     // ---------- counting ----------
 
-    /// <summary>Counts the tree under <paramref name="paths"/> (lstat, links not followed). Throws <see cref="FileRuleException"/> for too many entries, too deep or too large a sum.</summary>
-    public static async Task<TreeCount> CountAsync(IFileSession s, IReadOnlyList<string> paths, FileLimits limits, CancellationToken ct)
+    /// <summary>
+    /// Counts the tree under <paramref name="paths"/> (lstat, links not followed). Throws <see cref="FileRuleException"/> for too many entries, too deep or, with <paramref name="checkBytes"/>, too large a sum (a delete writes no byte, so it counts
+    /// without the byte limit). The folders are listed for an operation (<see cref="IFileSession.ListForOperationAsync"/>), not as a page.
+    /// </summary>
+    public static async Task<TreeCount> CountAsync(IFileSession s, IReadOnlyList<string> paths, FileLimits limits, CancellationToken ct, bool checkBytes = true)
     {
         int files = 0, dirs = 0, links = 0;
         long bytes = 0;
@@ -77,7 +80,7 @@ public static class FileTransfer
                 case RemoteKind.Directory:
                     dirs++; Check();
                     if (depth >= limits.MaxDepth) throw new FileRuleException("too_deep", "The folder is nested too deep.");
-                    var l = await s.ListAsync(e.Path, limits.MaxItems - (files + dirs + links) + 1, ct);
+                    var l = await s.ListForOperationAsync(e.Path, limits.MaxItems - (files + dirs + links) + 1, ct);
                     var safe = Safe(l, out var odd);
                     foreach (var c in safe) await Walk(c, depth + 1);
                     links += odd; Check();                                                   // forged names: counted like special files, never used
@@ -89,7 +92,7 @@ public static class FileTransfer
         }
         foreach (var p in paths)
             await Walk(await s.StatAsync(p, follow: false, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found."), 0);
-        if (bytes > limits.MaxBytes) throw new FileRuleException("too_large", "Too large.");
+        if (checkBytes && bytes > limits.MaxBytes) throw new FileRuleException("too_large", "Too large.");
         return new TreeCount(files, dirs, links, bytes);
     }
 
@@ -148,7 +151,7 @@ public static class FileTransfer
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         try { if (await s.StatAsync(path, follow: false, cts.Token) is not null) await s.DeleteFileAsync(path, isLink: false, cts.Token); }
-        catch (Exception) { /* best effort; a leftover is called .files-*.part and is visible */ }
+        catch (Exception) { /* best effort; a leftover is called .files-*.part; on a machine it is visible, in an own place the sweep removes it */ }
     }
 
     // ---------- copy and move ----------
@@ -191,9 +194,9 @@ public static class FileTransfer
                     Dictionary<string, RemoteEntry> names = [];
                     if (there is null) await dst.CreateDirectoryAsync(dest, ct);
                     else if (there.Kind != RemoteKind.Directory) throw new FileRuleException(there.Kind == RemoteKind.Link ? "target_is_link" : "type_mismatch", "There is a file or a link with this name at the target.");
-                    else names = Safe(await dst.ListAsync(dest, limits.MaxItems, ct), out _).GroupBy(x => x.Name).ToDictionary(g => g.Key, g => g.First());        // once per folder, not per file
+                    else names = Safe(await dst.ListForOperationAsync(dest, limits.MaxItems, ct), out _).GroupBy(x => x.Name).ToDictionary(g => g.Key, g => g.First());        // once per folder, not per file
                     dirs++; progress.ItemDone(); track?.Directories.Add(e.Path);
-                    var children = Safe(await src.ListAsync(e.Path, limits.MaxItems, ct), out var odd);
+                    var children = Safe(await src.ListForOperationAsync(e.Path, limits.MaxItems, ct), out var odd);
                     foreach (var c in children) await Copy(c, RemotePath.Join(dest, c.Name), depth + 1, false, names);
                     for (var i = 0; i < odd; i++) { progress.Skip(); progress.ItemDone(); if (track is not null) track.Skipped++; }
                     break;
@@ -246,7 +249,7 @@ public static class FileTransfer
                 if (renamable)
                 {
                     try { await src.RenameAsync(p, dest, overwrite && there is not null, e.Kind == RemoteKind.Link, ct); if (e.Kind == RemoteKind.Directory) dirs++; else files++; progress.ItemDone(); continue; }
-                    catch (RemoteFileException x) when (x.Error == RemoteFileError.Failed) { /* for example another file system: copy and delete */ }
+                    catch (RemoteFileException x) when (x.Error is RemoteFileError.Failed or RemoteFileError.OtherDevice) { /* for example another file system (a mount inside the place): copy, then delete the source after it arrived */ }
                 }
             }
             var track = new Tracker();
@@ -272,7 +275,7 @@ public static class FileTransfer
     public static async Task<TransferResult> DeleteAsync(IFileSession s, IReadOnlyList<string> paths, bool recursive, FileLimits limits, TransferProgress progress, CancellationToken ct)
     {
         if (paths.Any(p => p == "/")) throw new FileRuleException("root_forbidden", "The root folder is never deleted.");
-        var count = recursive ? await CountAsync(s, paths, limits, ct) : new TreeCount(paths.Count, 0, 0, 0);
+        var count = recursive ? await CountAsync(s, paths, limits, ct, checkBytes: false) : new TreeCount(paths.Count, 0, 0, 0);
         progress.SetTotals(count.Items, 0);
         int files = 0, dirs = 0;
         async Task Delete(RemoteEntry e, int depth)
@@ -283,7 +286,7 @@ public static class FileTransfer
             if (recursive)
             {
                 if (depth > limits.MaxDepth) throw new FileRuleException("too_deep", "The folder is nested too deep.");
-                foreach (var c in Safe(await s.ListAsync(e.Path, limits.MaxItems, ct), out _)) await Delete(c, depth + 1);      // a forged name stays: the folder is then "not empty"
+                foreach (var c in Safe(await s.ListForOperationAsync(e.Path, limits.MaxItems, ct), out _)) await Delete(c, depth + 1);      // a forged name stays: the folder is then "not empty"
             }
             await s.DeleteDirectoryAsync(e.Path, ct);                                // not empty and not recursive: NotEmpty
             dirs++; progress.ItemDone();

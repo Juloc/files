@@ -17,15 +17,27 @@ internal sealed class FakeHostFiles(string baseDir) : IHostFiles
         Task.FromResult<IReadOnlyList<FilePlace>>(Names.Select(n => new FilePlace(n, "Machine " + n, n == "rootbox")).ToList());
 
     /// <summary>What a machine part may tell about a drive (the start page): made-up numbers for one place, nothing for the others.</summary>
-    public Task<PlaceUsage?> UsageAsync(Guid userId, string placeId, CancellationToken ct) =>
-        Task.FromResult<PlaceUsage?>(placeId == "host1" ? new PlaceUsage(600_000_000_000, 8_000_000_000_000, "2 drives, made up") : null);
+    public Task<PlaceUsage?> UsageAsync(Guid userId, string placeId, CancellationToken ct)
+    {
+        Interlocked.Increment(ref _usageCalls);
+        if (UsageFault is { } fault) throw fault;
+        return Task.FromResult<PlaceUsage?>(placeId == "host1" ? new PlaceUsage(600_000_000_000, 8_000_000_000_000, "2 drives, made up") : null);
+    }
 
-    public Task<OpenedPlace> OpenAsync(Guid userId, string placeId, string? typedPassword, string? acceptHostKey, CancellationToken ct)
+    private int _usageCalls;
+
+    /// <summary>How many times the usage of a place was really asked (a cached answer asks nothing).</summary>
+    public int UsageCalls => _usageCalls;
+
+    /// <summary>When set, asking for the usage throws this (a place that fails in a way nobody planned).</summary>
+    public Exception? UsageFault { get; set; }
+
+    public Task<OpenedPlace> OpenAsync(Guid userId, string placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
     {
         if (!Names.Contains(placeId)) throw new PlaceProblem("connection_not_found", "No such place.");
-        if (placeId == "locked" && typedPassword != Password) throw new PlaceProblem(typedPassword is null ? "password_required" : "logon_failed", "Password.");
+        if (placeId == "locked" && logon?.Password != Password) throw new PlaceProblem(logon?.Password is null ? "password_required" : "logon_failed", "Password.");
         if (placeId == "keyed" && acceptHostKey != KeyId)
-            throw new PlaceProblem("host_key_new", "Key.", new Dictionary<string, string> { ["key"] = KeyId, ["fingerprint"] = "SHA256:made-up-fingerprint", ["algorithm"] = "ssh-ed25519" });
+            throw new PlaceProblem("host_key_changed", "Key.", new Dictionary<string, string> { ["key"] = KeyId, ["fingerprint"] = "SHA256:made-up-fingerprint", ["algorithm"] = "ssh-ed25519" });
         return Task.FromResult(new OpenedPlace(new FilePlace(placeId, "Machine " + placeId, placeId == "rootbox"), new LocalSession(Dir(placeId))));
     }
 }

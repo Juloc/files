@@ -141,8 +141,21 @@ public sealed class TrashBin(LocalRoots roots, NpgsqlDataSource db, TimeProvider
         return n;
     }
 
-    /// <summary>Everything the person sees in one place.</summary>
-    public async Task<int> PurgeAllAsync(Guid user, string placeId, CancellationToken ct) => await PurgeAsync(user, await ListAsync(user, placeId, ct), ct);
+    /// <summary>
+    /// Everything the person sees in one place, in batches of 1000 until none is left ("empty the bin" is all of it, however many rows). An item that cannot be removed is passed over (not asked again). The number removed and the number tried.
+    /// </summary>
+    public async Task<(int Purged, int Tried)> PurgeAllAsync(Guid user, string placeId, CancellationToken ct)
+    {
+        int purged = 0, tried = 0;
+        var failed = new List<Guid>();
+        while (true)
+        {
+            var rows = await db.QueryAsync($"select {Columns} from files_trash where place_id = $1 and (place_id = 'shared' or user_id = $2) and not (id = any($3)) order by deleted_at desc, id limit 1000", Read, ct, placeId, user, failed.ToArray());
+            if (rows.Count == 0) return (purged, tried);
+            tried += rows.Count;
+            purged += await PurgeAsync(user, rows, ct, failed);
+        }
+    }
 
     /// <summary>
     /// The daily sweep: removes the items older than 30 days (and only those), whoever deleted them, and the folders of the bin that no row knows any more (a person who was removed leaves rows and bytes; a crash can leave bytes) once they are that old

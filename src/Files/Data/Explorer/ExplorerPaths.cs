@@ -17,6 +17,12 @@ public static class ExplorerPaths
     /// <summary>The recycle bin of the app's own places (decision 47): the list, bringing items back, removing them for good.</summary>
     public const string Trash = "/api/files/trash", TrashRestore = "/api/files/trash/restore", TrashDelete = "/api/files/trash/delete";
 
+    /// <summary>The machines of a person (decision 69): add one without JulOS, remove one, and whether JulOS decides them (<c>GET</c> answers {julos}).</summary>
+    public const string Machines = "/api/files/machines", MachineRemove = "/api/files/machines/remove", MachineMode = "/api/files/machines/mode";
+
+    /// <summary>One machine's used and free space for the start page, asked one place at a time (decision 69): <c>GET /api/files/usage?place=</c>.</summary>
+    public const string Usage = "/api/files/usage";
+
     /// <summary>The public page of a link (a page, no account) and the door of its bytes: a stranger opens them with the token alone (FILE-04). The page is no raw door; the bytes are.</summary>
     public const string SharePage = "/s/{token}", ShareFile = "/s/{token}/file";
 
@@ -31,6 +37,7 @@ public static class ExplorerPaths
         new("GET", Places, DoorProof.Session),
         new("GET", Search, DoorProof.Session),
         new("GET", List, DoorProof.Session),
+        new("POST", List, DoorProof.Session),
         new("GET", Text, DoorProof.Session),
         new("GET", Job, DoorProof.Session),
         new("GET", Pins, DoorProof.Session),
@@ -50,5 +57,9 @@ public static class ExplorerPaths
         new("GET", Trash, DoorProof.Session),
         new("POST", TrashRestore, DoorProof.Session),
         new("POST", TrashDelete, DoorProof.Session),
+        new("POST", Machines, DoorProof.Session),
+        new("POST", MachineRemove, DoorProof.Session),
+        new("GET", MachineMode, DoorProof.Session),
+        new("GET", Usage, DoorProof.Session),
     ];
 }

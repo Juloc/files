@@ -19,9 +19,15 @@ public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = nul
         return new(i.Name, Absolute(i.Path), i.IsLink ? RemoteKind.Link : kind, i.Size ?? 0, i.Modified, "", i.IsLink ? kind : null);
     }
 
-    public Task<RemoteListing> ListAsync(string directory, int limit, CancellationToken ct)
+    /// <summary>The page list: at most <see cref="FileBrowser.MaxEntries"/> entries.</summary>
+    public Task<RemoteListing> ListAsync(string directory, int limit, CancellationToken ct) => List(directory, limit, FileBrowser.MaxEntries);
+
+    /// <summary>The list for an operation: as many as the operation's limit says (decision 2: 10 000 entries), not the page's 2000.</summary>
+    public Task<RemoteListing> ListForOperationAsync(string directory, int limit, CancellationToken ct) => List(directory, limit, limit);
+
+    private Task<RemoteListing> List(string directory, int limit, int max)
     {
-        var l = browser.List(Relative(directory));
+        var l = browser.List(Relative(directory), max);
         if (l is null)
         {
             // a file is no folder; anything else (outside the root, hidden, there is nothing) is just "not found"
@@ -72,7 +78,12 @@ public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = nul
     public Task MoveFromTrashAsync(string source, string path, CancellationToken ct)
     {
         var slash = path.LastIndexOf('/');
-        if (slash > 0) browser.MakeDirectories(Relative(path[..slash]));
+        if (slash > 0)
+        {
+            // a file where a parent folder was: numbering the name cannot help, so say what blocks it (the item stays in the bin)
+            try { browser.MakeDirectories(Relative(path[..slash])); }
+            catch (RemoteFileException e) when (e.Error == RemoteFileError.Exists) { throw new FileRuleException("restore_parent_file", "A file is where a folder of this item was."); }
+        }
         browser.MoveIn(source, Relative(path));
         return Task.CompletedTask;
     }

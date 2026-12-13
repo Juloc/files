@@ -1,6 +1,6 @@
 # Plan: folders on other machines through JulOS
 
-Status: the owner chose on 2026-12-13 (decisions 64 to 66): variant B right away, own SFTP with secrets in the JulOS vault ("Gleich eigenes SFTP"); no quota for now; keep or delete a deleted person's folder. SSH.NET waits for the owner's own yes in the Files chat (C-04). Nothing is built yet. The seam is `IHostFiles` (decision 7); today `NoHostFiles` is registered and only the app's own places show.
+Status: the owner chose on 2026-12-13 (decisions 64 to 66): variant B right away, own SFTP with secrets in the JulOS vault ("Gleich eigenes SFTP"); no quota for now; keep or delete a deleted person's folder. SSH.NET waits for the owner's own yes in the Files chat (C-04). Steps 1 and 2 are built on the server side (13 Dec, no screen yet); step 3 is built too (the SFTP engine, decision 68). The seam is `IHostFiles` (decision 7), implemented by `SftpHostFiles`. Decisions 69 and 70 (machines with and without JulOS, trust on first use) are built on the server side too (13 Dec, branch `files-machines-s1`): the two modes, the logon with user name and password, remembering in the vault or sealed in Files, host keys on first use, add and remove a machine, the usage door. The screens are built too (branch `files-machines-u1`, status: screens built: the logon card and dialog, the warning for a changed key, machine drives with `Sub` and used space, "Rechner hinzufügen" without JulOS). Still to do: `review-light`, and a walk through with a real JulOS.
 
 ## What JulOS offers today (asked the JulOS chief, 2026-12-13)
 
@@ -34,9 +34,9 @@ Build A now; add B only when big files really hurt. Costs nothing now and keeps 
 
 ## Order of work (variant B, chosen)
 
-1. Connect Files to JulOS with the base's connect flow (rights `hosts`, `vault`): a settings card "JulOS connection".
-2. Connections: a person picks a machine from the hosts door (or types an address for a NAS), a login, and a password or key; the secret goes into the vault entry `files.conn.<id>`, Files stores only the id, name, address, port, login and the host key fingerprint.
-3. `SftpHostFiles : IHostFiles` with SSH.NET: strict host key check (decision 7), a password typed for one attempt when the vault has none, the pool (60 s idle, four per person), the `PlaceProblem` codes.
+1. **Built (server side):** Connect Files to JulOS with the base's connect flow (rights `hosts`, `vault`): a settings card "JulOS connection". The rights are asked for (`HubScopes`); the card is not built (the base's connect page already offers the two rights).
+2. **Built (server side, no screen):** Connections: a person picks a machine from the hosts door (or types an address for a NAS), a login, and a password or key; the secret goes into the vault entry `files.conn.<id>`, Files stores only the id, name, address, port, login and the host key fingerprint.
+3. **Built (decision 68), the vault side is built:** `SftpHostFiles : IHostFiles` with SSH.NET: strict host key check (decision 7), a password typed for one attempt when the vault has none, the pool (60 s idle, four per person), the `PlaceProblem` codes; the vault side of the seam `IFileConnections` is built (`VaultFileConnections`, registered in the app, so `IHostFiles` is `SftpHostFiles`); `review-light` is still to do.
 4. Read first (list, look, download), tested against a throwaway SSH server in a probe container; then writing; then `review-light`.
 5. Separately: used space of the own places on the start page (decision 65); the keep-or-delete list for folders of deleted persons (decision 66).
 
