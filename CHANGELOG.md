@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Base 2.0.0-dev.74: the settings show each group once.
 - **Phone:** the Bin and Shared links views no longer show their title twice (the bar names the view).
 - **List view:** the entries no longer touch the left edge of the box.
 
