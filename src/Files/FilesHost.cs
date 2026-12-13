@@ -99,6 +99,7 @@ public static class FilesHost
         services.AddSingleton<FilesSettings>();
         services.AddSingleton<FileAudit>();
         services.AddSingleton<FormerPeople>();       // the folders of persons who no longer exist (decision 66)
+        services.AddSingleton<UsageCache>();         // what one machine's usage door answered lately, 60 s (decision 69)
         services.AddSingleton<FolderSize>();         // the used bytes of the own places for the start page (decision 65)
         services.AddSingleton<FileJobs>();
         services.AddSingleton<RootTickets>();

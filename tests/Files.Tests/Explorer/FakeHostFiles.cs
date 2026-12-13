@@ -17,8 +17,20 @@ internal sealed class FakeHostFiles(string baseDir) : IHostFiles
         Task.FromResult<IReadOnlyList<FilePlace>>(Names.Select(n => new FilePlace(n, "Machine " + n, n == "rootbox")).ToList());
 
     /// <summary>What a machine part may tell about a drive (the start page): made-up numbers for one place, nothing for the others.</summary>
-    public Task<PlaceUsage?> UsageAsync(Guid userId, string placeId, CancellationToken ct) =>
-        Task.FromResult<PlaceUsage?>(placeId == "host1" ? new PlaceUsage(600_000_000_000, 8_000_000_000_000, "2 drives, made up") : null);
+    public Task<PlaceUsage?> UsageAsync(Guid userId, string placeId, CancellationToken ct)
+    {
+        Interlocked.Increment(ref _usageCalls);
+        if (UsageFault is { } fault) throw fault;
+        return Task.FromResult<PlaceUsage?>(placeId == "host1" ? new PlaceUsage(600_000_000_000, 8_000_000_000_000, "2 drives, made up") : null);
+    }
+
+    private int _usageCalls;
+
+    /// <summary>How many times the usage of a place was really asked (a cached answer asks nothing).</summary>
+    public int UsageCalls => _usageCalls;
+
+    /// <summary>When set, asking for the usage throws this (a place that fails in a way nobody planned).</summary>
+    public Exception? UsageFault { get; set; }
 
     public Task<OpenedPlace> OpenAsync(Guid userId, string placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
     {
