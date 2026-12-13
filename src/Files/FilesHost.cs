@@ -88,7 +88,7 @@ public static class FilesHost
 
     /// <summary>
     /// The explorer (decisions 1 to 11): the app's own places (<c>shared</c> and <c>people/&lt;id&gt;</c> in the data folder, made when missing, decisions 11 and 15), the settings, the history, the jobs and the one seam to the machines
-    /// (<see cref="IHostFiles"/>: until a machine engine implements it there are no machine places; a test registers its own first).
+    /// (<see cref="IHostFiles"/>: <see cref="SftpHostFiles"/> when an <see cref="IFileConnections"/> is registered, else no machine places; a test registers its own first).
     /// </summary>
     private static void AddFiles(IServiceCollection services, IConfiguration cfg)
     {
@@ -103,7 +103,6 @@ public static class FilesHost
         services.AddHostedService<Files.Trash.TrashSweeper>();
         services.AddHostedService<Files.Thumbs.ThumbSweeper>();
         services.AddSingleton(sp => new Files.Thumbs.ThumbCache(cfg["BASE_DATA"] ?? "data", sp.GetRequiredService<ILogger<Files.Thumbs.ThumbCache>>(), sp.GetService<TimeProvider>()));       // the thumbnails by path (decision 31)
-        services.TryAddSingleton<IHostFiles, NoHostFiles>();
         // JulOS (decision 64): the list of machines and the vault of the secrets; TryAdd, so a test puts JulOS in memory before. No redirect is followed: the key goes only to the address of the connection.
         services.AddHttpClient(JulosClient.ClientName).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) });
         services.TryAddSingleton<IJulosDoors, JulosClient>();
@@ -111,6 +110,10 @@ public static class FilesHost
         services.AddSingleton<ConnectionVault>();        // the secrets of the connections in the vault
         services.AddSingleton<ConnectionAudit>();
         services.AddSingleton<ReadConnectionSecret>();   // for the SFTP engine only: no service, no door, no tool
+        // the machines (decisions 7, 64, 67): with a vault behind IFileConnections the SFTP engine, else no machine places (a test registers its own IHostFiles first)
+        services.TryAddSingleton<IHostFiles>(sp => sp.GetService<IFileConnections>() is { } connections
+            ? new SftpHostFiles(connections, sp.GetRequiredService<ILogger<SftpHostFiles>>(), sp.GetService<TimeProvider>())
+            : new NoHostFiles());
     }
 
     /// <summary>Brings the schema up to date, writes the setup code to the log while there is no account, then starts.</summary>

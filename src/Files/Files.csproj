@@ -18,6 +18,10 @@
     <EmbeddedResource Include="Vendor\**\*.js;Vendor\**\*.css;Vendor\**\*.woff2" LogicalName="assets/v/%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
+    <!-- SFTP to the machines (decision 67) -->
+    <PackageReference Include="SSH.NET" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\base\src\Base.Ui\Base.Ui.csproj" />
     <!-- the accounts (people and sessions) and the settings tables of the base -->
     <ProjectReference Include="..\..\base\src\Base.Accounts\Base.Accounts.csproj" />

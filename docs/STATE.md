@@ -4,6 +4,7 @@
 
 - **0.1.1 is released** (2026-12-13, base 2.0.0-dev.74): the Windows 11 explorer with tabs, panes (navigation, details, preview) and view modes (Details, List, Tiles), recycle bin with undo, share links, thumbnails, search, viewer with office previews, text editor, phone layout. Everything before is in [history/STATE-until-0.1.1.md](history/STATE-until-0.1.1.md).
 - Tests green against a throwaway PostgreSQL at the 0.1.1 release.
+- **SFTP engine built on branch `files-sftp`, not merged** (13 Dec): `SftpHostFiles` with SSH.NET 2026.0.1, the seam `IFileConnections` (the vault side is built apart), host key check, pool, tested against a throwaway OpenSSH container; no page uses it yet, review-light still to run.
 - **On base 2.0.0** (2026-12-13, with xunit.v3 4.0.4): `base/tools/check.sh` green with the walkthrough; pictures looked at (start wide light, phone dark, history phone and wide dark). Nothing visible changed for Files, so no 0.1.2 (the base fixes are chart, flush-card titles, leading dots, `?nodesk=1`).
 
 - **JulOS link and connections built, server side only** (13 Dec, branch `files-julos-link`, decision 64, plan steps 1 and 2): rights `hosts` and `vault`, the client, the `files_connections` table and the five services with `ReadConnectionSecret` for the engine; tested with JulOS in memory, not against a real JulOS. No screen yet (waits for the owner's look).
@@ -15,7 +16,7 @@
 
 ## Next step
 
-Machines through Files' own SFTP, secrets in the JulOS vault (decision 64, plan [PLAN-MACHINES.md](PLAN-MACHINES.md)). Waiting for the owner's own yes to the package SSH.NET in this chat (C-04). Without the package: the JulOS connection and the connections list can start; used space on the start page (decision 65); keep or delete a deleted person's folder (decision 66, base hook asked).
+Machines through Files' own SFTP, secrets in the JulOS vault (decision 64, plan [PLAN-MACHINES.md](PLAN-MACHINES.md)). SSH.NET is approved (decision 67) and the engine is built; next the JulOS side of `IFileConnections`, the connections page and `review-light`. Also open: used space on the start page (decision 65); keep or delete a deleted person's folder (decision 66, base hook asked).
 
 ## How to start and test
 
@@ -28,6 +29,6 @@ Machines through Files' own SFTP, secrets in the JulOS vault (decision 64, plan 
 ## Not verified (short; details in the history file)
 
 - No real device, Firefox or Safari; no real touch screen.
-- Machine places only with `FakeHostFiles`; no real SSH or SFTP.
+- Machine places in the app only with `FakeHostFiles`; the SFTP engine is tested against one OpenSSH container only (no NAS, no Windows server, no connect timeout case, no `sftp_unavailable` case).
 - The public link page `/s/<token>` not looked at in a browser; big office files, password PDFs and hostile .docx not tried.
 - `UploadPage.js` and `JobPage.js` never run in a browser; the walkthrough seed has no files, so own places show the empty state.
