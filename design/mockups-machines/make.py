@@ -112,7 +112,7 @@ def tree():
         + '<div class="fx-tree-gap" aria-hidden="true"></div>'
         + node("Geteilte Links", "globe") + node("Papierkorb", "trash")
         + '<div class="fx-tree-h">Computer</div>'
-        + node("Werkstatt-PC", "monitor", fold="right") + node("NAS", "database", fold="right")
+        + node("Server", "monitor", fold="right") + node("NAS", "database", fold="right") + node("Laptop", "monitor", fold="right")
         + '</nav>')
 
 def drive(icon, name, sub, line, bar=None, free=None):
@@ -174,14 +174,31 @@ def former():
 <p class="muted">Wenn eine Person gelöscht wird, bleibt ihr Ordner „Meine Dateien“ hier liegen, bis du entscheidest. „Behalten“ verschiebt ihn nach Geteilt/Frühere Personen. „Löschen“ entfernt ihn für immer.</p>
 <div class="list lines">{rows}</div></section></div>'''
 
+CARDS_V2 = (drive("folder", "Meine Dateien", "App-Speicher", "3,2 GB belegt", 8, "11 GiB frei von 12 GiB")
+            + drive("user", "Geteilt", "App-Speicher, geteilt", "12,8 GB belegt", 8, "11 GiB frei von 12 GiB")
+            + drive("monitor", "Server", "Rechner aus JulOS · Debian", "0,9 TB belegt", 45, "1,1 TB frei von 2 TB")
+            + drive("database", "NAS", "Rechner aus JulOS · Synology", "5,7 TB belegt", 71, "2,3 TB frei von 8 TB")
+            + drive("monitor", "Laptop", "Rechner aus JulOS · Windows 11", "Zum Öffnen einmal anmelden"))
+
+def dlg_login():
+    return f'''<div class="sheet-scrim"></div><dialog class="fx-dialog" aria-labelledby="fx-dlg-title" open style="position:fixed;inset:0;margin:auto;z-index:50">
+<form method="dialog"><h2 id="fx-dlg-title">Bei Laptop anmelden</h2>
+<p class="fx-dlg-text">Das brauchst du nur beim ersten Mal.</p>
+<label class="fx-dlg-label">Benutzername<input class="input" type="text" value="pia" aria-label="Benutzername"></label>
+<label class="fx-dlg-label">Passwort<input class="input" type="password" value="••••••••••" aria-label="Passwort"></label>
+<label class="check"><input type="checkbox" checked><span>Anmeldung merken</span></label>
+<div class="fx-dlg-actions"><button type="button" class="btn ghost">Abbrechen</button><button type="submit" class="btn go">Anmelden</button></div></form></dialog>'''
+
+def dlg_changed():
+    return f'''<div class="sheet-scrim"></div><dialog class="fx-dialog" aria-labelledby="fx-dlg-title" open style="position:fixed;inset:0;margin:auto;z-index:50">
+<form method="dialog"><h2 id="fx-dlg-title">Server sieht anders aus als sonst</h2>
+<p class="fx-dlg-text">Der Server meldet sich mit einem anderen Ausweis als bisher. Das passiert nach einer Neuinstallation. Wenn du nichts geändert hast, öffne ihn lieber nicht.</p>
+<div class="fx-dlg-actions"><button type="button" class="btn ghost">Nicht öffnen</button><button type="submit" class="btn danger">Trotzdem öffnen</button></div></form></dialog>'''
+
 out = {}
-out["a1-einstellungen-rechner"] = page("Einstellungen: Rechner", shell(machines(True), pill=pill_add("Rechner hinzufügen"), settings=True))
-out["a2-einstellungen-rechner-nicht-verbunden"] = page("Einstellungen: Rechner, nicht mit JulOS verbunden", shell(machines(False), pill=pill_add("Rechner hinzufügen"), settings=True))
-m, d = add_dialog()
-out["b-rechner-hinzufuegen"] = page("Rechner hinzufügen", shell(m, pill=pill_add("Rechner hinzufügen"), extra=d, settings=True))
-out["c1-explorer-passwort"] = page("Explorer: Passwort", explorer_page(CARDS_MACH, dlg_password()))
-out["c2-explorer-schluessel"] = page("Explorer: Rechnerschlüssel", explorer_page(CARDS_MACH, dlg_hostkey()))
-out["d-startseite-laufwerke"] = page("Startseite: Laufwerke", explorer_page(CARDS_MACH, ""))
+out["f1-startseite-rechner"] = page("Startseite: Rechner aus JulOS", explorer_page(CARDS_V2, ""))
+out["f2-erstes-oeffnen-anmelden"] = page("Erstes Öffnen: anmelden", explorer_page(CARDS_V2, dlg_login()))
+out["f3-ausweis-geaendert"] = page("Selten: Ausweis geändert", explorer_page(CARDS_V2, dlg_changed()))
 out["e-fruehere-personen"] = page("Verwaltung: Frühere Personen", shell(former(), settings=True))
 for k, v in out.items():
     (here / f"{k}.html").write_text(v, encoding="utf-8")
