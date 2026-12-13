@@ -117,8 +117,9 @@ public sealed class SftpFileSession : IFileSession
                     entries.Add(Entry(f.Name, path, f.Attributes, f.IsSymbolicLink ? await ResolveAsync(c, path, ct) : null));
                 }
             }
-            catch (SftpException e) when (e is not (SftpPathNotFoundException or SftpPermissionDeniedException))
+            catch (SftpException e) when (e is not SftpPermissionDeniedException)
             {
+                // the server says "no such file" or only "failure" for a name that is no folder
                 if (await IsFileAsync(c, dir, ct)) throw new RemoteFileException(RemoteFileError.NotADirectory, "This is not a folder.", e);
                 throw;
             }
