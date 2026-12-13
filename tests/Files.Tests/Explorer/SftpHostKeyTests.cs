@@ -1,4 +1,6 @@
+using Base.Service;
 using Files.Explorer;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Files.Tests.Explorer;
@@ -154,5 +156,28 @@ public class SftpHostKeyTests
         Assert.Equal("/home/u/x", RemotePath.Normalize("~/x", "/home/u"));
         foreach (var name in new[] { "../x", "a/b", "..", ".", "", "a\nb" }) Assert.False(RemotePath.SafeSegment(name));
         Assert.True(RemotePath.SafeSegment("..x"));
+    }
+}
+
+/// <summary>Which engine the app registers (decision 7): the SFTP engine only when connections are registered, else no machine places.</summary>
+public class SftpRegistrationTests
+{
+    private static async Task<Type> EngineAsync(Action<IServiceCollection>? services)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "files-sftpreg-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            await using var kit = await AppKit.StartAsync(background: false, services: services, configure: b => b.Configuration["BASE_DATA"] = root);
+            return kit.App.Services.GetRequiredService<IHostFiles>().GetType();
+        }
+        finally { try { Directory.Delete(root, true); } catch { } }
+    }
+
+    [Fact]
+    public async Task Without_connections_there_are_no_machine_places_and_with_them_the_sftp_engine()
+    {
+        Assert.Equal(typeof(NoHostFiles), await EngineAsync(null));
+        Assert.Equal(typeof(SftpHostFiles), await EngineAsync(s => s.AddSingleton<IFileConnections>(new FakeFileConnections())));
     }
 }
