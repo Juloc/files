@@ -21,7 +21,7 @@ Stand 13 Dec, 17:15 (paused until midnight by the coordinator's limit stop).
 
 - Branch `files-bundle-1213` = `files-machines` + `files-machines-u1` (machine screens) + `files-machines-tidy` (orphan list and dead form services removed). **Never compiled**: U1's and the bundle's quick checks never got a devq slot. First: `check.sh --quick` on this branch, fix, then full check with walkthrough and look at the pages (375/1440, light/dark).
 - Review wave of 13 Dec: `docs/reviews/2026-12-13-*.md`; checked findings in `docs/reviews/2026-12-13-FIXES.md`. Reviewed: A1 SFTP, A2 credentials, A3 local places, A4 services, A5 links/thumbs. Not reviewed: server pages (A6), explorer script (A7, stopped), viewer scripts (A8).
-- Fix builders, paused with a WIP commit: `files-sftp-fixes` (A1-1..7), `files-local-fixes` (A3-1..6). Not briefed yet: A2-1..4/7 and A4-1..7 (after the bundle compiles, they touch the same files). A5 waits for the base parts that replace links and thumbs.
+- Fix builders, paused with one WIP commit each, never compiled: `files-sftp-fixes` 4cf9f4c (A1-1..7; pool now serialises one connection per person, place and login, because SSH.NET promises no thread safety), `files-local-fixes` 870c2b3 (A3-1..6). Not briefed yet: A2-1..4/7 and A4-1..7 (after the bundle compiles, they touch the same files). A5 waits for the base parts that replace links and thumbs.
 - Then merge all into `files-machines`, full check, merge into `dev`.
 
 Also open: keep or delete a deleted person's folder (decision 66, waits for base hook); NAS wake dialog (waits for the NAS door).
