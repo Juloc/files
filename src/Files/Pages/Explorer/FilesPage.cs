@@ -44,7 +44,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
     }
 
     /// <summary>Lists the folder (or searches it); a refusal of the place (a password, a key, an unknown place) is shown on the page, not as an error page.</summary>
-    private async Task Open(PageContext c, string? password, string? acceptKey)
+    private async Task Open(PageContext c, string? password, string? acceptKey, string? login = null, bool remember = false)
     {
         if (_query.Length > 0 && FilePlaces.IsLocal(_place))
         {
@@ -53,7 +53,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
             _error = found.Error;
             return;
         }
-        var result = await c.Run(list, new ListInput(_place, _path, password, acceptKey));
+        var result = await c.Run(list, new ListInput(_place, _path, password, acceptKey, login, remember));
         if (result.Ok) { _folder = result.Value; _error = null; return; }
         if (result.Error!.Kind == ErrorKind.Unauthorized || result.Error.Code.StartsWith("stepup", StringComparison.Ordinal)) { c.Fail(result.Error); return; }
         _error = result.Error;
@@ -64,7 +64,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
     {
         _place = c.Query("place") ?? "";
         _path = c.Query("path") ?? "";
-        await Open(c, form.Get("password") is { Length: > 0 } p ? p : null, form.Get("accept") is { Length: > 0 } k ? k : null);
+        await Open(c, form.Get("password") is { Length: > 0 } p ? p : null, form.Get("accept") is { Length: > 0 } k ? k : null, form.Get("login") is { Length: > 0 } l ? l.Trim() : null, form.Get("remember") == "1");
         if (_error is not null) return PageResult.Again(_error);
         var all = await c.Run(places, default);
         if (!all.Ok) return PageResult.Again(all.Error!);
@@ -98,27 +98,37 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
         page.Add(_bar);
     }
 
-    /// <summary>What a place says when it cannot be listed: its words, and for a password or a key the form that goes on (the old JulOS asked in a dialog; a form on the page works without script).</summary>
+    /// <summary>
+    /// What a place says when it cannot be listed (decisions 69 and 70): the first opening asks for a user name and a password once and may remember them (<c>login_required</c>), a known login with a missing password asks for the password only (<c>password_required</c>),
+    /// and a machine whose key changed is not opened unless the person says so (<c>host_key_changed</c>). A form on the page works without script; the script shows the same content in a dialog. A typed password is never written back into the page (NoEcho).
+    /// </summary>
     private IComponent ProblemCard(Error error)
     {
         var here = FileLinks.Folder(_place, _path);
         var code = error.Code.StartsWith("files.", StringComparison.Ordinal) ? error.Code[6..] : error.Code;
+        var name = _places.Places.FirstOrDefault(p => p.Id == _place)?.Name ?? "";
+        IComponent Heading(string key) => new El(Tag.H2, new Say(key, ("name", name))).Class("ct");
         switch (code)
         {
-            case "password_required":
-                return new Card("files.password_title",
+            case "login_required" or "password_required" or "logon_failed":
+                var first = code != "password_required";
+                return new Card(null,
+                    Heading("files.login_title"),
                     new ProblemNotice(Form.Problem),
-                    new Muted("files.password_text"),
-                    new Form(here, new FormControl("password", "files.password", Form, ControlKind.Password, maxLength: 256).Hints("off"), new Button("files.password_go") { IconName = Ic.Lock }));
-            case "host_key_new" or "host_key_changed":
+                    new Muted(first ? "files.login_text" : "files.password_text"),
+                    new Form(here,
+                        first ? new FormControl("login", "files.login", Form, maxLength: 128).Hints("username").Raw().Required() : new Nothing(),
+                        new FormControl("password", "files.password", Form, ControlKind.Password, maxLength: 256).Hints("current-password").NoEcho().Required(),
+                        new FormCheck("remember", "files.remember", Form, start: true),
+                        new Button("files.login_go") { IconName = Ic.Lock }));
+            case "host_key_changed":
                 var fields = error.Fields ?? new Dictionary<string, string>();
-                var changed = code == "host_key_changed";
-                return new Card(changed ? "files.key_changed_title" : "files.key_new_title",
+                return new Card(null,
+                    Heading("files.changed_title"),
                     new ProblemNotice(Form.Problem),
-                    new Notice(changed ? "danger" : "info", new T(changed ? "files.key_changed_text" : "files.key_new_text")),
-                    new Facts(("files.key_algorithm", new Text(fields.GetValueOrDefault("algorithm") ?? "")), ("files.key_fingerprint", new Mono(fields.GetValueOrDefault("fingerprint") ?? "")),
-                        ("files.key_known", changed ? new Mono(fields.GetValueOrDefault("known") ?? "") : new Nothing())),
-                    new Form(here, new HiddenField("accept", fields.GetValueOrDefault("key") ?? ""), new Button(changed ? "files.key_accept_changed" : "files.key_accept", changed ? ButtonKind.Danger : ButtonKind.Primary) { IconName = Ic.Check }));
+                    new Notice("danger", new Say("files.changed_text", ("name", name))),
+                    new Form(here, new HiddenField("accept", fields.GetValueOrDefault("key") ?? ""),
+                        new El(Tag.Div, new LinkButton(FileLinks.Root, "files.changed_no", ButtonKind.Quiet), new Button("files.changed_go", ButtonKind.Danger) { IconName = Ic.Check }).Class("form-actions")));
             default:
                 return new Card(null, new Notice("danger", new ProblemText(error)));
         }

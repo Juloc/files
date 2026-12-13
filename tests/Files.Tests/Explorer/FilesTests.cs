@@ -544,26 +544,29 @@ public class FilesTests
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("locked", "secret-name.txt", "x");
         var ask = await h.GetAsync("/files?place=locked");
-        Assert.Contains("Password needed", ask.Body);
+        Assert.Contains("Sign in to Machine locked", ask.Body);
+        Assert.Contains("Remember the sign-in", ask.Body);
         Assert.DoesNotContain("secret-name.txt", ask.Body);
         var wrong = await h.PostAsync("/files?place=locked", h.Admin, ("password", "wrong-made-up"));
         Assert.Contains("login was refused", wrong.Body);
+        Assert.DoesNotContain("wrong-made-up", wrong.Body);          // a typed password is never written back (decision 69)
         Assert.DoesNotContain("secret-name.txt", wrong.Body);
         var right = await h.PostAsync("/files?place=locked", h.Admin, ("password", FakeHostFiles.Password));
         Assert.Equal(HttpStatusCode.OK, right.Status);
         Assert.Contains("secret-name.txt", right.Body);
         Assert.DoesNotContain(FakeHostFiles.Password, right.Body);
-        Assert.Contains("Password needed", (await h.GetAsync("/files?place=locked")).Body);          // nothing was kept
+        Assert.Contains("Sign in to Machine locked", (await h.GetAsync("/files?place=locked")).Body);          // nothing was kept
     }
 
     [Fact]
-    public async Task A_host_key_is_shown_with_its_fingerprint_and_the_place_opens_only_after_it_was_accepted()
+    public async Task A_changed_host_key_is_a_warning_and_the_place_opens_only_after_it_was_accepted()
     {
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("keyed", "inside.txt", "x");
         var ask = await h.GetAsync("/files?place=keyed");
-        Assert.Contains("The host key changed", ask.Body);
-        Assert.Contains("SHA256:made-up-fingerprint", ask.Body);
+        Assert.Contains("Machine keyed looks different than usual", ask.Body);
+        Assert.Contains("Open anyway", ask.Body);
+        Assert.DoesNotContain("SHA256:made-up-fingerprint", ask.Body);          // the picture of decision 70 shows words, not a fingerprint
         Assert.DoesNotContain("inside.txt", ask.Body);
         var accepted = await h.PostAsync("/files?place=keyed", h.Admin, ("accept", FakeHostFiles.KeyId));
         Assert.Contains("inside.txt", accepted.Body);
