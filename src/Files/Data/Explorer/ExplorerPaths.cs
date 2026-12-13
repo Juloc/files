@@ -17,6 +17,9 @@ public static class ExplorerPaths
     /// <summary>The recycle bin of the app's own places (decision 47): the list, bringing items back, removing them for good.</summary>
     public const string Trash = "/api/files/trash", TrashRestore = "/api/files/trash/restore", TrashDelete = "/api/files/trash/delete";
 
+    /// <summary>The folders of persons who no longer exist, for the administrator (decision 66): the list, keeping one in Shared, deleting one for good.</summary>
+    public const string FormerPeople = "/api/files/people/former", FormerKeep = "/api/files/people/former/keep", FormerDelete = "/api/files/people/former/delete";
+
     /// <summary>The public page of a link (a page, no account) and the door of its bytes: a stranger opens them with the token alone (FILE-04). The page is no raw door; the bytes are.</summary>
     public const string SharePage = "/s/{token}", ShareFile = "/s/{token}/file";
 
@@ -50,5 +53,8 @@ public static class ExplorerPaths
         new("GET", Trash, DoorProof.Session),
         new("POST", TrashRestore, DoorProof.Session),
         new("POST", TrashDelete, DoorProof.Session),
+        new("GET", FormerPeople, DoorProof.Session),
+        new("POST", FormerKeep, DoorProof.Session),
+        new("POST", FormerDelete, DoorProof.Session),
     ];
 }
