@@ -36,7 +36,7 @@ Build A now; add B only when big files really hurt. Costs nothing now and keeps 
 
 1. **Built (server side):** Connect Files to JulOS with the base's connect flow (rights `hosts`, `vault`): a settings card "JulOS connection". The rights are asked for (`HubScopes`); the card is not built (the base's connect page already offers the two rights).
 2. **Built (server side, no screen):** Connections: a person picks a machine from the hosts door (or types an address for a NAS), a login, and a password or key; the secret goes into the vault entry `files.conn.<id>`, Files stores only the id, name, address, port, login and the host key fingerprint.
-3. **Built (decision 68):** `SftpHostFiles : IHostFiles` with SSH.NET: strict host key check (decision 7), a password typed for one attempt when the vault has none, the pool (60 s idle, four per person), the `PlaceProblem` codes; the vault side of the seam `IFileConnections` and `review-light` are still to do.
+3. **Built (decision 68), the vault side is built:** `SftpHostFiles : IHostFiles` with SSH.NET: strict host key check (decision 7), a password typed for one attempt when the vault has none, the pool (60 s idle, four per person), the `PlaceProblem` codes; the vault side of the seam `IFileConnections` is built (`VaultFileConnections`, registered in the app, so `IHostFiles` is `SftpHostFiles`); `review-light` is still to do.
 4. Read first (list, look, download), tested against a throwaway SSH server in a probe container; then writing; then `review-light`.
 5. Separately: used space of the own places on the start page (decision 65); the keep-or-delete list for folders of deleted persons (decision 66).
 
