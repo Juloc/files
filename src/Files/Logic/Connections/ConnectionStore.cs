@@ -46,17 +46,6 @@ public static class ConnectionStore
     public static async Task<bool> SetLoginAsync(NpgsqlDataSource db, Guid person, Guid id, string login, DateTimeOffset now, CancellationToken ct) =>
         await db.ExecAsync("update files_connections set login = $3, changed_at = $4 where user_id = $1 and id = $2", ct, person, id, login, now) == 1;
 
-    /// <summary>Changes the row of the person. A new address or port is another machine: the confirmed host key goes (null columns). Null when the person has no such connection.</summary>
-    public static async Task<ConnectionView?> ChangeAsync(NpgsqlDataSource db, Guid person, Guid id, string name, Guid? host, string address, int port, string login, string authKind, DateTimeOffset now, CancellationToken ct) =>
-        (await db.QueryAsync($"""
-            update files_connections set name = $3, host_id = $4, login = $7, auth_kind = $8, changed_at = $9,
-              host_key_algorithm = case when address = $5 and port = $6 then host_key_algorithm end,
-              host_key_fingerprint = case when address = $5 and port = $6 then host_key_fingerprint end,
-              address = $5, port = $6
-            where user_id = $1 and id = $2
-            returning {Columns}
-            """, Read, ct, person, id, name, host, address, port, login, authKind, now)).FirstOrDefault();
-
     /// <summary>The key of the machine the person confirmed (decision 7): for the engine, after the person said yes. False when the person has no such connection.</summary>
     public static async Task<bool> SetHostKeyAsync(NpgsqlDataSource db, Guid person, Guid id, string algorithm, string fingerprint, DateTimeOffset now, CancellationToken ct) =>
         await db.ExecAsync("update files_connections set host_key_algorithm = $3, host_key_fingerprint = $4, changed_at = $5 where user_id = $1 and id = $2", ct, person, id, algorithm, fingerprint, now) == 1;

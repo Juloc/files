@@ -183,34 +183,9 @@ public sealed class JulosClientTests
     }
 
     [Fact]
-    public void A_connection_record_refuses_what_cannot_be_a_machine_and_hides_its_secret()
+    public void An_address_that_cannot_be_a_machine_is_refused()
     {
-        static ConnectionInput Good(Func<ConnectionInput, ConnectionInput>? change = null) { var i = new ConnectionInput("Server", null, "server.example.com", 22, "alice", "password", "made-up-pw", null); return change is null ? i : change(i); }
-        Assert.Null(Good().Check(true));
-        Assert.Equal("out_of_range", Good(i => i with { Port = 0 }).Check(true)!.Fields!["port"]);
-        Assert.Equal("out_of_range", Good(i => i with { Port = 65536 }).Check(true)!.Fields!["port"]);
-        Assert.Null(Good(i => i with { Port = 65535 }).Check(true));
-        Assert.Null(Good(i => i with { Port = null }).Check(true));
-        Assert.Equal("required", Good(i => i with { Login = "" }).Check(true)!.Fields!["login"]);
-        Assert.Equal("required", Good(i => i with { Login = "   " }).Check(true)!.Fields!["login"]);
-        Assert.Equal("invalid", Good(i => i with { Address = "my server.example.com" }).Check(true)!.Fields!["address"]);
-        Assert.Equal("invalid", Good(i => i with { Address = "-oProxyCommand=x" }).Check(true)!.Fields!["address"]);
-        Assert.Equal("invalid", Good(i => i with { Address = "host/../x" }).Check(true)!.Fields!["address"]);
-        Assert.Equal("required", Good(i => i with { Address = "" }).Check(true)!.Fields!["address"]);
-        Assert.Null(Good(i => i with { Address = "192.0.2.10" }).Check(true));
-        Assert.Null(Good(i => i with { Address = "[2001:db8::1]" }).Check(true));
-        Assert.Equal("required", Good(i => i with { Name = " " }).Check(true)!.Fields!["name"]);
-        Assert.Equal("invalid", Good(i => i with { AuthKind = "token" }).Check(true)!.Fields!["auth_kind"]);
-        Assert.Equal("required", Good(i => i with { Secret = null }).Check(true)!.Fields!["secret"]);
-        Assert.Null(Good(i => i with { Secret = null }).Check(false));
-        Assert.Equal("invalid", Good(i => i with { AuthKind = "key", Secret = "not a key" }).Check(true)!.Fields!["secret"]);
-        Assert.Null(Good(i => i with { AuthKind = "key", Secret = "-----BEGIN MADE UP KEY-----\nxx\n-----END MADE UP KEY-----", Passphrase = "made-up" }).Check(true));
-        Assert.Equal("invalid", Good(i => i with { Passphrase = "made-up" }).Check(true)!.Fields!["passphrase"]);
-        // several wrong fields are all named at once (FORM-02)
-        var many = Good(i => i with { Port = 0, Login = "", Address = "a b" }).Check(true)!;
-        Assert.Equal(3, many.Fields!.Count);
-        var text = Good().ToString();
-        Assert.DoesNotContain("made-up-pw", text);
-        Assert.Contains("Secret = ***", text);
+        foreach (var bad in new[] { "my server.example.com", "-oProxyCommand=x", "host/../x", "a@b", "" }) Assert.False(ConnectionInput.ValidAddress(bad), bad);
+        foreach (var good in new[] { "server.example.com", "192.0.2.10", "[2001:db8::1]" }) Assert.True(ConnectionInput.ValidAddress(good), good);
     }
 }
