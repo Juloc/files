@@ -200,6 +200,9 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-drive.low .fx-bar-fill { background: var(--warn); }
 .fx-drive.low .fx-drive-free { color: var(--warn); font-weight: 600; }
 .fx-drive-free { font-size: var(--text-s); }
+/* a drive always has its three rows (bar, free, used), empty ones keep their height, so the answer of a machine moves nothing (SHELL-02) */
+.fx-bar-track[hidden] { display: block; visibility: hidden; }
+.fx-drive-free:empty::before, .fx-drive-line:empty::before { content: "\00a0"; }
 .fx-favs { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: var(--s2); }
 .fx-fav { display: flex; align-items: center; gap: var(--s3); min-width: 0; padding: var(--s2) var(--s2) var(--s2) var(--s3); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--shadow-card); cursor: pointer; }
 .fx-fav:hover { background: var(--surface-1); }

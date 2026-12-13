@@ -17,7 +17,7 @@
 
 ## Next step
 
-Machines, server side of decisions 69 and 70 built on branch `files-machines-s1` (two modes, logon with remember, trust on first use, add and remove a machine, usage door; tests green with `check.sh --quick`, no screens, no real JulOS, no `review-light` yet); the screens are next.
+Machines, server side of decisions 69 and 70 built on branch `files-machines-s1` (two modes, logon with remember, trust on first use, add and remove a machine, usage door; tests green with `check.sh --quick`, no real JulOS, no `review-light` yet). The screens of decisions 69 and 70 are built on branch `files-machines-u1` (logon card and dialog, the changed-key warning, machine drives with space, add page without JulOS); looked at in a browser, not yet walked with a real machine.
 
 Machines through Files' own SFTP, secrets in the JulOS vault (decision 64, plan [PLAN-MACHINES.md](PLAN-MACHINES.md)). SSH.NET is approved (decision 67) and the engine is built; next the JulOS side of `IFileConnections`, the connections page and `review-light`. Also open: used space on the start page (decision 65); keep or delete a deleted person's folder (decision 66, base hook asked).
 

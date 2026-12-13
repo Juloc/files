@@ -40,6 +40,7 @@ public static class ExplorerPaths
         new("GET", Places, DoorProof.Session),
         new("GET", Search, DoorProof.Session),
         new("GET", List, DoorProof.Session),
+        new("POST", List, DoorProof.Session),
         new("GET", Text, DoorProof.Session),
         new("GET", Job, DoorProof.Session),
         new("GET", Pins, DoorProof.Session),

@@ -25,12 +25,12 @@ internal sealed class ExplorerHost : IAsyncDisposable
 
     public string Shared => Path.Combine(Root, "data", "shared");
 
-    public static async Task<ExplorerHost> StartAsync()
+    public static async Task<ExplorerHost> StartAsync(Action<IServiceCollection>? more = null)
     {
         var root = Path.Combine(Path.GetTempPath(), "files-explorertest-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(root, "data", "shared"));
         var hosts = new FakeHostFiles(Path.Combine(root, "hosts"));
-        var kit = await AppKit.StartAsync(background: false, services: s => s.AddSingleton<IHostFiles>(hosts), configure: b => b.Configuration["BASE_DATA"] = Path.Combine(root, "data"));
+        var kit = await AppKit.StartAsync(background: false, services: s => { s.AddSingleton<IHostFiles>(hosts); more?.Invoke(s); }, configure: b => b.Configuration["BASE_DATA"] = Path.Combine(root, "data"));
         var host = new ExplorerHost { Kit = kit, Root = root, Hosts = hosts };
         (host.AdminId, host.Admin) = await kit.AddPersonAsync("Files Admin", "admin");
         (host.MemberId, host.Member) = await kit.AddPersonAsync("Files Member", "member");

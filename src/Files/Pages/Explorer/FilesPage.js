@@ -4,7 +4,7 @@
 // Plain module, no library (CODE-06). No markup is ever made from text (SEC-05): nodes are built with createElement and textContent only. Words come from data-t-* attributes the server wrote (I18N-01).
 (() => {
   const root = document.getElementById('fx');
-  if (!root || root.dataset.fx !== '1' || root.dataset.plain) return;     // a refusal of the place (a password, a host key) is shown by the server's own page
+  if (!root || root.dataset.fx !== '1' || root.dataset.plain) return;     // a refusal of the place (no logon yet, a changed key, a place that does not exist) is shown by the server's own card; the script asks for a logon in a dialog
 
   const lang = document.documentElement.lang || 'en';
   const TEXTS = {};
@@ -85,7 +85,7 @@
     overKind: 'details',
     favOpen: pref('fav', '1') === '1', searching: false,
     clip: null, pins: [], loading: 0, bin: { items: [], sel: new Set() }, links: [], linkMap: new Map(),
-    tabs: [], tab: 0, startData: null,
+    tabs: [], tab: 0, startData: null, julos: true, usage: new Map(), asking: new Set(),      // julos: JulOS decides the machines (no "add a machine" without a mode answer); usage: what each machine said about its space (undefined: not asked yet)
     expanded: new Set(), kids: new Map(),        // the tree: open nodes and the folders each has loaded
     cols: JSON.parse(pref('cols', '{"mod":160,"type":130,"size":96}')),
     touch: false,        // set by every pointerdown from the input's own type, never from a media query
@@ -428,6 +428,65 @@
     });
   }
 
+  // ---------- a machine that asks (decisions 69 and 70) ----------
+  const ASKS = ['files.login_required', 'files.password_required', 'files.host_key_changed'];
+  /**
+   * The same content as the server's card, in a dialog over the page: the first opening asks once for a user name and a password ("remember" keeps them), a known login asks for the password, a changed key asks whether to open it anyway.
+   * The typed values go to the list door in a POST body (never an address) and are not kept here. Resolves with the folder, or null when the person cancels.
+   */
+  function logon(place, path, first) {
+    return new Promise((resolve) => {
+      const name = placeName(place);
+      const dlg = el('dialog', { class: 'fx-dialog', 'aria-labelledby': 'fx-dlg-title' });
+      const msg = el('p', { class: 'fx-dlg-error', role: 'alert', hidden: true });
+      let kind = first.code, keyId = first.fields?.key ?? '', login, pass, remember;
+      const form = el('form', { method: 'dialog' });
+      const submit = el('button', { type: 'submit', class: 'btn go' });
+      const build = () => {
+        const changed = kind === 'files.host_key_changed';
+        login = pass = remember = null;
+        const kids = [el('h2', { id: 'fx-dlg-title', text: changed ? t('files.fx.changed_title', name) : t('files.fx.login_title', name) })];
+        if (changed) kids.push(el('p', { class: 'fx-dlg-text', text: t('files.fx.changed_text', name) }));
+        else {
+          kids.push(el('p', { class: 'fx-dlg-text', text: t(kind === 'files.login_required' ? 'files.fx.login_text' : 'files.fx.password_text') }));
+          if (kind === 'files.login_required') { login = el('input', { class: 'input', type: 'text', 'aria-label': t('files.fx.login'), autocomplete: 'username', spellcheck: 'false', maxlength: '128' }); kids.push(el('label', { class: 'fx-dlg-label', text: t('files.fx.login') }, login)); }
+          pass = el('input', { class: 'input', type: 'password', 'aria-label': t('files.fx.password'), autocomplete: 'current-password', maxlength: '256' });
+          remember = el('input', { type: 'checkbox', checked: true });
+          kids.push(el('label', { class: 'fx-dlg-label', text: t('files.fx.password') }, pass), el('label', { class: 'check' }, remember, el('span', { text: t('files.fx.remember') })));
+        }
+        submit.className = changed ? 'btn dgo' : 'btn go';
+        submit.textContent = changed ? t('files.fx.changed_go') : t('files.fx.login_go');
+        kids.push(msg, el('div', { class: 'fx-dlg-actions' }, el('button', { type: 'button', class: 'btn ghost', text: changed ? t('files.fx.changed_no') : t('files.fx.cancel'), onclick: () => dlg.close('') }), submit));
+        form.replaceChildren(...kids);
+        (login ?? pass)?.focus();
+      };
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const changed = kind === 'files.host_key_changed';
+        if (!changed && (!pass.value || (login && !login.value.trim()))) { msg.textContent = errText({ code: kind }); msg.hidden = false; return; }
+        submit.disabled = true;
+        try {
+          const body = { place, path, acceptHostKey: changed ? keyId : null, login: login?.value.trim() || null, password: pass?.value || null, remember: !!remember?.checked };
+          const d = await api('/api/files/list', body);
+          if (pass) pass.value = '';
+          dlg.dataset.done = '1';
+          resolve(d); dlg.close('ok');
+        } catch (e) {
+          submit.disabled = false;
+          if (pass) pass.value = '';
+          if (ASKS.includes(e.code) && e.code !== kind) { kind = e.code; keyId = e.fields?.key ?? keyId; msg.hidden = true; build(); return; }
+          msg.textContent = errText(e); msg.hidden = false;
+        }
+      });
+      dlg.append(form);
+      dlg.addEventListener('close', () => { dlg.remove(); if (!dlg.dataset.done) resolve(null); });
+      build();
+      root.append(dlg);
+      dlg.showModal();
+      (login ?? pass)?.focus();
+    });
+  }
+
   // ---------- loading and moving about ----------
   let loadToken = 0;
   /** Opens a place and a folder in the ACTIVE tab (an empty place is the start page). A move is remembered for the tab's back button unless it is the back or forward itself. */
@@ -445,8 +504,10 @@
     }
     S.loading++;
     try {
-      const d = await api(`/api/files/list?${q(place, path)}`);
+      let d;
+      try { d = await api(`/api/files/list?${q(place, path)}`); } catch (e) { if (!ASKS.includes(e.code)) throw e; d = await logon(place, path, e); }
       if (token !== loadToken) return;
+      if (!d) { await go('', '', { push: false }); return; }      // the person left the question: back to the start
       if (push && !(tab.place === d.place && tab.path === d.path)) { tab.back.push({ place: tab.place, path: tab.path }); tab.fwd.length = 0; }
       if (tab.place !== d.place || tab.path !== d.path) S.detOver = false;
       tab.place = S.place = d.place; tab.path = S.path = d.path;
@@ -461,7 +522,6 @@
       loadLinkMap();
     } catch (e) {
       if (token !== loadToken) return;
-      if (['files.password_required', 'files.host_key_new', 'files.host_key_changed'].includes(e.code)) { location.assign(url(place, path) + '&plain=1'); return; }
       // a tab that never loaded (its folder or place is gone) falls back to the start page, quietly when the reason is that it is not there (user test F01)
       const gone = ['files.not_found', 'files.invalid_path'].includes(e.code);
       if (!S.ready) { if (!gone) fail(e); tab.place = tab.path = ''; await go('', '', { push: false }); return; }
@@ -499,6 +559,7 @@
     try { S.kids.set(key(place, path), dirsOf((await api(`/api/files/list?${q(place, path)}`)).entries)); } catch { S.kids.set(key(place, path), []); }
   }
   async function loadStart() {
+    S.usage.clear(); S.asking.clear();      // what a machine said last time may be old (a logon since then): the start page asks again
     try { S.startData = await api('/api/files/start'); } catch (e) { S.startData = { drives: [], recent: [] }; fail(e); }
   }
 
@@ -539,7 +600,8 @@
     input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') finish(true); else if (ev.key === 'Escape') finish(false); });
     input.addEventListener('blur', () => finish(false));
   }
-  const placeIcon = (id) => (id === 'mine' ? 'folder' : id === 'shared' ? 'user' : 'monitor');
+  // a machine is a monitor, unless what is known of it says Synology or NAS (a drive of its own); an address is never guessed at
+  const placeIcon = (id) => (id === 'mine' ? 'folder' : id === 'shared' ? 'user' : /synology|nas/i.test(S.places.find((x) => x.id === id)?.subArg ?? '') ? 'database' : 'monitor');
 
   // the navigation pane (E2): Start, the favourites (the pins), the own places with their folders, and the machines
   function renderTree() {
@@ -555,7 +617,8 @@
     out.push(el('div', { class: 'fx-tree-h', text: t('files.fx.nav_machines') }));
     const machines = S.places.filter((x) => !x.local);
     for (const pl of machines) walk(out, pl.id, '/', 0, placeName(pl.id));
-    if (!machines.length) out.push(el('div', { class: 'fx-tree-none' }, icon('monitor'), t('files.fx.nav_no_machines')));
+    if (!machines.length && S.julos) out.push(el('div', { class: 'fx-tree-none' }, icon('monitor'), t('files.fx.nav_no_machines')));
+    if (!S.julos) out.push(item('plus', t('files.fx.machine_add'), () => location.assign(ADD_MACHINE), false));
     treeBox.replaceChildren(...out);
     treeBox.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
   }
@@ -598,7 +661,27 @@
     const pinned = S.pins.some((p) => p.place === place && p.path === path);
     const items = [{ label: t('files.fx.open'), icon: 'folder', run: () => go(place, path) }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place, path }) }];
     if (path !== '/' || pinned) items.push({ label: pinned ? t('files.fx.unpin') : t('files.fx.pin'), icon: 'star', run: () => pin(place, path, !pinned) });
+    if (path === '/' && !FilesIsLocal(place)) items.push(machineItem(place));
     return items;
+  }
+  const FilesIsLocal = (place) => !!S.places.find((x) => x.id === place)?.local;
+  const ADD_MACHINE = '/files/machines/add';
+  /** "Remove machine" of a machine's menu (decision 69): an own machine is removed from Files, a JulOS machine only forgets its saved logon; both ask first. */
+  function machineItem(place) {
+    const julos = place.startsWith('h-');
+    return { label: t(julos ? 'files.fx.machine_forget' : 'files.fx.machine_remove'), icon: 'trash', run: () => removeMachine(place, julos) };
+  }
+  async function removeMachine(place, julos) {
+    const name = placeName(place);
+    if (!await ask({ title: t(julos ? 'files.fx.machine_forget' : 'files.fx.machine_remove'), text: t(julos ? 'files.fx.machine_forget_text' : 'files.fx.machine_remove_text', name), ok: t(julos ? 'files.fx.machine_forget' : 'files.fx.machine_remove'), danger: true })) return;
+    try {
+      await api('/api/files/machines/remove', { id: place });
+      S.places = (await api('/api/files/places')).places;
+      S.usage.delete(place); S.kids.delete(key(place, '/'));
+      toast(t('files.fx.machine_removed'));
+      for (const tb of S.tabs) if (tb.place === place) { tb.place = tb.path = ''; tb.back = []; tb.fwd = []; }
+      await go(S.tabs[S.tab].place, S.tabs[S.tab].place ? S.path : '', { push: false });
+    } catch (e) { if (e.code !== 'stepup.needed') fail(e); }
   }
 
   function visible() {
@@ -843,6 +926,7 @@
     const d = S.startData ?? { drives: [], recent: [] };
     const section = (title, ...kids) => el('section', { class: 'fx-s-sec' }, el('h2', { class: 'fx-s-h', text: title }), ...kids);
     const drives = S.places.map((p) => driveCard(p, d.drives.find((x) => x.place === p.id)));
+    if (!S.julos) drives.push(addCard());
     const favs = S.pins.map((p) => {
       const tileEl = el('div', { class: 'fx-fav', role: 'button', tabindex: '0', title: nameOf(p.path) },
         el('span', { class: 'fx-ico' }, icon(p.place === 'shared' ? 'user' : 'folder')),
@@ -875,21 +959,53 @@
       favs.length ? section(t('files.fx.start_favorites'), el('div', { class: 'fx-favs' }, favs)) : null,
       recent.length ? section(t('files.fx.start_recent'),
         el('div', { class: 'fx-recs' }, el('div', { class: 'fx-rec fx-rec-h' }, el('span'), el('span', { text: t('files.fx.col_name') }), el('span', { class: 'fx-rec-w', text: t('files.fx.col_where') }), el('span', { class: 'fx-rec-t', text: t('files.fx.col_opened') })), recent)) : null].filter(Boolean));
+    askUsage();
   }
+  /**
+   * A place as a drive (E5): the bar, "x free of y" and one line, always the same three rows, so a card does not grow when the answer of a machine arrives (SHELL-02). An own place knows its numbers from the start list (the line is what the folder itself uses,
+   * decision 65); a machine is asked once afterwards (askUsage) and fills its card; a machine that cannot tell says it needs a first logon.
+   */
   function driveCard(p, u) {
-    const sub = p.id === 'mine' ? t('files.fx.drive_mine') : p.id === 'shared' ? t('files.fx.drive_shared') : t('files.fx.drive_machine');
-    const known = u?.totalBytes > 0 && u.freeBytes != null;
-    const used = known ? Math.min(100, Math.max(0, (u.totalBytes - u.freeBytes) / u.totalBytes * 100)) : 0;
-    const fill = el('span', { class: 'fx-bar-fill' });
-    fill.style.setProperty('--pct', used.toFixed(1) + '%');
-    const card = el('button', { type: 'button', class: 'fx-drive' + (used > 90 ? ' low' : '') },
+    const machine = !p.local;
+    const sub = p.id === 'mine' ? t('files.fx.drive_mine') : p.id === 'shared' ? t('files.fx.drive_shared') : p.sub ? t(p.sub, p.subArg ?? '') : t('files.fx.drive_machine');
+    const track = el('span', { class: 'fx-bar-track', role: 'img' }, el('span', { class: 'fx-bar-fill' }));
+    const free = el('span', { class: 'fx-drive-free' }), line = el('span', { class: 'fx-drive-line' });
+    const card = el('button', { type: 'button', class: 'fx-drive', 'data-place': p.id },
       el('span', { class: 'fx-drive-top' }, el('span', { class: 'fx-ico big' }, icon(placeIcon(p.id))), el('span', { class: 'fx-drive-t' }, el('span', { class: 'fx-drive-n', text: placeName(p.id) }), el('span', { class: 'fx-drive-s', text: sub }))),
-      known ? el('span', { class: 'fx-bar-track', role: 'img', 'aria-label': t('files.fx.free_of', bytes(u.freeBytes), bytes(u.totalBytes)) }, fill) : null,
-      known ? el('span', { class: 'fx-drive-free', text: t('files.fx.free_of', bytes(u.freeBytes), bytes(u.totalBytes)) }) : null,
-      u?.line ? el('span', { class: 'fx-drive-line', text: u.line }) : null);
+      track, free, line);
+    card.fill = (v, asked) => {
+      const known = v?.totalBytes > 0 && v.freeBytes != null;
+      const used = known ? Math.min(100, Math.max(0, (v.totalBytes - v.freeBytes) / v.totalBytes * 100)) : 0;
+      track.hidden = !known;
+      track.firstChild.style.setProperty('--pct', used.toFixed(1) + '%');
+      track.setAttribute('aria-label', known ? t('files.fx.free_of', bytes(v.freeBytes), bytes(v.totalBytes)) : '');
+      free.textContent = known ? t('files.fx.free_of', bytes(v.freeBytes), bytes(v.totalBytes)) : '';
+      const usedBytes = v?.usedBytes ?? (known ? v.totalBytes - v.freeBytes : null);
+      line.textContent = usedBytes != null ? t('files.fx.usage_used', bytes(usedBytes)) : v?.line ? v.line : machine && asked ? t('files.fx.usage_login') : '';
+      card.classList.toggle('low', used > 90);
+    };
+    card.fill(machine ? S.usage.get(p.id) : u, machine && S.usage.has(p.id));
     card.addEventListener('click', () => go(p.id, '/'));
     card.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); newTab({ place: p.id, path: '/' }); } });
+    if (machine) card.addEventListener('contextmenu', (ev) => { ev.preventDefault(); openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => go(p.id, '/') }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place: p.id, path: '/' }) }, machineItem(p.id)], ev.clientX, ev.clientY, card); });
     return card;
+  }
+  /** Without JulOS the drives end with the card that adds a machine by its address (decision 69, picture g1). */
+  function addCard() {
+    const card = el('button', { type: 'button', class: 'fx-drive' },
+      el('span', { class: 'fx-drive-top' }, el('span', { class: 'fx-ico big' }, icon('plus')), el('span', { class: 'fx-drive-t' }, el('span', { class: 'fx-drive-n', text: t('files.fx.machine_add') }), el('span', { class: 'fx-drive-s', text: t('files.fx.machine_add_sub') }))));
+    card.addEventListener('click', () => location.assign(ADD_MACHINE));
+    return card;
+  }
+  /** Asks every machine for its space ONCE after the start page shows (one door call each, the server keeps the answer a minute); the answer fills the card that is already there. */
+  function askUsage() {
+    for (const p of S.places.filter((x) => !x.local && !S.usage.has(x.id) && !S.asking.has(x.id))) {
+      S.asking.add(p.id);
+      api(`/api/files/usage?place=${encodeURIComponent(p.id)}`).then((v) => v ?? null, () => null).then((v) => {
+        S.usage.set(p.id, v);
+        for (const c of startBox.querySelectorAll('.fx-drive[data-place]')) if (c.dataset.place === p.id) c.fill(v, true);
+      });
+    }
   }
 
   // ---------- the recycle bin (decision 51): one list for My files and Shared ----------
@@ -1458,8 +1574,9 @@
   addEventListener('resize', () => { detailsKey = ''; paintChrome(); paintDetails(); });
   (async () => {
     try {
-      const [pl, pins] = await Promise.all([api('/api/files/places'), api('/api/files/pins')]);
-      S.places = pl.places; S.write = pl.write; S.previewMb = pl.previewMb; S.pins = pins;
+      // the mode is asked with the places, so the card "add a machine" is there from the first paint (SHELL-02); when it cannot be told, nothing is offered
+      const [pl, pins, mode] = await Promise.all([api('/api/files/places'), api('/api/files/pins'), api('/api/files/machines/mode').catch(() => ({ julos: true }))]);
+      S.places = pl.places; S.write = pl.write; S.previewMb = pl.previewMb; S.pins = pins; S.julos = mode.julos !== false;
     } catch (e) { fail(e); return; }
     // the tabs of this browser; an address with a place (the way back from the viewer or the editor) takes over the open one
     const known = (l) => l && typeof l.place === 'string' && typeof l.path === 'string' && (!l.place || specialOf(l) || S.places.some((p) => p.id === l.place));
@@ -1468,6 +1585,7 @@
     S.tab = Math.max(0, Math.min(S.tabs.length - 1, Number(savedTabs?.i) || 0));
     const p = new URLSearchParams(location.search);
     if (p.get('place')) S.tabs[S.tab] = mkTab({ place: p.get('place'), path: p.get('path') || '/' });
+    else if (p.get('view') === 'start') S.tabs[S.tab] = mkTab(START);      // the way back from "add a machine"
     else if (['trash', 'links'].includes(p.get('view'))) S.tabs[S.tab] = mkTab({ place: '#' + p.get('view'), path: '' });
     const tab = S.tabs[S.tab];
     await go(tab.place, tab.path || '/', { push: false });

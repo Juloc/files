@@ -50,3 +50,12 @@ from (values
   (200, 'host-2', 'Workshop machine → Backup machine', 'copy', '/data (+1) → /backup', 'cancelled', null, 12),
   (300, 'host-2', 'Backup machine', 'download', '/etc/hosts', 'ok', null, 1)
 ) as t(m, place, name, action, path, result, detail, items) cross join (select id from users order by created_at limit 1) as u;
+
+-- Two own machines of the first person (decision 69), neither ever opened: no user name (the first opening asks for it) and a user name without a saved password (it asks for the password). Nothing is dialled: both ask before any connection is made. Made-up addresses (192.0.2.x, SEC-06).
+insert into files_connections (id, user_id, name, host_id, address, port, login, auth_kind, created_at, changed_at)
+select t.id::uuid, u.id, t.name, null, t.address, 22, t.login, 'password', now(), now()
+from (values
+  ('00000000-0000-7000-8000-0000000000f1', 'NAS', '192.0.2.20', ''),
+  ('00000000-0000-7000-8000-0000000000f2', 'Werkstatt-PC', '192.0.2.10', 'pia')
+) as t(id, name, address, login)
+cross join (select id from users order by created_at limit 1) as u;

@@ -37,6 +37,8 @@ internal static class ExplorerDoors
             await Reply(ctx, s.Run(c.GetRequiredService<ReadRecent>(), default, ctx.RequestAborted), recent => new { drives = usage.Value, recent });
         }));
 
+        // the listing of a machine that asked for a logon or a key (decision 69): the typed user name, password and key id travel in the body of a POST, never in an address
+        app.MapPost(ExplorerPaths.List, ctx => Post<ListInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<ListFolder>(), i, ctx.RequestAborted), Folder)));
         app.MapPost(ExplorerPaths.MakeFolder, ctx => Post<MakeFolderInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<MakeFolder>(), i, ctx.RequestAborted), path => new { path })));
         app.MapPost(ExplorerPaths.Rename, ctx => Post<RenameInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<RenameEntry>(), i, ctx.RequestAborted), path => new { path })));
         app.MapPost(ExplorerPaths.Delete, ctx => Post<DeleteInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<DeleteEntries>(), i, ctx.RequestAborted), started => new { job = started.Job, trash = started.Trash })));
@@ -80,7 +82,7 @@ internal static class ExplorerDoors
 
     private static object Places(PlacesView v) => new
     {
-        places = v.Places.Select(p => new { id = p.Id, name = FilePlaces.NameKey(p.Id) is { } key ? (string?)null : p.Name, key = FilePlaces.NameKey(p.Id), root = p.Root, local = FilePlaces.IsLocal(p.Id) }),
+        places = v.Places.Select(p => new { id = p.Id, name = FilePlaces.NameKey(p.Id) is { } key ? (string?)null : p.Name, key = FilePlaces.NameKey(p.Id), root = p.Root, local = FilePlaces.IsLocal(p.Id), sub = FilePlaces.SubKey(p), subArg = p.Sub }),
         write = v.Config.Write, maxMb = v.Config.MaxMb, previewMb = v.Config.PreviewMb,
     };
 
