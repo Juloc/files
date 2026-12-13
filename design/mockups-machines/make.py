@@ -195,10 +195,29 @@ def dlg_changed():
 <p class="fx-dlg-text">Der Server meldet sich mit einem anderen Ausweis als bisher. Das passiert nach einer Neuinstallation. Wenn du nichts geändert hast, öffne ihn lieber nicht.</p>
 <div class="fx-dlg-actions"><button type="button" class="btn ghost">Nicht öffnen</button><button type="submit" class="btn danger">Trotzdem öffnen</button></div></form></dialog>'''
 
+def tree_alone():
+    return tree().replace(node("Server", "monitor", fold="right") + node("NAS", "database", fold="right") + node("Laptop", "monitor", fold="right"), node("NAS", "database", fold="right") + node("Rechner hinzufügen", "plus"))
+
+CARDS_ALONE = (drive("folder", "Meine Dateien", "App-Speicher", "3,2 GB belegt", 8, "11 GiB frei von 12 GiB")
+               + drive("user", "Geteilt", "App-Speicher, geteilt", "12,8 GB belegt", 8, "11 GiB frei von 12 GiB")
+               + drive("database", "NAS", "Rechner · nas.local", "5,7 TB belegt", 71, "2,3 TB frei von 8 TB")
+               + drive("plus", "Rechner hinzufügen", "Mit seiner Adresse", ""))
+
+def add_page():
+    body = head("Rechner hinzufügen", "Zum Beispiel ein NAS oder ein anderer PC") + '''<div class="stack"><form class="card pad stack" action="#">
+<div class="field"><label for="g-addr">Adresse des Rechners</label><input class="input" id="g-addr" name="address" type="text" value="nas.local" autocomplete="off"><p class="field-hint">Den Namen oder die Nummer im Netz, zum Beispiel nas.local oder 192.0.2.20.</p></div>
+<div class="field"><label for="g-name">Name in Files</label><input class="input" id="g-name" name="name" type="text" value="NAS"></div>
+<p class="muted">Beim ersten Öffnen fragt Files einmal nach Benutzername und Passwort.</p>
+<div class="form-actions"><a class="btn ghost" href="#">Abbrechen</a><button class="btn go" type="submit">Hinzufügen</button></div>
+</form></div>'''
+    return shell(body)
+
 out = {}
 out["f1-startseite-rechner"] = page("Startseite: Rechner aus JulOS", explorer_page(CARDS_V2, ""))
 out["f2-erstes-oeffnen-anmelden"] = page("Erstes Öffnen: anmelden", explorer_page(CARDS_V2, dlg_login()))
 out["f3-ausweis-geaendert"] = page("Selten: Ausweis geändert", explorer_page(CARDS_V2, dlg_changed()))
+out["g1-ohne-julos-startseite"] = page("Ohne JulOS: Startseite", explorer_page(CARDS_ALONE, "").replace(tree(), tree_alone()))
+out["g2-ohne-julos-hinzufuegen"] = page("Ohne JulOS: Rechner hinzufügen", add_page())
 out["e-fruehere-personen"] = page("Verwaltung: Frühere Personen", shell(former(), settings=True))
 for k, v in out.items():
     (here / f"{k}.html").write_text(v, encoding="utf-8")
