@@ -4,13 +4,12 @@
 
 - **0.1.1 is released** (2026-12-13, base 2.0.0-dev.74): the Windows 11 explorer with tabs, panes (navigation, details, preview) and view modes (Details, List, Tiles), recycle bin with undo, share links, thumbnails, search, viewer with office previews, text editor, phone layout. Everything before is in [history/STATE-until-0.1.1.md](history/STATE-until-0.1.1.md).
 - Tests green against a throwaway PostgreSQL at the 0.1.1 release.
+- **On base 2.0.0** (2026-12-13, with xunit.v3 4.0.4): `base/tools/check.sh` green with the walkthrough; pictures looked at (start wide light, phone dark, history phone and wide dark). Nothing visible changed for Files, so no 0.1.2 (the base fixes are chart, flush-card titles, leading dots, `?nodesk=1`).
 
 ## Waiting
 
-- **base 2.0.0** (not tagged yet, last tag dev.74; Files 0.1.1 already runs on dev.74): then sync with `scripts/sync-base.sh`, run `base/tools/check.sh`, look at all sizes. A 0.1.2 only when the sync changes something visible; report "release-ready" to the coordinator, who releases with the owner's yes.
 - **Phone ⋮ stopgap stays** (decision 63): base's ⋮ part works only for server-drawn pages; the base chief builds one for browser-built pages after v2.0.0, then Files switches and drops its own.
 - **Open small faults:** pictures over 40 megapixels show their badge only after about two seconds; panes and view modes are kept per browser, not per account (base has no store for personal prefs yet).
-- **Dependabot:** xunit.v3 4.0.3 to 4.0.4 waits on its branch; take it with the next base sync and test run.
 
 ## Next step
 
