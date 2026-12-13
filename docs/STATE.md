@@ -7,7 +7,7 @@
 - **SFTP engine built on branch `files-sftp`, not merged** (13 Dec): `SftpHostFiles` with SSH.NET 2026.0.1, the seam `IFileConnections` (its vault side `VaultFileConnections` is registered in the app on the branch `files-machines-wire`), host key check, pool, tested against a throwaway OpenSSH container; no page uses it yet, review-light still to run.
 - **On base 2.0.0** (2026-12-13, with xunit.v3 4.0.4): `base/tools/check.sh` green with the walkthrough; pictures looked at (start wide light, phone dark, history phone and wide dark). Nothing visible changed for Files, so no 0.1.2 (the base fixes are chart, flush-card titles, leading dots, `?nodesk=1`).
 
-- **Former people's folders, server side only** (13 Dec, merged from `files-own-places`, decision 66): `ListFormerPeople`, `KeepFormerPerson`, `DeleteFormerPerson` and the three doors under `/api/files/people/former`, with the used-bytes of the own places (decision 65); tested (`FormerPeopleTests`, `UsedBytesTests`), no screen yet.
+- **Former people's folders: no code in Files** (13 Dec, decision 66): the own list, `KeepFormerPerson`, `DeleteFormerPerson` and their doors were removed (no stopgaps); it waits for base's hook in the delete dialog. The used-bytes of the own places (decision 65) stay.
 - **JulOS link and connections built, server side only** (13 Dec, branch `files-julos-link`, decision 64, plan steps 1 and 2): rights `hosts` and `vault`, the client, the `files_connections` table and the five services with `ReadConnectionSecret` for the engine; tested with JulOS in memory, not against a real JulOS. No screen yet (waits for the owner's look).
 
 ## Waiting
