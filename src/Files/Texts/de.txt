@@ -514,3 +514,7 @@ files.audit.action.purge = Aus dem Papierkorb entfernt
 share.title = Geteilte Datei
 share.until = gilt bis
 share.download = Herunterladen
+files.former_people = Frühere Personen
+err.files.person_alive = Mit diesem Namen lebt noch eine Person; ihr Ordner wird hier nicht angefasst.
+files.audit.action.former_keep = Ordner einer früheren Person behalten
+files.audit.action.former_delete = Ordner einer früheren Person gelöscht

@@ -7,6 +7,7 @@ using Base.Web;
 using Base.Web.Settings;
 using Files.Explorer;
 using Files.Links;
+using Files.People;
 using Files.Trash;
 using Files.Thumbs;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -77,6 +78,7 @@ public static class FilesHost
         app.MapExplorerDoors();        // the JSON doors of the explorer's script, over the same services
         app.MapThumbDoor();            // GET /api/files/thumb (decision 31)
         app.MapTrashDoors();           // the JSON doors of the recycle bin (decision 47)
+        app.MapPeopleDoors();          // the folders of former people (decision 66)
         app.MapLinkDoors();            // the JSON doors of the share links (decision 32)
         app.MapShareDoors();           // GET /s/{token}/file, the bytes of a share link for a stranger; the page /s/{token} is a Page
         return app;
@@ -91,6 +93,7 @@ public static class FilesHost
         services.AddSingleton(new LocalRoots(cfg["BASE_DATA"] ?? "data"));
         services.AddSingleton<FilesSettings>();
         services.AddSingleton<FileAudit>();
+        services.AddSingleton<FormerPeople>();       // the folders of persons who no longer exist (decision 66)
         services.AddSingleton<FolderSize>();         // the used bytes of the own places for the start page (decision 65)
         services.AddSingleton<FileJobs>();
         services.AddSingleton<RootTickets>();

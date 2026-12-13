@@ -34,22 +34,26 @@ public sealed class FolderSize(TimeProvider clock)
     }
 
     /// <summary>The walk itself (public for the tests).</summary>
-    public static long? Measure(string folder, CancellationToken ct = default)
+    public static long? Measure(string folder, CancellationToken ct = default) => MeasureWithFiles(folder, ct).Bytes;
+
+    /// <summary>The same walk, also counting the files (for the folders of former people).</summary>
+    public static (long? Bytes, int Files) MeasureWithFiles(string folder, CancellationToken ct = default)
     {
-        if (!Directory.Exists(folder)) return 0;
-        if (new DirectoryInfo(folder).Attributes.HasFlag(FileAttributes.ReparsePoint)) return null;
+        if (!Directory.Exists(folder)) return (0, 0);
+        if (new DirectoryInfo(folder).Attributes.HasFlag(FileAttributes.ReparsePoint)) return (null, 0);
         long sum = 0;
         var n = 0;
+        var files = 0;
         try
         {
             foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos("*", Walk))
             {
-                if (++n > MaxEntries) return null;
+                if (++n > MaxEntries) return (null, files);
                 if ((n & 1023) == 0) ct.ThrowIfCancellationRequested();
-                if (entry is FileInfo f) sum += f.Length;
+                if (entry is FileInfo f) { sum += f.Length; files++; }
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
-        return sum;
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (null, files); }
+        return (sum, files);
     }
 }

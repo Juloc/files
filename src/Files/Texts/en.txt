@@ -514,3 +514,7 @@ files.audit.action.purge = Removed from the recycle bin
 share.title = Shared file
 share.until = works until
 share.download = Download
+files.former_people = Former people
+err.files.person_alive = A person with this id still exists; their folder is not touched here.
+files.audit.action.former_keep = Folder of a former person kept
+files.audit.action.former_delete = Folder of a former person deleted
