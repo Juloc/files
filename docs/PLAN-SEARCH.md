@@ -9,6 +9,13 @@ Status: direction from the owner (2026-12-13), not built. The base chief plans a
 - **How machines get into it:** a worker reads the folders of a machine only over a remembered logon (JulOS vault or Files' sealed store); a machine that needs a typed password is not indexed. It walks slowly, at low priority, with the same path rules as the explorer (decision 6), and keeps names, not copies of the files.
 - **Today:** `GET /api/files/search` searches the open folder and below it, live (decision 46). It stays as the fallback.
 
-## Open until the base's part is known
+## The base's shape (base chief, 2026-12-13; base `docs/PLAN-SEARCH.md`, sections 2.1, 2.5, B2, B4, 5)
 
-- Where the index lives (the base's store or Files' database), how it is kept fresh (walk on a timer or change events), and the size limit for the text of documents.
+- Files feeds a base table `search_entries` in its own database: `ISearchIndex.UpsertAsync(scope, kind, id, title, fields, text?)`, `RemoveAsync`, and walks as runs (`BeginRun(scope)`/`EndRun`; entries not seen in a finished run are swept, a broken run removes nothing).
+- An entry carries an access scope (`person:<id>`, `place:<id>`, `share:<id>`), not a person; at search time Files answers `ISearchAccess.ScopesAsync(caller)` with the places that person may open now, so a machine taken away is hidden at once.
+- The AI searches through the base's generated `search`/`query` tools (AI-01); the walk worker is base's B4 (budgeted, nightly and "walk again").
+- Files' steps: F1 the names of My files and Shared; F2 machines with a remembered logon; F3 contents.
+
+## Open (the owner's choices, asked by the base chief)
+
+- Which machines are walked, the caps for contents, how often.
