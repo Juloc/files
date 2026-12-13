@@ -32,8 +32,12 @@ internal sealed class FakeFileConnections : IFileConnections
     /// <summary>What the engine asked to be kept after a logon: the login, the password to remember (null: none) and whether the row was made by it.</summary>
     public List<(Guid User, Guid Id, string Login, string? Remembered, bool Made)> Logons { get; } = [];
 
+    /// <summary>When set, <see cref="SaveLogonAsync"/> throws it (a request that is cancelled while the store works).</summary>
+    public Exception? SaveLogonThrows { get; set; }
+
     public Task<Guid> SaveLogonAsync(Guid user, ConnectionMeta meta, string login, string? rememberPassword, string? hostKeyAlgorithm, string? hostKeyFingerprint, CancellationToken ct)
     {
+        if (SaveLogonThrows is { } boom) throw boom;
         lock (_lock)
         {
             if (!_rows.TryGetValue((user, meta.Id), out var r)) throw new InvalidOperationException("not this person's");

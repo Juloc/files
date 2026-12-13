@@ -33,7 +33,8 @@ public static class SftpHostKeys
 /// <summary>
 /// THE ENGINE of the machine places (decisions 7, 64 and 67): <see cref="IHostFiles"/> over SFTP with SSH.NET. The connections of a person come from <see cref="IFileConnections"/> (the JulOS vault; Files keeps no secret). <see cref="OpenAsync"/> checks that the
 /// connection is the CALLER's (a connection of another person is <c>connection_not_found</c>), checks the host key before any password leaves (trust on first use, decision 70), logs on with the secret of the vault or with the password typed for this one attempt (never kept: not in a field,
-/// a log, an exception or the history), and keeps the connection in a pool (<see cref="SessionPool"/>: at most four per person, 60 seconds idle). Used space only where the server offers statvfs@openssh.com.
+/// a log, an exception or the history), and keeps the connection in a pool (<see cref="SessionPool"/>: ONE connection per person, place and logon that overlapping requests take in turn, at most four per person and machine, 60 seconds idle).
+/// Used space only where the server offers statvfs@openssh.com.
 /// </summary>
 public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHostFiles> log, TimeProvider? time = null) : IHostFiles, IDisposable
 {
@@ -43,6 +44,9 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
     private static readonly TimeSpan OperationTimeout = TimeSpan.FromSeconds(120);
 
     private readonly SessionPool _pool = new(time);
+
+    /// <summary>The places (per person) whose REMEMBERED password was refused by the machine; kept in memory only, until a password typed by the person works. The stored secret itself is never deleted.</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(Guid User, string Place), bool> _failedSecrets = new();
 
     public async Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct) =>
         (await connections.ListAsync(userId, ct)).Select(PlaceOf).ToList();
@@ -56,13 +60,21 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
         // the user name typed for this opening wins over the one known (a session is pooled under the one it logged on with)
         var login = !string.IsNullOrEmpty(logon?.Login) ? logon.Login : meta.Login;
         var key = PoolKey(meta, login);
-        if (_pool.Take(userId, key) is SftpLink pooled) return new(place, new SftpFileSession(pooled, _pool));
+        var typed = !string.IsNullOrEmpty(logon?.Password);
+        // overlapping requests of one person and place take the one connection in turn: no second logon while it lives (decision 68 g)
+        var ticket = await _pool.AcquireAsync(userId, meta.PlaceId, key, ct);
+        // a password typed for this attempt is always checked by a fresh logon (it must be right, and "remember" must be honoured); the fresh connection then replaces the idle one
+        if (ticket.Session is SftpLink pooled && !typed) return new(place, new SftpFileSession(pooled, _pool));
 
-        _pool.Reserve(userId);
         SftpLink link;
-        try { link = await ConnectAsync(userId, meta, logon, acceptHostKey, ct); }
-        catch { _pool.Cancel(userId); throw; }
-        _pool.Add(userId, key, link);
+        try
+        {
+            // a remembered password that has just failed is not sent again until the person types one that works (decision 68 h)
+            if (logon is null && _failedSecrets.ContainsKey((userId, meta.PlaceId))) throw new PlaceProblem("password_required", "A password is needed.");
+            link = await ConnectAsync(userId, meta, logon, acceptHostKey, ct);
+        }
+        catch { _pool.Cancel(ticket); throw; }
+        _pool.Add(ticket, link);
         return new(place, new SftpFileSession(link, _pool));
     }
 
@@ -102,6 +114,8 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
         var secret = meta.HasRow ? await connections.SecretAsync(userId, meta.RowId ?? meta.Id, ct) : null;
         var methods = new List<AuthenticationMethod>();
         byte[]? passwordBytes = null;
+        PrivateKeyFile? keyFile = null;
+        var handedOver = false;
         var typed = false;
         try
         {
@@ -111,7 +125,8 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
                 try
                 {
                     using var keyStream = new MemoryStream(Encoding.UTF8.GetBytes(secret.PrivateKey));
-                    methods.Add(new PrivateKeyAuthenticationMethod(login, new PrivateKeyFile(keyStream, string.IsNullOrEmpty(secret.Passphrase) ? null : secret.Passphrase)));
+                    keyFile = new PrivateKeyFile(keyStream, string.IsNullOrEmpty(secret.Passphrase) ? null : secret.Passphrase);
+                    methods.Add(new PrivateKeyAuthenticationMethod(login, keyFile));
                 }
                 catch (Exception e) when (e is SshException or ArgumentException or NotSupportedException or IOException or FormatException or InvalidOperationException)
                 {
@@ -151,18 +166,33 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
             {
                 client.Dispose();
                 if (e is OperationCanceledException && ct.IsCancellationRequested) throw;
+                // the machine refused the password that was REMEMBERED: it is not sent again until the person types one (the stored one is never deleted)
+                if (e is SshAuthenticationException && decision?.Problem is null && meta.AuthKind == ConnectionAuth.Password && !typed) _failedSecrets[(userId, meta.PlaceId)] = true;
                 // a key that was just saved or confirmed is kept even when the logon then fails: the person is not asked about it twice (a JulOS host without a row waits for its first logon)
                 if (meta.HasRow) await SaveKeyAsync(userId, meta, decision, ct);
                 throw Problem(meta, decision, e, rememberedPassword: meta.AuthKind == ConnectionAuth.Password && !typed);
             }
-            if (meta.HasRow) await SaveKeyAsync(userId, meta, decision, ct);
-            await SaveLogonAsync(userId, meta, login, logon, typed, decision, ct);
-            var home = RemotePath.Normalize(client.WorkingDirectory, null) is { Length: > 0 } h ? h : "/";
-            return new SftpLink(client, home);
+            // from here on the connection is made and logged on: whatever goes wrong now (the store failing, the request being cancelled) closes it before the exception leaves, or nobody would
+            try
+            {
+                if (meta.HasRow) await SaveKeyAsync(userId, meta, decision, ct);
+                await SaveLogonAsync(userId, meta, login, logon, typed, decision, ct);
+                var home = RemotePath.Normalize(client.WorkingDirectory, null) is { Length: > 0 } h ? h : "/";
+                if (typed) _failedSecrets.TryRemove((userId, meta.PlaceId), out _);
+                var link = new SftpLink(client, home, keyFile);
+                handedOver = true;
+                return link;
+            }
+            catch
+            {
+                client.Dispose();
+                throw;
+            }
         }
         finally
         {
             if (passwordBytes is not null) CryptographicOperations.ZeroMemory(passwordBytes);
+            if (!handedOver) keyFile?.Dispose();
         }
     }
 

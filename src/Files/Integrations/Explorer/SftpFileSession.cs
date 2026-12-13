@@ -6,9 +6,11 @@ using Renci.SshNet.Sftp;
 namespace Files.Explorer;
 
 /// <summary>
-/// A connected SFTP client that the pool keeps (<see cref="IPooledSession"/>). Holds no password and no key: they were used for the logon and dropped. <see cref="Broken"/>: a call failed because the connection died, so it is closed instead of going back.
+/// A connected SFTP client that the pool keeps (<see cref="IPooledSession"/>). It is NOT free of secrets: the password (as the answer of the keyboard-interactive method and as the bytes of the password method) and the private key (<paramref name="key"/>) live
+/// in the objects of the SSH.NET client for as long as the connection lives, because the library needs them to log on again on its own; that is at most 60 seconds after the last use, but a connection that is used again and again lives longer. The bytes that Files
+/// made itself are zeroed after the logon (one copy only); the key file is disposed with the link. <see cref="Broken"/>: a call failed because the connection died, so it is closed instead of going back.
 /// </summary>
-internal sealed class SftpLink(SftpClient client, string home) : IPooledSession
+internal sealed class SftpLink(SftpClient client, string home, IDisposable? key = null) : IPooledSession
 {
     public SftpClient Client { get; } = client;
 
@@ -23,6 +25,7 @@ internal sealed class SftpLink(SftpClient client, string home) : IPooledSession
     {
         try { if (Client.IsConnected) Client.Disconnect(); } catch { /* closing a dead connection */ }
         try { Client.Dispose(); } catch { /* same */ }
+        try { key?.Dispose(); } catch { /* same */ }
         return ValueTask.CompletedTask;
     }
 }
@@ -105,11 +108,13 @@ public sealed class SftpFileSession : IFileSession
         {
             var entries = new List<RemoteEntry>();
             int hidden = 0;
+            var budget = new ListReadBudget(limit);
             bool truncated = false;
             try
             {
                 await foreach (var f in c.ListDirectoryAsync(dir, ct))
                 {
+                    if (!budget.Take()) { truncated = true; break; }
                     if (f.Name is "." or "..") continue;
                     if (!RemotePath.SafeSegment(f.Name)) { hidden++; continue; }
                     if (entries.Count >= limit) { truncated = true; break; }
@@ -167,10 +172,14 @@ public sealed class SftpFileSession : IFileSession
     {
         if (path == "/") return null;
         var name = RemotePath.NameOf(path);
+        var budget = new ListReadBudget(FileLimits.Default.MaxItems);      // the same bound as a listing: an entry beyond it is "not there"
         try
         {
             await foreach (var f in c.ListDirectoryAsync(RemotePath.Parent(path), ct))
+            {
+                if (!budget.Take()) return null;
                 if (f.Name == name) return f;
+            }
         }
         catch (SftpPathNotFoundException) { }
         catch (SftpException) { /* the parent is no folder */ }
@@ -218,7 +227,7 @@ public sealed class SftpFileSession : IFileSession
                 {
                     // the client's rename would follow the link and move its target: the entry of the list moves itself
                     var link = await FindListedAsync(c, from, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
-                    if (overwrite && await LstatAsync(c, to, ct) is { Kind: not RemoteKind.Directory }) await DeleteFileCoreAsync(c, to, false, ct);
+                    if (overwrite && await LstatAsync(c, to, ct) is { Kind: not RemoteKind.Directory } there) await DeleteFileCoreAsync(c, to, there.Kind == RemoteKind.Link, ct);      // a link goes as a link, never its target
                     link.MoveTo(to);
                 }
                 else if (overwrite) await Task.Run(() => c.RenameFile(from, to, true), ct);
@@ -328,6 +337,22 @@ public sealed class SftpFileSession : IFileSession
         if (!_disposed || Volatile.Read(ref _streams) > 0 || Interlocked.Exchange(ref _released, 1) != 0) return;
         if (_link.Broken) _pool.Discard(_link); else _pool.Return(_link);
     }
+}
+
+/// <summary>
+/// What one listing may read from the server, shown or not: the limit plus <see cref="Slack"/> for entries that are never shown (hidden names, "." and ".."). A hostile server that answers without end is cut off, and the number of hidden entries cannot overflow.
+/// </summary>
+public sealed class ListReadBudget(int limit)
+{
+    public const int Slack = 10_000;
+
+    /// <summary>The most entries that are read.</summary>
+    public int Cap { get; } = (int)Math.Min((long)Math.Max(limit, 0) + Slack, int.MaxValue);
+
+    private int _read;
+
+    /// <summary>Counts one entry read (whatever it is); false when it is beyond the cap and the listing stops.</summary>
+    public bool Take() => _read < Cap && ++_read > 0;
 }
 
 /// <summary>A stream of a session: closing it tells the session (so the connection can go back to the pool), and a failure of the connection is a <see cref="RemoteFileException"/>.</summary>

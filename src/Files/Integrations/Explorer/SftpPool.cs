@@ -7,9 +7,11 @@ public interface IPooledSession : IAsyncDisposable
 }
 
 /// <summary>
-/// The pool of sessions per person (decision 7): at most <see cref="MaxPerPerson"/> sessions of one person are open at the same time (idle and in use together), a session that nobody used for <see cref="IdleLimit"/> is closed, and a session that is
-/// given back (the lease is disposed) goes idle again for the next caller of the same connection. A session is only ever given to the person it was made for: the person's id is part of every look-up, so a connection id of another person finds nothing.
-/// Closing happens off the caller's thread. The pool knows nothing of SSH; <see cref="IPooledSession"/> is all it needs, so the rules are tested without a network.
+/// The pool of connections per person (decision 7, changed by 68 g). ONE connection serves one person, one place and one logon (the key): requests that overlap QUEUE for it (<see cref="AcquireAsync"/>), one at a time, because SSH.NET states no
+/// thread safety for <c>SftpClient</c>; so there is never a second logon while a connection of that key lives, and an overlapping request never needs the typed password again. A request that waits longer than <see cref="WaitLimit"/> answers
+/// <c>too_many_sessions</c> (two copies in opposite directions between two places would otherwise wait for each other for ever). At most <see cref="MaxPerPerson"/> connections of one person to ONE machine (place) are open at the same time
+/// (other logons of the same place count); the oldest idle one makes room. A connection that nobody holds or waits for goes idle when the last lease is given back and is closed after <see cref="IdleLimit"/>. A connection is only ever given to the
+/// person it was made for: the person's id is part of every look-up. Closing happens off the caller's thread. The pool knows nothing of SSH; <see cref="IPooledSession"/> is all it needs, so the rules are tested without a network.
 /// </summary>
 public sealed class SessionPool : IDisposable
 {
@@ -17,114 +19,171 @@ public sealed class SessionPool : IDisposable
 
     public static readonly TimeSpan IdleLimit = TimeSpan.FromSeconds(60);
 
-    private sealed class Slot(Guid user, string key, IPooledSession session)
+    /// <summary>How long a request waits for the connection that another request holds.</summary>
+    public static readonly TimeSpan DefaultWaitLimit = TimeSpan.FromSeconds(30);
+
+    private sealed class Slot(Guid user, string machine, string key)
     {
         public Guid User { get; } = user;
+        public string Machine { get; } = machine;
         public string Key { get; } = key;
-        public IPooledSession Session { get; } = session;
-        public bool InUse { get; set; } = true;
+
+        /// <summary>One request at a time holds the connection of this slot (and makes it, when there is none).</summary>
+        public SemaphoreSlim Gate { get; } = new(1, 1);
+
+        public IPooledSession? Session { get; set; }
+
+        /// <summary>The holder and everybody who waits for it: the slot is idle (and may expire) only at 0.</summary>
+        public int Users { get; set; }
+
+        public bool Removed { get; set; }
         public DateTimeOffset IdleSince { get; set; }
+    }
+
+    /// <summary>The right to use one slot: <see cref="Session"/> is its live connection (to use, or to replace when a fresh logon is wanted) or null (the holder makes it: <see cref="Add"/>, or <see cref="Cancel"/> when it fails).</summary>
+    public sealed class Ticket
+    {
+        internal Ticket(object slot, IPooledSession? session) { Slot = slot; Session = session; }
+        internal object Slot { get; }
+        public IPooledSession? Session { get; }
     }
 
     private readonly object _lock = new();
     private readonly List<Slot> _slots = [];
-    private readonly Dictionary<Guid, int> _pending = [];
     private readonly TimeProvider _time;
+    private readonly TimeSpan _waitLimit;
     private readonly ITimer _timer;
     private bool _disposed;
 
-    public SessionPool(TimeProvider? time = null)
+    public SessionPool(TimeProvider? time = null, TimeSpan? waitLimit = null)
     {
         _time = time ?? TimeProvider.System;
+        _waitLimit = waitLimit ?? DefaultWaitLimit;
         _timer = _time.CreateTimer(_ => Sweep(), null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
     }
 
-    /// <summary>Sessions of this person that are open now: idle, in use and being made.</summary>
+    /// <summary>Connections of this person that are open now: idle, in use and being made.</summary>
     public int Count(Guid user)
     {
-        lock (_lock) return _slots.Count(s => s.User == user) + _pending.GetValueOrDefault(user);
+        lock (_lock) return _slots.Count(s => s.User == user);
     }
 
-    /// <summary>An idle session of this person for this connection key, now in use; null when there is none (or it died or ran out).</summary>
-    public IPooledSession? Take(Guid user, string key)
+    /// <summary>Connections of this person to one machine (place).</summary>
+    public int Count(Guid user, string machine)
     {
-        List<IPooledSession> close = [];
-        IPooledSession? found = null;
-        lock (_lock)
-        {
-            Expire(close);
-            var slot = _slots.FirstOrDefault(s => !s.InUse && s.User == user && s.Key == key);
-            if (slot is not null) { slot.InUse = true; found = slot.Session; }
-        }
-        CloseInBackground(close);
-        return found;
+        lock (_lock) return _slots.Count(s => s.User == user && s.Machine == machine);
     }
 
     /// <summary>
-    /// Room for ONE new session of this person, taken before it is made (<see cref="Add"/> when it works, <see cref="Cancel"/> when it fails). At the limit the oldest idle session of the person makes room; when all are in use: <c>too_many_sessions</c>.
+    /// The turn at the connection of this person for this key. Waits while another request holds it. The ticket says whether a live connection is there (use it) or none (make it). A new key of a machine at its limit makes the oldest idle connection of that
+    /// machine close; when all are in use: <c>too_many_sessions</c>, as after <see cref="WaitLimit"/> of waiting.
     /// </summary>
-    public void Reserve(Guid user)
+    public async Task<Ticket> AcquireAsync(Guid user, string machine, string key, CancellationToken ct)
     {
-        List<IPooledSession> close = [];
-        try
+        while (true)
         {
+            List<IPooledSession> close = [];
+            Slot slot;
+            try
+            {
+                lock (_lock)
+                {
+                    if (_disposed) throw new PlaceProblem("unreachable", "The place is not available.");
+                    Expire(close);
+                    var found = _slots.FirstOrDefault(s => s.User == user && s.Key == key);
+                    if (found is null)
+                    {
+                        if (_slots.Count(s => s.User == user && s.Machine == machine) >= MaxPerPerson)
+                        {
+                            var oldest = _slots.Where(s => s.User == user && s.Machine == machine && s.Users == 0).OrderBy(s => s.IdleSince).FirstOrDefault();
+                            if (oldest is null) throw new PlaceProblem("too_many_sessions", "Too many places are open at the same time.");
+                            Remove(oldest, close);
+                        }
+                        found = new Slot(user, machine, key);
+                        _slots.Add(found);
+                    }
+                    found.Users++;
+                    slot = found;
+                }
+            }
+            finally { CloseInBackground(close); }
+
+            bool got;
+            try { got = await slot.Gate.WaitAsync(_waitLimit, ct); }
+            catch { Leave(slot, holder: false); throw; }
+            if (!got)
+            {
+                Leave(slot, holder: false);
+                throw new PlaceProblem("too_many_sessions", "The connection to the place is busy.");
+            }
+
             lock (_lock)
             {
-                if (_disposed) throw new PlaceProblem("unreachable", "The place is not available.");
-                Expire(close);
-                if (_slots.Count(s => s.User == user) + _pending.GetValueOrDefault(user) >= MaxPerPerson)
+                if (!slot.Removed)
                 {
-                    var oldest = _slots.Where(s => s.User == user && !s.InUse).OrderBy(s => s.IdleSince).FirstOrDefault();
-                    if (oldest is null) throw new PlaceProblem("too_many_sessions", "Too many places are open at the same time.");
-                    _slots.Remove(oldest);
-                    close.Add(oldest.Session);
+                    List<IPooledSession> dead = [];
+                    if (slot.Session is { IsAlive: false } d) { slot.Session = null; dead.Add(d); }
+                    var ticket = new Ticket(slot, slot.Session);
+                    CloseInBackground(dead);
+                    return ticket;
                 }
-                _pending[user] = _pending.GetValueOrDefault(user) + 1;
+                // the connection broke while this request waited: its slot is gone, start again with a new one
+                slot.Users--;
             }
+            slot.Gate.Release();
         }
-        finally { CloseInBackground(close); }
     }
 
-    /// <summary>Gives the reservation up (the session could not be made).</summary>
-    public void Cancel(Guid user)
+    /// <summary>The connection is made (or made fresh): it is held by the caller until <see cref="Return"/> or <see cref="Discard"/>. A connection that was there is closed.</summary>
+    public void Add(Ticket ticket, IPooledSession session)
     {
-        lock (_lock) Unreserve(user);
-    }
-
-    /// <summary>The reserved session is made: it is in use (the caller holds it) until <see cref="Return"/> or <see cref="Discard"/>.</summary>
-    public void Add(Guid user, string key, IPooledSession session)
-    {
+        var slot = (Slot)ticket.Slot;
+        IPooledSession? old = null;
         var closeNow = false;
         lock (_lock)
         {
-            Unreserve(user);
-            if (_disposed) closeNow = true; else _slots.Add(new Slot(user, key, session));
+            if (_disposed || slot.Removed) closeNow = true;
+            else { old = slot.Session; slot.Session = session; }
         }
         if (closeNow) CloseInBackground([session]);
+        else if (old is not null && !ReferenceEquals(old, session)) CloseInBackground([old]);
     }
 
-    /// <summary>The caller is done with the session: it goes idle (or is closed when it died).</summary>
+    /// <summary>The caller made no connection (it failed): the turn goes to the next request; a connection that was there stays.</summary>
+    public void Cancel(Ticket ticket) => Leave((Slot)ticket.Slot, holder: true);
+
+    /// <summary>The caller is done with the connection: it goes idle when nobody waits for it, or to the next request (closed when it died).</summary>
     public void Return(IPooledSession session)
     {
-        var closeNow = false;
+        Slot? slot;
+        var close = new List<IPooledSession>();
         lock (_lock)
         {
-            var slot = _slots.FirstOrDefault(s => ReferenceEquals(s.Session, session));
+            slot = _slots.FirstOrDefault(s => ReferenceEquals(s.Session, session));
             if (slot is null) return;
-            if (!session.IsAlive || _disposed) { _slots.Remove(slot); closeNow = true; }
-            else { slot.InUse = false; slot.IdleSince = _time.GetUtcNow(); }
+            if (!session.IsAlive || _disposed) { slot.Users--; Remove(slot, close); }
+            else { slot.Users--; slot.IdleSince = _time.GetUtcNow(); }
         }
-        if (closeNow) CloseInBackground([session]);
+        CloseInBackground(close);
+        slot.Gate.Release();
     }
 
-    /// <summary>The session is broken: it leaves the pool and is closed.</summary>
+    /// <summary>The connection is broken: it leaves the pool and is closed; requests that wait for it start again.</summary>
     public void Discard(IPooledSession session)
     {
-        lock (_lock) _slots.RemoveAll(s => ReferenceEquals(s.Session, session));
-        CloseInBackground([session]);
+        Slot? slot;
+        var close = new List<IPooledSession>();
+        lock (_lock)
+        {
+            slot = _slots.FirstOrDefault(s => ReferenceEquals(s.Session, session));
+            if (slot is null) { close.Add(session); }
+            else { slot.Users--; Remove(slot, close); }
+        }
+        CloseInBackground(close);
+        slot?.Gate.Release();
     }
 
-    /// <summary>Closes the idle sessions that were not used for <see cref="IdleLimit"/> (and dead ones). Runs by itself every 15 seconds and before every look-up.</summary>
+    /// <summary>Closes the idle connections that were not used for <see cref="IdleLimit"/> (and dead ones). Runs by itself every 15 seconds and before every look-up.</summary>
     public void Sweep()
     {
         List<IPooledSession> close = [];
@@ -132,20 +191,32 @@ public sealed class SessionPool : IDisposable
         CloseInBackground(close);
     }
 
-    private void Unreserve(Guid user)
+    /// <summary>A request leaves its slot without a connection to give back (it failed or gave up waiting).</summary>
+    private void Leave(Slot slot, bool holder)
     {
-        var n = _pending.GetValueOrDefault(user) - 1;
-        if (n > 0) _pending[user] = n; else _pending.Remove(user);
+        lock (_lock)
+        {
+            slot.Users--;
+            if (slot.Users == 0 && !slot.Removed)
+            {
+                if (slot.Session is null) { slot.Removed = true; _slots.Remove(slot); }
+                else slot.IdleSince = _time.GetUtcNow();
+            }
+        }
+        if (holder) slot.Gate.Release();
+    }
+
+    private void Remove(Slot slot, List<IPooledSession> close)
+    {
+        slot.Removed = true;
+        _slots.Remove(slot);
+        if (slot.Session is not null) close.Add(slot.Session);
     }
 
     private void Expire(List<IPooledSession> close)
     {
         var now = _time.GetUtcNow();
-        foreach (var s in _slots.Where(s => !s.InUse && (now - s.IdleSince >= IdleLimit || !s.Session.IsAlive)).ToList())
-        {
-            _slots.Remove(s);
-            close.Add(s.Session);
-        }
+        foreach (var s in _slots.Where(s => s.Users == 0 && (s.Session is null || now - s.IdleSince >= IdleLimit || !s.Session.IsAlive)).ToList()) Remove(s, close);
     }
 
     private static void CloseInBackground(IEnumerable<IPooledSession> sessions)
@@ -163,12 +234,11 @@ public sealed class SessionPool : IDisposable
 
     public void Dispose()
     {
-        List<IPooledSession> close;
+        List<IPooledSession> close = [];
         lock (_lock)
         {
             _disposed = true;
-            close = _slots.Where(s => !s.InUse).Select(s => s.Session).ToList();
-            _slots.RemoveAll(s => !s.InUse);
+            foreach (var s in _slots.Where(s => s.Users == 0).ToList()) Remove(s, close);
         }
         _timer.Dispose();
         CloseInBackground(close);

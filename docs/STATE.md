@@ -10,6 +10,8 @@
 - **Former people's folders, server side only** (13 Dec, merged from `files-own-places`, decision 66): `ListFormerPeople`, `KeepFormerPerson`, `DeleteFormerPerson` and the three doors under `/api/files/people/former`, with the used-bytes of the own places (decision 65); tested (`FormerPeopleTests`, `UsedBytesTests`), no screen yet.
 - **JulOS link and connections built, server side only** (13 Dec, branch `files-julos-link`, decision 64, plan steps 1 and 2): rights `hosts` and `vault`, the client, the `files_connections` table and the five services with `ReadConnectionSecret` for the engine; tested with JulOS in memory, not against a real JulOS. No screen yet (waits for the owner's look).
 
+- **SFTP engine fixes of the first review** (13 Dec, branch `files-sftp-fixes`, decision 68 b, g, h, i): one connection per person, place and logon serves overlapping requests in turn, no leak after a cancelled logon, a link at the destination goes as a link, honest comment on secrets in memory, a failed remembered password is not retried, a typed password always logs on afresh, bounded listings; tested against the throwaway OpenSSH container (`check.sh --quick`), not on a real machine.
+
 ## Waiting
 
 - **Phone ⋮ stopgap stays** (decision 63): base's ⋮ part works only for server-drawn pages; the base chief builds one for browser-built pages after v2.0.0, then Files switches and drops its own.
