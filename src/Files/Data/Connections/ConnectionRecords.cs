@@ -23,6 +23,9 @@ public sealed partial record ConnectionInput(string? Name, Guid? HostId, string?
     [GeneratedRegex(@"^[A-Za-z0-9_\[\]:%.][A-Za-z0-9_\[\]:%.\-]*$")]
     private static partial Regex AddressPattern();
 
+    /// <summary>Is this a usable address of a machine (a name or an IP address, no space, slash or @, no dash first)? For a host name that comes from outside (the JulOS list).</summary>
+    public static bool ValidAddress(string? address) => !string.IsNullOrEmpty(address) && address.Length <= MaxAddress && AddressPattern().IsMatch(address);
+
     /// <summary>The checked and trimmed values, or the error that names every wrong field. <paramref name="secretRequired"/>: a new connection needs its password or key, a change keeps the stored one when none is given.</summary>
     public Error? Check(bool secretRequired) => Parse(secretRequired).Error;
 

@@ -14,9 +14,35 @@ internal sealed class FakeFileConnections : IFileConnections
 
     public ConnectionMeta Add(Guid user, string address, int port, string login, ConnectionSecret? secret, string name = "Box", ConnectionAuth auth = ConnectionAuth.Password, string? algorithm = null, string? fingerprint = null)
     {
-        var meta = new ConnectionMeta(Guid.NewGuid(), name, address, port, login, auth, algorithm, fingerprint);
+        var id = Guid.NewGuid();
+        var meta = new ConnectionMeta(id, name, address, port, login, auth, algorithm, fingerprint, RowId: id);
         lock (_lock) _rows[(user, meta.Id)] = (meta, secret);
         return meta;
+    }
+
+    /// <summary>A JulOS host the person never logged on to: no row yet (the first good logon makes it, <see cref="SaveLogonAsync"/>).</summary>
+    public ConnectionMeta AddHost(Guid user, string address, int port, string name = "Host", string? sub = null)
+    {
+        var host = Guid.NewGuid();
+        var meta = new ConnectionMeta(host, name, address, port, "", ConnectionAuth.Password, HostId: host, Sub: sub);
+        lock (_lock) _rows[(user, meta.Id)] = (meta, null);
+        return meta;
+    }
+
+    /// <summary>What the engine asked to be kept after a logon: the login, the password to remember (null: none) and whether the row was made by it.</summary>
+    public List<(Guid User, Guid Id, string Login, string? Remembered, bool Made)> Logons { get; } = [];
+
+    public Task<Guid> SaveLogonAsync(Guid user, ConnectionMeta meta, string login, string? rememberPassword, string? hostKeyAlgorithm, string? hostKeyFingerprint, CancellationToken ct)
+    {
+        lock (_lock)
+        {
+            if (!_rows.TryGetValue((user, meta.Id), out var r)) throw new InvalidOperationException("not this person's");
+            var made = !r.Meta.HasRow;
+            var next = r.Meta with { RowId = r.Meta.Id, Login = login, HostKeyAlgorithm = hostKeyAlgorithm ?? r.Meta.HostKeyAlgorithm, HostKeyFingerprint = hostKeyFingerprint ?? r.Meta.HostKeyFingerprint };
+            _rows[(user, meta.Id)] = (next, rememberPassword is null ? r.Secret : new ConnectionSecret(rememberPassword));
+            Logons.Add((user, meta.Id, login, rememberPassword, made));
+            return Task.FromResult(meta.Id);
+        }
     }
 
     public Task<IReadOnlyList<ConnectionMeta>> ListAsync(Guid user, CancellationToken ct)

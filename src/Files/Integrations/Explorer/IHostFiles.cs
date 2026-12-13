@@ -80,6 +80,14 @@ public static class FilePlaces
     public static bool IsLocal(string? id) => id is MineId or SharedId;
 
     /// <summary>The key of the text that names a local place (the name of a machine is data and written as it is); null for a machine.</summary>
+    /// <summary>
+    /// The key of the text around <see cref="FilePlace.Sub"/> (the data: the system of a JulOS host, or the address of an own machine): <c>files.sub_julos</c> ("Rechner aus JulOS · {0}") for a JulOS host (its id starts with <c>h-</c>), <c>files.sub_julos_plain</c> (no data) when
+    /// a JulOS host has no <see cref="FilePlace.Sub"/>, <c>files.sub_own</c> ("Rechner · {0}") for an own machine; null for the own places and for a place without a fact.
+    /// </summary>
+    public static string? SubKey(FilePlace place) => IsLocal(place.Id) ? null
+        : place.Id.StartsWith("h-", StringComparison.Ordinal) ? (string.IsNullOrEmpty(place.Sub) ? "files.sub_julos_plain" : "files.sub_julos")
+        : string.IsNullOrEmpty(place.Sub) ? null : "files.sub_own";
+
     public static string? NameKey(string? id) => id switch { MineId => "files.place_mine", SharedId => "files.place_shared", _ => null };
 }
 

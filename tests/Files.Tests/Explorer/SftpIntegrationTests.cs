@@ -209,6 +209,59 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
         Assert.Equal("logon_failed", (await Assert.ThrowsAsync<PlaceProblem>(() => other.OpenAsync(user, noPhrase.Id.ToString(), null, null, default))).Code);
     }
 
+    // ---- the first logon of a JulOS host and remembering it (decision 69)
+
+    [Fact]
+    public async Task The_first_logon_at_a_host_without_a_row_makes_the_row_with_the_key_and_remembers_only_when_asked()
+    {
+        Assert.SkipWhen(fx.Server is null, "no Docker");
+        var vault = new FakeFileConnections();
+        var user = Guid.NewGuid();
+        var host = vault.AddHost(user, "127.0.0.1", Server.Port, "Server", "Debian");
+        using var hosts = new SftpHostFiles(vault, Quiet);
+        var id = host.PlaceId;
+        Assert.StartsWith("h-", id);
+        Assert.Equal("login_required", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, id, null, null, default))).Code);
+        Assert.Equal("login_required", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, id, new PlaceLogon(null, Server.Password, true), null, default))).Code);
+        Assert.Equal("password_required", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, id, new PlaceLogon(ThrowawaySshServer.User, null, true), null, default))).Code);
+        Assert.Equal("logon_failed", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, id, new PlaceLogon(ThrowawaySshServer.User, "wrong-pw-made-up-9", true), null, default))).Code);
+        Assert.Empty(vault.Logons);                      // a failed logon makes no row and keeps nothing
+        Assert.Empty(vault.SavedKeys);
+
+        var opened = await hosts.OpenAsync(user, id, new PlaceLogon(ThrowawaySshServer.User, Server.Password, false), null, default);
+        Assert.Equal(("Server", "Debian"), (opened.Place.Name, opened.Place.Sub));
+        await opened.Session.DisposeAsync();
+        var made = Assert.Single(vault.Logons);
+        Assert.Equal((ThrowawaySshServer.User, null, true), (made.Login, made.Remembered, made.Made));       // the login is kept, the password is not (no "remember")
+        var row = (await vault.ListAsync(user, default)).Single();
+        Assert.True(row.HasRow);
+        Assert.Equal("ssh-ed25519", row.HostKeyAlgorithm);
+        Assert.Equal(id, row.PlaceId);                    // the place keeps its id
+
+        // another engine: the login is known, the password is not
+        using var next = new SftpHostFiles(vault, Quiet);
+        Assert.Equal("password_required", (await Assert.ThrowsAsync<PlaceProblem>(() => next.OpenAsync(user, id, null, null, default))).Code);
+        await (await next.OpenAsync(user, id, new PlaceLogon(null, Server.Password, true), null, default)).Session.DisposeAsync();
+        Assert.Equal(Server.Password, vault.Logons[1].Remembered);
+        Assert.False(vault.Logons[1].Made);
+        // a third engine uses the remembered password by itself, and asks nothing more to be kept
+        using var third = new SftpHostFiles(vault, Quiet);
+        await using var session = (await third.OpenAsync(user, id, null, null, default)).Session;
+        Assert.NotNull(await session.StatAsync("/", true, default));
+        Assert.Equal(2, vault.Logons.Count);
+    }
+
+    [Fact]
+    public async Task A_remembered_password_that_stops_working_is_not_deleted_and_the_page_asks_again()
+    {
+        var (vault, user, meta, hosts) = await SetupAsync("stale-pw-made-up");
+        using var _ = hosts;
+        for (var i = 0; i < 2; i++)
+            Assert.Equal("password_required", (await Assert.ThrowsAsync<PlaceProblem>(() => hosts.OpenAsync(user, meta.PlaceId, null, null, default))).Code);
+        Assert.Equal("stale-pw-made-up", (await vault.SecretAsync(user, meta.Id, default))!.Password);
+        Assert.Empty(vault.Logons);
+    }
+
     // ---- files
 
     [Fact]
@@ -399,12 +452,14 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
         Assert.NotNull(usage);
         Assert.True(usage!.TotalBytes > 0 && usage.FreeBytes is >= 0 && usage.FreeBytes <= usage.TotalBytes);
 
-        // a key never confirmed: no answer, and no question
+        // a key that changed, or a password that is missing: no answer, and no question
         var vault = new FakeFileConnections();
         var u = Guid.NewGuid();
-        var unknown = vault.Add(u, "127.0.0.1", Server.Port, ThrowawaySshServer.User, new ConnectionSecret(Server.Password));
+        var changed = vault.Add(u, "127.0.0.1", Server.Port, ThrowawaySshServer.User, new ConnectionSecret(Server.Password), algorithm: "ssh-ed25519", fingerprint: "SHA256:an-older-key-made-up");
+        var noPassword = vault.Add(u, "127.0.0.1", Server.Port, ThrowawaySshServer.User, null);
         using var fresh = new SftpHostFiles(vault, Quiet);
-        Assert.Null(await fresh.UsageAsync(u, unknown.Id.ToString(), default));
+        Assert.Null(await fresh.UsageAsync(u, changed.Id.ToString(), default));
+        Assert.Null(await fresh.UsageAsync(u, noPassword.Id.ToString(), default));
     }
 
 }

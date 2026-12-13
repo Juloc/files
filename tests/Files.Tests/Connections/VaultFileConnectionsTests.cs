@@ -20,16 +20,28 @@ public sealed class VaultFileConnectionsTests
         public Guid Alice { get; set; }
         public Guid Bob { get; set; }
 
+        public SealedSecrets Sealed => Kit.App.Services.GetRequiredService<SealedSecrets>();
+
         public IFileConnections Seam => Kit.App.Services.GetRequiredService<IFileConnections>();
 
         public async ValueTask DisposeAsync() => await Kit.DisposeAsync();
 
-        /// <summary>A connection row of the person, and its secret in the vault of the fake JulOS (none when <paramref name="secret"/> is null).</summary>
-        public async Task<Guid> AddAsync(Guid person, string name, string kind, string? secret, string address = "192.0.2.10", string? passphrase = null)
+        /// <summary>The row of the person for a JulOS host (the host is listed with this address as its host name), and its secret in the vault of the fake JulOS (none when <paramref name="secret"/> is null).</summary>
+        public async Task<Guid> AddAsync(Guid person, string name, string kind, string? secret, string address = "192.0.2.10", string? passphrase = null, Guid? host = null)
         {
             var id = Guid.NewGuid();
-            Assert.NotNull(await ConnectionStore.AddAsync(Kit.Data, person, id, name, null, address, 22, "login", kind, DateTimeOffset.UtcNow, CancellationToken.None));
+            var hostId = host ?? Guid.NewGuid();
+            if (!Julos.HostsOf(person).Any(h => h.Id == hostId)) Julos.HostsOf(person).Add(new HostRow(hostId, name, address, "Debian", false));
+            Assert.NotNull(await ConnectionStore.AddAsync(Kit.Data, person, id, name, hostId, address, 22, "login", kind, DateTimeOffset.UtcNow, CancellationToken.None));
             if (secret is not null) Julos.Vault[(FakeJulos.SubOf(person), ConnectionVault.KeyOf(id))] = (1, ConnectionVault.DocumentOf(kind, secret, passphrase));
+            return id;
+        }
+
+        /// <summary>The row of an own machine (no host id, no JulOS): the person has no JulOS.</summary>
+        public async Task<Guid> AddOwnAsync(Guid person, string name, string address = "nas.example.com", string login = "")
+        {
+            var id = Guid.NewGuid();
+            Assert.NotNull(await ConnectionStore.AddAsync(Kit.Data, person, id, name, null, address, 22, login, "password", DateTimeOffset.UtcNow, CancellationToken.None));
             return id;
         }
     }
@@ -128,9 +140,111 @@ public sealed class VaultFileConnectionsTests
         await using var env = await StartAsync();
         Assert.IsType<VaultFileConnections>(env.Seam);
         Assert.IsType<SftpHostFiles>(env.Kit.App.Services.GetRequiredService<IHostFiles>());
-        var id = await env.AddAsync(env.Alice, "Box", "password", Pw);
+        await env.AddAsync(env.Alice, "Box", "password", Pw);
         var places = await env.Kit.App.Services.GetRequiredService<IHostFiles>().PlacesAsync(env.Alice, CancellationToken.None);
-        Assert.Equal(id.ToString("D"), Assert.Single(places).Id);
+        var place = Assert.Single(places);
+        Assert.Equal("h-" + env.Julos.HostsOf(env.Alice).Single().Id.ToString("N"), place.Id);       // with JulOS a machine is a JulOS host
+        Assert.Equal("Debian", place.Sub);
+        Assert.Equal("files.sub_julos", FilePlaces.SubKey(place));
         Assert.Empty(await env.Kit.App.Services.GetRequiredService<IHostFiles>().PlacesAsync(env.Bob, CancellationToken.None));
+    }
+
+    // ---- the two modes (decision 69)
+
+    [Fact]
+    public async Task With_JulOS_the_machines_are_its_hosts_with_a_host_name_and_never_another_persons_rows()
+    {
+        await using var env = await StartAsync();
+        var withName = Guid.NewGuid();
+        var noName = Guid.NewGuid();
+        var badName = Guid.NewGuid();
+        env.Julos.HostsOf(env.Alice).AddRange([new HostRow(withName, "Server", "srv.example.com", "Debian", true), new HostRow(noName, "Router", null, null, false), new HostRow(badName, "Odd", "-oProxy=x", null, false)]);
+        env.Julos.HostsOf(env.Bob).Add(new HostRow(withName, "Server", "srv.example.com", "Debian", true));      // the same JulOS host for Bob
+        var bobs = await env.AddAsync(env.Bob, "Bobs", "password", Pw, host: withName);
+        var ownRow = await env.AddOwnAsync(env.Alice, "Typed NAS");                                                // an own machine is not a JulOS host: not listed with JulOS
+
+        var list = await env.Seam.ListAsync(env.Alice, CancellationToken.None);
+        var one = Assert.Single(list);
+        Assert.Equal(("Server", "srv.example.com", 22, "Debian", withName), (one.Name, one.Address, one.Port, one.Sub, one.HostId));
+        Assert.Equal("h-" + withName.ToString("N"), one.PlaceId);
+        Assert.False(one.HasRow);                           // no logon yet: no row, no login, so the page asks for both
+        Assert.Equal("", one.Login);
+        Assert.DoesNotContain(list, c => c.Id == bobs || c.Id == ownRow);
+        // Bob's own row for the same host is Bob's: his login, his id
+        var bob = Assert.Single(await env.Seam.ListAsync(env.Bob, CancellationToken.None));
+        Assert.Equal((bobs, "login", true), (bob.RowId, bob.Login, bob.HasRow));
+    }
+
+    [Fact]
+    public async Task Without_JulOS_the_machines_are_the_own_rows_and_only_those_without_a_host()
+    {
+        await using var env = await StartAsync();
+        env.Julos.NotConnected.Add(env.Alice);
+        var nas = await env.AddOwnAsync(env.Alice, "NAS", "nas.example.com");
+        var bobsOwn = await env.AddOwnAsync(env.Bob, "Bobs NAS");
+        await env.AddAsync(env.Alice, "Old JulOS host", "password", Pw);                    // a row of a JulOS host: not listed without JulOS
+        var one = Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None));
+        Assert.Equal((nas, nas.ToString("D"), "NAS", "nas.example.com"), (one.Id, one.PlaceId, one.Name, one.Sub));
+        Assert.True(one.HasRow);
+        Assert.DoesNotContain(await env.Seam.ListAsync(env.Alice, CancellationToken.None), c => c.Id == bobsOwn);
+        // a person without the right "hosts" is a person without JulOS as well
+        env.Julos.NotConnected.Clear();
+        env.Julos.Scopes.Remove(JulosScopes.Hosts);
+        Assert.Equal(nas, Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None)).Id);
+    }
+
+    [Fact]
+    public async Task A_host_list_that_fails_keeps_the_machines_already_logged_on_to_and_shows_no_new_one()
+    {
+        await using var env = await StartAsync();
+        var row = await env.AddAsync(env.Alice, "Known", "password", Pw);
+        env.Julos.HostsOf(env.Alice).Add(new HostRow(Guid.NewGuid(), "Fresh", "fresh.example.com", null, false));
+        env.Julos.Fail["hosts"] = DoorFailure.Unavailable;
+        Assert.Equal(row, Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None)).Id);
+        env.Julos.Fail.Clear();
+        Assert.Equal(2, (await env.Seam.ListAsync(env.Alice, CancellationToken.None)).Count);
+    }
+
+    [Fact]
+    public async Task The_host_list_of_JulOS_is_asked_once_in_a_while_and_not_on_every_opening()
+    {
+        await using var env = await StartAsync();
+        await env.AddAsync(env.Alice, "Known", "password", Pw);
+        for (var i = 0; i < 4; i++) await env.Seam.ListAsync(env.Alice, CancellationToken.None);
+        Assert.Equal(1, env.Julos.Calls.Count(c => c == "hosts"));
+    }
+
+    [Fact]
+    public async Task The_first_good_logon_at_a_host_makes_its_row_once_with_the_key_and_the_login()
+    {
+        await using var env = await StartAsync();
+        var host = Guid.NewGuid();
+        env.Julos.HostsOf(env.Alice).Add(new HostRow(host, "Server", "srv.example.com", "Debian", true));
+        var meta = Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None));
+        var id = await env.Seam.SaveLogonAsync(env.Alice, meta, "alice", null, "ssh-ed25519", "SHA256:made-up-first", CancellationToken.None);
+        var again = await env.Seam.SaveLogonAsync(env.Alice, meta, "alice", null, "ssh-ed25519", "SHA256:made-up-first", CancellationToken.None);     // a second logon at the same moment
+        Assert.Equal(id, again);
+        var rows = await ConnectionStore.ListAsync(env.Kit.Data, env.Alice, CancellationToken.None);
+        var row = Assert.Single(rows);
+        Assert.Equal((host, "srv.example.com", 22, "alice", "password", "ssh-ed25519", "SHA256:made-up-first"), (row.HostId, row.Address, row.Port, row.Login, row.AuthKind, row.HostKeyAlgorithm, row.HostKeyFingerprint));
+        Assert.Empty(env.Julos.Vault);                       // no "remember": nothing in the vault
+        Assert.Empty(await ConnectionStore.ListAsync(env.Kit.Data, env.Bob, CancellationToken.None));
+        var listed = Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None));
+        Assert.Equal((id, "alice", "SHA256:made-up-first"), (listed.RowId, listed.Login, listed.HostKeyFingerprint));
+    }
+
+    [Fact]
+    public async Task Remember_with_JulOS_writes_the_vault_and_never_a_sealed_column()
+    {
+        await using var env = await StartAsync();
+        var host = Guid.NewGuid();
+        env.Julos.HostsOf(env.Alice).Add(new HostRow(host, "Server", "srv.example.com", "Debian", true));
+        var meta = Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None));
+        var id = await env.Seam.SaveLogonAsync(env.Alice, meta, "alice", Pw, null, null, CancellationToken.None);
+        var entry = env.Julos.Vault[(FakeJulos.SubOf(env.Alice), ConnectionVault.KeyOf(id))];
+        Assert.Equal(Pw, entry.Value["secret"]!.GetValue<string>());
+        Assert.Equal(Pw, (await env.Seam.SecretAsync(env.Alice, id, CancellationToken.None))!.Password);
+        Assert.Null(await env.Sealed.ReadAsync(env.Alice, id, CancellationToken.None));
+        Assert.DoesNotContain(Pw, string.Join('|', env.Julos.Calls));
     }
 }

@@ -45,13 +45,17 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
     private readonly SessionPool _pool = new(time);
 
     public async Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct) =>
-        (await connections.ListAsync(userId, ct)).Select(c => new FilePlace(c.Id.ToString("D"), c.Name)).ToList();
+        (await connections.ListAsync(userId, ct)).Select(PlaceOf).ToList();
+
+    private static FilePlace PlaceOf(ConnectionMeta m) => new(m.PlaceId, m.Name, false, m.Sub);
 
     public async Task<OpenedPlace> OpenAsync(Guid userId, string placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
     {
         var meta = await FindAsync(userId, placeId, ct);
-        var place = new FilePlace(meta.Id.ToString("D"), meta.Name);
-        var key = PoolKey(meta);
+        var place = PlaceOf(meta);
+        // the user name typed for this opening wins over the one known (a session is pooled under the one it logged on with)
+        var login = !string.IsNullOrEmpty(logon?.Login) ? logon.Login : meta.Login;
+        var key = PoolKey(meta, login);
         if (_pool.Take(userId, key) is SftpLink pooled) return new(place, new SftpFileSession(pooled, _pool));
 
         _pool.Reserve(userId);
@@ -76,14 +80,14 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
 
     private async Task<ConnectionMeta> FindAsync(Guid userId, string placeId, CancellationToken ct)
     {
-        if (!Guid.TryParse(placeId, out var id)) throw new PlaceProblem("connection_not_found", "No such place.");
-        // the list of THIS person: another person's connection is not in it, and that is all the caller learns
-        var meta = (await connections.ListAsync(userId, ct)).FirstOrDefault(c => c.Id == id);
+        if (string.IsNullOrEmpty(placeId) || placeId.Length > 64) throw new PlaceProblem("connection_not_found", "No such place.");
+        // the list of THIS person: another person's connection (or host) is not in it, and that is all the caller learns
+        var meta = (await connections.ListAsync(userId, ct)).FirstOrDefault(c => string.Equals(c.PlaceId, placeId, StringComparison.OrdinalIgnoreCase));
         return meta ?? throw new PlaceProblem("connection_not_found", "No such place.");
     }
 
-    /// <summary>A connection whose address, port, login or kind of logon was edited is another connection for the pool: its old session is not reused.</summary>
-    private static string PoolKey(ConnectionMeta m) => string.Join('|', m.Id.ToString("N"), m.Address, m.Port, m.Login, m.AuthKind);
+    /// <summary>A connection whose address, port, login or kind of logon was edited is another connection for the pool: its old session is not reused. The place id is stable from the first logon on (a JulOS host gets its row then).</summary>
+    private static string PoolKey(ConnectionMeta m, string login) => string.Join('|', m.PlaceId, m.Address, m.Port, login, m.AuthKind);
 
     private async Task<SftpLink> ConnectAsync(Guid userId, ConnectionMeta meta, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
     {
@@ -94,7 +98,8 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
         if (string.IsNullOrEmpty(login)) throw new PlaceProblem("login_required", "A user name and a password are needed.");
         if (login.Length > 64 || login.StartsWith('-') || login.Any(char.IsControl)) throw new PlaceProblem("logon_failed", "The logon failed.");
 
-        var secret = await connections.SecretAsync(userId, meta.Id, ct);
+        // a JulOS host that was never logged on to has no row and so no secret
+        var secret = meta.HasRow ? await connections.SecretAsync(userId, meta.RowId ?? meta.Id, ct) : null;
         var methods = new List<AuthenticationMethod>();
         byte[]? passwordBytes = null;
         var typed = false;
@@ -146,11 +151,12 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
             {
                 client.Dispose();
                 if (e is OperationCanceledException && ct.IsCancellationRequested) throw;
-                // a key that was just confirmed is kept even when the logon then fails: the person is not asked about it twice
-                await SaveKeyAsync(userId, meta, decision, ct);
+                // a key that was just saved or confirmed is kept even when the logon then fails: the person is not asked about it twice (a JulOS host without a row waits for its first logon)
+                if (meta.HasRow) await SaveKeyAsync(userId, meta, decision, ct);
                 throw Problem(meta, decision, e, rememberedPassword: meta.AuthKind == ConnectionAuth.Password && !typed);
             }
-            await SaveKeyAsync(userId, meta, decision, ct);
+            if (meta.HasRow) await SaveKeyAsync(userId, meta, decision, ct);
+            await SaveLogonAsync(userId, meta, login, logon, typed, decision, ct);
             var home = RemotePath.Normalize(client.WorkingDirectory, null) is { Length: > 0 } h ? h : "/";
             return new SftpLink(client, home);
         }
@@ -160,12 +166,24 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
         }
     }
 
+    /// <summary>
+    /// After a good logon: the row of a JulOS host that has none is made (with the host key), a new user name is kept, and with "remember" the typed password goes where the mode keeps it. The session works even when this fails (it is logged by type only).
+    /// </summary>
+    private async Task SaveLogonAsync(Guid userId, ConnectionMeta meta, string login, PlaceLogon? logon, bool typedPassword, HostKeyDecision? decision, CancellationToken ct)
+    {
+        var remember = meta.AuthKind == ConnectionAuth.Password && typedPassword && logon is { Remember: true } ? logon.Password : null;
+        var key = decision is { Trust: true, Save: true } && !meta.HasRow ? decision : null;
+        if (meta.HasRow && remember is null && string.Equals(login, meta.Login, StringComparison.Ordinal)) return;
+        try { await connections.SaveLogonAsync(userId, meta, login, remember, key?.Algorithm, key?.Fingerprint, ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("The logon of {Place} could not be kept ({Type})", meta.PlaceId, e.GetType().Name); }
+    }
+
     private async Task SaveKeyAsync(Guid userId, ConnectionMeta meta, HostKeyDecision? decision, CancellationToken ct)
     {
         if (decision is not { Trust: true, Save: true }) return;
         // when the vault cannot keep it the session still works; the person is asked again next time
-        try { await connections.SaveHostKeyAsync(userId, meta.Id, decision.Algorithm, decision.Fingerprint, ct); }
-        catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("The host key of {Connection} could not be saved ({Type})", meta.Id, e.GetType().Name); }
+        try { await connections.SaveHostKeyAsync(userId, meta.RowId ?? meta.Id, decision.Algorithm, decision.Fingerprint, ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("The host key of {Connection} could not be saved ({Type})", meta.PlaceId, e.GetType().Name); }
     }
 
     /// <summary>A password that was remembered and now fails is NOT deleted: the page is asked for a new one (<c>password_required</c>); a password typed just now that fails is <c>logon_failed</c>.</summary>
@@ -182,7 +200,7 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
             _ => "unreachable",
         };
         // the type of the failure and the connection, never the words of the library (and never a secret)
-        log.LogWarning("SFTP place {Connection} could not be opened: {Code} ({Type})", meta.Id, code, e.GetType().Name);
+        log.LogWarning("SFTP place {Connection} could not be opened: {Code} ({Type})", meta.PlaceId, code, e.GetType().Name);
         return new PlaceProblem(code, code switch
         {
             "logon_failed" => "The logon failed.",
