@@ -1,6 +1,7 @@
 using System.Net;
 using Files.Explorer;
 using Files.Julos;
+using Files.Tests.Explorer;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Files.Tests.Connections;
