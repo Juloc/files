@@ -1286,7 +1286,7 @@
       } else if (kind === 'image' && !e.openable && e.size <= S.previewMb * 1048576) pic = el('img', { class: 'fx-d-thumb', alt: '', src: `/api/files/preview?${q(S.place, e.path)}` });
       const where = [placeName(S.place), ...parentOf(e.path).split('/').filter(Boolean)].join(' › ');
       const links = e.openable ? null : S.linkMap.get(e.path);
-      body = [el('div', { class: 'fx-d-head' }, pic, el('div', { class: 'fx-d-name', text: e.name })),
+      body = [el('div', { class: 'fx-dd-head' }, pic, el('div', { class: 'fx-d-name', text: e.name })),
         e.openable
           ? facts([[t('files.fx.entries_label'), '…'], [t('files.fx.place'), where]])
           : facts([[t('files.fx.type'), typeLabel(e)], [t('files.fx.size'), e.size < 1024 ? bytes(e.size) : `${bytes(e.size)} (${e.size.toLocaleString(lang)} B)`], [t('files.fx.modified'), when(e.modified)], [t('files.fx.place'), where]]),
@@ -1299,14 +1299,14 @@
       foot = main(e.openable || !downloads(e, S.place) ? t('files.fx.open') : t('files.fx.download'), () => open(e));
     } else if (sel.length > 1) {
       const total = sel.filter((e) => !e.openable).reduce((s, e) => s + e.size, 0);
-      body = [el('div', { class: 'fx-d-head' }, el('div', { class: 'fx-d-icon' }, icon('file', 'fx-d-big')), el('div', { class: 'fx-d-name', text: t('files.fx.n_selected', sel.length) })),
+      body = [el('div', { class: 'fx-dd-head' }, el('div', { class: 'fx-d-icon' }, icon('file', 'fx-d-big')), el('div', { class: 'fx-d-name', text: t('files.fx.n_selected', sel.length) })),
         facts([[t('files.fx.size'), bytes(total)]])];
     } else {
-      body = [el('div', { class: 'fx-d-head' }, el('div', { class: 'fx-d-icon' }, icon('folder', 'fx-d-big')), el('div', { class: 'fx-d-name', text: nameOf(S.path) || placeName(S.place) })),
+      body = [el('div', { class: 'fx-dd-head' }, el('div', { class: 'fx-d-icon' }, icon('folder', 'fx-d-big')), el('div', { class: 'fx-d-name', text: nameOf(S.path) || placeName(S.place) })),
         facts([[t('files.fx.entries_label'), nItems(S.entries.length)], [t('files.fx.place'), [placeName(S.place), ...S.path.split('/').filter(Boolean)].join(' › ')]])];
       foot = main(t('files.fx.open'), () => go(S.place, S.path));
     }
-    dlg.append(el('div', { class: 'sheet-head' }, el('h2', { class: 'sheet-title', id: 'fx-det-title', text: t('files.fx.properties') })), el('div', { class: 'sheet-body' }, body), el('div', { class: 'sheet-foot' }, closeBtn, foot));
+    dlg.append(el('div', { class: 'sheet-head' }, el('h2', { class: 'sheet-title', id: 'fx-det-title', text: t('files.fx.properties') })), el('div', { class: 'sheet-body' }, body), el('div', { class: 'sheet-foot' }, el('div', { class: 'sheet-foot-end' }, closeBtn, foot)));
     dlg.addEventListener('close', () => { dlg.remove(); if (!document.activeElement || document.activeElement === document.body) listBox.focus({ preventScroll: true }); });
     root.append(dlg);
     dlg.showModal();

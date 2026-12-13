@@ -346,6 +346,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .fx-menu { max-height: calc(100dvh - 16px); overflow-y: auto; }
   /* the menus of Files open as a sheet from below on a phone, like base's row menus (.t-explorer .t-more in the kit); the kit has no class to reuse for a script-made menu, so the same look is here (decision 61) */
   .fx-menu.fx-menu-sheet { left: 0 !important; top: auto !important; right: 0; bottom: 0; z-index: 60; min-width: 0; max-width: none; max-height: 72dvh; padding: var(--s3) var(--s3) calc(var(--s4) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; box-shadow: var(--shadow-3); animation: sheet-in var(--dur-m) var(--ease-out); }
+  .fx-menu-sheet kbd { display: none; }
   .fx-menu-scrim { position: fixed; inset: 0; z-index: 59; background: var(--scrim); pointer-events: none; animation: fade-in var(--dur-m) linear; }
   .fx-mi { height: 44px; }      /* a touch target of at least 44 px */
   .fx-dialog.fx-sheet { width: 100%; max-width: none; margin: auto 0 0; padding: var(--s3) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; }

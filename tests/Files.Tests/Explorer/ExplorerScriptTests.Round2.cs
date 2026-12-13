@@ -129,7 +129,7 @@ public sealed partial class ExplorerScriptTests
         var dlg = script[script.IndexOf("function detailsDialog()", StringComparison.Ordinal)..script.IndexOf("// ---------- upload", StringComparison.Ordinal)];
         Assert.Contains("class: 'sheet blocking size-s fx-details-dlg'", dlg);
         Assert.Contains("dlg.showModal()", dlg);
-        Assert.Contains("el('div', { class: 'sheet-foot' }, closeBtn, foot)", dlg);
+        Assert.Contains("el('div', { class: 'sheet-foot' }, el('div', { class: 'sheet-foot-end' }, closeBtn, foot))", dlg);
         Assert.Contains("t('files.fx.links_view')", dlg);
         Assert.Contains("listBox.focus(", dlg);
         Assert.DoesNotContain("S.sheet", script);
