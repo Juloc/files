@@ -5,6 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## Unreleased
 
 - **Phone:** the Bin and Shared links views no longer show their title twice (the bar names the view).
+- **List view:** the entries no longer touch the left edge of the box.
 
 ## 0.1.0 (2026-12-13)
 
