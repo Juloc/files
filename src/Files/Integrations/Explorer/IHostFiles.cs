@@ -109,6 +109,24 @@ public sealed class LocalRoots(string dataDirectory)
     /// <summary>The folder of an own place on disk WITHOUT making it: <c>shared</c>, or <c>people/&lt;userId&gt;</c> for "mine" (decision 65).</summary>
     public string FolderOf(string place, Guid userId) => place == FilePlaces.SharedId ? _shared : Path.Combine(_people, userId.ToString("N"));
 
+    /// <summary>
+    /// Removes the leftover temporary files (<c>.files-*.part</c>) older than a day from Shared and from every person's folder (decision 15: a listing hides them, so nobody else would ever remove them). The number removed.
+    /// </summary>
+    public int SweepTemp(DateTimeOffset now, CancellationToken ct)
+    {
+        var cutoff = (now - TempKeep).UtcDateTime;
+        var n = Shared.SweepTemp(cutoff);
+        if (!Directory.Exists(_people)) return n;
+        foreach (var dir in Directory.EnumerateDirectories(_people))
+        {
+            ct.ThrowIfCancellationRequested();
+            n += new FileBrowser(dir).SweepTemp(cutoff);
+        }
+        return n;
+    }
+
+    public static readonly TimeSpan TempKeep = TimeSpan.FromDays(1);
+
     /// <summary>The folder of this person, made when it is not there yet.</summary>
     public FileBrowser Mine(Guid userId) => Make(Path.Combine(_people, userId.ToString("N")));
 }

@@ -50,6 +50,11 @@ public interface IFileSession : IAsyncDisposable
     /// <summary>At most <paramref name="limit"/> entries (without "." and ".."), unsorted, without entries that have control characters in the name.</summary>
     Task<RemoteListing> ListAsync(string directory, int limit, CancellationToken ct);
 
+    /// <summary>
+    /// The listing for an operation (copy, move, delete, count): up to <paramref name="limit"/> entries, the limit of the operation. A place whose page list is shorter than that (the own places show 2000) answers the full limit here; the default is <see cref="ListAsync"/>.
+    /// </summary>
+    Task<RemoteListing> ListForOperationAsync(string directory, int limit, CancellationToken ct) => ListAsync(directory, limit, ct);
+
     /// <summary>Like "lstat" (<paramref name="follow"/> false) or "stat" (true); null when there is nothing.</summary>
     Task<RemoteEntry?> StatAsync(string path, bool follow, CancellationToken ct);
 

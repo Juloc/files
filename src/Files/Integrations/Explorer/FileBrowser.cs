@@ -135,7 +135,7 @@ public sealed partial class FileBrowser
     }
 
     /// <summary>The content of a folder: folders first, then by name. null when it does not exist or is not allowed.</summary>
-    public FileListing? List(string? relative)
+    public FileListing? List(string? relative, int max = MaxEntries)
     {
         var root = RealRoot();
         var parts = Segments(relative);
@@ -152,7 +152,7 @@ public sealed partial class FileBrowser
                 if (entry.Name.StartsWith('.')) continue;
                 if (Safe(entry, root) is not { } real) continue;     // a symlink to the outside, a loop or to nothing: invisible
                 if (Describe(entry.Name, JoinRel(rel, entry.Name), real, entry.LinkTarget is not null) is not { } item) continue;
-                if (items.Count >= MaxEntries) { truncated = true; break; }
+                if (items.Count >= max) { truncated = true; break; }
                 items.Add(item);
             }
         }
@@ -323,7 +323,43 @@ public sealed partial class FileBrowser
     public void DeleteDirectory(string? relative)
     {
         var e = Entry(relative, allowTemp: false) ?? throw Refused(relative);
+        RemoveTempFiles(e.Full, DateTime.MaxValue);       // a leftover of an upload is invisible and must not make a folder "not empty" (decision 15)
         if (RemoveDirectory(e.Full) != 0) throw Errno("The folder could not be deleted.");
+    }
+
+    /// <summary>Unlinks the temporary files (<see cref="IsTempName"/>, real files only) directly in <paramref name="folder"/> whose last change is before <paramref name="cutoff"/>; the number removed. Nothing else is touched.</summary>
+    private static int RemoveTempFiles(string folder, DateTime cutoff)
+    {
+        var n = 0;
+        try
+        {
+            foreach (var f in new DirectoryInfo(folder).EnumerateFiles(".files-*.part"))
+                if (IsTempName(f.Name) && f.LinkTarget is null && f.LastWriteTimeUtc < cutoff && Unlink(f.FullName) == 0) n++;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* the folder is gone or unreadable: nothing to sweep */ }
+        return n;
+    }
+
+    /// <summary>The sweep of leftovers: walks the whole place (links are not followed) and removes the temporary files older than <paramref name="cutoff"/>; the number removed. Hidden folders are not entered.</summary>
+    public int SweepTemp(DateTime cutoff)
+    {
+        if (RealRoot() is not { } root) return 0;
+        var n = 0;
+        var pending = new Stack<(string Dir, int Depth)>();
+        pending.Push((root, 0));
+        while (pending.Count > 0)
+        {
+            var (dir, depth) = pending.Pop();
+            n += RemoveTempFiles(dir, cutoff);
+            if (depth >= 64) continue;
+            try
+            {
+                foreach (var d in new DirectoryInfo(dir).EnumerateDirectories())
+                    if (!d.Name.StartsWith('.') && d.LinkTarget is null) pending.Push((d.FullName, depth + 1));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* skip it */ }
+        }
+        return n;
     }
 
     /// <summary>
