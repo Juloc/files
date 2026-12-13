@@ -88,6 +88,9 @@ public sealed class LocalRoots(string dataDirectory)
 
     private static FileBrowser Make(string folder) { Directory.CreateDirectory(folder); return new FileBrowser(folder); }
 
+    /// <summary>The folder of an own place on disk WITHOUT making it: <c>shared</c>, or <c>people/&lt;userId&gt;</c> for "mine" (decision 65).</summary>
+    public string FolderOf(string place, Guid userId) => place == FilePlaces.SharedId ? _shared : Path.Combine(_people, userId.ToString("N"));
+
     /// <summary>The folder of this person, made when it is not there yet.</summary>
     public FileBrowser Mine(Guid userId) => Make(Path.Combine(_people, userId.ToString("N")));
 }

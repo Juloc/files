@@ -80,8 +80,8 @@ public sealed record RecentView(string Place, string Path, DateTimeOffset At);
 
 public sealed record NoteOpenedInput(string? Place, string? Path);
 
-/// <summary>A place as a drive on the start page: the free and total bytes of its storage and one line, each only when known (<see cref="PlaceUsage"/>).</summary>
-public sealed record UsageView(string Place, long? FreeBytes, long? TotalBytes, string? Line);
+/// <summary>A place as a drive on the start page: the free and total bytes of its storage and one line, each only when known (<see cref="PlaceUsage"/>); <c>UsedBytes</c> is what the own place's folder itself uses (decision 65), null for a machine or a folder too big to walk.</summary>
+public sealed record UsageView(string Place, long? FreeBytes, long? TotalBytes, string? Line, long? UsedBytes = null);
 
 public sealed record AuditInput(int Limit);
 

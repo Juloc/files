@@ -530,3 +530,7 @@ err.files.vault_too_large = Das Passwort oder der Schlüssel ist zu lang für de
 files.audit.action.conn_add = Verbindung hinzugefügt
 files.audit.action.conn_change = Verbindung geändert
 files.audit.action.conn_remove = Verbindung entfernt
+files.former_people = Frühere Personen
+err.files.person_alive = Mit diesem Namen lebt noch eine Person; ihr Ordner wird hier nicht angefasst.
+files.audit.action.former_keep = Ordner einer früheren Person behalten
+files.audit.action.former_delete = Ordner einer früheren Person gelöscht
