@@ -20,7 +20,7 @@ internal static class TrashPlaces
 }
 
 /// <summary>
-/// The recycle bin of one local place (decision 47): My files shows the person's own items, Shared everybody's (anybody may write Shared). Newest first, at most 1000; each item says when the sweep removes it (30 days after the delete). A machine has no
+/// The recycle bin of one local place (decision 47): My files shows the person's own items, Shared everybody's (anybody may write Shared). Newest first, at most 1000 (the screen); each item says when the sweep removes it (30 days after the delete). A machine has no
 /// bin (<c>trash_place</c>). Counted with the listings (240 a minute).
 /// </summary>
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
@@ -111,11 +111,12 @@ public sealed class DeleteForever(PlaceAccess access, TrashBin bin) : Service<Tr
             var place = new FilePlace(group.Key, group.Key == FilePlaces.MineId ? PlaceAccess.MineName : PlaceAccess.SharedName);
             if (await access.StartedAsync(c.UserId, place, "purge", group.First().Path, group.Count()) is { } stopped) return stopped;
         }
-        var n = await bin.PurgeAsync(c.UserId, rows, c.Ct);
+        // "All" goes on in batches until the place is empty (the first batch above only names the history line)
+        var (n, tried) = c.In.All ? await bin.PurgeAllAsync(c.UserId, c.In.Place!, c.Ct) : (await bin.PurgeAsync(c.UserId, rows, c.Ct), rows.Count);
         foreach (var group in rows.GroupBy(r => r.PlaceId))
         {
             var place = new FilePlace(group.Key, group.Key == FilePlaces.MineId ? PlaceAccess.MineName : PlaceAccess.SharedName);
-            await access.AuditAsync(c.UserId, place, "purge", group.First().Path, n == rows.Count ? "ok" : "failed", null, group.Count());
+            await access.AuditAsync(c.UserId, place, "purge", group.First().Path, n == tried ? "ok" : "failed", null, c.In.All ? tried : group.Count());
         }
         return n;
     }
