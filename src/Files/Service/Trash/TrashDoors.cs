@@ -6,7 +6,7 @@ namespace Files.Trash;
 /// <summary>
 /// The JSON doors of the recycle bin (decision 47), over the guard and helpers of <see cref="ExplorerDoors"/>; they hold no rule, the services do.
 /// <c>GET /api/files/trash?place=mine|shared</c> answers {place, items: [{id, name, path, dir, size, deleted, purge}]}; <c>POST /api/files/trash/restore</c> {ids} answers {restored: [{id, place, path}], missing, error} (error: the code of a failure after some items came back, else null);
-/// <c>POST /api/files/trash/delete</c> {ids} or {place, all: true} removes for good (the proof is asked first, <c>stepup.needed</c>) and answers {deleted}.
+/// <c>POST /api/files/trash/delete</c> {ids} or {place, all: true} removes for good and answers {deleted}.
 /// </summary>
 internal static class TrashDoors
 {

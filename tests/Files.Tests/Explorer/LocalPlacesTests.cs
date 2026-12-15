@@ -24,8 +24,6 @@ public sealed class LocalPlacesTests : IDisposable
     public async Task One_person_writes_in_my_files_and_the_other_cannot_list_read_or_change_it()
     {
         await using var h = await ExplorerHost.StartAsync();
-        await h.ProofAsync(h.AdminId);
-        await h.ProofAsync(h.MemberId);
         h.MineFile(h.AdminId, "secret/plan.txt", "made-up plan");
         var up = await h.UploadAsync("mine", "/", "own.txt", "mine"u8.ToArray());
         Assert.True(up.Status == HttpStatusCode.OK, up.Body);
@@ -101,8 +99,6 @@ public sealed class LocalPlacesTests : IDisposable
     public async Task Both_people_write_in_the_shared_folder_and_see_each_other()
     {
         await using var h = await ExplorerHost.StartAsync();
-        await h.ProofAsync(h.AdminId);
-        await h.ProofAsync(h.MemberId);
         Assert.Equal(HttpStatusCode.OK, (await h.UploadAsync("shared", "/", "from-admin.txt", [1])).Status);
         Assert.Equal(HttpStatusCode.OK, (await h.UploadAsync("shared", "/", "from-member.txt", [2], h.Member)).Status);
         Assert.True(File.Exists(Path.Combine(h.Shared, "from-admin.txt")) && File.Exists(Path.Combine(h.Shared, "from-member.txt")));
@@ -122,7 +118,6 @@ public sealed class LocalPlacesTests : IDisposable
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
         await h.WriteOnAsync(false);
-        await h.ProofAsync(h.AdminId);
         Assert.Equal(HttpStatusCode.OK, (await h.UploadAsync("mine", "/", "n.txt", [1])).Status);
         Assert.Equal(HttpStatusCode.OK, (await h.UploadAsync("shared", "/", "n.txt", [1])).Status);
         Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync("/files/new-folder?place=mine&dir=%2F", h.Admin, ("name", "d"))).Status);
@@ -130,9 +125,7 @@ public sealed class LocalPlacesTests : IDisposable
         Assert.Contains("switched off", (await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", "b.txt"))).Body);
         Assert.True(File.Exists(h.HostPath("host1", "a.txt")));
         Assert.Contains("Changing files on machines is switched off", (await h.GetAsync("/files?place=host1")).Body);
-        // a change on a local place still needs the proof of the person and still leaves its history
-        await h.Kit.Data.ExecAsync("update sessions set confirmed_at = null where user_id = $1", CancellationToken.None, h.AdminId);
-        Assert.Equal(HttpStatusCode.Forbidden, (await h.UploadAsync("mine", "/", "n2.txt", [1])).Status);
+        // a change on a local place leaves its history
         Assert.True(await h.CountAsync("select count(*) from files_audit where place_id = 'mine' and result = 'ok'") >= 2);
     }
 
@@ -140,7 +133,6 @@ public sealed class LocalPlacesTests : IDisposable
     public async Task Copy_and_move_between_my_files_and_shared_work_as_jobs()
     {
         await using var h = await ExplorerHost.StartAsync();
-        await h.ProofAsync(h.AdminId);
         h.MineFile(h.AdminId, "docs/a.txt", "A");
         h.MineFile(h.AdminId, "move-me.txt", "M");
         var copy = await h.JobEndAsync(await h.PostAsync("/files/bulk?place=mine&dir=%2F", h.Admin, ("do", "copy_go"), ("p", "/docs"), ("target_place", "shared"), ("target_dir", "/")));

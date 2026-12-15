@@ -119,15 +119,9 @@
     try { data = await r.json(); } catch { /* an answer without JSON body */ }
     if (!r.ok) {
       const code = data?.error ?? 'files.failed';
-      if (code === 'stepup.needed') stepUp(path, body, init.method === 'DELETE' ? 'DELETE' : undefined);
       throw { code, status: r.status, fields: data?.fields };
     }
     return data;
-  }
-  // a change needs a fresh proof (AUTH-15): keep what was meant, go to the base's confirm page, and do it when it leads back here
-  function stepUp(path, body, method) {
-    try { sessionStorage.setItem('files.pending', JSON.stringify({ path, body, method, at: Date.now() })); } catch { /* no storage: the person does it again */ }
-    location.assign(`/confirm?purpose=files.write&next=${encodeURIComponent(location.pathname + location.search)}`);
   }
   const errText = (e) => {
     const key = 'err-' + String(e.code || 'files.failed').replace(/[._]/g, '-');
@@ -689,20 +683,10 @@
   /** "Remove machine" of a machine's menu (decision 69): an own machine is removed from Files, a JulOS machine only forgets its saved logon; both ask first. */
   function machineItem(place) {
     const julos = place.startsWith('h-');
-    return { label: t(julos ? 'files.fx.machine_forget' : 'files.fx.machine_remove'), icon: 'trash', run: () => removeMachine(place, julos) };
+    return { label: t(julos ? 'files.fx.machine_forget' : 'files.fx.machine_remove'), icon: 'trash', run: () => removeMachine(place) };
   }
-  async function removeMachine(place, julos) {
-    const name = placeName(place);
-    if (!await ask({ title: t(julos ? 'files.fx.machine_forget' : 'files.fx.machine_remove'), text: t(julos ? 'files.fx.machine_forget_text' : 'files.fx.machine_remove_text', name), ok: t(julos ? 'files.fx.machine_forget' : 'files.fx.machine_remove'), danger: true })) return;
-    try {
-      await api('/api/files/machines/remove', { id: place });
-      S.places = (await api('/api/files/places')).places;
-      S.usage.delete(place); S.kids.delete(key(place, '/'));
-      toast(t('files.fx.machine_removed'));
-      for (const tb of S.tabs) if (tb.place === place) { tb.place = tb.path = ''; tb.back = []; tb.fwd = []; }
-      await go(S.tabs[S.tab].place, S.tabs[S.tab].place ? S.path : '', { push: false });
-    } catch (e) { if (e.code !== 'stepup.needed') fail(e); }
-  }
+  /** Removing deletes a remembered password, so it is a critical step (decision 72): the server asks on a page of its own, the script only goes there. */
+  function removeMachine(place) { location.assign(`/files/machines/remove?id=${encodeURIComponent(place)}&name=${encodeURIComponent(placeName(place))}`); }
 
   function visible() {
     const base = S.found ? S.found.entries : S.entries;
@@ -1227,42 +1211,8 @@
     } catch (x) { if (x?.name === 'AbortError') return; /* the person closed the sheet */ }
     linkDialog(e);
   }
-  /** The link for others, as in the viewer: the person chooses 1, 7 or 30 days and presses the button; only then the link is made (the button is the confirmation). `auto` = the request waited for the proof and is made now. */
-  function linkDialog(e, auto) {
-    const place = auto?.place ?? S.place;
-    const dlg = el('dialog', { class: 'fx-dialog', 'aria-labelledby': 'fx-link-title' });
-    let days = auto ? auto.days : 7;
-    const msg = el('p', { class: 'fx-dlg-error', role: 'alert', hidden: true });
-    const segs = [[1, 'files.vw.share_day'], [7, 'files.vw.share_week'], [30, 'files.vw.share_month']].map(([d, key]) =>
-      el('button', { type: 'button', class: 'fx-seg', text: t(key), 'data-d': String(d), 'aria-pressed': String(d === days), onclick: () => { days = d; for (const x of segs) x.setAttribute('aria-pressed', String(x.dataset.d === String(d))); } }));
-    const choice = el('div', { class: 'fx-choice' }, el('span', { class: 'fx-dlg-label', text: t('files.vw.share_days') }), el('div', { class: 'fx-segs', role: 'group', 'aria-label': t('files.vw.share_days') }, segs));
-    const link = el('input', { class: 'input fx-link', type: 'text', readonly: true, 'aria-label': t('files.vw.share_title') });
-    const ready = el('p', { class: 'fx-dlg-text' });
-    const copy = el('button', { type: 'button', class: 'btn go', text: t('files.vw.share_copy'), onclick: () => copyLink() });
-    const result = el('div', { hidden: true }, el('div', { class: 'fx-linkrow' }, link, copy), ready);
-    const create = el('button', { type: 'button', class: 'btn go', text: t('files.vw.share_create'), onclick: () => make() });
-    const close = el('button', { type: 'button', class: 'btn ghost', text: t('files.fx.close'), onclick: () => dlg.close() });
-    dlg.append(el('h2', { id: 'fx-link-title', text: t('files.vw.share_title') }), el('p', { class: 'fx-dlg-text', text: t('files.vw.share_text') }), choice, result, msg, el('div', { class: 'fx-dlg-actions' }, close, create));
-    async function copyLink(quiet) {
-      try { await navigator.clipboard.writeText(link.value); toast(t('files.vw.share_copied')); } catch { link.select(); if (quiet) return; msg.textContent = t('files.vw.share_copy_failed'); msg.hidden = false; }
-    }
-    async function make() {
-      create.disabled = true; msg.hidden = true;
-      try {
-        const d = await api('/api/files/links', { place, path: e.path, days });
-        link.value = new URL(d.url, location.origin).href;
-        keepLinkUrl(d.id, link.value); loadLinkMap();
-        const when = d.expires ? new Date(d.expires) : null;
-        ready.textContent = t('files.vw.share_ready', when && !isNaN(when) ? when.toLocaleDateString(lang, { dateStyle: 'medium' }) : '');
-        choice.hidden = true; create.hidden = true; result.hidden = false;
-        link.focus(); link.select();
-        copyLink(true);     // copied by itself when it can; a refused clipboard says nothing until the person presses Copy
-      } catch (x) { create.disabled = false; if (x.code !== 'stepup.needed') { msg.textContent = errText(x); msg.hidden = false; } }
-    }
-    dlg.addEventListener('close', () => dlg.remove());
-    root.append(dlg); dlg.showModal();
-    if (auto) make();
-  }
+  /** The link for others (decision 72): making it hands a file out, so it is a critical step the server asks as a page of its own ("Really?" is the button of its form); the script only goes there. */
+  function linkDialog(e) { location.assign(`/files/link?place=${encodeURIComponent(S.place)}&path=${encodeURIComponent(e.path)}`); }
   function clipSet(mode) {
     S.clip = { mode, place: S.place, paths: [...S.sel] };
     for (const r of bodyBox.children) r.classList.toggle('cut', mode === 'cut' && S.sel.has(S.rows[r.dataset.i]?.path));
@@ -1333,7 +1283,7 @@
       check: async (v) => {
         v = v.trim();
         if (!v || v === e.name) return v ? t('files.fx.same_name') : t('files.fx.name_required');
-        try { await api('/api/files/rename', { place: S.place, path: e.path, name: v, overwrite: false }); return null; } catch (x) { return x.code === 'stepup.needed' ? '' : errText(x); }
+        try { await api('/api/files/rename', { place: S.place, path: e.path, name: v, overwrite: false }); return null; } catch (x) { return errText(x); }
       } });
     if (name != null) await refreshAfter([join(parentOf(e.path), name.trim())]);
   }
@@ -1462,7 +1412,6 @@
         if (x.status >= 200 && x.status < 300) { resolve(); return; }
         let code = 'files.failed';
         try { code = JSON.parse(x.responseText).error || code; } catch { /* no JSON */ }
-        if (code === 'stepup.needed') stepUp('upload', null);
         reject({ code });
       });
       x.addEventListener('error', () => reject({ code: 'files.connection_lost' }));
@@ -1484,7 +1433,7 @@
         try { await sendFile(f, S.place, dir, false, show); done++; made.push(join(dir, f.name)); } catch (e) {
           if (e.code === 'files.exists') {
             if (await ask({ title: t('files.fx.replace_title'), text: t('files.fx.replace_text', f.name), ok: t('files.fx.replace') })) { try { await sendFile(f, S.place, dir, true, show); done++; made.push(join(dir, f.name)); } catch (x) { fail(x); } }
-          } else { fail(e); if (e.code === 'stepup.needed') return; }
+          } else { fail(e); }
         }
       }
     } finally { n.remove(); removeEventListener('beforeunload', guard); }
@@ -1609,17 +1558,6 @@
     else if (['trash', 'links'].includes(p.get('view'))) S.tabs[S.tab] = mkTab({ place: '#' + p.get('view'), path: '' });
     const tab = S.tabs[S.tab];
     await go(tab.place, tab.path || '/', { push: false });
-    // a change that waited for the proof of the person is done now (a stored request, at most two minutes old)
-    try {
-      const pending = JSON.parse(sessionStorage.getItem('files.pending') || 'null');
-      sessionStorage.removeItem('files.pending');
-      if (pending && Date.now() - pending.at < 120000) {
-        if (pending.path === '/api/files/links' && pending.body) linkDialog({ name: nameOf(pending.body.path), path: pending.body.path }, { place: pending.body.place, days: pending.body.days });
-        else if (pending.body === null) toast(t('files.fx.retry'));
-        else if (pending.path === '/api/files/delete') { await finishDelete(await api(pending.path, pending.body)); await refreshAfter(); }
-        else { await api(pending.path, pending.body, pending.method); toast(t('files.fx.done')); await refreshAfter(); }
-      }
-    } catch (e) { fail(e); }
     // the viewer deleted its last picture and came back here: its "Undo" goes on in this page (the ids it was given, at most a minute old)
     try {
       const gone = JSON.parse(sessionStorage.getItem('files.undo') || 'null');

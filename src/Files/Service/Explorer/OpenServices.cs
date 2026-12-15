@@ -121,7 +121,7 @@ public sealed class OpenPreview(PlaceAccess access, RootTickets tickets) : Servi
 }
 
 /// <summary>
-/// The permission to read ONE file of a ROOT place, once (decision 3): the old JulOS asked for a prepared confirmation before every read as root. A step-up whose proof is SPENT (the person confirms who they are for exactly this read), and the answer is a
+/// The permission to read ONE file of a ROOT place, once (decision 3): the old JulOS asked for a prepared confirmation before every read as root. A critical step (AUTH-15): the question's button is the press, and the answer is a
 /// one-time ticket for exactly this place, action (<see cref="RootActions"/>) and path (<see cref="RootTickets"/>, 60 seconds). It reads nothing and asks no place: the read itself checks that the place is a root place and writes the history.
 /// </summary>
 [NoTool("a read as root needs the person's own proof, never an AI's (TOOL-04)")]

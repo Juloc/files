@@ -183,7 +183,6 @@ public sealed class LocalFixesTests : IDisposable
 
     private static async Task<Guid> DeleteAsync(ExplorerHost h, string path, bool recursive = false)
     {
-        await h.ProofAsync(h.AdminId);
         var started = await h.PostJsonAsync("/api/files/delete", new { place = "mine", paths = new[] { path }, recursive });
         Assert.Equal(HttpStatusCode.OK, started.Status);
         return J(started).GetProperty("trash").EnumerateArray().Single().GetGuid();
@@ -197,7 +196,6 @@ public sealed class LocalFixesTests : IDisposable
         h.MineFile(h.AdminId, "x.txt", "x");
         var keepId = await DeleteAsync(h, "/x.txt");           // a real item with bytes among the made-up rows
         Assert.Equal(1101, await h.CountAsync("select count(*) from files_trash"));
-        await h.ProofAsync(h.AdminId);
         var r = await h.PostJsonAsync("/api/files/trash/delete", new { place = "mine", all = true });
         Assert.Equal(HttpStatusCode.OK, r.Status);
         Assert.Equal(1101, J(r).GetProperty("deleted").GetInt32());

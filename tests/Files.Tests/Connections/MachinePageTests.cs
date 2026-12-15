@@ -24,7 +24,6 @@ public sealed class MachinePageTests
         var refused = await with.GetAsync("/files/machines/add", with.Admin);
         Assert.NotEqual(HttpStatusCode.OK, refused.Status);
         Assert.DoesNotContain("name=\"address\"", refused.Body);
-        await with.ProofAsync(with.AdminId);   // a fresh proof first (AUTH-15), so the refusal comes from the JulOS mode and not from the step-up question
         var post = await with.PostAsync("/files/machines/add", with.Admin, ("address", "nas.example.com"), ("name", "NAS"));
         Assert.NotEqual(HttpStatusCode.SeeOther, post.Status);
         Assert.Equal(0, await with.CountAsync("select count(*) from files_connections"));

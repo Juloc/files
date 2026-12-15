@@ -124,8 +124,8 @@ internal sealed class PreviewImage(string src, string name) : IComponent
 }
 
 /// <summary>
-/// The question before a read on a place that works as ROOT (decision 3; the old JulOS asked in a prepared step with a token): what will be read, as whom, that it is written to the history. The post is the dangerous step: the base asks for a fresh proof
-/// (AUTH-15), which is SPENT by this one read, and the answer is a one-time ticket (60 seconds) for exactly this place, action and path. A text and a view go on to their page with it; a download shows the link that carries it.
+/// The question before a read on a place that works as ROOT (decision 3; the old JulOS asked in a prepared step with a token): what will be read, as whom, that it is written to the history. The post is the dangerous step: the question's button is the press
+/// (AUTH-15, <c>Confirms</c>), and the answer is a one-time ticket (60 seconds) for exactly this place, action and path. A text and a view go on to their page with it; a download shows the link that carries it.
 /// </summary>
 [Page(FileLinks.Root + "/root", Permissions.Session, MaxBody = 4096)]
 [Budget(Calls = 3, Trips = 3, Kb = 100)]
@@ -164,6 +164,6 @@ public sealed class RootPage(IssueRootTicket issue) : Page
         }
         page.Title("files.root_title").AddDialog(new ConfirmDialog("files.root_title",
             [new Muted(new El(Tag.Code, new Text(RemotePath.Shorten(_path, 200)))), new Muted("files.root_text"), new Muted("files.root_text_" + (RootActions.Ok(_do) ? _do : "download"))],
-            "files.root_go", FileLinks.At("root", _place, _path) + "&do=" + Uri.EscapeDataString(_do), back, danger: false, icon: Ic.Shield, problem: Form.Problem));
+            "files.root_go", FileLinks.At("root", _place, _path) + "&do=" + Uri.EscapeDataString(_do), back, danger: false, icon: Ic.Shield, problem: Form.Problem) { Confirms = IssueRootTicket.Purpose });
     }
 }

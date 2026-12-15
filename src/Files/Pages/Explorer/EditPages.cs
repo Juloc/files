@@ -109,13 +109,11 @@ public sealed class UploadPage(UploadFile upload) : Page
 /// <summary>The few facts the upload script needs, as data attributes of one element (the script reads no other place): the door's address, the place and the folder, the page to go to afterwards.</summary>
 internal sealed class UploadMeta(string place, string dir) : IComponent
 {
-    private static readonly Attr DataDoor = Attr.Data("door"), DataPlace = Attr.Data("place"), DataDir = Attr.Data("dir"), DataBack = Attr.Data("back"), DataConfirm = Attr.Data("confirm");
+    private static readonly Attr DataDoor = Attr.Data("door"), DataPlace = Attr.Data("place"), DataDir = Attr.Data("dir"), DataBack = Attr.Data("back");
 
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("upload-meta"u8); h.Flag(Attr.Hidden); h.Set(DataDoor, ExplorerPaths.Upload); h.Set(DataPlace, place); h.Set(DataDir, dir); h.Set(DataBack, FileLinks.Folder(place, dir));
-        // Base 2.0.1: there is no confirm page any more (AUTH-15); a raw door has no button to press, so the script comes back to this page and says why.
-        h.Set(DataConfirm, FileLinks.At("upload", place, dir, "dir") + "&failed=stepup.needed");
         h.Close(Tag.Div);
     }
 }

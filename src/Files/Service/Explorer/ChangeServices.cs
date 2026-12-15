@@ -6,14 +6,11 @@ using Microsoft.AspNetCore.Http;
 namespace Files.Explorer;
 
 /// <summary>
-/// What every changing step of the explorer shares. The old JulOS asked in TWO steps (prepare, then run with a token of 60 seconds); the base's own pieces take the place of that (decision 3): a step-up (a fresh proof of the last minutes, one press, the post runs
-/// again after it), a question page before what cannot be undone (<c>Confirm</c>), the switch "Write files" (off by default) and the history, fail-closed: the line "started" is written before the first changing step and nothing is done when it cannot be. All these
+/// What every changing step of the explorer shares. The old JulOS asked in TWO steps (prepare, then run with a token of 60 seconds); the base's own pieces take the place of that (decision 3): no step-up (decision 72: only a share link and the removal of a machine are critical steps, AUTH-15), a question page before what cannot be undone (<c>Confirm</c>), the switch "Write files" (off by default) and the history, fail-closed: the line "started" is written before the first changing step and nothing is done when it cannot be. All these
 /// services are Execute services over places (a transfer holds no transaction) and every one is the person's own: they work on the person's places only.
 /// </summary>
 internal static class Changes
 {
-    public const string Purpose = "files.write";
-
     public static bool Root(FilePlace place) => place.Root;
 
     /// <summary>The word that goes with "started" in the history: "root" when the place works as root.</summary>
@@ -24,7 +21,7 @@ internal static class Changes
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
 public sealed class MakeFolder(PlaceAccess access) : Service<MakeFolderInput, string>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override async ValueTask<Result<string>> Run(Call<MakeFolderInput> c)
     {
@@ -60,7 +57,7 @@ public sealed class MakeFolder(PlaceAccess access) : Service<MakeFolderInput, st
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
 public sealed class RenameEntry(PlaceAccess access) : Service<RenameInput, string>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override async ValueTask<Result<string>> Run(Call<RenameInput> c)
     {
@@ -108,7 +105,7 @@ public sealed class RenameEntry(PlaceAccess access) : Service<RenameInput, strin
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
 public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bin) : Service<DeleteInput, DeleteStarted>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override async ValueTask<Result<DeleteStarted>> Run(Call<DeleteInput> c)
     {
@@ -188,7 +185,7 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
 public sealed class CopyEntries(PlaceAccess access, FileJobs jobs) : Service<CopyInput, Guid>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override async ValueTask<Result<Guid>> Run(Call<CopyInput> c)
     {
@@ -240,7 +237,7 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs) : Service<Cop
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
 public sealed class UploadFile(PlaceAccess access) : Service<UploadInput, UploadedView>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override async ValueTask<Result<UploadedView>> Run(Call<UploadInput> c)
     {
@@ -287,7 +284,7 @@ public sealed class UploadFile(PlaceAccess access) : Service<UploadInput, Upload
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
 public sealed class SaveText(PlaceAccess access) : Service<SaveTextInput, UploadedView>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override async ValueTask<Result<UploadedView>> Run(Call<SaveTextInput> c)
     {

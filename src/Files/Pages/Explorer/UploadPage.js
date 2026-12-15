@@ -1,6 +1,6 @@
 // UploadPage.js: what the upload page does with script (CODE-06). The form of the file drop already works without it (it posts the files to the page, which takes what a form carries: 256 MiB in all).
 // With script each chosen file is sent as the RAW body to the upload door instead, one after the other, with a progress bar: a file is never read into memory here (the browser streams the File), and the server
-// takes up to the setting "largest file". A refusal comes back to this page as ?failed=<code>, which the page shows in words; a fresh proof is asked on the confirm page, which leads back here.
+// takes up to the setting "largest file". A refusal comes back to this page as ?failed=<code>, which the page shows in words.
 (() => {
   const meta = document.querySelector('.upload-meta');
   const form = document.querySelector('form.drop-form');
@@ -17,7 +17,7 @@
 
   const query = (file) => `${door}?place=${encodeURIComponent(meta.dataset.place)}&dir=${encodeURIComponent(meta.dataset.dir)}&name=${encodeURIComponent(file.name)}`;
 
-  // the answer of the door: null when the file arrived, else the code of the refusal ("stepup.needed" is the base's: a fresh proof is due)
+  // the answer of the door: null when the file arrived, else the code of the refusal
   const send = (file) => new Promise((resolve) => {
     const request = new XMLHttpRequest();
     request.open('POST', query(file));
@@ -42,7 +42,6 @@
       bar.value = 0;
       const code = await send(file);
       if (code === null) continue;
-      if (code === 'stepup.needed') { location.assign(meta.dataset.confirm); return; }
       location.assign(`${location.pathname}?place=${encodeURIComponent(meta.dataset.place)}&dir=${encodeURIComponent(meta.dataset.dir)}&failed=${encodeURIComponent(code.replace(/^files\./, ''))}`);
       return;
     }

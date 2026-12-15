@@ -197,7 +197,6 @@ public class FilesTests
         await h.WriteOnAsync();
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.AnonymousGetAsync("/api/files/download?" + ExplorerHost.Q("shared", "/a.txt"))).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync("/api/files/download?" + ExplorerHost.Q("shared", "/a.txt"), null, ("Sec-Fetch-Site", "cross-site"))).Status);
-        await h.ProofAsync(h.AdminId);
         var noHeader = await h.UploadAsync("host1", "/", "a.txt", [1, 2, 3], withHeader: false);
         Assert.Equal(HttpStatusCode.Forbidden, noHeader.Status);
         Assert.False(File.Exists(h.HostPath("host1", "a.txt")));
@@ -212,7 +211,7 @@ public class FilesTests
             .SelectMany(e => (e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["*"]).Select(m => (m, e.RoutePattern.RawText!)))
             .OrderBy(d => d.Item2).ThenBy(d => d.m).ToList();
         var listed = RawDoors.Of(FilesHost.Options).Where(d => d.Path.StartsWith("/api/files/")).Select(d => (d.Method, d.Path)).OrderBy(d => d.Path).ThenBy(d => d.Method).ToList();
-        Assert.Equal(32, listed.Count);
+        Assert.Equal(30, listed.Count);
         Assert.Equal(listed, mapped);
         Assert.All(ExplorerPaths.RawDoors, d => Assert.Equal(DoorProof.Session, d.Proof));
     }
@@ -250,7 +249,6 @@ public class FilesTests
         var page = await h.GetAsync("/files?place=host1");
         Assert.Contains("Changing files on machines is switched off", page.Body);
         Assert.DoesNotContain("/files/new-folder", page.Body);       // the first state offers no change (the words of the script are in the page and are no offer)
-        await h.ProofAsync(h.AdminId);
         var rename = await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", "b.txt"));
         Assert.Contains("switched off", rename.Body);
         Assert.True(File.Exists(h.HostPath("host1", "a.txt")));
@@ -261,19 +259,18 @@ public class FilesTests
     }
 
     [Fact]
-    public async Task A_change_needs_a_fresh_proof_a_page_leads_to_the_confirm_page_and_a_door_says_so()
+    public async Task A_change_needs_no_proof_any_more_but_the_switch_and_the_session_and_leaves_no_confirm_page_behind()
     {
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
         await h.WriteOnAsync();
         var page = await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", "b.txt"));
         Assert.Equal(HttpStatusCode.SeeOther, page.Status);
-        Assert.Contains("/confirm", page.Location);
-        Assert.True(File.Exists(h.HostPath("host1", "a.txt")));
+        Assert.DoesNotContain("/confirm", page.Location);
+        Assert.True(File.Exists(h.HostPath("host1", "b.txt")));
         var door = await h.UploadAsync("host1", "/", "n.txt", [1]);
-        Assert.Equal(HttpStatusCode.Forbidden, door.Status);
-        Assert.Contains("stepup.needed", door.Body);
-        Assert.False(File.Exists(h.HostPath("host1", "n.txt")));
+        Assert.Equal(HttpStatusCode.OK, door.Status);
+        Assert.True(File.Exists(h.HostPath("host1", "n.txt")));
     }
 
     // ---- the changes ----
@@ -284,7 +281,6 @@ public class FilesTests
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
         await h.WriteOnAsync();
-        await h.ProofAsync(h.AdminId);
         var made = await h.PostAsync("/files/new-folder?place=host1&dir=%2F", h.Admin, ("name", "stuff"));
         Assert.Equal(HttpStatusCode.SeeOther, made.Status);
         Assert.True(Directory.Exists(h.HostPath("host1", "stuff")));
@@ -312,7 +308,6 @@ public class FilesTests
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
         await h.WriteOnAsync();
-        await h.ProofAsync(h.AdminId);
         await h.PostAsync("/files/new-folder?place=host1&dir=%2F", h.Admin, ("name", name));
         await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", name));
         Assert.True(File.Exists(h.HostPath("host1", "a.txt")));
@@ -328,7 +323,6 @@ public class FilesTests
         h.HostFile("host1", "b.txt", "B");
         Directory.CreateDirectory(h.HostPath("host1", "dir"));
         await h.WriteOnAsync();
-        await h.ProofAsync(h.AdminId);
         var plain = await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", "b.txt"));
         Assert.Contains("already something", plain.Body);
         Assert.Equal("B", File.ReadAllText(h.HostPath("host1", "b.txt")));
@@ -345,7 +339,6 @@ public class FilesTests
     {
         await using var h = await ExplorerHost.StartAsync();
         await h.WriteOnAsync();
-        await h.ProofAsync(h.AdminId);
         var body = Enumerable.Range(0, 5000).Select(i => (byte)i).ToArray();
         var ok = await h.UploadAsync("host1", "/", "data.bin", body);
         Assert.Equal(HttpStatusCode.OK, ok.Status);
@@ -366,7 +359,6 @@ public class FilesTests
     {
         await using var h = await ExplorerHost.StartAsync();
         await h.WriteOnAsync(maxMb: 1);
-        await h.ProofAsync(h.AdminId);
         var big = await h.UploadAsync("host1", "/", "big.bin", new byte[2 * 1024 * 1024]);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, big.Status);
         Assert.False(File.Exists(h.HostPath("host1", "big.bin")));
@@ -380,7 +372,6 @@ public class FilesTests
     {
         await using var h = await ExplorerHost.StartAsync();
         await h.WriteOnAsync();
-        await h.ProofAsync(h.AdminId);
         var content = new MultipartFormDataContent { { new ByteArrayContent("hello"u8.ToArray()), "file", "form.txt" } };
         var request = new HttpRequestMessage(HttpMethod.Post, "/files/upload?place=host1&dir=%2F") { Content = content };
         request.Headers.Add("Cookie", ExplorerHost.Cookie(h.Admin));
@@ -398,7 +389,6 @@ public class FilesTests
         h.HostFile("host1", "dir/inner.txt", "x");
         h.HostFile("host1", "single.txt", "x");
         await h.WriteOnAsync();
-        await h.ProofAsync(h.AdminId);
         var ask = await h.PostAsync("/files/bulk?place=host1&dir=%2F", h.Admin, ("do", "delete"), ("p", "/dir"), ("p", "/single.txt"));
         Assert.Equal(HttpStatusCode.OK, ask.Status);
         Assert.Contains("cannot be undone", ask.Body);
@@ -420,7 +410,6 @@ public class FilesTests
         h.HostFile("host1", "a.txt", "x");
         await File.WriteAllTextAsync(Path.Combine(h.Root, "keep.txt"), "keep");
         await h.WriteOnAsync();
-        await h.ProofAsync(h.AdminId);
         foreach (var verb in new[] { "delete_go", "copy_go", "move_go" })
         {
             var r = await h.PostAsync("/files/bulk?place=host1&dir=%2F", h.Admin, ("do", verb), ("p", "/../../keep.txt"), ("target_dir", "/"), ("recursive", "1"));
@@ -441,7 +430,6 @@ public class FilesTests
         h.HostFile("host1", "move-me.txt", "m");
         Directory.CreateDirectory(h.HostPath("host2", "target"));
         await h.WriteOnAsync();
-        await h.ProofAsync(h.AdminId);
         var copy = await h.JobEndAsync(await h.PostAsync("/files/bulk?place=host1&dir=%2F", h.Admin, ("do", "copy_go"), ("p", "/docs"), ("target_place", "host2"), ("target_dir", "/target")));
         Assert.Contains("Done", copy);
         Assert.Equal("1", File.ReadAllText(h.HostPath("host2", "target/docs/one.txt")));
@@ -462,7 +450,6 @@ public class FilesTests
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
         await h.WriteOnAsync();
-        await h.ProofAsync(h.AdminId);
         var start = await h.PostAsync("/files/bulk?place=host1&dir=%2F", h.Admin, ("do", "delete_go"), ("p", "/a.txt"));
         await h.JobEndAsync(start);
         Assert.Equal(HttpStatusCode.NotFound, (await h.GetAsync(start.Location!, h.Member)).Status);
@@ -477,7 +464,6 @@ public class FilesTests
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
         await h.WriteOnAsync();
-        await h.ProofAsync(h.AdminId);
         await h.Kit.Data.ExecAsync("alter table files_audit rename to files_audit_gone", CancellationToken.None);
         var rename = await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", "b.txt"));
         Assert.Contains("history could not be written", rename.Body);
@@ -492,7 +478,6 @@ public class FilesTests
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
         await h.WriteOnAsync();
-        await h.ProofAsync(h.AdminId);
         await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", "renamed-by-admin.txt"));
         Assert.Contains("renamed-by-admin.txt", (await h.GetAsync("/files/history", h.Admin)).Body);
         var member = await h.GetAsync("/files/history", h.Member);
@@ -510,22 +495,16 @@ public class FilesTests
         Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync("/files/settings", h.Member)).Status);
         Assert.Equal(HttpStatusCode.OK, (await h.GetAsync("/files/settings", h.Admin)).Status);
         Assert.DoesNotContain("/files/settings", (await h.GetAsync("/files?place=shared", h.Member)).Body);
-        await h.ProofAsync(h.MemberId);
         var post = await h.PostAsync("/files/settings", h.Member, ("write", "1"), ("max_mb", "5"));
         Assert.Equal(HttpStatusCode.Forbidden, post.Status);
         Assert.Equal(0, await h.CountAsync("select count(*) from instance_settings where key like 'files.%'"));
     }
 
     [Fact]
-    public async Task The_settings_are_saved_after_a_proof_and_take_effect_at_once()
+    public async Task The_settings_are_saved_and_take_effect_at_once()
     {
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
-        var noProof = await h.PostAsync("/files/settings", h.Admin, ("write", "1"), ("max_mb", "5"), ("preview_mb", "7"));
-        Assert.Equal(HttpStatusCode.SeeOther, noProof.Status);
-        Assert.Contains("/confirm", noProof.Location);
-        Assert.Equal(0, await h.CountAsync("select count(*) from instance_settings where key like 'files.%'"));
-        await h.ProofAsync(h.AdminId);
         var saved = await h.PostAsync("/files/settings", h.Admin, ("write", "1"), ("max_mb", "5"), ("preview_mb", "7"));
         Assert.Equal(HttpStatusCode.SeeOther, saved.Status);
         Assert.Equal("true", await h.Kit.Data.ScalarAsync<string>("select value #>> '{}' from instance_settings where key = 'files.write'", CancellationToken.None));
@@ -575,7 +554,7 @@ public class FilesTests
     // ---- root ----
 
     [Fact]
-    public async Task A_read_as_root_needs_a_ticket_made_after_a_proof_and_the_ticket_works_once_for_that_path_only()
+    public async Task A_read_as_root_needs_a_ticket_made_by_the_press_of_the_question_and_the_ticket_works_once_for_that_path_only()
     {
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("rootbox", "etc/hosts", "127.0.0.1 localhost");
@@ -586,19 +565,16 @@ public class FilesTests
         var none = await h.GetAsync(q);
         Assert.Equal(HttpStatusCode.Forbidden, none.Status);
         Assert.DoesNotContain("127.0.0.1", none.Body);
-        var noProof = await h.PostAsync("/files/root?" + ExplorerHost.Q("rootbox", "/etc/hosts") + "&do=download", h.Admin);
-        Assert.Equal(HttpStatusCode.SeeOther, noProof.Status);
-        Assert.Contains("/confirm", noProof.Location);
-        await h.ProofAsync(h.AdminId);
-        var made = await h.PostAsync("/files/root?" + ExplorerHost.Q("rootbox", "/etc/hosts") + "&do=download", h.Admin);
+        var unpressed = await h.PostFormAsync("/files/root?" + ExplorerHost.Q("rootbox", "/etc/hosts") + "&do=download", h.Admin, null);
+        Assert.True(ExplorerHost.IsReally(unpressed));
+        var made = await h.PostFormAsync("/files/root?" + ExplorerHost.Q("rootbox", "/etc/hosts") + "&do=download", h.Admin, IssueRootTicket.Purpose);
         Assert.Equal(HttpStatusCode.OK, made.Status);
         var ticket = System.Text.RegularExpressions.Regex.Match(made.Body, @"ticket=([A-Za-z0-9_\-]+)").Groups[1].Value;
         Assert.NotEmpty(ticket);
         // another path with this ticket: refused and the ticket is used up
         Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync("/api/files/download?" + ExplorerHost.Q("rootbox", "/etc/other") + "&ticket=" + ticket)).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync(q + "&ticket=" + ticket)).Status);
-        await h.ProofAsync(h.AdminId);
-        var again = await h.PostAsync("/files/root?" + ExplorerHost.Q("rootbox", "/etc/hosts") + "&do=download", h.Admin);
+        var again = await h.PostFormAsync("/files/root?" + ExplorerHost.Q("rootbox", "/etc/hosts") + "&do=download", h.Admin, IssueRootTicket.Purpose);
         var ticket2 = System.Text.RegularExpressions.Regex.Match(again.Body, @"ticket=([A-Za-z0-9_\-]+)").Groups[1].Value;
         var ok = await h.GetAsync(q + "&ticket=" + ticket2);
         Assert.Equal(HttpStatusCode.OK, ok.Status);
@@ -607,8 +583,7 @@ public class FilesTests
         Assert.Equal(1, await h.CountAsync("select count(*) from files_audit where action = 'download' and result = 'started' and detail = 'root'"));
         Assert.Equal(1, await h.CountAsync("select count(*) from files_audit where action = 'download' and result = 'ok'"));
         // a ticket of another person is nothing
-        await h.ProofAsync(h.AdminId);
-        var third = await h.PostAsync("/files/root?" + ExplorerHost.Q("rootbox", "/etc/hosts") + "&do=download", h.Admin);
+        var third = await h.PostFormAsync("/files/root?" + ExplorerHost.Q("rootbox", "/etc/hosts") + "&do=download", h.Admin, IssueRootTicket.Purpose);
         var ticket3 = System.Text.RegularExpressions.Regex.Match(third.Body, @"ticket=([A-Za-z0-9_\-]+)").Groups[1].Value;
         Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync(q + "&ticket=" + ticket3, h.Member)).Status);
     }
@@ -620,8 +595,7 @@ public class FilesTests
         h.HostFile("rootbox", "etc/hosts", "root-content");
         var none = await h.GetAsync("/files/text?" + ExplorerHost.Q("rootbox", "/etc/hosts"));
         Assert.DoesNotContain("root-content", none.Body);
-        await h.ProofAsync(h.AdminId);
-        var made = await h.PostAsync("/files/root?" + ExplorerHost.Q("rootbox", "/etc/hosts") + "&do=text", h.Admin);
+        var made = await h.PostFormAsync("/files/root?" + ExplorerHost.Q("rootbox", "/etc/hosts") + "&do=text", h.Admin, IssueRootTicket.Purpose);
         Assert.Equal(HttpStatusCode.SeeOther, made.Status);
         var shown = await h.GetAsync(made.Location!);
         Assert.Contains("root-content", shown.Body);

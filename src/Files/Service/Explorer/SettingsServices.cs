@@ -21,15 +21,14 @@ public sealed class ReadFilesSettings : Service<None, FilesConfig>
 }
 
 /// <summary>
-/// Sets "Write files" (off by default; reading, viewing and downloading stay on), the largest file and operation (MB) and the largest preview (MB); an empty number forgets the value (the default counts again). A step-up (the old JulOS wanted a fresh
-/// authenticator code for every security setting) and a line in the history of the accounts. It takes effect on the next request, without a restart.
+/// Sets "Write files" (off by default; reading, viewing and downloading stay on), the largest file and operation (MB) and the largest preview (MB); an empty number forgets the value (the default counts again). A line in the history of the accounts. It takes effect on the next request, without a restart.
 /// </summary>
 [NoTool("the settings of the explorer are the administrator's own (decision 4)")]
 public sealed class SetFilesSettings(AuditStore audit) : Service<FilesSettingsInput, None>
 {
     public const string Purpose = "files.settings";
 
-    public override ServiceInfo Info => new(Op.Write, FilesPermissions.Admin, Area.Admin) { StepUp = Purpose };
+    public override ServiceInfo Info => new(Op.Write, FilesPermissions.Admin, Area.Admin);
 
     protected override Error? Validate(FilesSettingsInput input)
     {

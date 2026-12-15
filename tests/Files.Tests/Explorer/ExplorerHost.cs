@@ -74,14 +74,11 @@ internal sealed class ExplorerHost : IAsyncDisposable
 
     public string HostPath(string place, string relative) => Path.Combine(Hosts.Dir(place), relative);
 
-    // ---- the settings and the proof ----
+    // ---- the settings ----
 
     public Task WriteOnAsync(bool on = true, int? maxMb = null) => Kit.Data.ExecAsync(
         "insert into instance_settings (key, value) values ('files.write', $1::jsonb) on conflict (key) do update set value = excluded.value", CancellationToken.None, on ? "true" : "false")
         .ContinueWith(_ => maxMb is { } m ? Kit.Data.ExecAsync("insert into instance_settings (key, value) values ('files.max_mb', $1::jsonb) on conflict (key) do update set value = excluded.value", CancellationToken.None, m.ToString()) : Task.CompletedTask).Unwrap();
-
-    /// <summary>Writes the confirmation of the person into their sessions, as the confirm page would after a proof (AUTH-15).</summary>
-    public Task ProofAsync(Guid user) => Kit.Data.ExecAsync("update sessions set confirmed_at = now() where user_id = $1", CancellationToken.None, user);
 
     public Task<long> CountAsync(string sql, params object[] args) => Kit.Data.ScalarAsync<long>(sql, CancellationToken.None, args);
 
@@ -103,6 +100,27 @@ internal sealed class ExplorerHost : IAsyncDisposable
         foreach (var (k, v) in headers) request.Headers.Add(k, v);
         return SendAsync(request);
     }
+
+    /// <summary>
+    /// The press of the button of a critical step (AUTH-15, decision 72): the page is read for the person's form token, then its form is posted as the browser does, with the purpose in <c>_confirms</c> when <paramref name="press"/> is true and without it when not
+    /// (then the answer is the "Really?" and nothing changed). No <c>X-Base</c> header: the header of a script never presses.
+    /// </summary>
+    public async Task<R> PostFormAsync(string url, string? token, string? purpose, params (string, string)[] fields)
+    {
+        var page = await GetAsync(url, token);
+        var form = System.Text.RegularExpressions.Regex.Match(page.Body, "name=\"_token\"[^>]*value=\"([^\"]*)\"");
+        Assert.True(form.Success, "the page holds no form token: " + page.Body[..Math.Min(300, page.Body.Length)]);
+        var all = fields.Append(("_token", System.Net.WebUtility.HtmlDecode(form.Groups[1].Value)));
+        if (purpose is not null) all = all.Append(("_confirms", purpose));
+        var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(all.Select(f => new KeyValuePair<string, string>(f.Item1, f.Item2))) };
+        request.Headers.Add("Cookie", Cookie(token ?? Admin));
+        request.Headers.Add("Origin", "http://localhost");
+        request.Headers.Add("Accept-Language", "en");
+        return await SendAsync(request);
+    }
+
+    /// <summary>Whether an answer is the "Really?" of a critical step: the same page with status 200 and the form of the question, no redirect.</summary>
+    public static bool IsReally(R r) => r.Status == HttpStatusCode.OK && r.Body.Contains("id=\"really-form\"", StringComparison.Ordinal);
 
     public Task<R> AnonymousGetAsync(string url) => SendAsync(new HttpRequestMessage(HttpMethod.Get, url));
 

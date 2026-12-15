@@ -4,7 +4,7 @@ using System.Text;
 namespace Files.Explorer;
 
 /// <summary>
-/// The one-time permission to READ a file of a root place (decision 3): the old JulOS asked for a prepared confirmation before every read as root (download, text, preview). Here the step-up (a fresh proof, spent) and the line "started" of the history are in
+/// The one-time permission to READ a file of a root place (decision 3): the old JulOS asked for a prepared confirmation before every read as root (download, text, preview). Here the press of the question (AUTH-15) and the line "started" of the history are in
 /// the service that issues it, and what comes out is this ticket: 60 seconds, ONCE, bound to the person, the place, the action and the exact path; only its SHA-256 stays in memory. A ticket of another person, another path or another action, a second use and an
 /// expiry are refused (a refused ticket is used up). At most 20 open per person.
 /// </summary>

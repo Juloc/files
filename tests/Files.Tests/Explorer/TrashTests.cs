@@ -16,7 +16,6 @@ public sealed class TrashTests
 
     private static async Task<Guid[]> DeleteAsync(ExplorerHost h, string place, string[] paths, bool recursive = false, string? session = null)
     {
-        await h.ProofAsync(session == h.Member ? h.MemberId : h.AdminId);
         var started = await h.PostJsonAsync("/api/files/delete", new { place, paths, recursive }, session);
         Assert.Equal(HttpStatusCode.OK, started.Status);
         var job = J(started).GetProperty("job").GetString()!;
@@ -60,7 +59,6 @@ public sealed class TrashTests
         // the bytes are in the bin, outside both places
         Assert.True(File.Exists(Path.Combine(Bin(h, "mine"), ids[0].ToString("N"), "docs", "a.txt")));
         // a folder with content still needs the word "recursive"; the file stays where it is
-        await h.ProofAsync(h.AdminId);
         h.MineFile(h.AdminId, "full/x.txt", "x");
         var refused = await h.PostJsonAsync("/api/files/delete", new { place = "mine", paths = new[] { "/full" }, recursive = false });
         Assert.Equal(HttpStatusCode.OK, refused.Status);
@@ -74,7 +72,6 @@ public sealed class TrashTests
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "gone.txt", "x");
         await h.WriteOnAsync();
-        await h.ProofAsync(h.AdminId);
         var started = await h.PostJsonAsync("/api/files/delete", new { place = "host1", paths = new[] { "/gone.txt" }, recursive = false });
         Assert.Equal(HttpStatusCode.OK, started.Status);
         Assert.Empty(J(started).GetProperty("trash").EnumerateArray());
@@ -125,7 +122,6 @@ public sealed class TrashTests
         var ids = await DeleteAsync(h, "mine", ["/secret.txt"]);
         Assert.Empty(await ItemsAsync(h, "mine", h.Member));
         Assert.Equal(HttpStatusCode.NotFound, (await h.PostJsonAsync("/api/files/trash/restore", new { ids }, h.Member)).Status);
-        await h.ProofAsync(h.MemberId);
         Assert.Equal(HttpStatusCode.NotFound, (await h.PostJsonAsync("/api/files/trash/delete", new { ids }, h.Member)).Status);
         var all = await h.PostJsonAsync("/api/files/trash/delete", new { place = "mine", all = true }, h.Member);
         Assert.Equal(0, J(all).GetProperty("deleted").GetInt32());
@@ -151,19 +147,13 @@ public sealed class TrashTests
     }
 
     [Fact]
-    public async Task Delete_forever_removes_the_bytes_and_asks_for_the_proof_first()
+    public async Task Delete_forever_removes_the_bytes()
     {
         await using var h = await ExplorerHost.StartAsync();
         h.MineFile(h.AdminId, "a.txt", "a");
         h.MineFile(h.AdminId, "b.txt", "b");
         h.MineFile(h.AdminId, "c.txt", "c");
         var ids = await DeleteAsync(h, "mine", ["/a.txt", "/b.txt", "/c.txt"]);
-        await h.Kit.Data.ExecAsync("update sessions set confirmed_at = null where user_id = $1", CancellationToken.None, h.AdminId);
-        var needed = await h.PostJsonAsync("/api/files/trash/delete", new { ids = new[] { ids[0] } });
-        Assert.Equal(HttpStatusCode.Forbidden, needed.Status);
-        Assert.Equal("stepup.needed", J(needed).GetProperty("error").GetString());
-        Assert.Equal(3, (await ItemsAsync(h, "mine")).Length);
-        await h.ProofAsync(h.AdminId);
         var one = await h.PostJsonAsync("/api/files/trash/delete", new { ids = new[] { ids[0] } });
         Assert.Equal(1, J(one).GetProperty("deleted").GetInt32());
         Assert.False(Directory.Exists(Path.Combine(Bin(h, "mine"), ids[0].ToString("N"))));
@@ -261,7 +251,6 @@ public sealed class TrashTests
     {
         await using var h = await ExplorerHost.StartAsync();
         h.MineFile(h.AdminId, "p.txt", "p");
-        await h.ProofAsync(h.AdminId);
         var started = await h.PostJsonAsync("/api/files/delete", new { place = "mine", paths = new[] { "/p.txt" }, recursive = false, permanent = true });
         Assert.Equal(HttpStatusCode.OK, started.Status);
         Assert.Empty(J(started).GetProperty("trash").EnumerateArray());

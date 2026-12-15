@@ -4,6 +4,7 @@ using Base.Data;
 using System.Text;
 using System.Text.Json;
 using Files.Explorer;
+using Files.Links;
 
 namespace Files.Tests.Explorer;
 
@@ -50,15 +51,19 @@ public sealed class LinksTests
         return h.SendAsync(request);
     }
 
-    /// <summary>Makes a link as the person (the proof is given first) and returns its token (the part of the address after <c>/s/</c>) and its id.</summary>
+    /// <summary>Makes a link as the page /files/link does (decision 72): the form of the dialog is posted with its purpose, the press. The answer page shows the address once.</summary>
+    private static Task<ExplorerHost.R> MakeLink(ExplorerHost h, string place, string path, int days, string? session = null, bool press = true) =>
+        h.PostFormAsync("/files/link?" + ExplorerHost.Q(place, path), session, press ? CreateLink.Purpose : null, ("days", days.ToString()));
+
+    /// <summary>Makes a link as the person and returns its token (the part of the address after <c>/s/</c>) and its id.</summary>
     private static async Task<(string Token, string Id)> LinkAsync(ExplorerHost h, string place, string path, int days = 7, Guid? person = null, string? session = null)
     {
-        await h.ProofAsync(person ?? h.AdminId);
-        var made = await h.PostJsonAsync("/api/files/links", new { place, path, days }, session);
+        var made = await MakeLink(h, place, path, days, session);
         Assert.Equal(HttpStatusCode.OK, made.Status);
-        var url = J(made).GetProperty("url").GetString()!;
-        Assert.StartsWith("/s/", url);
-        return (url[3..], J(made).GetProperty("id").GetString()!);
+        var token = System.Text.RegularExpressions.Regex.Match(made.Body, "/s/([A-Za-z0-9_-]{43})").Groups[1].Value;
+        Assert.Equal(43, token.Length);
+        var id = await h.Kit.Data.ScalarAsync<Guid>("select id from files_links where token_hash = $1", CancellationToken.None, SHA256.HashData(Encoding.ASCII.GetBytes(token)));
+        return (token, id.ToString());
     }
 
     // ---- thumbnails ----
@@ -119,26 +124,26 @@ public sealed class LinksTests
     // ---- links: making and listing ----
 
     [Fact]
-    public async Task A_link_needs_the_proof_only_one_seven_or_thirty_days_a_file_and_one_of_the_own_places()
+    public async Task A_link_needs_the_press_of_the_button_only_one_seven_or_thirty_days_a_file_and_one_of_the_own_places()
     {
         await using var h = await ExplorerHost.StartAsync();
         h.SharedFile("a.txt", "hello");
         Directory.CreateDirectory(Path.Combine(h.Shared, "dir"));
-        // the input is checked before the proof is asked, so a wrong number of days is a 400 and not a request to confirm
+        // the input is checked before the question is asked, so a wrong number of days is a 400 and not a "Really?"
         foreach (var days in new[] { 0, 2, 5, 8, 31, 90, -1 })
-            Assert.Equal(HttpStatusCode.BadRequest, (await h.PostJsonAsync("/api/files/links", new { place = "shared", path = "/a.txt", days })).Status);
-        var needed = await h.PostJsonAsync("/api/files/links", new { place = "shared", path = "/a.txt", days = 7 });
-        Assert.Equal(HttpStatusCode.Forbidden, needed.Status);
-        Assert.Equal("stepup.needed", J(needed).GetProperty("error").GetString());
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, (await MakeLink(h, "shared", "/a.txt", days)).Status);
+        // without the press (no purpose in the form) the page asks "Really?" and nothing is made; the header of a script does not press either (the JSON door is gone)
+        var asked = await MakeLink(h, "shared", "/a.txt", 7, press: false);
+        Assert.True(ExplorerHost.IsReally(asked));
+        Assert.Equal(HttpStatusCode.NotFound, (await h.PostJsonAsync("/api/files/links", new { place = "shared", path = "/a.txt", days = 7 })).Status);
         Assert.Equal(0, await h.CountAsync("select count(*) from files_links"));
-        await h.ProofAsync(h.AdminId);
         foreach (var days in new[] { 1, 7, 30 })
-            Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/links", new { place = "shared", path = "/a.txt", days })).Status);
+            Assert.Equal(HttpStatusCode.OK, (await MakeLink(h, "shared", "/a.txt", days)).Status);
         // a folder cannot be shared, nor a path that is not there, nor a place that is a machine
-        Assert.Equal(HttpStatusCode.BadRequest, (await h.PostJsonAsync("/api/files/links", new { place = "shared", path = "/dir", days = 7 })).Status);
-        Assert.Equal(HttpStatusCode.NotFound, (await h.PostJsonAsync("/api/files/links", new { place = "shared", path = "/missing.txt", days = 7 })).Status);
-        Assert.NotEqual(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/links", new { place = "shared", path = "/../../etc/passwd", days = 7 })).Status);
-        Assert.Equal(HttpStatusCode.BadRequest, (await h.PostJsonAsync("/api/files/links", new { place = "host1", path = "/a.txt", days = 7 })).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await MakeLink(h, "shared", "/dir", 7)).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await MakeLink(h, "shared", "/missing.txt", 7)).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await MakeLink(h, "shared", "/../../etc/passwd", 7)).Status);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await MakeLink(h, "host1", "/a.txt", 7)).Status);
         Assert.Equal(3, await h.CountAsync("select count(*) from files_links"));
     }
 
@@ -204,10 +209,9 @@ public sealed class LinksTests
     {
         await using var h = await ExplorerHost.StartAsync();
         h.SharedFile("a.txt", "hello");
-        await h.ProofAsync(h.AdminId);
-        for (var i = 0; i < 20; i++) Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/links", new { place = "shared", path = "/a.txt", days = 1 })).Status);
-        var more = await h.PostJsonAsync("/api/files/links", new { place = "shared", path = "/a.txt", days = 1 });
-        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, more.Status);
+        for (var i = 0; i < 20; i++) Assert.Equal(HttpStatusCode.OK, (await MakeLink(h, "shared", "/a.txt", 1)).Status);
+        var more = await MakeLink(h, "shared", "/a.txt", 1);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, more.Status);
         Assert.Equal(20, await h.CountAsync("select count(*) from files_links"));
     }
 
@@ -291,7 +295,6 @@ public sealed class LinksTests
         Assert.Equal(gone.Body, unknown.Body);
         Assert.Equal(HttpStatusCode.NotFound, (await Anon(h, "/s/short/file")).Status);
         // taking one back needs the proof, belongs to its maker only, and writes a line
-        await h.ProofAsync(h.MemberId);
         Assert.Equal(HttpStatusCode.NotFound, (await Delete(h, "/api/files/links/" + taken.Id, h.Member)).Status);
         Assert.Equal(HttpStatusCode.OK, (await Anon(h, $"/s/{taken.Token}/file")).Status);
         Assert.Equal(HttpStatusCode.OK, (await Delete(h, "/api/files/links/" + taken.Id)).Status);
@@ -487,7 +490,6 @@ public sealed class LinksTests
         h.SharedFile("team.txt", "for all");
         var link = await LinkAsync(h, "shared", "/team.txt", 7, h.MemberId, h.Member);
         Assert.Equal(HttpStatusCode.OK, await Opens(h, link));
-        await h.ProofAsync(h.AdminId);
         await JobAsync(h, "/api/files/delete", new { place = "shared", paths = new[] { "/team.txt" }, recursive = false });
         Assert.Equal(0, await h.CountAsync("select count(*) from files_links"));
         h.SharedFile("team.txt", "someone else's file");

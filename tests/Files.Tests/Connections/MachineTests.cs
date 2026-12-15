@@ -29,9 +29,8 @@ public sealed class MachineTests
 
         public async ValueTask DisposeAsync() => await Kit.DisposeAsync();
 
-        public async Task<Result<TOut>> RunAs<TIn, TOut>(Guid person, string token, Service<TIn, TOut> service, TIn input, bool proof = true)
+        public async Task<Result<TOut>> RunAs<TIn, TOut>(Guid person, string token, Service<TIn, TOut> service, TIn input)
         {
-            if (proof) await Kit.Data.ExecAsync("update sessions set confirmed_at = now() where user_id = $1", CancellationToken.None, person);
             await using var scope = Kit.App.Services.CreateAsyncScope();
             var rs = scope.ServiceProvider.GetRequiredService<RequestScope>();
             rs.Enter();
@@ -42,7 +41,15 @@ public sealed class MachineTests
 
         public T Svc<T>() where T : class => Kit.App.Services.GetServices<IService>().OfType<T>().Single();
 
-        public Task<Result<ConnectionView>> Add(string? address, string? name, bool proof = true) => RunAs(Alice, AliceToken, Svc<AddMachine>(), new MachineInput(address, name), proof);
+        public Task<Result<ConnectionView>> Add(string? address, string? name) => RunAs(Alice, AliceToken, Svc<AddMachine>(), new MachineInput(address, name));
+
+        /// <summary>Removes a machine as the page does (decision 72): a critical step, so the form of the question is posted with its purpose; without <paramref name="press"/> the answer is "Really?" and nothing changes. True when the machine was removed (the page led on to the start).</summary>
+        public async Task<bool> Remove(string token, string id, bool press = true)
+        {
+            var (status, body, _) = await PressForm.PostAsync(Kit.Client, token, "/files/machines/remove?id=" + Uri.EscapeDataString(id), press ? RemoveMachine.Purpose : null);
+            if (!press) Assert.True(PressForm.IsReally(status, body), "no question: " + status);
+            return status == HttpStatusCode.SeeOther;
+        }
 
         public Task<long> Count(string sql, params object[] args) => Kit.Data.ScalarAsync<long>(sql, CancellationToken.None, args);
     }
@@ -93,13 +100,9 @@ public sealed class MachineTests
     }
 
     [Fact]
-    public async Task Adding_a_machine_needs_the_proof_and_valid_fields_and_a_limit()
+    public async Task Adding_a_machine_needs_valid_fields_and_has_a_limit()
     {
         await using var env = await StartAsync(julos: false);
-        var needed = await env.Add("nas.example.com", "NAS", proof: false);
-        Assert.Equal("stepup.needed", needed.Error!.Code);
-        Assert.Equal("files.write", needed.Error.Fields!["purpose"]);
-        Assert.Equal(0, await env.Count("select count(*) from files_connections"));
         foreach (var (address, name) in new[] { ("a b", "NAS"), ("-oProxyCommand=x", "NAS"), ("nas/example", "NAS"), ("user@nas", "NAS"), ("", "NAS"), ("nas.example.com", ""), ("nas.example.com", new string('n', 61)), ("nas.example.com", "two\nlines") })
         {
             var bad = await env.Add(address, name);
@@ -119,14 +122,13 @@ public sealed class MachineTests
         Assert.True(await env.Kit.App.Services.GetRequiredService<SealedSecrets>().WriteAsync(env.Alice, mine.Id, Pw, CancellationToken.None));
         var bobs = Guid.NewGuid();
         await ConnectionStore.AddAsync(env.Kit.Data, env.Bob, bobs, "Bobs", null, "192.0.2.4", 22, "", "password", DateTimeOffset.UtcNow, CancellationToken.None);
-        var bobTries = await env.RunAs(env.Bob, env.BobToken, env.Svc<RemoveMachine>(), mine.Id.ToString());
-        Assert.Equal("files.connection_not_found", bobTries.Error!.Code);
-        Assert.Equal("files.connection_not_found", (await env.RunAs(env.Alice, env.AliceToken, env.Svc<RemoveMachine>(), bobs.ToString())).Error!.Code);
-        Assert.Equal("invalid", (await env.RunAs(env.Alice, env.AliceToken, env.Svc<RemoveMachine>(), "nonsense")).Error!.Code);
-        await env.Kit.Data.ExecAsync("update sessions set confirmed_at = null where user_id = $1", CancellationToken.None, env.Alice);
-        Assert.Equal("stepup.needed", (await env.RunAs(env.Alice, env.AliceToken, env.Svc<RemoveMachine>(), mine.Id.ToString(), proof: false)).Error!.Code);
+        Assert.False(await env.Remove(env.BobToken, mine.Id.ToString()));
+        Assert.False(await env.Remove(env.AliceToken, bobs.ToString()));
+        Assert.False(await env.Remove(env.AliceToken, "nonsense"));
+        // without the press of "Really?" nothing is removed, and the question is shown
+        Assert.False(await env.Remove(env.AliceToken, mine.Id.ToString(), press: false));
         Assert.Equal(2, await env.Count("select count(*) from files_connections"));
-        Assert.True((await env.RunAs(env.Alice, env.AliceToken, env.Svc<RemoveMachine>(), mine.Id.ToString())).Ok);
+        Assert.True(await env.Remove(env.AliceToken, mine.Id.ToString()));
         Assert.Equal(0, await env.Count("select count(*) from files_connections where user_id = $1", env.Alice));
         Assert.Equal(1, await env.Count("select count(*) from files_connections where user_id = $1", env.Bob));
     }
@@ -143,10 +145,10 @@ public sealed class MachineTests
         Assert.Single(env.Julos.Vault);
         // JulOS cannot be reached: the row stays
         env.Julos.Fail["get"] = DoorFailure.Unavailable;
-        Assert.False((await env.RunAs(env.Alice, env.AliceToken, env.Svc<RemoveMachine>(), "h-" + host.ToString("N"))).Ok);
+        Assert.False(await env.Remove(env.AliceToken, "h-" + host.ToString("N")));
         Assert.Equal(1, await env.Count("select count(*) from files_connections"));
         env.Julos.Fail.Clear();
-        Assert.True((await env.RunAs(env.Alice, env.AliceToken, env.Svc<RemoveMachine>(), "h-" + host.ToString("N"))).Ok);
+        Assert.True(await env.Remove(env.AliceToken, "h-" + host.ToString("N")));
         Assert.Empty(env.Julos.Vault);
         Assert.Equal(0, await env.Count("select count(*) from files_connections"));
         var again = Assert.Single(await connections.ListAsync(env.Alice, CancellationToken.None));
@@ -164,14 +166,14 @@ public sealed class MachineTests
         var meta = Assert.Single(await connections.ListAsync(env.Alice, CancellationToken.None));
         await connections.SaveLogonAsync(env.Alice, meta, "alice", null, null, null, CancellationToken.None);
         env.Julos.Scopes.Remove(JulosScopes.Vault);                  // A2-1
-        Assert.True((await env.RunAs(env.Alice, env.AliceToken, env.Svc<RemoveMachine>(), "h-" + host.ToString("N"))).Ok);
+        Assert.True(await env.Remove(env.AliceToken, "h-" + host.ToString("N")));
         Assert.Equal(0, await env.Count("select count(*) from files_connections"));
         // A2-2: JulOS is gone, the row of its host can still be removed by its id
         env.Julos.Scopes.Add(JulosScopes.Vault);
         var again = Assert.Single(await connections.ListAsync(env.Alice, CancellationToken.None));
         var row = await connections.SaveLogonAsync(env.Alice, again, "alice", null, null, null, CancellationToken.None);
         env.Julos.NotConnected.Add(env.Alice);
-        Assert.True((await env.RunAs(env.Alice, env.AliceToken, env.Svc<RemoveMachine>(), row.ToString())).Ok);
+        Assert.True(await env.Remove(env.AliceToken, row.ToString()));
         Assert.Equal(0, await env.Count("select count(*) from files_connections"));
     }
 
@@ -194,17 +196,18 @@ public sealed class MachineTests
         Assert.False(J(await h.GetAsync("/api/files/machines/mode", h.Admin)).GetProperty("julos").GetBoolean());
         var body = new { address = "nas.example.com", name = "NAS" };
         Assert.Equal(HttpStatusCode.Forbidden, (await h.PostJsonAsync("/api/files/machines", body, withHeader: false)).Status);
-        Assert.Equal("stepup.needed", J(await h.PostJsonAsync("/api/files/machines", body)).GetProperty("error").GetString());
-        await h.ProofAsync(h.AdminId);
         var made = await h.PostJsonAsync("/api/files/machines", body);
         Assert.Equal(HttpStatusCode.OK, made.Status);
         var id = J(made).GetProperty("id").GetString()!;
         Assert.Equal("NAS", J(made).GetProperty("name").GetString());
         // the other person does not see it and cannot remove it
-        await h.ProofAsync(h.MemberId);
-        Assert.NotEqual(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/machines/remove", new { id }, h.Member)).Status);
+        var removeUrl = "/files/machines/remove?id=" + id;
+        Assert.NotEqual(HttpStatusCode.SeeOther, (await PressForm.PostAsync(h.Kit.Client, h.Member, removeUrl, RemoveMachine.Purpose)).Status);
         Assert.Equal(1, await h.Kit.Data.ScalarAsync<long>("select count(*) from files_connections", CancellationToken.None));
-        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/machines/remove", new { id })).Status);
+        var asked = await PressForm.PostAsync(h.Kit.Client, h.Admin, removeUrl, null);
+        Assert.True(PressForm.IsReally(asked.Status, asked.Body));
+        Assert.Equal(1, await h.Kit.Data.ScalarAsync<long>("select count(*) from files_connections", CancellationToken.None));
+        Assert.Equal(HttpStatusCode.SeeOther, (await PressForm.PostAsync(h.Kit.Client, h.Admin, removeUrl, RemoveMachine.Purpose)).Status);
         Assert.Equal(0, await h.Kit.Data.ScalarAsync<long>("select count(*) from files_connections", CancellationToken.None));
     }
 }

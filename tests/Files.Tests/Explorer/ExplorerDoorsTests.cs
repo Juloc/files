@@ -64,16 +64,16 @@ public sealed class ExplorerDoorsTests
     }
 
     [Fact]
-    public async Task The_doors_refuse_a_stranger_a_post_without_the_header_and_a_change_without_a_proof()
+    public async Task The_doors_refuse_a_stranger_a_post_without_the_header_()
     {
         await using var h = await ExplorerHost.StartAsync();
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.AnonymousGetAsync("/api/files/list?place=mine&path=%2F")).Status);
         var body = new { place = "mine", dir = "/", name = "x" };
         Assert.Equal(HttpStatusCode.Forbidden, (await h.PostJsonAsync("/api/files/mkdir", body, withHeader: false)).Status);
-        var needed = await h.PostJsonAsync("/api/files/mkdir", body);
-        Assert.Equal(HttpStatusCode.Forbidden, needed.Status);
-        Assert.Equal("stepup.needed", J(needed).GetProperty("error").GetString());
-        Assert.False(Directory.Exists(Path.Combine(h.Mine(h.AdminId), "x")));
+        Assert.False(Directory.Exists(Path.Combine(h.Mine(h.AdminId), "x")));       // the refused post made nothing
+        // a change is no critical step any more (decision 72): with the header and the session it runs
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/mkdir", body)).Status);
+        Assert.True(Directory.Exists(Path.Combine(h.Mine(h.AdminId), "x")));
         Assert.Equal(HttpStatusCode.BadRequest, (await h.PostJsonAsync("/api/files/mkdir", "not an object")).Status);
     }
 
@@ -81,8 +81,6 @@ public sealed class ExplorerDoorsTests
     public async Task Make_folder_rename_copy_and_delete_work_over_the_doors_and_B_cannot_touch_As_things()
     {
         await using var h = await ExplorerHost.StartAsync();
-        await h.ProofAsync(h.AdminId);
-        await h.ProofAsync(h.MemberId);
         h.MineFile(h.AdminId, "f.txt", "data");
         Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/mkdir", new { place = "mine", dir = "/", name = "box" })).Status);
         Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/rename", new { place = "mine", path = "/f.txt", name = "g.txt" })).Status);
@@ -123,8 +121,6 @@ public sealed class ExplorerDoorsTests
     public async Task Save_overwrites_only_an_existing_file_that_has_not_changed_and_never_another_persons()
     {
         await using var h = await ExplorerHost.StartAsync();
-        await h.ProofAsync(h.AdminId);
-        await h.ProofAsync(h.MemberId);
         var file = h.MineFile(h.AdminId, "n.txt", "old");
         var save = await h.PostJsonAsync("/api/files/save", new { place = "mine", path = "/n.txt", text = "new text ✓", size = 3 });
         Assert.Equal(HttpStatusCode.OK, save.Status);
@@ -148,7 +144,6 @@ public sealed class ExplorerDoorsTests
     public async Task Save_refuses_an_existing_file_over_1_MiB_even_when_the_size_matches()
     {
         await using var h = await ExplorerHost.StartAsync();
-        await h.ProofAsync(h.AdminId);
         var big = new string('a', 1024 * 1024 + 1);
         var file = h.MineFile(h.AdminId, "big.txt", big);
         var refused = await h.PostJsonAsync("/api/files/save", new { place = "mine", path = "/big.txt", text = "small", size = big.Length });

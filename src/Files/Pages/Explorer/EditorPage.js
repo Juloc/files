@@ -116,11 +116,6 @@
     let data = null; try { data = await r.json(); } catch { /* no JSON */ }
     if (r.ok) { size = data.size; saved = area.value; sessionStorage.removeItem(draftKey); changed(); flash(t('files.edit.saved_now')); return; }
     const code = data?.error ?? 'files.failed';
-    if (code === 'stepup.needed') {
-      try { sessionStorage.setItem(draftKey, area.value); } catch { /* the text stays in the editor only */ }
-      location.assign(`/confirm?purpose=files.write&next=${encodeURIComponent(location.pathname + location.search)}`);
-      return;
-    }
     fail(code);
   }
   function fail(code) { note.textContent = errText(code); note.hidden = false; }

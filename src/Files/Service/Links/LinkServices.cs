@@ -8,15 +8,18 @@ namespace Files.Links;
 
 /// <summary>
 /// Makes a share link for ONE file of the person's own places (decision 32): the person must be able to read it now, it must be a file (a folder is <c>not_a_file</c>), and only the app's own places (My files, Shared) can be shared, because a link
-/// is opened by a stranger and must never make the server open a connection to a machine. One, seven or thirty days; at most 20 live links per file. It hands a file to anybody who has the address, so it asks for a fresh proof like every change of the
-/// explorer (AUTH-15, <see cref="Changes.Purpose"/>: the input is checked before the proof is asked). The token is 256 random bits made by the base (<see cref="FileRules.NewToken"/>) and comes back ONCE; only its hash is stored, and the history
+/// is opened by a stranger and must never make the server open a connection to a machine. One, seven or thirty days; at most 20 live links per file. It hands a file to anybody who has the address, so it is a critical step (AUTH-15, decision 72): the form that posts it
+/// carries the purpose and without it the page asks "Really?" and changes nothing (the input is checked first). The token is 256 random bits made by the base (<see cref="FileRules.NewToken"/>) and comes back ONCE; only its hash is stored, and the history
 /// (<c>files_audit</c>) names the file and the days, never the token (FILE-04).
 /// // stopgap until base offers path share links (C-14): the base shares only the files it stores itself, by id.
 /// </summary>
 [NoTool("a public link hands a file out: a step the person takes and confirms themselves")]
 public sealed class CreateLink(PlaceAccess access, NpgsqlDataSource db, TimeProvider clock) : Service<LinkInput, NewLink>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+    /// <summary>The purpose of the "Really?" (AUTH-15): the form of the link dialog carries it as <c>_confirms</c>.</summary>
+    public const string Purpose = "files.link";
+
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Purpose };
 
     protected override Error? Validate(LinkInput i)
     {
@@ -90,11 +93,11 @@ public sealed class ListLinks(NpgsqlDataSource db, TimeProvider clock) : Service
             : await LinkStore.ListAsync(db, c.UserId, c.In.Place!, RemotePath.Normalize(c.In.Path, null)!, clock.GetUtcNow(), c.Ct);
 }
 
-/// <summary>Takes a link of the person back: it stops opening at once, and the history says so (the file, never the token). Another person's link, and one that is not there, are the same <c>not_found</c>. Asks for the same proof as making one.</summary>
+/// <summary>Takes a link of the person back: it stops opening at once, and the history says so (the file, never the token). Another person's link, and one that is not there, are the same <c>not_found</c>.</summary>
 [NoTool("taking a link back is the person's own step")]
 public sealed class DeleteLink(PlaceAccess access, NpgsqlDataSource db) : Service<string, None>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override Error? Validate(string id)
     {

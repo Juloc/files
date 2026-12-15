@@ -588,3 +588,7 @@ err.files.nas_lease_lost = Das Aufwecken ist Files nicht mehr bekannt. Öffne de
 err.files.nas_not_place = Dieser Rechner ist nicht das NAS.
 err.files.nas_not_ready = Das NAS ist nicht rechtzeitig aufgewacht. Versuche es später noch einmal.
 err.files.nas_failed = Die NAS-App hat eine Antwort gegeben, die Files nicht nutzen kann.
+files.link_ready = Der Link gilt bis {date}. Er wird nur jetzt gezeigt: Kopiere ihn.
+files.machine_removed = Der Rechner wurde entfernt.
+files.machine_remove_q = {name} wird aus Files entfernt, samt der gemerkten Anmeldung. Die Dateien auf dem Rechner bleiben, wie sie sind.
+files.machine_forget_q = Files vergisst die gemerkte Anmeldung für {name}. Beim nächsten Öffnen fragt es wieder nach Benutzername und Passwort.

@@ -48,9 +48,9 @@ public sealed partial class ExplorerScriptTests
         Assert.Contains("[['trash', BIN, 'nav_trash'], ['globe', LINKS, 'nav_links']]", script);
         Assert.Contains("api('/api/files/links')", script);
         Assert.Contains("api(`/api/files/links/${encodeURIComponent(l.id)}`, undefined, 'DELETE')", script);
-        // a change that waits for the proof keeps its method, so a DELETE is not replayed as a GET
-        Assert.Contains("stepUp(path, body, init.method === 'DELETE' ? 'DELETE' : undefined)", script);
-        Assert.Contains("api(pending.path, pending.body, pending.method)", script);
+        // no confirm page any more (decision 72): the script never goes to /confirm and keeps no stored request
+        Assert.DoesNotContain("/confirm", script);
+        Assert.DoesNotContain("files.pending", script);
         // the address is never in the list: Copy only where this tab remembers the one it made
         Assert.Contains("sessionStorage.getItem('files.linkurls')", script);
         Assert.Contains("t('files.fx.link_active_one')", script);

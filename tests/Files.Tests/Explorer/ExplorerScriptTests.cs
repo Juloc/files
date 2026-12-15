@@ -211,8 +211,6 @@ public sealed partial class ExplorerScriptTests
     public async Task The_editor_saves_from_its_form_without_script_and_never_overwrites_a_changed_file_or_another_persons()
     {
         await using var h = await ExplorerHost.StartAsync();
-        await h.ProofAsync(h.AdminId);
-        await h.ProofAsync(h.MemberId);
         var file = h.MineFile(h.AdminId, "n.txt", "line one\r\nline two\r\n");
         var page = await h.GetAsync("/files/edit?" + ExplorerHost.Q("mine", "/n.txt"));
         Assert.Equal(HttpStatusCode.OK, page.Status);

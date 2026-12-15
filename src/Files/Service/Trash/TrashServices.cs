@@ -82,13 +82,13 @@ public sealed class RestoreTrash(PlaceAccess access, TrashBin bin) : Service<Tra
 }
 
 /// <summary>
-/// Removes items from the bin for good: the ones named by id, or with <c>All</c> everything the person sees in one place ("empty the bin"). Nothing can bring them back, so it asks for the same fresh proof as a delete (AUTH-15, <see cref="Changes.Purpose"/>).
+/// Removes items from the bin for good: the ones named by id, or with <c>All</c> everything the person sees in one place ("empty the bin"). Nothing can bring them back, so the page asks first (a question, no step-up, decision 72).
 /// The answer is the number removed. The history says so (a line <c>purge</c>, never a name list beyond the first).
 /// </summary>
-[NoTool("removing for good is the person's own step and asks for a proof")]
+[NoTool("removing for good is the person's own step")]
 public sealed class DeleteForever(PlaceAccess access, TrashBin bin) : Service<TrashPurge, int>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override Error? Validate(TrashPurge i)
     {

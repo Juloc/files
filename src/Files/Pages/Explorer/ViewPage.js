@@ -443,7 +443,6 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     return n;
   }
   const errText = (e) => TEXTS['err-' + String(e.code || 'files.failed').replace(/[._]/g, '-')] ?? TEXTS['err-files-failed'] ?? e.code;
-  // as the explorer does it: a change needs a fresh proof (AUTH-15): keep what was meant, go to the base's confirm page, and do it when it leads back here
   async function api(door, body) {
     let r;
     try { r = await fetch(door, { method: 'POST', credentials: 'same-origin', headers: { 'X-Base': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch { throw { code: 'files.connection_lost' }; }
@@ -451,10 +450,6 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     try { data = await r.json(); } catch { /* an answer without JSON body */ }
     if (!r.ok) {
       const code = data?.error ?? 'files.failed';
-      if (code === 'stepup.needed') {
-        try { sessionStorage.setItem('files.pending', JSON.stringify({ path: door, body, at: Date.now() })); } catch { /* no storage: the person does it again */ }
-        location.assign(`/confirm?purpose=files.write&next=${encodeURIComponent(location.pathname + location.search)}`);
-      }
       throw { code, status: r.status };
     }
     return data;
@@ -499,7 +494,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
       const v = input.value.trim();
       if (!v) { msg.textContent = t('files.vw.name_required'); msg.hidden = false; return; }
       if (v === name) { dlg.close(); return; }
-      try { await renameTo(v); dlg.close(); } catch (e) { if (e.code !== 'stepup.needed') { msg.textContent = errText(e); msg.hidden = false; } }
+      try { await renameTo(v); dlg.close(); } catch (e) { msg.textContent = errText(e); msg.hidden = false; }
     });
     input.focus();
     const dot = name.lastIndexOf('.');
@@ -517,7 +512,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
         if (!await confirmAsk(errText(e), t('files.vw.delete_forever'))) return;
         d = await delDoor(true);
       }
-    } catch (e) { if (e.code !== 'stepup.needed') toast(errText(e), 'danger', 7000); return; }
+    } catch (e) { toast(errText(e), 'danger', 7000); return; }
     const ids = d.trash ?? [];
     siblings = siblings.filter((p) => p !== was);
     if (!siblings.length) {
@@ -574,43 +569,8 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     linkDialog();
   }
 
-  /** The link for others: the person chooses how long it lives and presses the button; only then it is made (the button is the confirmation). */
-  function linkDialog(auto) {
-    const dlg = el('dialog', { class: 'vw-dialog', 'aria-labelledby': 'vw-dlg-title' });
-    let days = auto ? auto.days : 7;
-    const msg = el('p', { class: 'vw-dlg-error', role: 'alert', hidden: true });
-    const segs = [[1, 'files.vw.share_day'], [7, 'files.vw.share_week'], [30, 'files.vw.share_month']].map(([d, key]) =>
-      el('button', { type: 'button', class: 'vw-seg', text: t(key), 'aria-pressed': String(d === days), onclick: () => { days = d; for (const s of segs) s.setAttribute('aria-pressed', String(s.dataset.d === String(d))); }, 'data-d': String(d) }));
-    const choice = el('div', { class: 'vw-choice' }, el('span', { class: 'vw-dlg-label', text: t('files.vw.share_days') }), el('div', { class: 'vw-segs', role: 'group', 'aria-label': t('files.vw.share_days') }, segs));
-    const link = el('input', { class: 'input vw-link', type: 'text', readonly: true, 'aria-label': t('files.vw.share_title') });
-    const ready = el('p', { class: 'vw-dlg-text' });
-    const copy = el('button', { type: 'button', class: 'btn go', text: t('files.vw.share_copy'), onclick: () => copyLink() });
-    const result = el('div', { class: 'vw-result', hidden: true }, el('div', { class: 'vw-linkrow' }, link, copy), ready);
-    const create = el('button', { type: 'button', class: 'btn go', text: t('files.vw.share_create'), onclick: () => make() });
-    const close = el('button', { type: 'button', class: 'btn ghost', text: t('files.vw.close'), onclick: () => dlg.close() });
-    dlg.append(el('h2', { id: 'vw-dlg-title', text: t('files.vw.share_title') }), el('p', { class: 'vw-dlg-text', text: t('files.vw.share_text') }), choice, result, msg, el('div', { class: 'vw-dlg-actions' }, close, create));
-    async function copyLink(quiet) {
-      try { await navigator.clipboard.writeText(link.value); toast(t('files.vw.share_copied')); } catch { link.select(); if (quiet) return; msg.textContent = t('files.vw.share_copy_failed'); msg.hidden = false; }
-    }
-    async function make() {
-      create.disabled = true; msg.hidden = true;
-      try {
-        const d = await api('/api/files/links', { place, path, days });
-        link.value = new URL(d.url, location.origin).href;
-        try { const m = JSON.parse(sessionStorage.getItem('files.linkurls') || '{}'); m[d.id] = link.value; sessionStorage.setItem('files.linkurls', JSON.stringify(m)); } catch { /* not remembered: no Copy in the list of links */ }
-        const when = d.expires ? new Date(d.expires) : null;
-        ready.textContent = t('files.vw.share_ready', when && !isNaN(when) ? when.toLocaleDateString(document.documentElement.lang || undefined, { dateStyle: 'medium' }) : '');
-        choice.hidden = true; create.hidden = true; result.hidden = false;
-        link.focus(); link.select();
-        copyLink(true);     // copied by itself when it can; a refused clipboard says nothing until the person presses Copy
-      } catch (e) { create.disabled = false; msg.textContent = errText(e); msg.hidden = false; }
-    }
-    dlg.addEventListener('close', () => dlg.remove());
-    root.append(dlg);
-    dlg.showModal();
-    if (auto) make();
-  }
-
+  /** The link for others (decision 72): making it hands the file out, so it is a critical step the server asks as a page of its own; the viewer only goes there. */
+  function linkDialog() { location.assign(`/files/link?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}`); }
 
   document.addEventListener('keydown', (ev) => {
     if (ev.ctrlKey || ev.metaKey || ev.altKey || document.querySelector('dialog[open]')) return;
@@ -623,16 +583,4 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     else if (ev.key === 'Escape') location.assign(back);
   });
   show();
-
-  // a step that waited for the proof of the person is done now (a stored request for this file, at most two minutes old): a link, a rename, a delete
-  try {
-    const pending = JSON.parse(sessionStorage.getItem('files.pending') || 'null');
-    const mine = pending && Date.now() - pending.at < 120000 && pending.body && (pending.body.path === path || pending.body.paths?.[0] === path);
-    if (pending && ['/api/files/links', '/api/files/rename', '/api/files/delete'].includes(pending.path)) {
-      sessionStorage.removeItem('files.pending');
-      if (mine && pending.path === '/api/files/links') linkDialog({ days: pending.body.days });
-      else if (mine && pending.path === '/api/files/rename') renameTo(pending.body.name).catch((e) => toast(errText(e), 'danger', 7000));
-      else if (mine) remove();
-    }
-  } catch { /* nothing stored */ }
 })();

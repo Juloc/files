@@ -17,12 +17,12 @@ public sealed class ReadMachineMode(IJulosLink link) : Service<None, MachineMode
 
 /// <summary>
 /// Adds a machine by its address and a name, for a person WITHOUT JulOS (decision 69): port 22, no user name yet (the first opening asks for it and may remember it, sealed in Files). With JulOS the machines are JulOS's hosts and this is refused
-/// (<c>julos_mode</c>). It asks for a fresh proof like every change of the explorer (<see cref="Changes.Purpose"/>; the input is checked first), at most <see cref="ConnectionStore.MaxPerPerson"/> machines, and writes a history line with the name, never the address.
+/// (<c>julos_mode</c>). It is no critical step (decision 72), at most <see cref="ConnectionStore.MaxPerPerson"/> machines, and writes a history line with the name, never the address.
 /// </summary>
 [NoTool("adding a machine is the person's own step, confirmed by them")]
 public sealed class AddMachine(NpgsqlDataSource db, IJulosLink link, ConnectionAudit audit, TimeProvider clock) : Service<MachineInput, ConnectionView>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override Error? Validate(MachineInput i) => i.Parse().Error;
 
@@ -44,12 +44,15 @@ public sealed class AddMachine(NpgsqlDataSource db, IJulosLink link, ConnectionA
 
 /// <summary>
 /// Removes a machine of the person and what is remembered for it: the row with its sealed password, and the vault entry of a JulOS host's row (the vault entry goes first: when JulOS cannot be reached the row stays). The input is
-/// the id of the row, or the place id <c>h-&lt;hostGuidN&gt;</c> of a JulOS host (then the person's row for that host: the saved logon is forgotten, the host stays in the list). Another person's machine is <c>connection_not_found</c>. Same proof and history as adding.
+/// the id of the row, or the place id <c>h-&lt;hostGuidN&gt;</c> of a JulOS host (then the person's row for that host: the saved logon is forgotten, the host stays in the list). Another person's machine is <c>connection_not_found</c>. A critical step (AUTH-15, decision 72): without the press of "Really?" nothing is removed; the history is written as for adding.
 /// </summary>
 [NoTool("removing a machine deletes what is remembered for it: the person's own step, confirmed by them")]
 public sealed class RemoveMachine(NpgsqlDataSource db, ConnectionVault vault, ConnectionAudit audit) : Service<string, None>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Changes.Purpose };
+    /// <summary>The purpose of the "Really?" (AUTH-15): it deletes the stored password, so the form that posts it carries it as <c>_confirms</c>.</summary>
+    public const string Purpose = "files.machine_remove";
+
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { StepUp = Purpose };
 
     protected override Error? Validate(string id) => Parse(id) is null ? new Error(ErrorKind.Invalid, "invalid", "Some fields are not valid.", new Dictionary<string, string> { ["id"] = Validator.NotValid }) : null;
 
