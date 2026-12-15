@@ -3,9 +3,9 @@ namespace Files.Explorer;
 /// <summary>
 /// A place the explorer shows besides the shared folder: the files of a host (SSH user over SFTP) or, where the host's agent allows it, of the same host as root. <see cref="Id"/> is the id the explorer carries in its addresses (for a host
 /// place the id of the connection, for its root place the id of the host, as in the old JulOS; the shared folder is <see cref="FilePlaces.SharedId"/>). <see cref="Root"/>: the place works as root through the agent, so every READ of a file needs a
-/// confirmation too and the page marks it (decision 3). The list itself is never confirmed.
+/// confirmation too and the page marks it (decision 3). The list itself is never confirmed. <see cref="Nas"/>: the machine is the family NAS (its address is the one the NAS app reports, decision 71); set by <c>NasPlaces</c>, never by a machine part.
 /// </summary>
-public sealed record FilePlace(string Id, string Name, bool Root = false, string? Sub = null);
+public sealed record FilePlace(string Id, string Name, bool Root = false, string? Sub = null, bool Nas = false);
 
 /// <summary>
 /// What a person typed to log on to a machine for this opening (decision 69): the user name and the password, and whether Files may remember them (<see cref="Remember"/>: the JulOS vault with JulOS, a sealed column without it). Never logged, never shown again;

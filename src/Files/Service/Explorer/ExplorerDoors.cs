@@ -82,7 +82,7 @@ internal static class ExplorerDoors
 
     private static object Places(PlacesView v) => new
     {
-        places = v.Places.Select(p => new { id = p.Id, name = FilePlaces.NameKey(p.Id) is { } key ? (string?)null : p.Name, key = FilePlaces.NameKey(p.Id), root = p.Root, local = FilePlaces.IsLocal(p.Id), sub = FilePlaces.SubKey(p), subArg = p.Sub }),
+        places = v.Places.Select(p => new { id = p.Id, name = FilePlaces.NameKey(p.Id) is { } key ? (string?)null : p.Name, key = FilePlaces.NameKey(p.Id), root = p.Root, nas = p.Nas, local = FilePlaces.IsLocal(p.Id), sub = FilePlaces.SubKey(p), subArg = p.Sub }),
         write = v.Config.Write, maxMb = v.Config.MaxMb, previewMb = v.Config.PreviewMb,
     };
 

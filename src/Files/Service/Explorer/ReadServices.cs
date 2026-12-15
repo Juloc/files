@@ -8,12 +8,12 @@ namespace Files.Explorer;
 /// settings. Any signed-in person: what a person may do in a place is the place's and the switch's (as in the old JulOS, where every session could use the Files app).
 /// </summary>
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
-public sealed class ReadPlaces(PlaceAccess access) : Service<None, PlacesView>
+public sealed class ReadPlaces(PlaceAccess access, Files.Nas.NasPlaces nas) : Service<None, PlacesView>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override async ValueTask<Result<PlacesView>> Run(Call<None> c) =>
-        new PlacesView(await access.PlacesAsync(c.UserId, c.Ct), await access.Settings.ReadAsync(c.Ct));
+        new PlacesView(await nas.MarkAsync(c.UserId, await access.PlacesAsync(c.UserId, c.Ct), c.Ct), await access.Settings.ReadAsync(c.Ct));
 }
 
 /// <summary>
