@@ -97,7 +97,7 @@ public sealed partial class JulosClient(IHttpClientFactory factory) : IJulosDoor
             return response.IsSuccessStatusCode ? (null, node) : (Map(response.StatusCode, node), null);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return (new Failed(DoorFailure.Unavailable, "timeout", null), null); }
-        catch (HttpRequestException) { return (new Failed(DoorFailure.Unavailable, "unreachable", null), null); }
+        catch (Exception e) when (e is HttpRequestException or IOException) { return (new Failed(DoorFailure.Unavailable, "unreachable", null), null); }
     }
 
     /// <summary>The body as text, or null when it is longer than <paramref name="max"/> bytes (read piece by piece, so a long or endless answer is never held).</summary>

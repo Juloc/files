@@ -31,7 +31,7 @@ public static class SftpHostKeys
 }
 
 /// <summary>
-/// THE ENGINE of the machine places (decisions 7, 64 and 67): <see cref="IHostFiles"/> over SFTP with SSH.NET. The connections of a person come from <see cref="IFileConnections"/> (the JulOS vault; Files keeps no secret). <see cref="OpenAsync"/> checks that the
+/// THE ENGINE of the machine places (decisions 7, 64 and 67): <see cref="IHostFiles"/> over SFTP with SSH.NET. The connections of a person come from <see cref="IFileConnections"/> (the JulOS vault for JulOS hosts; an own machine's password is sealed in Files' own column, decision 69). <see cref="OpenAsync"/> checks that the
 /// connection is the CALLER's (a connection of another person is <c>connection_not_found</c>), checks the host key before any password leaves (trust on first use, decision 70), logs on with the secret of the vault or with the password typed for this one attempt (never kept: not in a field,
 /// a log, an exception or the history), and keeps the connection in a pool (<see cref="SessionPool"/>: ONE connection per person, place and logon that overlapping requests take in turn, at most four per person and machine, 60 seconds idle).
 /// Used space only where the server offers statvfs@openssh.com.

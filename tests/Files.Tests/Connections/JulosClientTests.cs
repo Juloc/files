@@ -99,6 +99,24 @@ public sealed class JulosClientTests
         if (expected == DoorFailure.Conflict) Assert.Equal(7, got.CurrentVersion);
     }
 
+    private sealed class BrokenBody : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, System.Net.TransportContext? context) => Task.CompletedTask;
+
+        protected override bool TryComputeLength(out long length) { length = -1; return false; }
+
+        protected override Task<Stream> CreateContentReadStreamAsync() => throw new IOException("made-up connection reset");
+    }
+
+    [Fact]
+    public async Task A_connection_that_breaks_while_the_body_is_read_is_unreachable_and_nothing_is_thrown()
+    {
+        var (client, _) = Make(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new BrokenBody() });
+        var result = await client.ListHostsAsync(Access, TestContext.Current.CancellationToken);
+        Assert.False(result.Ok);
+        Assert.Equal(DoorFailure.Unavailable, result.Failure);
+    }
+
     [Fact]
     public async Task A_timeout_and_an_unreachable_JulOS_are_one_failure_and_nothing_is_thrown_but_a_cancel_of_the_caller()
     {
