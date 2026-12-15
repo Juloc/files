@@ -8,6 +8,7 @@ using Base.Web.Settings;
 using Files.Explorer;
 using Files.Connections;
 using Files.Julos;
+using Files.Nas;
 using Files.Links;
 using Files.Trash;
 using Files.Thumbs;
@@ -80,6 +81,7 @@ public static class FilesHost
         app.MapFileDoors();            // the explorer's upload, download and preview (ExplorerPaths.RawDoors)
         app.MapExplorerDoors();        // the JSON doors of the explorer's script, over the same services
         app.MapThumbDoor();            // GET /api/files/thumb (decision 31)
+        app.MapNasDoors();             // the NAS wake: its state while the question is open, the renewal of the lease (decision 71)
         app.MapMachineDoors();          // add, remove and the mode of the machines (decision 69)
         app.MapTrashDoors();           // the JSON doors of the recycle bin (decision 47)
         app.MapLinkDoors();            // the JSON doors of the share links (decision 32)
@@ -110,6 +112,12 @@ public static class FilesHost
         services.AddHttpClient(JulosClient.ClientName).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, ConnectTimeout = TimeSpan.FromSeconds(5) });
         services.TryAddSingleton<IJulosDoors, JulosClient>();
         services.TryAddSingleton<IJulosLink, JulosLink>();
+        // the NAS app (decision 71): its state, the wake after a click and the renewal of the lease; no redirect is followed. TryAdd, so a test puts a fake NAS in before.
+        services.AddHttpClient(Files.Nas.NasClient.ClientName).ConfigurePrimaryHttpMessageHandler(Files.Nas.NasClient.CreateHandler);
+        services.TryAddSingleton<Files.Nas.INasDoors, Files.Nas.NasClient>();
+        services.TryAddSingleton<Files.Nas.INasLink, Files.Nas.NasLink>();
+        services.AddSingleton<Files.Nas.NasPlaces>();
+        services.AddSingleton<Files.Nas.NasWakes>();
         services.AddSingleton<ConnectionVault>();        // the secrets of the connections in the vault
         services.AddSingleton<ConnectionAudit>();
         services.AddSingleton<SealedSecrets>();          // the remembered password of an own machine, sealed (no JulOS, decision 69)
