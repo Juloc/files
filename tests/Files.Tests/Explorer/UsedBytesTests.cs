@@ -15,7 +15,7 @@ public sealed class UsedBytesTests
         var drives = JsonDocument.Parse((await h.GetAsync("/api/files/start")).Body).RootElement.GetProperty("drives").EnumerateArray().ToDictionary(d => d.GetProperty("place").GetString()!);
         Assert.Equal(8, drives["mine"].GetProperty("usedBytes").GetInt64());
         Assert.Equal(7, drives["shared"].GetProperty("usedBytes").GetInt64());
-        Assert.Equal(JsonValueKind.Null, drives["host1"].GetProperty("usedBytes").ValueKind);
+        Assert.False(drives.ContainsKey("host1"));
         // another person sees only their own folder's size
         var other = JsonDocument.Parse((await h.GetAsync("/api/files/start", h.Member)).Body).RootElement.GetProperty("drives").EnumerateArray().First(d => d.GetProperty("place").GetString() == "mine");
         Assert.Equal(0, other.GetProperty("usedBytes").GetInt64());

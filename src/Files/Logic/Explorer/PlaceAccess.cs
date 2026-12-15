@@ -20,6 +20,9 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
 
     public FilesSettings Settings => settings;
 
+    /// <summary>The own places only (My files, Shared): no machine is asked.</summary>
+    public static IReadOnlyList<FilePlace> OwnPlaces { get; } = [MinePlace, SharedPlace];
+
     /// <summary>The places of this person: their own files, the shared folder, then the machines.</summary>
     public async Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct)
     {

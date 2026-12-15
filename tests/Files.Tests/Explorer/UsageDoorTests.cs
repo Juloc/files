@@ -49,10 +49,10 @@ public sealed class UsageDoorTests
         await h.GetAsync("/api/files/usage?place=rootbox", h.Admin);
         await h.GetAsync("/api/files/usage?place=rootbox", h.Admin);
         Assert.Equal(4, h.Hosts.UsageCalls);
-        // the start door still lists every place, its own and the machines
+        // the start door lists the own places only; the script asks each machine by the usage door (A4-1)
         h.Hosts.UsageFault = null;
         var start = J(await h.GetAsync("/api/files/start", h.Admin)).GetProperty("drives").EnumerateArray().Select(d => d.GetProperty("place").GetString()).ToList();
         Assert.Contains("mine", start);
-        Assert.Contains("host1", start);
+        Assert.Equal(["mine", "shared"], start);
     }
 }
