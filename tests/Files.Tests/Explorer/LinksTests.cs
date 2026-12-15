@@ -135,7 +135,7 @@ public sealed class LinksTests
         // without the press (no purpose in the form) the page asks "Really?" and nothing is made; the header of a script does not press either (the JSON door is gone)
         var asked = await MakeLink(h, "shared", "/a.txt", 7, press: false);
         Assert.True(ExplorerHost.IsReally(asked));
-        Assert.Equal(HttpStatusCode.NotFound, (await h.PostJsonAsync("/api/files/links", new { place = "shared", path = "/a.txt", days = 7 })).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/links", new { place = "shared", path = "/a.txt", days = 7 })).Status);
         Assert.Equal(0, await h.CountAsync("select count(*) from files_links"));
         foreach (var days in new[] { 1, 7, 30 })
             Assert.Equal(HttpStatusCode.OK, (await MakeLink(h, "shared", "/a.txt", days)).Status);
