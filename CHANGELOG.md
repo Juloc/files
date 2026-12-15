@@ -2,6 +2,13 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.2.0-dev.1 (2026-12-15, pre-release)
+
+- **Machines:** open a NAS or another PC by SFTP from Files: with JulOS its machines appear by themselves, without JulOS add one by its address (another port after a colon, `nas.local:2222`). The first opening asks once for the user name and the password, "Remember the sign-in" keeps it. A machine that suddenly shows another identity is not opened without asking. Every drive shows its free space.
+- **NAS asleep:** Files asks "Wake the NAS?" and opens the folder once it is up (needs the NAS app connected on the settings page).
+- **Fewer questions:** changes run at once; only creating a share link and removing a machine ask "Really?" in place.
+- Base 2.0.1-dev.27; fixes from the review of 13 Dec (connections, transfers, recycle bin, jobs).
+
 ## 0.1.1 (2026-12-13)
 
 - Base 2.0.0-dev.74: the settings show each group once.
