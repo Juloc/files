@@ -44,7 +44,7 @@ public sealed class AddMachinePage(ReadMachineMode mode, AddMachine add) : Page
 /// of <see cref="RemoveMachine"/> and without it nothing changes. The explorer's menu links here; without script it works as it is.
 /// </summary>
 [Page(FileLinks.Root + "/machines/remove", Permissions.Session, MaxBody = 4096)]
-[Budget(Calls = 3, Trips = 3, Kb = 100)]
+[Budget(Calls = 3, Trips = 4, Kb = 100)]   // the person's places (machines and the JulOS mode) give the name of the question: one trip more than a plain page
 public sealed class RemoveMachinePage(ReadPlaces places, RemoveMachine remove) : Page
 {
     private string _id = "", _name = "";

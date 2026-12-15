@@ -20,16 +20,17 @@
 
 ## Next step
 
-Stand 13 Dec, 23:25. **On `dev` now:** the machines server side, the machine screens (U1), the tidy branch and the review fixes A1-1..7 (SFTP) and A3-1..6 (own places, transfers, bin). The full build and tests are green on GitHub (run 49171513308; `base/tools/check-gh.sh` works for Files since `build.yml` has `workflow_dispatch`). Never looked at in a browser; not tried against a real JulOS, SSH server or NAS.
+Stand 15 Dec, afternoon. **On `dev` now:** base 2.0.1-dev.27; the machines (SFTP, JulOS link, machine screens) with the review fixes A1-A4; a port typed after the address (`nas.local:2222`); the NAS wake question (decision 71); only two critical steps under base's new AUTH-15 (create a link, remove a machine; decision 72): every other change runs at once, and those two are server pages whose dialog is the press. The full build and tests are green on GitHub.
+
+**Looked at in a browser (15 Dec, local, throwaway SSH server):** add a machine (also with a port), the logon dialog (wrong and right password), the changed-key warning (phone, dark), drives with space (wide and phone), opening a machine, removing it; the link page (create, address shown once, copy button); no doubled Upload after the base sync. **Not looked at:** the wake page and the WakeAsk progress (it needs a connected NAS app); nothing tried against a real JulOS or NAS.
 
 In this order:
-1. **Look** at the machine screens (logon card and dialog, changed-key warning, drives with space, add page without JulOS) at 375 and 1440, light and dark (pictures: branch `files-mockups-machines`, f1-f3, g1-g2).
-2. **Fix A2-1..4/7 and A4-1..7** (`docs/reviews/2026-12-13-FIXES.md`): two builders on separate branches from `dev` (A2 touches the JulOS link and connections, A4 the explorer services; no shared files). A2-1 and A4-1 are medium.
-3. **Review A6 to A8** (server pages, explorer script, viewer scripts), never done.
-4. **NAS wake question: built on branch `files-nas-wake` (15 Dec, decision 71), not looked at in a browser, not tried against a real NAS app.** Was: base's `WakeAsk` is in base v2.0.1-dev.10 (sync with `--pre`); the NAS app's API for other apps is in the nas repo, docs/DEVELOPMENT.md "For other apps" (connect once as app `files` with scopes nas.status + nas.wake; status poll only while the question is open; a lease after the click, renewed every 5 min while a NAS folder is open).
-5. Pictures over 40 MP: base's `PictureLimits.MaxFor` (JPEG up to 200 MP, shrink-on-load) is on base dev; switch `ThumbCache` to it at the next sync instead of its own 40 MP limit.
+1. **NAS wake against the real NAS app:** connect Files to the NAS app on `/settings/connect` ("Another app", scopes nas.status and nas.wake), then open a NAS folder while it sleeps; look at the question and the progress at 375 and 1440.
+2. **Review A6 to A8** (server pages, explorer script, viewer scripts), never done.
+3. **Small faults seen on 15 Dec:** the link and remove-machine steps now leave the explorer for their own page (works, but a dialog over the explorer would be nicer: needs base's form token in the script, ask the base chief); a new link's address is not kept by the script, so "Copy" in the links list works only for older links; on the phone the list of a machine opens a little scrolled; the start cards have no name for a screen reader.
+4. Pictures over 40 MP: switch `ThumbCache` to base's `PictureLimits.MaxFor` (in base now).
 
-Also open: keep or delete a deleted person's folder (decision 66, waits for base's hook); A5 (links, thumbs) waits for the base parts that replace them. The branches `files-machines*`, `files-sftp-fixes`, `files-local-fixes`, `files-bundle-1213` are merged and can be deleted; `files-mockups-machines` holds the pictures.
+Also open: keep or delete a deleted person's folder (decision 66, waits for base's hook); A5 (links, thumbs) waits for the base parts that replace them. `files-mockups-machines` holds the machine pictures.
 
 ## How to start and test
 
