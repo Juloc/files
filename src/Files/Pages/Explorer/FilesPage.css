@@ -434,3 +434,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-details-dlg .fx-d-big { width: 48px; height: 48px; }
 .fx-details-dlg .fx-ico.fx-badge { width: 72px; height: 72px; font-size: 18px; }
 .fx-details-dlg .fx-d-name { font-size: var(--text-l); font-weight: 600; overflow-wrap: anywhere; }
+
+/* Since base 2.0.1 the frame lifts the page's action bar (the explorer's actions without script) into the page head and the phone's top bar.
+   With script the explorer draws its own toolbar, so the lifted copy would show "Upload" twice: hide it while the explorer runs. */
+body:has(.fx.fx-on) .page-head.acts-only { display: none; }

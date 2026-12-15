@@ -40,7 +40,7 @@ public sealed class LinkPage(CreateLink create) : Page
         {
             page.Title("files.vw.share_title").Back(back).Add(new Card(null,
                 new Muted(new SayAt("files.link_ready", "date", made.Expires)),
-                new Mono(_origin + made.Url),
+                new CopyText(_origin + made.Url),
                 new ActionRow(new LinkButton(back, "common.close", ButtonKind.Primary) { IconName = Ic.Check })));
             return;
         }
