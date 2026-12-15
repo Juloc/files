@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace Files.Connections;
 
 /// <summary>
-/// The secrets of the connections in the JulOS vault (decision 64): one entry <c>files.conn.&lt;id&gt;</c> per connection and person, the JSON <c>{"v":1,"kind":"password|key","secret":"...","passphrase":"..."}</c>. Files keeps no secret anywhere else.
+/// The secrets of the connections in the JulOS vault (decision 64): one entry <c>files.conn.&lt;id&gt;</c> per connection and person, the JSON <c>{"v":1,"kind":"password|key","secret":"...","passphrase":"..."}</c>. Files keeps a secret nowhere else except the sealed password of an own machine (decision 69, `SealedSecrets`).
 /// Every method says in an <see cref="Error"/> with a stable code what went wrong (<see cref="JulosCodes"/>). Nothing here writes a secret, a body of the vault or the key of JulOS to a log: a failure logs the kind of failure only.
 /// </summary>
 public sealed class ConnectionVault(IJulosLink link, IJulosDoors doors, ILogger<ConnectionVault> log)

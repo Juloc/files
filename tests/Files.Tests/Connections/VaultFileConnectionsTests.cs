@@ -118,6 +118,16 @@ public sealed class VaultFileConnectionsTests
     }
 
     [Fact]
+    public async Task Without_the_right_vault_there_is_no_secret_and_no_failure_so_a_typed_password_can_be_used()
+    {
+        await using var env = await StartAsync();
+        var pw = await env.AddAsync(env.Alice, "Box", "password", Pw);
+        env.Julos.Scopes.Remove(JulosScopes.Vault);                  // hosts without vault (A2-1)
+        Assert.Null(await env.Seam.SecretAsync(env.Alice, pw, CancellationToken.None));
+        Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task The_host_key_is_saved_on_the_own_row_only_and_replaces_an_earlier_one()
     {
         await using var env = await StartAsync();
@@ -174,6 +184,21 @@ public sealed class VaultFileConnectionsTests
         // Bob's own row for the same host is Bob's: his login, his id
         var bob = Assert.Single(await env.Seam.ListAsync(env.Bob, CancellationToken.None));
         Assert.Equal((bobs, "login", true), (bob.RowId, bob.Login, bob.HasRow));
+    }
+
+    [Fact]
+    public async Task A_JulOS_host_without_a_name_gets_a_neutral_label_and_its_address_never_reaches_the_history()
+    {
+        await using var env = await StartAsync();
+        var host = Guid.NewGuid();
+        env.Julos.HostsOf(env.Alice).Add(new HostRow(host, "  ", "srv.example.com", null, false));
+        var meta = Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None));
+        Assert.DoesNotContain("example.com", meta.Name);
+        Assert.Equal("JulOS " + host.ToString("N")[..4], meta.Name);
+        await env.Seam.SaveLogonAsync(env.Alice, meta, "alice", null, null, null, CancellationToken.None);
+        var written = await env.Kit.Data.ScalarAsync<string>("select coalesce(string_agg(row_to_json(a)::text, ' '), '') from files_audit a", CancellationToken.None) ?? "";
+        Assert.Contains("conn_add", written);
+        Assert.DoesNotContain("example.com", written);
     }
 
     [Fact]

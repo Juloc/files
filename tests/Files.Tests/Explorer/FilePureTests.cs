@@ -283,4 +283,35 @@ public sealed class FilePureTests : IDisposable
         Assert.Equal(5, FilesSettings.Parse([("files.max_mb", "5")]).MaxMb);
         Assert.Equal(50, FilesSettings.Parse([("files.preview_mb", "-3")]).PreviewMb);
     }
+
+    [Fact]
+    public async Task Parallel_starts_never_pass_the_limit_of_running_jobs_and_finished_jobs_stay_an_hour()
+    {
+        var clock = new StepClock();
+        var jobs = new FileJobs(clock);
+        var user = Guid.NewGuid();
+        var release = new TaskCompletionSource();
+        var started = new List<FileJob?>();
+        await Task.WhenAll(Enumerable.Range(0, 40).Select(_ => Task.Run(() =>
+        {
+            var job = jobs.Start(user, "copy", "place", async (_, _) => await release.Task);
+            lock (started) started.Add(job);
+        })));
+        Assert.Equal(FileJobs.MaxRunning, started.Count(j => j is not null));
+        release.SetResult();
+        foreach (var j in started.Where(j => j is not null)) while (!j!.Final) await Task.Delay(10);
+        clock.Now += (TimeSpan.FromMinutes(30));
+        jobs.Sweep();
+        Assert.NotNull(jobs.Get(user, started.First(j => j is not null)!.Id));
+        clock.Now += (TimeSpan.FromMinutes(31));
+        jobs.Sweep();
+        Assert.Null(jobs.Get(user, started.First(j => j is not null)!.Id));
+    }
+
+    private sealed class StepClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 15, 10, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
 }

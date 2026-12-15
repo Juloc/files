@@ -28,7 +28,7 @@ public sealed record ConnectionSecret(string? Password = null, string? PrivateKe
 }
 
 /// <summary>
-/// THE SEAM between the SFTP engine (<see cref="SftpHostFiles"/>) and where connections are kept (the JulOS vault and hosts door, built apart from the engine; decision 64). Files keeps no secret itself. Every call belongs to ONE person: it returns only the connections
+/// THE SEAM between the SFTP engine (<see cref="SftpHostFiles"/>) and where connections are kept (the JulOS vault and hosts door, built apart from the engine; decision 64). The secrets are in the JulOS vault (JulOS hosts) or sealed in Files' own column (own machines, decision 69). Every call belongs to ONE person: it returns only the connections
 /// of <paramref name="user"/>, and a connection of another person is "not found" (null), never an error that tells it exists. An implementation may cache the list shortly; the engine asks on every open, so a deleted or changed connection takes effect at once.
 /// </summary>
 public interface IFileConnections

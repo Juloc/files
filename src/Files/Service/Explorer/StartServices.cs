@@ -4,25 +4,19 @@ using Base.Service;
 namespace Files.Explorer;
 
 /// <summary>
-/// The places as drives for the start page (decision 24, UI rule E5): free and total bytes per place. The own places (My files, Shared) live in the data folder, so they report the file system that holds it; a machine reports what
-/// <see cref="IHostFiles.UsageAsync"/> knows (nothing, until a machine part gives it). The size the own places use themselves (decision 65) is walked by <see cref="FolderSize"/> (links not followed, capped, kept 60 s); a machine's own size is not counted. A place that cannot be asked is listed without numbers.
+/// The own places as drives for the start page (decision 24, UI rule E5): free and total bytes per place, the file system that holds the data folder. Only the own places (My files, Shared) are given here: the script asks each machine
+/// by <c>/api/files/usage</c> (<see cref="ReadPlaceUsage"/>, decision 69), so a slow machine never holds up the start page (A4-1). The size the own places use themselves (decision 65) is walked by <see cref="FolderSize"/> (links not followed, capped, kept 60 s).
 /// </summary>
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
-public sealed class ReadUsage(PlaceAccess access, IHostFiles hosts, LocalRoots roots, FolderSize sizes) : Service<None, IReadOnlyList<UsageView>>
+public sealed class ReadUsage(LocalRoots roots, FolderSize sizes) : Service<None, IReadOnlyList<UsageView>>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override async ValueTask<Result<IReadOnlyList<UsageView>>> Run(Call<None> c)
     {
         var list = new List<UsageView>();
-        foreach (var place in await access.PlacesAsync(c.UserId, c.Ct))
-        {
-            if (FilePlaces.IsLocal(place.Id)) { list.Add(Disk(place.Id, roots.DataDirectory) with { UsedBytes = await sizes.OfAsync(roots.FolderOf(place.Id, c.UserId), c.Ct) }); continue; }
-            PlaceUsage? usage = null;
-            try { usage = await hosts.UsageAsync(c.UserId, place.Id, c.Ct); }
-            catch (Exception e) when (e is not OperationCanceledException) { /* a place that cannot answer is a drive without numbers */ }
-            list.Add(new UsageView(place.Id, usage?.FreeBytes, usage?.TotalBytes, usage?.Line));
-        }
+        foreach (var place in PlaceAccess.OwnPlaces)
+            list.Add(Disk(place.Id, roots.DataDirectory) with { UsedBytes = await sizes.OfAsync(roots.FolderOf(place.Id, c.UserId), c.Ct) });
         return list;
     }
 

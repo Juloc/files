@@ -96,7 +96,10 @@ public sealed class OpenPreview(PlaceAccess access, RootTickets tickets) : Servi
                     if (await access.StartedAsync(c.UserId, place, "preview", file, 1, "root") is { } stopped) return stopped;
                 }
                 var stream = await opened.Session.OpenReadAsync(file, c.Ct);
-                var (bad, head) = await FilePreview.ReadHeadAsync(stream, type, entry.Size, c.Ct);
+                string? bad;
+                byte[] head;
+                try { (bad, head) = await FilePreview.ReadHeadAsync(stream, type, entry.Size, c.Ct); }
+                catch { await stream.DisposeAsync(); throw; }       // reading the head failed: the stream does not stay open (A4-6)
                 if (bad is not null) { await stream.DisposeAsync(); return await Refuse(bad); }
                 var session = opened.Session;
                 handed = true;

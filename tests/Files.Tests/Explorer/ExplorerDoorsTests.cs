@@ -145,6 +145,18 @@ public sealed class ExplorerDoorsTests
     }
 
     [Fact]
+    public async Task Save_refuses_an_existing_file_over_1_MiB_even_when_the_size_matches()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        await h.ProofAsync(h.AdminId);
+        var big = new string('a', 1024 * 1024 + 1);
+        var file = h.MineFile(h.AdminId, "big.txt", big);
+        var refused = await h.PostJsonAsync("/api/files/save", new { place = "mine", path = "/big.txt", text = "small", size = big.Length });
+        Assert.Equal("files.too_large", J(refused).GetProperty("error").GetString());
+        Assert.Equal(big, File.ReadAllText(file));
+    }
+
+    [Fact]
     public async Task Pins_are_the_persons_own_and_are_no_access()
     {
         await using var h = await ExplorerHost.StartAsync();
@@ -184,14 +196,11 @@ public sealed class ExplorerDoorsTests
         Assert.Equal(1, b.GetArrayLength());
         Assert.Equal("/secret.txt", b[0].GetProperty("path").GetString());
 
-        // one drive per place: the own ones carry the disk of the data folder, a machine only what it gives
+        // one drive per own place: the disk of the data folder
         var drives = a.GetProperty("drives").EnumerateArray().ToDictionary(d => d.GetProperty("place").GetString()!);
-        Assert.Equal(2 + FakeHostFiles.Names.Length, drives.Count);
+        Assert.Equal(2, drives.Count);          // no machine is asked here (A4-1)
         Assert.True(drives["mine"].GetProperty("totalBytes").GetInt64() > 0);
         Assert.True(drives["shared"].GetProperty("freeBytes").GetInt64() >= 0);
-        Assert.Equal(8_000_000_000_000, drives["host1"].GetProperty("totalBytes").GetInt64());
-        Assert.Equal("2 drives, made up", drives["host1"].GetProperty("line").GetString());
-        Assert.Equal(System.Text.Json.JsonValueKind.Null, drives["host2"].GetProperty("totalBytes").ValueKind);
     }
 
     [Fact]

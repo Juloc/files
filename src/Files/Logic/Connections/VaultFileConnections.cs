@@ -38,13 +38,16 @@ public sealed class VaultFileConnections(NpgsqlDataSource db, ReadConnectionSecr
         {
             if (!ConnectionInput.ValidAddress(host.Hostname)) continue;             // a host without a usable host name cannot be reached by SFTP
             var row = rows.FirstOrDefault(r => r.HostId == host.Id);
-            var name = string.IsNullOrWhiteSpace(host.Name) ? host.Hostname! : host.Name.Trim();
+            var name = NameOf(host);
             list.Add(row is null
                 ? new ConnectionMeta(host.Id, name, host.Hostname!, ConnectionInput.DefaultPort, "", ConnectionAuth.Password, HostId: host.Id, Sub: Sub(host.Os))
                 : Of(row, name, host.Hostname!, Sub(host.Os)));
         }
         return list;
     }
+
+    /// <summary>The name of a JulOS host as Files shows and writes it to the history: its JulOS name, or a neutral label with four characters of its id. Never its host name, which is an address (decision 64, A2-4).</summary>
+    public static string NameOf(HostRow host) => string.IsNullOrWhiteSpace(host.Name) ? "JulOS " + host.Id.ToString("N")[..4] : host.Name.Trim();
 
     private static string? Sub(string? os) => string.IsNullOrWhiteSpace(os) ? null : os.Trim();
 
@@ -76,7 +79,8 @@ public sealed class VaultFileConnections(NpgsqlDataSource db, ReadConnectionSecr
         if (!read.Ok)
         {
             // no entry in the vault: nothing to give (the engine asks for a password typed for this attempt)
-            if (read.Error!.Code is "files." + JulosCodes.VaultMissing or "files.connection_not_found") return null;
+            // no right "vault" (the person agreed to hosts only, A2-1): there is no secret to read, the typed password is used
+            if (read.Error!.Code is "files." + JulosCodes.VaultMissing or "files." + JulosCodes.NoRight or "files.connection_not_found") return null;
             throw new PlaceProblem("unreachable", "The saved secret of this connection could not be read.");
         }
         var opened = read.Value;

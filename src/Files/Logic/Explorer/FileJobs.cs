@@ -27,20 +27,25 @@ public sealed class FileJob(Guid id, Guid userId, string kind, string place, Dat
     public bool Final => State != "running";
 }
 
-/// <summary>The jobs of every person: at most <c>maxRunning</c> running per person, finished ones stay askable for 10 minutes (at most 20).</summary>
+/// <summary>The jobs of every person: at most <c>maxRunning</c> running per person, finished ones stay askable for an hour (decision 2; at most 20).</summary>
 public sealed class FileJobs(TimeProvider time)
 {
     public const int MaxRunning = 2;
     private readonly ConcurrentDictionary<Guid, FileJob> _jobs = new();
-    private static readonly TimeSpan Keep = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan Keep = TimeSpan.FromHours(1);
+    private readonly object _gate = new();
     private const int KeepFinished = 20;
 
     /// <summary>Starts <paramref name="work"/> in the background; null when the person already has that many jobs running. <paramref name="work"/> sets Result; failure and cancel are handled here.</summary>
     public FileJob? Start(Guid user, string kind, string place, Func<FileJob, CancellationToken, Task> work, Func<FileJob, Task>? finished = null)
     {
-        if (_jobs.Values.Count(j => j.UserId == user && !j.Final) >= MaxRunning) return null;
         var job = new FileJob(Guid.NewGuid(), user, kind, place, time.GetUtcNow());
-        _jobs[job.Id] = job;
+        // counted and added under one lock, so parallel posts cannot both pass the limit (A4-2)
+        lock (_gate)
+        {
+            if (_jobs.Values.Count(j => j.UserId == user && !j.Final) >= MaxRunning) return null;
+            _jobs[job.Id] = job;
+        }
         job.Work = Task.Run(async () =>
         {
             try { await work(job, job.Cts.Token); job.Outcome = "done"; }
