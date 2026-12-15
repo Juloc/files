@@ -129,7 +129,7 @@ public sealed class IssueRootTicket(RootTickets tickets) : Service<RootReadInput
 {
     public const string Purpose = "files.root";
 
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { StepUp = Purpose, SpendsProof = true };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { StepUp = Purpose };
 
     protected override Error? Validate(RootReadInput input)
     {

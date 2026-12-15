@@ -221,6 +221,7 @@ err.files.sftp_unavailable = The machine does not offer file transfer.
 err.files.host_key_changed = The key of this machine changed.
 err.files.too_many_sessions = The connection to this machine is busy, or too many connections to it are open.
 err.files.rate_limited = Too many requests. Wait a moment.
+#! override
 err.files.busy = There are too many transfers at once. Wait until one is done.
 err.files.job_not_found = This job is not there (anymore).
 err.files.cancelled = This was cancelled.

@@ -114,7 +114,8 @@ internal sealed class UploadMeta(string place, string dir) : IComponent
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("upload-meta"u8); h.Flag(Attr.Hidden); h.Set(DataDoor, ExplorerPaths.Upload); h.Set(DataPlace, place); h.Set(DataDir, dir); h.Set(DataBack, FileLinks.Folder(place, dir));
-        h.Set(DataConfirm, StepUpRule.ConfirmPath + "?purpose=" + Uri.EscapeDataString("files.write") + "&next=" + Uri.EscapeDataString(FileLinks.At("upload", place, dir, "dir")));
+        // Base 2.0.1: there is no confirm page any more (AUTH-15); a raw door has no button to press, so the script comes back to this page and says why.
+        h.Set(DataConfirm, FileLinks.At("upload", place, dir, "dir") + "&failed=stepup.needed");
         h.Close(Tag.Div);
     }
 }
