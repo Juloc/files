@@ -23,21 +23,37 @@ public static partial class ConnectionInput
 }
 
 /// <summary>
-/// A machine a person adds without JulOS (decision 69): its address and the name they give it, nothing else. The port is 22; the user name and the password are asked for at the first opening. The address is checked as for <see cref="ConnectionInput"/>.
+/// A machine a person adds without JulOS (decision 69): its address and the name they give it, nothing else. The port is 22 unless the address ends in one (<c>nas.local:2222</c>, <c>192.0.2.20:2222</c>, <c>[2001:db8::1]:2222</c>);
+/// the user name and the password are asked for at the first opening. The address is checked as for <see cref="ConnectionInput"/>.
 /// </summary>
 public sealed record MachineInput(string? Address, string? Name)
 {
     public const int MaxName = 60;
 
     /// <summary>The clean values with the error that names every wrong field; use the values only when the error is null.</summary>
-    public (Error? Error, string Address, string Name) Parse()
+    public (Error? Error, string Address, string Name, int Port) Parse()
     {
         var v = new Validator();
         var name = v.Text("name", Name, MaxName);
-        var address = v.Text("address", Address, ConnectionInput.MaxAddress);
-        if (address.Length > 0 && !ConnectionInput.ValidAddress(address)) v.Fail("address", Validator.NotValid);
-        return (v.Error, address, name);
+        var typed = v.Text("address", Address, ConnectionInput.MaxAddress);
+        var (address, port) = SplitPort(typed);
+        if (typed.Length > 0 && (port is null || !ConnectionInput.ValidAddress(address))) v.Fail("address", Validator.NotValid);
+        return (v.Error, address, name, port ?? ConnectionInput.DefaultPort);
     }
+
+    /// <summary>The host and the port of a typed address: <c>host:port</c> and <c>[v6]:port</c> carry one, a bare name, IPv4 or IPv6 address does not (port 22).
+    /// A port outside 1..65535 or not made of digits gives null, so the address is refused instead of being opened on another port than the one typed.</summary>
+    public static (string Host, int? Port) SplitPort(string address)
+    {
+        if (address.StartsWith('[') && address.LastIndexOf("]:", StringComparison.Ordinal) is var close and > 0)
+            return (address[1..close], PortOf(address[(close + 2)..]));
+        if (address.StartsWith('[') && address.EndsWith(']')) return (address[1..^1], ConnectionInput.DefaultPort);
+        if (address.Count(ch => ch == ':') != 1) return (address, ConnectionInput.DefaultPort);   // a name, IPv4, or a bare IPv6 address
+        var colon = address.IndexOf(':');
+        return (address[..colon], PortOf(address[(colon + 1)..]));
+    }
+
+    private static int? PortOf(string text) => text.Length is > 0 and <= 5 && text.All(char.IsAsciiDigit) && int.Parse(text) is var p and >= 1 and <= 65535 ? p : null;
 }
 
 /// <summary>Whether the person's machines are JulOS's hosts (<see cref="Julos"/>: JulOS mode, no typed form) or their own added machines.</summary>

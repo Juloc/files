@@ -62,6 +62,29 @@ public sealed class MachineTests
         return env;
     }
 
+    [Theory]
+    [InlineData("nas.example.com", "nas.example.com", 22)]
+    [InlineData("nas.example.com:2222", "nas.example.com", 2222)]
+    [InlineData("192.0.2.20:2201", "192.0.2.20", 2201)]
+    [InlineData("2001:db8::1", "2001:db8::1", 22)]
+    [InlineData("[2001:db8::1]", "2001:db8::1", 22)]
+    [InlineData("[2001:db8::1]:2222", "2001:db8::1", 2222)]
+    public void A_port_typed_after_the_address_is_used_and_none_means_22(string typed, string host, int port)
+    {
+        var (error, address, _, parsed) = new MachineInput(typed, "NAS").Parse();
+        Assert.Null(error);
+        Assert.Equal((host, port), (address, parsed));
+    }
+
+    [Theory]
+    [InlineData("nas.example.com:0")]
+    [InlineData("nas.example.com:65536")]
+    [InlineData("nas.example.com:ssh")]
+    [InlineData("nas.example.com:")]
+    [InlineData("[2001:db8::1]:x")]
+    public void A_port_that_is_not_one_refuses_the_address_instead_of_opening_port_22(string typed) =>
+        Assert.NotNull(new MachineInput(typed, "NAS").Parse().Error);
+
     [Fact]
     public async Task Without_JulOS_a_machine_is_added_by_address_and_name_with_port_22_and_no_login()
     {

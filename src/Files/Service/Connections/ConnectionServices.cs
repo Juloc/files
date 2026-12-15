@@ -29,11 +29,11 @@ public sealed class AddMachine(NpgsqlDataSource db, IJulosLink link, ConnectionA
     protected override async ValueTask<Result<ConnectionView>> Run(Call<MachineInput> c)
     {
         if ((await link.OpenAsync(c.UserId, JulosScopes.Hosts, c.Ct)).Ok) return FileErrors.Of("julos_mode");
-        var (_, address, name) = c.In.Parse();
+        var (_, address, name, port) = c.In.Parse();
         var id = Guid.NewGuid();
         if (await audit.StartedAsync(c.UserId, id, name, ConnectionAudit.Add) is { } stopped) return stopped;
         ConnectionView? made = null;
-        try { made = await ConnectionStore.AddAsync(db, c.UserId, id, name, null, address, ConnectionInput.DefaultPort, "", ConnectionInput.Password, clock.GetUtcNow(), c.Ct); }
+        try { made = await ConnectionStore.AddAsync(db, c.UserId, id, name, null, address, port, "", ConnectionInput.Password, clock.GetUtcNow(), c.Ct); }
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { }
         // no row means the person has the most machines allowed (or the database failed)
         var failure = made is null ? FileErrors.Of((await ConnectionStore.ListAsync(db, c.UserId, c.Ct)).Count >= ConnectionStore.MaxPerPerson ? "too_many_items" : "failed") : null;
