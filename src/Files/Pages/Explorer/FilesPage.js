@@ -487,6 +487,19 @@
     });
   }
 
+  // ---------- the family NAS (decision 71) ----------
+  const isNasPlace = (place) => !!S.places.find((x) => x.id === place)?.nas;
+  /** A NAS folder that cannot be reached asks the wake page, unless it was sent back from there (nowake) */
+  const wakeNeeded = (place, e) => isNasPlace(place) && ['files.unreachable', 'files.timeout', 'files.connection_lost'].includes(e.code) && !new URLSearchParams(location.search).has('nowake');
+  /** While a NAS folder is open and the tab is seen, the lease of the wake is renewed every five minutes (the server does nothing when this person has no wake of Files); leaving the place or hiding the tab stops it */
+  let nasTimer = 0;
+  function keepNasAwake() {
+    const on = !!S.place && isNasPlace(S.place) && !document.hidden;
+    if (on && !nasTimer) nasTimer = setInterval(() => { api('/api/files/nas/renew', {}).catch(() => { /* a failed renewal is told by the NAS going to sleep, not by a message */ }); }, 300000);
+    else if (!on && nasTimer) { clearInterval(nasTimer); nasTimer = 0; }
+  }
+  document.addEventListener('visibilitychange', keepNasAwake);
+
   // ---------- loading and moving about ----------
   let loadToken = 0;
   /** Opens a place and a folder in the ACTIVE tab (an empty place is the start page). A move is remembered for the tab's back button unless it is the back or forward itself. */
@@ -496,6 +509,7 @@
       const view = specialOf({ place });
       if (push && tab.place !== place) { tab.back.push({ place: tab.place, path: tab.path }); tab.fwd.length = 0; }
       tab.place = place; tab.path = ''; S.place = ''; S.path = '/'; S.detOver = false;
+      keepNasAwake();
       S.sel.clear(); S.anchor = S.cursor = -1; resetFilter();
       await (view === 'trash' ? loadBin() : view === 'links' ? loadLinks() : loadStart());
       if (token !== loadToken) return;
@@ -505,12 +519,18 @@
     S.loading++;
     try {
       let d;
-      try { d = await api(`/api/files/list?${q(place, path)}`); } catch (e) { if (!ASKS.includes(e.code)) throw e; d = await logon(place, path, e); }
+      try { d = await api(`/api/files/list?${q(place, path)}`); } catch (e) {
+        // the family NAS that sleeps cannot be reached: the question "wake it?" (decision 71) instead of the error; the wake page decides (an awake NAS comes back with nowake=1, so there is no circle)
+        if (wakeNeeded(place, e)) { location.assign(`/files/wake?place=${encodeURIComponent(place)}`); return; }
+        if (!ASKS.includes(e.code)) throw e;
+        d = await logon(place, path, e);
+      }
       if (token !== loadToken) return;
       if (!d) { await go('', '', { push: false }); return; }      // the person left the question: back to the start
       if (push && !(tab.place === d.place && tab.path === d.path)) { tab.back.push({ place: tab.place, path: tab.path }); tab.fwd.length = 0; }
       if (tab.place !== d.place || tab.path !== d.path) S.detOver = false;
       tab.place = S.place = d.place; tab.path = S.path = d.path;
+      keepNasAwake();
       S.entries = d.entries; S.writable = d.writable; S.truncated = d.truncated;
       S.sel.clear(); S.anchor = S.cursor = -1; resetFilter();
       if (select) S.sel = new Set(select.filter((p) => d.entries.some((x) => x.path === p)));
