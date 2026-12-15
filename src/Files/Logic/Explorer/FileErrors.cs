@@ -27,6 +27,10 @@ public static class FileErrors
         // JulOS and its vault (decision 64): the codes of Files.Julos.JulosCodes
         ["julos_not_connected"] = ErrorKind.Unavailable, ["julos_no_right"] = ErrorKind.Forbidden, ["julos_denied"] = ErrorKind.Unavailable, ["julos_unknown_person"] = ErrorKind.Unavailable,
         ["julos_unreachable"] = ErrorKind.BadGateway, ["julos_busy"] = ErrorKind.TooMany, ["julos_failed"] = ErrorKind.BadGateway,
+        // the NAS app (decision 71): the codes of Files.Nas.NasCodes
+        ["nas_not_connected"] = ErrorKind.Unavailable, ["nas_unreachable"] = ErrorKind.BadGateway, ["nas_no_right"] = ErrorKind.Forbidden, ["nas_denied"] = ErrorKind.Unavailable, ["nas_not_confirmed"] = ErrorKind.Forbidden,
+        ["nas_wake_not_allowed"] = ErrorKind.Forbidden, ["nas_quiet_hours"] = ErrorKind.Forbidden, ["nas_paused"] = ErrorKind.Conflict, ["nas_too_soon"] = ErrorKind.TooMany, ["nas_daily_cap"] = ErrorKind.TooMany,
+        ["nas_agent_offline"] = ErrorKind.Unavailable, ["nas_lease_lost"] = ErrorKind.NotFound, ["nas_not_place"] = ErrorKind.NotFound, ["nas_not_ready"] = ErrorKind.GatewayTimeout, ["nas_failed"] = ErrorKind.BadGateway,
         ["vault_missing"] = ErrorKind.NotFound, ["vault_conflict"] = ErrorKind.Conflict, ["vault_full"] = ErrorKind.TooLarge, ["vault_too_large"] = ErrorKind.TooLarge,
     };
 
