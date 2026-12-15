@@ -76,7 +76,8 @@ public sealed class VaultFileConnections(NpgsqlDataSource db, ReadConnectionSecr
         if (!read.Ok)
         {
             // no entry in the vault: nothing to give (the engine asks for a password typed for this attempt)
-            if (read.Error!.Code is "files." + JulosCodes.VaultMissing or "files.connection_not_found") return null;
+            // no right "vault" (the person agreed to hosts only, A2-1): there is no secret to read, the typed password is used
+            if (read.Error!.Code is "files." + JulosCodes.VaultMissing or "files." + JulosCodes.NoRight or "files.connection_not_found") return null;
             throw new PlaceProblem("unreachable", "The saved secret of this connection could not be read.");
         }
         var opened = read.Value;

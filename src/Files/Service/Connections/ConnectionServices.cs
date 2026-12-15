@@ -36,7 +36,7 @@ public sealed class AddMachine(NpgsqlDataSource db, IJulosLink link, ConnectionA
         try { made = await ConnectionStore.AddAsync(db, c.UserId, id, name, null, address, ConnectionInput.DefaultPort, "", ConnectionInput.Password, clock.GetUtcNow(), c.Ct); }
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { }
         // no row means the person has the most machines allowed (or the database failed)
-        var failure = made is null ? FileErrors.Of((await ConnectionStore.ListAsync(db, c.UserId, c.Ct)).Count >= ConnectionStore.MaxPerPerson ? "too_many_items" : "failed") : null;
+        var failure = made is null ? FileErrors.Of((await ConnectionStore.ListAsync(db, c.UserId, c.Ct)).Count(r => r.HostId is null) >= ConnectionStore.MaxPerPerson ? "too_many_items" : "failed") : null;
         await audit.DoneAsync(c.UserId, id, name, ConnectionAudit.Add, failure);
         return failure is null ? made! : failure;
     }
@@ -69,7 +69,8 @@ public sealed class RemoveMachine(NpgsqlDataSource db, ConnectionVault vault, Co
         if (await audit.StartedAsync(c.UserId, current.Id, current.Name, ConnectionAudit.Remove) is { } stopped) return stopped;
         // the vault entry of a JulOS host's row goes first and must go; a machine of its own may never have had one (best effort)
         var refused = await vault.DeleteAsync(c.UserId, current.Id, c.Ct);
-        if (refused is not null && current.HostId is not null)
+        // without the right "vault" there is no secret that Files could reach, so none to delete (A2-1); with no JulOS at all there is no vault either, so a row of a gone JulOS can be removed (A2-2)
+        if (refused is not null && current.HostId is not null && refused.Code is not ("files." + JulosCodes.NoRight or "files." + JulosCodes.NotConnected))
         {
             await audit.DoneAsync(c.UserId, current.Id, current.Name, ConnectionAudit.Remove, refused);
             return refused;

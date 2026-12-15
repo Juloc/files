@@ -155,6 +155,37 @@ public sealed class MachineTests
     }
 
     [Fact]
+    public async Task Without_the_right_vault_a_JulOS_row_can_be_removed_and_without_JulOS_it_too()
+    {
+        await using var env = await StartAsync(julos: true);
+        var host = Guid.NewGuid();
+        env.Julos.HostsOf(env.Alice).Add(new HostRow(host, "Server", "srv.example.com", "Debian", true));
+        var connections = env.Kit.App.Services.GetRequiredService<IFileConnections>();
+        var meta = Assert.Single(await connections.ListAsync(env.Alice, CancellationToken.None));
+        await connections.SaveLogonAsync(env.Alice, meta, "alice", null, null, null, CancellationToken.None);
+        env.Julos.Scopes.Remove(JulosScopes.Vault);                  // A2-1
+        Assert.True((await env.RunAs(env.Alice, env.AliceToken, env.Svc<RemoveMachine>(), "h-" + host.ToString("N"))).Ok);
+        Assert.Equal(0, await env.Count("select count(*) from files_connections"));
+        // A2-2: JulOS is gone, the row of its host can still be removed by its id
+        env.Julos.Scopes.Add(JulosScopes.Vault);
+        var again = Assert.Single(await connections.ListAsync(env.Alice, CancellationToken.None));
+        var row = await connections.SaveLogonAsync(env.Alice, again, "alice", null, null, null, CancellationToken.None);
+        env.Julos.NotConnected.Add(env.Alice);
+        Assert.True((await env.RunAs(env.Alice, env.AliceToken, env.Svc<RemoveMachine>(), row.ToString())).Ok);
+        Assert.Equal(0, await env.Count("select count(*) from files_connections"));
+    }
+
+    [Fact]
+    public async Task Rows_of_the_other_mode_do_not_count_toward_the_limit_of_machines()
+    {
+        await using var env = await StartAsync(julos: false);
+        for (var i = 0; i < ConnectionStore.MaxPerPerson; i++)
+            Assert.NotNull(await ConnectionStore.AddAsync(env.Kit.Data, env.Alice, Guid.NewGuid(), "h" + i, Guid.NewGuid(), "192.0.2." + (i + 1), 22, "l", "password", DateTimeOffset.UtcNow, CancellationToken.None));
+        Assert.True((await env.Add("nas.example.com", "NAS")).Ok);                           // 50 JulOS rows hidden, the own machine is still added
+        Assert.Equal(1, await env.Count("select count(*) from files_connections where host_id is null"));
+    }
+
+    [Fact]
     public async Task The_mode_door_says_whether_JulOS_decides_and_the_machine_doors_follow_the_services()
     {
         await using var h = await ExplorerHost.StartAsync();           // no JulOS connected: the app's own link finds none

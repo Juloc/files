@@ -118,6 +118,16 @@ public sealed class VaultFileConnectionsTests
     }
 
     [Fact]
+    public async Task Without_the_right_vault_there_is_no_secret_and_no_failure_so_a_typed_password_can_be_used()
+    {
+        await using var env = await StartAsync();
+        var pw = await env.AddAsync(env.Alice, "Box", "password", Pw);
+        env.Julos.Scopes.Remove(JulosScopes.Vault);                  // hosts without vault (A2-1)
+        Assert.Null(await env.Seam.SecretAsync(env.Alice, pw, CancellationToken.None));
+        Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task The_host_key_is_saved_on_the_own_row_only_and_replaces_an_earlier_one()
     {
         await using var env = await StartAsync();
