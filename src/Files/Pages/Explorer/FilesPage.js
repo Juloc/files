@@ -686,7 +686,7 @@
     return { label: t(julos ? 'files.fx.machine_forget' : 'files.fx.machine_remove'), icon: 'trash', run: () => removeMachine(place) };
   }
   /** Removing deletes a remembered password, so it is a critical step (decision 72): the server asks on a page of its own, the script only goes there. */
-  function removeMachine(place) { location.assign(`/files/machines/remove?id=${encodeURIComponent(place)}&name=${encodeURIComponent(placeName(place))}`); }
+  function removeMachine(place) { location.assign(`/files/machines/remove?id=${encodeURIComponent(place)}`); }
 
   function visible() {
     const base = S.found ? S.found.entries : S.entries;

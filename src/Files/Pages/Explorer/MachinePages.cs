@@ -45,18 +45,22 @@ public sealed class AddMachinePage(ReadMachineMode mode, AddMachine add) : Page
 /// </summary>
 [Page(FileLinks.Root + "/machines/remove", Permissions.Session, MaxBody = 4096)]
 [Budget(Calls = 3, Trips = 3, Kb = 100)]
-public sealed class RemoveMachinePage(RemoveMachine remove) : Page
+public sealed class RemoveMachinePage(ReadPlaces places, RemoveMachine remove) : Page
 {
     private string _id = "", _name = "";
 
-    public override ValueTask Load(PageContext c) { Read(c); return ValueTask.CompletedTask; }
-
-    private void Read(PageContext c) { _id = c.Query("id") ?? ""; _name = c.Query("name") ?? ""; }
+    // the name comes from the person's own places, never from the address: a link can not make the question name another machine than the one removed
+    public override async ValueTask Load(PageContext c)
+    {
+        _id = c.Query("id") ?? "";
+        // a machine that is not in the list (already gone, a JulOS row whose host left) is still removed by the service, which checks the owner; the question then names none
+        var list = await c.Run(places, default);
+        _name = list.Ok ? list.Value.Places.FirstOrDefault(p => p.Id == _id)?.Name ?? "" : "";
+    }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        Read(c);
-        var result = await c.Run(remove, _id);
+        var result = await c.Run(remove, c.Query("id") ?? "");
         return result.Ok ? PageResult.Redirect(FileLinks.Root + "?view=start", "files.machine_removed") : PageResult.Again(result.Error!);
     }
 
@@ -66,7 +70,7 @@ public sealed class RemoveMachinePage(RemoveMachine remove) : Page
         var back = FileLinks.Folder(_id);
         page.Title(julos ? "files.fx.machine_forget" : "files.fx.machine_remove").AddDialog(new ConfirmDialog(julos ? "files.fx.machine_forget" : "files.fx.machine_remove",
             [new Muted(new Say(julos ? "files.machine_forget_q" : "files.machine_remove_q", ("name", _name.Length > 100 ? _name[..100] : _name)))],
-            julos ? "files.fx.machine_forget" : "files.fx.machine_remove", FileLinks.Root + "/machines/remove?id=" + Uri.EscapeDataString(_id) + "&name=" + Uri.EscapeDataString(_name), back, problem: Form.Problem)
+            julos ? "files.fx.machine_forget" : "files.fx.machine_remove", FileLinks.Root + "/machines/remove?id=" + Uri.EscapeDataString(_id), back, problem: Form.Problem)
         { Confirms = RemoveMachine.Purpose });
     }
 }
