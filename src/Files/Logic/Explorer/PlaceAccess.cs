@@ -16,7 +16,7 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     public const int MaxStreams = 3;
 
     private static readonly FilePlace MinePlace = new(FilePlaces.MineId, MineName), SharedPlace = new(FilePlaces.SharedId, SharedName);
-    private readonly ConcurrentDictionary<(Guid User, string Kind), int> _streams = new();
+    private readonly Dictionary<(Guid User, string Kind), int> _streams = [];
 
     public FilesSettings Settings => settings;
 
@@ -48,12 +48,20 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     /// <summary>Takes one of the streams a person may have open at once (<paramref name="kind"/> "transfer" or "preview"); false when they have that many. <see cref="Leave"/> gives it back.</summary>
     public bool Enter(Guid userId, string kind, int max)
     {
-        var ok = false;
-        _streams.AddOrUpdate((userId, kind), _ => { ok = true; return 1; }, (_, n) => { if (n < max) { ok = true; return n + 1; } return n; });
-        return ok;
+        // checked and counted under one lock: AddOrUpdate may run its functions again, so no side effect belongs in them (A4-3)
+        lock (_streams)
+        {
+            _streams.TryGetValue((userId, kind), out var n);
+            if (n >= max) return false;
+            _streams[(userId, kind)] = n + 1;
+            return true;
+        }
     }
 
-    public void Leave(Guid userId, string kind) => _streams.AddOrUpdate((userId, kind), 0, (_, n) => Math.Max(0, n - 1));
+    public void Leave(Guid userId, string kind)
+    {
+        lock (_streams) { if (_streams.TryGetValue((userId, kind), out var n)) _streams[(userId, kind)] = Math.Max(0, n - 1); }
+    }
 
     /// <summary>A line of the history; a failure to write it is logged and never stops what was already done.</summary>
     public async Task AuditAsync(Guid userId, FilePlace place, string action, string? path, string result, string? detail = null, int? items = null, string? placeName = null)

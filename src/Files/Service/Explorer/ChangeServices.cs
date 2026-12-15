@@ -131,7 +131,7 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
         {
             await using (opened.Session) j.Result = await FileTransfer.DeleteAsync(opened.Session, paths, recursive, limits, j.Progress, ct);
         }, j => AuditJob(access, j, place, "delete", describe, recursive ? "recursive" : null));
-        if (job is null) { await opened.Session.DisposeAsync(); return FileErrors.Of("busy"); }
+        if (job is null) { await access.AuditAsync(c.UserId, place, "delete", describe, "failed", "busy"); await opened.Session.DisposeAsync(); return FileErrors.Of("busy"); }
         return new DeleteStarted(job.Id, []);
     }
 
@@ -146,7 +146,7 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
         {
             await using (local) j.Result = await gate.Task.WaitAsync(ct);
         }, j => AuditJob(access, j, place, "delete", describe, recursive ? "recursive" : "trash"));
-        if (job is null) { await local.DisposeAsync(); return FileErrors.Of("busy"); }
+        if (job is null) { await access.AuditAsync(c.UserId, place, "delete", describe, "failed", "busy"); await local.DisposeAsync(); return FileErrors.Of("busy"); }
         var ids = new List<Guid>();
         int files = 0, dirs = 0;
         try
@@ -228,7 +228,7 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs) : Service<Cop
                 j.Result = move ? await FileTransfer.MoveAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, j.Progress, ct)
                                 : await FileTransfer.CopyAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, j.Progress, ct);
         }, j => DeleteEntries.AuditJob(access, j, src.Place, action, label, overwrite ? "overwrite" : null, place));
-        if (job is null) return await Fail(FileErrors.Of("busy"));
+        if (job is null) { await access.AuditAsync(c.UserId, src.Place, action, label, "failed", "busy", null, place); return await Fail(FileErrors.Of("busy")); }
         return job.Id;
     }
 }
@@ -281,7 +281,7 @@ public sealed class UploadFile(PlaceAccess access) : Service<UploadInput, Upload
 }
 
 /// <summary>
-/// Saves the text of the editor over an EXISTING file (never creates one: a new file is an upload of nothing). At most 1 MiB (what the editor can read); a file that is no regular file, or that has a size other than the one the editor read, is not overwritten
+/// Saves the text of the editor over an EXISTING file (never creates one: a new file is an upload of nothing). At most 1 MiB (what the editor can read), also for the file that is there: an existing file over 1 MiB is <c>too_large</c>; a file that is no regular file, or that has a size other than the one the editor read, is not overwritten
 /// (<c>changed</c>: somebody changed it meanwhile). The bytes go under a temporary name and are renamed when all arrived, as an upload does, so a failure never leaves half a file.
 /// </summary>
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
@@ -309,6 +309,7 @@ public sealed class SaveText(PlaceAccess access) : Service<SaveTextInput, Upload
             var there = await session.StatAsync(target, follow: false, c.Ct);
             if (there is null) return FileErrors.Of("not_found");
             if (there.Kind != RemoteKind.File) return FileErrors.Of("not_a_file");
+            if (there.Size > FileLimits.Default.MaxPreview) return FileErrors.Of("too_large");       // the editor cannot have read it (A4-5)
             if (there.Size != c.In.Size) return FileErrors.Of("changed");
             if (await access.StartedAsync(c.UserId, place, "save", target, 1, Changes.Level(place)) is { } stopped) return stopped;
             await using var body = new MemoryStream(bytes);
