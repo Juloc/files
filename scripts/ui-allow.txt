@@ -1,0 +1,509 @@
+class	src/Files/Pages/Explorer/BulkPage.cs	name-list
+class	src/Files/Pages/Explorer/EditPages.cs	upload-meta
+class	src/Files/Pages/Explorer/EditorPage.cs	ed
+class	src/Files/Pages/Explorer/FileParts.cs	capsule
+class	src/Files/Pages/Explorer/FileParts.cs	capsule-item
+class	src/Files/Pages/Explorer/FileParts.cs	swipe
+class	src/Files/Pages/Explorer/FilesPage.cs	ct
+class	src/Files/Pages/Explorer/FilesPage.cs	form-actions
+class	src/Files/Pages/Explorer/FxParts.cs	fx
+class	src/Files/Pages/Explorer/FxParts.cs	fx-tabs-slot
+class	src/Files/Pages/Explorer/FxParts.cs	sr-only
+class	src/Files/Pages/Explorer/JobPage.cs	job-watch
+class	src/Files/Pages/Explorer/MachinePages.cs	form-actions
+class	src/Files/Pages/Explorer/ReadPages.cs	file-image
+class	src/Files/Pages/Explorer/ReadPages.cs	file-text
+class	src/Files/Pages/Explorer/ReadPages.cs	vw
+class	src/Files/Pages/Explorer/ReadPages.cs	vw-slot
+class	src/Files/Pages/Links/SharePage.cs	share-pic
+css	src/Files/Assets/app.css	.share-pic img
+css	src/Files/Assets/app.css	body:has(.fx-on) .action-pill
+css	src/Files/Pages/Explorer/EditorPage.css	.ed
+css	src/Files/Pages/Explorer/EditorPage.css	.ed .ed-area
+css	src/Files/Pages/Explorer/EditorPage.css	.ed .ed-area:focus, .ed .ed-area:focus-visible
+css	src/Files/Pages/Explorer/EditorPage.css	.ed .ed-bar .btn.icon-only
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-bar
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-bar .btn[aria-pressed="true"]
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-case
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-count
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-dot
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-find
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-find .input
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-find .input
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-find[hidden], .ed-note[hidden]
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-flip .icon
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-name
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-note
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-note.info
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-status
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-status-r
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-status.bad .ed-json
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-title
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-tools
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-tools .btn:not(.go)
+css	src/Files/Pages/Explorer/EditorPage.css	.ed-view
+css	src/Files/Pages/Explorer/EditorPage.css	.ed:not(.ed-on)
+css	src/Files/Pages/Explorer/EditorPage.css	.fx-page
+css	src/Files/Pages/Explorer/EditorPage.css	.fx-page
+css	src/Files/Pages/Explorer/EditorPage.css	@media (max-width: 720px)
+css	src/Files/Pages/Explorer/FilesPage.css	#fx-tabs-slot
+css	src/Files/Pages/Explorer/FilesPage.css	.fx
+css	src/Files/Pages/Explorer/FilesPage.css	.fx .btn .icon, .fx-ptop .btn .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx .btn.danger
+css	src/Files/Pages/Explorer/FilesPage.css	.fx .btn.icon-only
+css	src/Files/Pages/Explorer/FilesPage.css	.fx .btn:disabled
+css	src/Files/Pages/Explorer/FilesPage.css	.fx .btn[aria-pressed="true"]
+css	src/Files/Pages/Explorer/FilesPage.css	.fx .fx-fav-x
+css	src/Files/Pages/Explorer/FilesPage.css	.fx .fx-ico.fx-badge
+css	src/Files/Pages/Explorer/FilesPage.css	.fx .fx-ico.fx-badge[class*="fx-b-"]
+css	src/Files/Pages/Explorer/FilesPage.css	.fx .fx-menu
+css	src/Files/Pages/Explorer/FilesPage.css	.fx .fx-rec .fx-ico.fx-badge
+css	src/Files/Pages/Explorer/FilesPage.css	.fx .fx-row .fx-ico.fx-badge
+css	src/Files/Pages/Explorer/FilesPage.css	.fx .fx-tab-add
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-addr
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-addrbox
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-addrrow
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-at-start .fx-list, .fx:not(.fx-at-start) .fx-start
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-at-start .fx-main
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-b-arc
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-b-aud
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-b-doc
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-b-md
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-b-pdf
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-b-txt
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-b-vid
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-b-xls
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-bar-fill
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-bar-track
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-bar-track[hidden]
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-body
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-body
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-body
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-c
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-c-name
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-c-size
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-caret
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-check
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-check .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-clip .fx-toasts
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-clip-t
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-clip-t strong
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-clipbar
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-clipbar .fx-clip-go
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-clipbar .fx-clip-x
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-clipbar[hidden]
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-cmd
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-cmd
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-cmd .btn
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-cmd .btn > span:not(.fx-caret)
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-cmd .btn:not(.icon-only)
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-cmd-sep
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-comfy .fx-list
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-comfy .fx-list
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-crumb
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-crumb .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-crumb:last-of-type
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-crumbs
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-d-actions
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-d-big
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-d-body
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-d-h, .fx-d-sec
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-d-head
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-d-icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-d-links
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-d-links .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-d-links-t
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-d-name
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-d-none
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-d-sub
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-d-thumb
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-details
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-details
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-details-dlg .fx-d-big
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-details-dlg .fx-d-icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-details-dlg .fx-d-name
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-details-dlg .fx-d-thumb
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-details-dlg .fx-dd-head
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-details-dlg .fx-ico.fx-badge
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-details-dlg .sheet-body
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-details[hidden]
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-dialog
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-dialog h2
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-dialog.fx-sheet
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-dialog::backdrop
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-dlg-actions
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-dlg-error
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-dlg-label
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-dlg-text
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive-free
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive-free:empty::before, .fx-drive-line:empty::before
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive-n
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive-s, .fx-drive-line
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive-t
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive-top
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive.low .fx-bar-fill
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive.low .fx-drive-free
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive:hover
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-drives
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-drives
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-empty
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-empty .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-fab
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-fab .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-fab[hidden]
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-facts
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-facts dd
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-facts dt
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-fav
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-fav
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-fav .fx-ico
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-fav-n
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-fav-s
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-fav-t
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-fav:hover
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-favs
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-favs
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-filter
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-filter::placeholder
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-filter:disabled
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-fold
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-fold .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-grid
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-grid
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-grip
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-grip::after
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-grow
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-hits .fx-row
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-hits .fx-sub
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-ico
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-ico .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-ico-big
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-ico.big
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-ico.big .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-ico.fx-thumb
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-link
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-linkrow
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-list
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-list
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-list
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-list .fx-c-mod
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-list .fx-c-type
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-list .fx-row
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-list .fx-thead, .fx-list .fx-row
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-list .fx-thead, .fx-list .fx-row
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-list > .fx-tbody
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-list > .fx-thead
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-lst .fx-list > .fx-tbody
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-lst .fx-row
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-lst .fx-row .fx-c-mod, .fx-lst .fx-row .fx-c-type, .fx-lst .fx-row .fx-c-size, .fx-lst .fx-row .fx-sub
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-lst .fx-thead
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-main
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-main
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-menu
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-menu-h
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-menu-scrim
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-menu-sheet kbd
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-menu.fx-menu-sheet
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-mi
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-mi
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-mi .grow
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-mi .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-mi kbd
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-mi-check
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-mi-check.on
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-mi.danger
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-mi:disabled
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-mi:hover, .fx-mi:focus-visible
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-mi[disabled] .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-name
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-nav
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-nm
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-node
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-node .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-node-name
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-node:hover
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-node[aria-current="true"]
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-node[aria-current="true"] .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-nonav .fx-tree
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-note
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-page
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-page
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-pfilter
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-picking .fx-fab
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-picking .fx-list .fx-row
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-picking .fx-row .fx-check, .fx-picking .fx-tile .fx-check
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-picking .fx-row.sel
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-pill
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-pill, .fx-clipbar
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-pill-n
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-pill-n strong
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-pill[hidden]
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-pillbtn
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-pillbtn .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-pillbtn.danger
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-pname
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-prop
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-prop > span:first-child
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-prop > span:last-child
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-prop:nth-child(odd)
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-props
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-ptitle
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-ptop
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-ptop .btn .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-ptop .btn.icon-only
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-ptop [hidden]
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-ptop.fx-at-start .fx-pleft
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-ptop.fx-at-start .fx-ptitle
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-ptop.fx-searching .fx-pfilter
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-ptop.fx-searching .fx-ptitle
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-pv
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-pv .fx-d-actions
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-pv .fx-ico.fx-badge
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-pv-fig
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-pv-img
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec .fx-ico
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec .fx-sub
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec-h
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec-n
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec-w, .fx-rec-t
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec:hover
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec:nth-child(even)
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-recs
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-recs
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row .fx-c-name
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row .fx-check
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row .fx-check, .fx-tile .fx-check, .fx-tile:hover .fx-check
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row .fx-ico
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row .fx-ico .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row .fx-nm
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row.cut, .fx-tile.cut
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row.dim .fx-nm, .fx-tile.dim .fx-nm
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row.drop, .fx-node.drop, .fx-crumb.drop, .fx-list.drop
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row.sel
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row.sel .fx-check
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row:hover
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row:nth-child(even)
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row:nth-child(even)
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row:nth-child(even) .fx-ico
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-row:nth-child(even) .fx-ico
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-s-h
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-search
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-search .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-seg
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-seg[aria-pressed="true"]
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-segs
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-sep
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-sep-h
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-sorticon.flip
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-start
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-start
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-status
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-status strong
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-status-l
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-status-r
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-sub
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-sub
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tab
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tab .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tab-name
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tab-x
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tab-x .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tab-x:hover
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tab.on
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tab:hover
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tabchip, .fx-ptop, .fx-pmeta, .fx-fab
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tabs
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tabs, .fx-cmd, .fx-tree, .fx-nav, .fx-thead, .fx-c-mod, .fx-c-type, .fx-c-size, .fx-sorticon, .fx-status, .fx-refresh, .fx-fav-s, .fx-fav-x, .fx-rec-w, .fx-rec-t, .fx-rec-h, .fx-addrrow, .fx-pmeta, .fx-pover, .fx-drive-s
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tabsheet-go
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tabsheet-go .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tabsheet-list
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tabsheet-row
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tabsheet-row.on
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tbody-empty
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tbody-empty .fx-empty
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tfig
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tfig .fx-ico
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tfig .fx-ico.fx-badge
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tfig .fx-ico.fx-thumb
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-th
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-th .fx-sorticon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-th.fx-c-size
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-th.on .fx-sorticon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-th:hover
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-th:hover .fx-grip::after, .fx-grip:active::after
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-thead
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-thead, .fx-row
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-thumb img
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-thumb img.loaded
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tile
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tile
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tile .fx-check
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tile .fx-check
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tile .fx-nm
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tile .fx-nm
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tile.sel
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tile.sel .fx-check, .fx-tile:hover .fx-check
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tile:hover
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tile:hover
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tiles .fx-thead
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-toast
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-toast-act
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-toast-t
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-toast.danger
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-toast.warn
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-toast:has(.fx-toast-act)
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-toasts
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tree
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tree-gap
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tree-h
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tree-none
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tree-none .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-actions
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-actions .btn.danger
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-btn
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-btn
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-btns
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-btns
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-btns .btn.danger
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-empty
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-empty .icon
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-empty p
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-head
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-head
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-hint
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-link
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-link
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-link
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-link .fx-sub
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-list
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-list
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-n
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-n .fx-sub
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-row
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-row
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-row .fx-check
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-row .fx-check
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-row.sel
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-row:hover
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-title .fx-s-h
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-title .fx-s-h
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-view
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-view
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-view-page .fx-start
+css	src/Files/Pages/Explorer/FilesPage.css	.fx:not(.fx-on)
+css	src/Files/Pages/Explorer/FilesPage.css	.sel > .fx-check, .fx-check.on
+css	src/Files/Pages/Explorer/FilesPage.css	.shell.topbar .shell-main:has(.fx-page)
+css	src/Files/Pages/Explorer/FilesPage.css	.shell.topbar > .shell-head:has(#fx-tabs-slot) > .head-brand
+css	src/Files/Pages/Explorer/FilesPage.css	.shell.topbar > .shell-head:has(#fx-tabs-slot) > :is(.head-bell, .top-gear, .person-button, .shell-title)
+css	src/Files/Pages/Explorer/FilesPage.css	.shell.topbar > .shell-head:has(.fx-ptop)
+css	src/Files/Pages/Explorer/FilesPage.css	.shell.topbar > .shell-head:has(.fx-ptop:not(.fx-at-start)) .top-slot
+css	src/Files/Pages/Explorer/FilesPage.css	.shell.topbar > .shell-head:has(.fx-ptop:not(.fx-at-start)) > :is(.head-brand, .shell-title)
+css	src/Files/Pages/Explorer/FilesPage.css	@container (max-width: 480px)
+css	src/Files/Pages/Explorer/FilesPage.css	@container (max-width: 760px)
+css	src/Files/Pages/Explorer/FilesPage.css	@container fxcmd (max-width: 960px)
+css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 1100px) and (min-width: 721px)
+css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 720px)
+css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 720px)
+css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 720px)
+css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 720px)
+css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 720px) and (scripting: enabled)
+css	src/Files/Pages/Explorer/FilesPage.css	@media (min-width: 721px)
+css	src/Files/Pages/Explorer/FilesPage.css	@media (min-width: 721px)
+css	src/Files/Pages/Explorer/FilesPage.css	@media (min-width: 721px)
+css	src/Files/Pages/Explorer/FilesPage.css	body:has(.fx.fx-on) .page-head.acts-only
+css	src/Files/Pages/Explorer/FilesPage.css	button.fx-crumb:hover
+css	src/Files/Pages/Explorer/FilesPage.css	button.fx-fold
+css	src/Files/Pages/Explorer/FilesPage.css	button.fx-fold:hover
+css	src/Files/Pages/Explorer/ViewPage.css	.fx-page
+css	src/Files/Pages/Explorer/ViewPage.css	.fx-page
+css	src/Files/Pages/Explorer/ViewPage.css	.shell-head:has(.vw-slot)
+css	src/Files/Pages/Explorer/ViewPage.css	.shell-head:has(.vw-slot) > .top-slot
+css	src/Files/Pages/Explorer/ViewPage.css	.shell-head:has(.vw-slot) > :is(.head-brand, .shell-title, .head-bell, .top-gear, .person-button, .btn:first-child, .grow)
+css	src/Files/Pages/Explorer/ViewPage.css	.vw
+css	src/Files/Pages/Explorer/ViewPage.css	.vw .vw-bar .btn.icon-only
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-audio
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-bar
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-bar
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-bar
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-bottom
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-bottom
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-canvas
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-dark .vw-stage.vw-black
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-dark .vw-tab4
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-dark .vw-view
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-dialog
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-dialog .btn
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-dialog h2
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-dialog.vw-sheet
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-dialog::backdrop
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-dlg-actions
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-dlg-error
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-dlg-label
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-dlg-text
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-error
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-fact
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-fact span:first-child
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-fact span:last-child
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-facts
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-img
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-link
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-linkrow
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-media
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-name
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-name
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-note
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-page
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-page.vw-bad
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-pages
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-pbar
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-pick
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-pickbtn
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-pos, .vw-zoom
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-ptitle
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-seg
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-seg[aria-pressed="true"]
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-segs
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-slot, .vw-pbar
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-stage
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-stage.vw-black
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-stage.vw-black .vw-error
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-stage.vw-scroll
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-stage.vw-sheet
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-stage:active .vw-img
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-tab
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-tab.on
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-tab4
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-tab4 .icon
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-tab4[hidden]
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-table
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-table .vw-corner
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-table .vw-rowno
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-table td.num
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-table th, .vw-table td
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-table thead th
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-tablewrap
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-tabs
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-title
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-toast
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-toast
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-toast-act
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-toast-t
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-toast.danger
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-toast:has(.vw-toast-act)
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-tools, .vw-zoomtools
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-view
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-word
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-word .docx-wrapper
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-word .docx-wrapper > section.docx
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-zoom
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-zoomtools .btn:not(.btn-1)
+css	src/Files/Pages/Explorer/ViewPage.css	.vw-zoomtools[hidden], .vw-tools [hidden]
+css	src/Files/Pages/Explorer/ViewPage.css	.vw:not(.vw-on)
+css	src/Files/Pages/Explorer/ViewPage.css	@media (max-width: 720px)
+css	src/Files/Pages/Explorer/ViewPage.css	@media (max-width: 720px)
+css	src/Files/Pages/Explorer/ViewPage.css	@media (max-width: 720px)
+css	src/Files/Pages/Explorer/ViewPage.css	@media (min-width: 900px)
