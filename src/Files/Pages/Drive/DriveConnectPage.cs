@@ -88,7 +88,8 @@ public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect f
             parts.Add(new El(Tag.P, new Say("files.drive.account", ("name", account))));
             if (_step != Step.NoClient) parts.Add(connect);
             parts.Add(new PostButton(DriveGoogle.ConnectRoute, "files.drive.disconnect") { Kind = ButtonKind.QuietDanger, Mini = false, IconName = Ic.X, Fields = [("do", "disconnect")] });
-            parts.Add(new Muted("files.drive.disconnect_note"));
+            // with JulOS's client only this app forgets the account; the whole access ends in JulOS (base decision 892)
+            parts.Add(new Muted(_state.HubClient ? "outside.disconnect_hub" : "files.drive.disconnect_note"));
         }
         else if (_step is Step.Denied or Step.Failed or Step.Gone && _state?.HasClient == true) parts.Add(connect);
         page.Add(new El(Tag.Div, [.. parts]).Class("stack"));

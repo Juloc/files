@@ -77,13 +77,7 @@ internal static class PickFrame
 /// </summary>
 internal sealed class PickPopupLink(string href, string textKey = "files.pick.popup_go") : IComponent
 {
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.A); h.Class("btn"u8); h.Class("go"u8); h.Set(Attr.Href, href); h.Set(Attr.Target, "_blank"); h.Set(Attr.Rel, "opener"); h.Set(PickAttrs.Kind, "popup");
-        Icon.Write(ref h, Ic.External);
-        h.T(textKey);
-        h.Close(Tag.A);
-    }
+    public void Write(ref Html h) => new LinkButton(href, textKey, ButtonKind.Primary) { IconName = Ic.External, OwnWindow = true, Data = [("data-pick", "popup")] }.Write(ref h);
 }
 
 /// <summary>"Abbrechen" in the foot of a window: a link that works without script; the script sends the app the message instead.</summary>
