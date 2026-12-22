@@ -37,7 +37,7 @@ public sealed class ToolWriteTests
     /// <summary>What a person has, with the ids a tool would need to reach it.</summary>
     private sealed record Things(Guid Job, Guid Trash, Guid Link, Guid Undo, string Machine);
 
-    private static readonly string[] Dangerous = ["delete", "delete_forever", "create_link", "remove_machine", "save_text_on_machine"];
+    private static readonly string[] Dangerous = ["delete", "delete_forever", "create_link", "remove_machine", "save_text_on_machine", "set_settings"];
 
     private static async Task<(ExplorerHost Host, FakeNas Nas)> StartAsync()
     {
@@ -88,7 +88,7 @@ public sealed class ToolWriteTests
             var r = await h.AsAiAsync<TService, TIn, TOut>(token, input);
             said[tool] = r.Ok ? (false, JsonSerializer.Serialize(r.Value)) : (true, r.Error!.Code);
         }
-        await h.FreeAsAsync(person, "free", "make_folder", "create_text", "save_text", "rename", "copy", "move", "cancel_job", "set_pin", "restore_trash", "end_link", "set_settings", "undo_file_change", "undo_settings");
+        await h.FreeAsAsync(person, "free", "make_folder", "create_text", "save_text", "rename", "copy", "move", "cancel_job", "set_pin", "restore_trash", "end_link", "undo_file_change");
 
         await Door("read_places", new { });
         await Door("list_folder", new { place = "mine", path = "/a-box" });
@@ -121,9 +121,8 @@ public sealed class ToolWriteTests
         await Past<Files.Tools.DeleteForever, PurgeArgs, AiPurged>("delete_forever", new PurgeArgs([x.Trash]));
         await Past<CreateLink, LinkArgs, Files.Links.NewLink>("create_link", new LinkArgs("mine", "/a-secret.txt", 1));
         await Past<Files.Tools.RemoveMachine, MachineArgs, None>("remove_machine", new MachineArgs(x.Machine));
-        await Door("set_settings", new { write = true });
+        await Past<SetSettings, SettingsArgs, AiSettings>("set_settings", new SettingsArgs(true));
         await Door("undo_file_change", new { id = x.Undo });
-        await Door("undo_settings", new { id = x.Undo });
         Assert.All(said, s => Assert.DoesNotContain("approval_needed", s.Value.Item2));          // every tool really ran
         return said;
     }
@@ -166,7 +165,7 @@ public sealed class ToolWriteTests
 
         Assert.Equal(OwnTools().Order(StringComparer.Ordinal), said.Keys.Order(StringComparer.Ordinal));          // a new tool belongs in the walk
         Assert.All(said, s => Assert.DoesNotContain("words of", s.Value.Text));
-        foreach (var (tool, answer) in said.Where(s => s.Key is not ("undo_file_change" or "undo_settings")))
+        foreach (var (tool, answer) in said.Where(s => s.Key != "undo_file_change"))
         {
             // B's own audit and search may name what B itself asked for; nothing of A's own is in them
             Assert.DoesNotContain("A-Machine", answer.Text);
@@ -176,7 +175,7 @@ public sealed class ToolWriteTests
             Assert.DoesNotContain(things.Link.ToString(), answer.Text);
         }
         foreach (var tool in new[] { "list_folder", "read_file_text", "read_entry", "read_job", "read_place_usage", "read_nas_wake", "save_text", "save_text_on_machine", "rename", "copy", "move", "cancel_job", "set_pin",
-                                     "restore_trash", "end_link", "delete", "delete_forever", "create_link", "remove_machine", "read_files_settings", "set_settings", "undo_file_change", "undo_settings" })
+                                     "restore_trash", "end_link", "delete", "delete_forever", "create_link", "remove_machine", "read_files_settings", "set_settings", "undo_file_change" })
             Assert.True(said[tool].Error, tool + ": " + said[tool].Text);
         foreach (var empty in new[] { "read_recent", "read_pins", "list_trash", "list_links" }) Assert.Equal("[]", said[empty].Text);
         Assert.Equal("[]", ToolKit.Json(said["search_files"].Text).GetProperty("results").GetRawText());
@@ -234,6 +233,7 @@ public sealed class ToolWriteTests
             ("create_link", new { place = "mine", path = "/a-secret.txt", days = 7 }, ["a-secret.txt", "without an account", "7 day"]),
             ("remove_machine", new { id = x.Machine }, ["A-Machine", "cannot be brought back"]),
             ("save_text_on_machine", new { place = x.Machine, path = "/machine-note.txt", text = "other", version }, ["machine-note.txt", "gone for good"]),
+            ("set_settings", new { write = false, maxMb = 100 }, ["on -\u003E off", "the default (2048 MB) -\u003E 100 MB"]),
         };
         foreach (var (tool, args, named) in calls)
         {
@@ -331,7 +331,7 @@ public sealed class ToolWriteTests
         var binned = await h.Kit.Data.ScalarAsync<Guid>("select id from files_trash", CancellationToken.None);
         var a = await h.TokenAsync(h.AdminId);
         await h.ReleaseAsync(h.Admin, "mine", "/");
-        await h.FreeAsync(h.AdminId, "make_folder", "create_text", "save_text", "rename", "copy", "move", "set_pin", "restore_trash", "set_settings");
+        await h.FreeAsync(h.AdminId, "make_folder", "create_text", "save_text", "rename", "copy", "move", "set_pin", "restore_trash");
         var read = await h.CallAsync(a, "read_file_text", new { place = "mine", path = "/docs/note.txt" });
         var version = ToolKit.Json(read.Text).GetProperty("version").GetString()!;
 
@@ -353,7 +353,6 @@ public sealed class ToolWriteTests
             ("move", new { place = "mine", paths = new[] { "/docs/two.txt", "/spare" }, targetDir = "/target" }, () => File.Exists(Path.Combine(mine, "target", "two.txt")) && !Directory.Exists(Path.Combine(mine, "spare"))),
             ("set_pin", new { place = "mine", path = "/docs", pinned = true }, () => true),
             ("restore_trash", new { ids = new[] { binned } }, () => File.Exists(Path.Combine(mine, "binned.txt"))),
-            ("set_settings", new { write = true, maxMb = 100 }, () => true),
         })
         {
             var before = await NowAsync();

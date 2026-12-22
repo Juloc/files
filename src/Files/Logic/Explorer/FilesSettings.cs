@@ -38,6 +38,9 @@ public sealed class FilesSettings(NpgsqlDataSource db)
         return new FilesConfig(Get(WriteKey) == "true", Number(MaxKey, DefaultMaxMb, MaxMbLimit), Number(PreviewKey, DefaultPreviewMb, PreviewMbLimit));
     }
 
+    /// <summary>The stored rows themselves, for a caller without a connection of the request.</summary>
+    public Task<List<(string Key, string? Value)>> RowsAsync(CancellationToken ct) => db.QueryAsync(ConfigSql, ReadRow, ct);
+
     /// <summary>The same for a caller that has no connection of the request (an Execute service): one trip.</summary>
     public async Task<FilesConfig> ReadAsync(CancellationToken ct) => Parse(await db.QueryAsync(ConfigSql, ReadRow, ct));
 }

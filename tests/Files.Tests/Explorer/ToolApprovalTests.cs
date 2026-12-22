@@ -122,4 +122,22 @@ public sealed class ToolApprovalTests
         Assert.Equal("files.changed", (await h.AsAiAsync<SaveTextOnMachine, SaveOnMachineArgs, AiSaved>(token, note with { Version = text })).Error!.Code);
         Assert.Equal("somebody wrote", File.ReadAllText(h.HostPath("host1", "note.txt")));
     }
+
+    [Fact]
+    public async Task A_change_of_settings_always_asks_with_the_former_and_the_new_value()
+    {
+        var (h, token) = await StartAsync();
+        await using var _ = h;
+        await h.FreeAsAsync(h.AdminId, "free", "set_settings");
+
+        var r = await h.CallAsync(token, "set_settings", new { write = false, maxMb = 100 });
+
+        var said = ToolKit.Json(r.Text);
+        Assert.Equal("approval_needed", said.GetProperty("error").GetString());
+        var items = said.GetProperty("preview").GetProperty("items").EnumerateArray().Select(i => i.GetProperty("name").GetString() + ": " + i.GetProperty("path").GetString()).ToList();
+        Assert.Contains("Changing files on machines and the NAS: on -> off", items);
+        Assert.Contains("Largest file and operation: the default (2048 MB) -> 100 MB", items);
+        Assert.Equal(1L, await h.CountAsync("select count(*) from instance_settings where key = 'files.write' and value = 'true'::jsonb"));
+        Assert.Equal(0L, await h.CountAsync("select count(*) from instance_settings where key = 'files.max_mb'"));
+    }
 }

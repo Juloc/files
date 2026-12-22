@@ -55,7 +55,7 @@ public sealed record MachineArgs(string Id);
 /// <summary>The three settings of Files; a number left out takes the default.</summary>
 public sealed record SettingsArgs(bool Write, int? MaxMb = null, int? PreviewMb = null);
 
-public sealed record AiSettings(Guid Id, bool Write, int? MaxMb, int? PreviewMb);
+public sealed record AiSettings(bool Write, int? MaxMb, int? PreviewMb);
 
 /// <summary>An answer that names what was made or changed; <see cref="Id"/> is what the undo takes.</summary>
 public sealed record AiDone(Guid Id, string Place, string Path);
@@ -74,5 +74,5 @@ public sealed record AiPreviewItem(string Name, string Path, string Kind, long S
 /// </summary>
 public sealed record UndoItem(string Path, string? From = null, bool IsDir = false, long Size = 0, DateTimeOffset? Modified = null, string? Hash = null, Guid? TrashId = null, string? Place = null, string? Mark = null);
 
-/// <summary>What one undo needs, kept as JSON: the place (and the other one of a move or copy), the things, the job that did it, and for the settings and pins how it was before and after.</summary>
-public sealed record UndoData(string? Place = null, string? TargetPlace = null, IReadOnlyList<UndoItem>? Items = null, Guid? Job = null, bool? Before = null, FilesSettingsInput? Old = null, FilesSettingsInput? New = null);
+/// <summary>What one undo needs, kept as JSON: the place (and the other one of a move or copy), the things, the job that did it, and for a pin how it was before.</summary>
+public sealed record UndoData(string? Place = null, string? TargetPlace = null, IReadOnlyList<UndoItem>? Items = null, Guid? Job = null, bool? Before = null);
