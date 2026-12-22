@@ -18,7 +18,7 @@ public interface ILocalFiles : IFileSession
 /// hidden names, links followed only inside, the descriptor checked) holds for writes too. Paths are the explorer's absolute ones ("/a/b"); "/" is the root of the folder. Which folder a session is rooted at is decided by <see cref="PlaceAccess"/> from
 /// the caller's id, never from a request.
 /// </summary>
-public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = null, string placeId = "", Guid? owner = null, AiReleases? releases = null) : ILocalFiles
+public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = null, string placeId = "", Guid? owner = null, AiReleases? releases = null, bool carry = true) : ILocalFiles
 {
     public string HomeDirectory => "/";
 
@@ -87,7 +87,9 @@ public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = nul
         await EndLinks(from, ct);
         if (overwrite) await EndLinks(to, ct);
         browser.Rename(Relative(from), Relative(to), overwrite);
-        if (releases is not null) await releases.FollowAsync(placeId, from, to, owner);
+        // a release goes with what the person renames; a job of the AI carries none, it ends there (decision 97)
+        if (!carry) await EndReleases(from);
+        else if (releases is not null) await releases.FollowAsync(placeId, from, to, owner);
     }
 
     public async Task DeleteFileAsync(string path, bool isLink, CancellationToken ct) { await EndLinks(path, ct); browser.DeleteFile(Relative(path)); await EndReleases(path); }

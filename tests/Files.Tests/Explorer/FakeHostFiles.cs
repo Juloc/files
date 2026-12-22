@@ -32,6 +32,9 @@ internal sealed class FakeHostFiles(string baseDir) : IHostFiles
     /// <summary>When set, asking for the usage throws this (a place that fails in a way nobody planned).</summary>
     public Exception? UsageFault { get; set; }
 
+    /// <summary>Runs before a file is read: a test holds a job in the middle here.</summary>
+    public Func<Task>? Reading { get; set; }
+
     /// <summary>Runs before each opening of a place: a test changes something between two steps here.</summary>
     public Action? Opening { get; set; }
 
@@ -42,12 +45,12 @@ internal sealed class FakeHostFiles(string baseDir) : IHostFiles
         if (placeId == "locked" && logon?.Password != Password) throw new PlaceProblem(logon?.Password is null ? "password_required" : "logon_failed", "Password.");
         if (placeId == "keyed" && acceptHostKey != KeyId)
             throw new PlaceProblem("host_key_changed", "Key.", new Dictionary<string, string> { ["key"] = KeyId, ["fingerprint"] = "SHA256:made-up-fingerprint", ["algorithm"] = "ssh-ed25519" });
-        return Task.FromResult(new OpenedPlace(new FilePlace(placeId, "Machine " + placeId, placeId == "rootbox"), new LocalSession(Dir(placeId))));
+        return Task.FromResult(new OpenedPlace(new FilePlace(placeId, "Machine " + placeId, placeId == "rootbox"), new LocalSession(Dir(placeId), () => Reading?.Invoke() ?? Task.CompletedTask)));
     }
 }
 
 /// <summary>A place on the local disk below <c>root</c> (the fake of <see cref="IFileSession"/>): what a real session answers for a plain folder, errors included.</summary>
-internal sealed class LocalSession(string root) : IFileSession
+internal sealed class LocalSession(string root, Func<Task>? reading = null) : IFileSession
 {
     public string HomeDirectory => "/";
 
@@ -85,11 +88,12 @@ internal sealed class LocalSession(string root) : IFileSession
         return Task.FromResult<RemoteEntry?>(Entry(info, path));
     }
 
-    public Task<Stream> OpenReadAsync(string path, CancellationToken ct)
+    public async Task<Stream> OpenReadAsync(string path, CancellationToken ct)
     {
         var real = Real(path);
         if (!File.Exists(real)) throw new RemoteFileException(RemoteFileError.NotFound, "no file");
-        return Task.FromResult<Stream>(new FileStream(real, FileMode.Open, FileAccess.Read, FileShare.Read));
+        if (reading is not null) await reading();
+        return new FileStream(real, FileMode.Open, FileAccess.Read, FileShare.Read);
     }
 
     public Task<Stream> CreateAsync(string path, CancellationToken ct)

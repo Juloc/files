@@ -35,16 +35,16 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     }
 
     /// <summary>Opens a place of this person. Throws <see cref="PlaceProblem"/> (a code the page has a text for); an id nobody has is <c>connection_not_found</c>.</summary>
-    public async Task<OpenedPlace> OpenAsync(Guid userId, string? placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
+    public async Task<OpenedPlace> OpenAsync(Guid userId, string? placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct, bool carry = true)
     {
         if (string.IsNullOrEmpty(placeId) || placeId.Length > 64) throw new PlaceProblem("connection_not_found", "No such place.");
         // the folder of "mine" comes from the caller's id and nothing else (decision 15)
-        if (placeId == FilePlaces.MineId) return new OpenedPlace(MinePlace, new LocalFiles(roots.Mine(userId), links, FilePlaces.MineId, userId, releases));
-        if (placeId == FilePlaces.SharedId) return new OpenedPlace(SharedPlace, new LocalFiles(roots.Shared, links, FilePlaces.SharedId, releases: releases));
+        if (placeId == FilePlaces.MineId) return new OpenedPlace(MinePlace, new LocalFiles(roots.Mine(userId), links, FilePlaces.MineId, userId, releases, carry));
+        if (placeId == FilePlaces.SharedId) return new OpenedPlace(SharedPlace, new LocalFiles(roots.Shared, links, FilePlaces.SharedId, releases: releases, carry: carry));
         if (placeId == FilePlaces.DriveId) return await drive.OpenAsync(userId, ct);          // the connection of the caller and of nobody else
         if (logon is { Password.Length: > 256 } or { Login.Length: > 64 }) throw new PlaceProblem("invalid_request", "The logon is too long.");
         var opened = await hosts.OpenAsync(userId, placeId, logon, acceptHostKey, ct);
-        return opened with { Session = new FollowingSession(opened.Session, opened.Place.Id, releases) };
+        return opened with { Session = new FollowingSession(opened.Session, opened.Place.Id, releases, carry) };
     }
 
     /// <summary>
@@ -110,9 +110,9 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     /// <summary>
     /// <see cref="OpenAsync"/> for a service the AI may call: the AI never reaches a root place (<see cref="EnsureNotRootForAiAsync"/>, decision 73, and again on the place that was opened, in case it became one meanwhile: that session is closed unread), nothing
     /// of which nothing is released (decision 93), never a sleeping NAS, and never types a logon or confirms a host key, which is the person's own step in the browser. What it gets is the guarded session (<see cref="ReleasedSession"/>).
-    /// For a person in the browser it is exactly <see cref="OpenAsync"/>.
+    /// For a person in the browser it is exactly <see cref="OpenAsync"/>. <paramref name="job"/>: the session is for a job, which outlives the call; what the AI's job renames or moves carries no release with it (decision 97).
     /// </summary>
-    public async Task<OpenedPlace> OpenForAsync(Caller caller, string? placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
+    public async Task<OpenedPlace> OpenForAsync(Caller caller, string? placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct, bool job = false)
     {
         if (!IsAi(caller)) return await OpenAsync(caller.UserId, placeId, logon, acceptHostKey, ct);
         if (logon is not null || !string.IsNullOrEmpty(acceptHostKey)) throw new PlaceProblem("invalid_request", "A logon or a host key is only for the person in the browser.");
@@ -120,17 +120,25 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
         var released = (await ReleasedAsync(caller, ct))!;
         if (!released.On(placeId)) throw new PlaceProblem("not_released", "Not released for the AI.");
         await EnsureAwakeForAiAsync(caller, placeId, ct);
-        var opened = await OpenAsync(caller.UserId, placeId, logon, acceptHostKey, ct);
+        var opened = await OpenAsync(caller.UserId, placeId, logon, acceptHostKey, ct, carry: !job);
         if (opened.Place.Root)
         {
             await opened.Session.DisposeAsync();
             throw new PlaceProblem("root_never_ai", "Reading as root is only for the person in the browser.");
         }
+        var again = Again(caller.UserId, released);
         return opened with
         {
-            Session = opened.Session is ILocalFiles local ? new ReleasedLocalSession(local, opened.Place.Id, released) : new ReleasedSession(opened.Session, opened.Place.Id, released),
+            Session = opened.Session is ILocalFiles local ? new ReleasedLocalSession(local, opened.Place.Id, released, again) : new ReleasedSession(opened.Session, opened.Place.Id, released, again),
         };
     }
+
+    /// <summary>
+    /// The releases of the next step of an opened session: what still stands of those it was opened with. So ending a release, or blocking the person, ends a running job at its next step; a release made meanwhile widens nothing (decision 97).
+    /// One indexed query.
+    /// </summary>
+    private Func<CancellationToken, ValueTask<ReleaseSet>> Again(Guid person, ReleaseSet opened) => async ct =>
+        new ReleaseSet((await releases.ListAsync(person, ct)).Where(r => opened.Holds(r)).ToList());
 
     /// <summary>The person is within <paramref name="perMinute"/> requests of this kind in this minute (counted).</summary>
     public bool Within(Guid userId, string bucket, int perMinute) => limits.Allow("files-" + bucket, userId.ToString("N"), perMinute, out _);

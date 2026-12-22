@@ -7,9 +7,20 @@ namespace Files.Explorer;
 /// links on the way lead to. An own place is resolved as it resolves itself; on a machine a path that goes through a link below the released folder is not followed at all (nobody can say where it leads), unless the whole machine is released.
 /// Above a released folder there are only the names on the way: a list and a folder entry without size or time.
 /// </summary>
-public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet releases) : IFileSession
+public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet releases, Func<CancellationToken, ValueTask<ReleaseSet>>? again = null) : IFileSession
 {
     private readonly bool _drive = placeId == FilePlaces.DriveId;
+
+    /// <summary>The releases as they were at the latest step: every step reads them again (decision 97), so a job ends once a release is ended.</summary>
+    protected ReleaseSet Releases { get; private set; } = releases;
+
+    /// <summary>The temporary files this session made: it may always take them away again, also once nothing is released any more.</summary>
+    private readonly HashSet<string> _temps = new(StringComparer.Ordinal);
+
+    private async ValueTask FreshAsync(CancellationToken ct)
+    {
+        if (again is not null) Releases = await again(ct);
+    }
 
     /// <summary>Google renews its token on the way (a write of base, not of the person's data), which a read of the AI would otherwise be stopped from doing; Drive itself is read only.</summary>
     private IDisposable? Renewing() => _drive ? RequestDb.Audit() : null;
@@ -23,9 +34,10 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
     /// <summary>Whether the path (cleaned) may be touched; <paramref name="follow"/>: also what the last part leads to.</summary>
     private async ValueTask<bool> ReachesAsync(string? path, bool follow, CancellationToken ct)
     {
-        if (path is null || !releases.Covers(placeId, path)) return false;
+        await FreshAsync(ct);
+        if (path is null || !Releases.Covers(placeId, path)) return false;
         if (inner is ILocalFiles local) return Resolves(local, path, follow);
-        if (_drive || releases.Whole(placeId)) return true;          // no links on Drive; a whole machine holds whatever its links lead to
+        if (_drive || Releases.Whole(placeId)) return true;          // no links on Drive; a whole machine holds whatever its links lead to
         if (path.Contains('\\')) return false;                       // a Windows server takes "\" for a step, and ".." behind it would leave the folder
         return await WalkAsync(path, follow, ct);
     }
@@ -36,7 +48,7 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
     /// </summary>
     private async ValueTask<bool> WalkAsync(string path, bool follow, CancellationToken ct)
     {
-        var at = releases.RootOf(placeId, path)!;
+        var at = Releases.RootOf(placeId, path)!;
         var parts = path[at.Length..].Split('/', StringSplitOptions.RemoveEmptyEntries);
         for (var i = 0; ; i++)
         {
@@ -50,10 +62,10 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
     /// <summary>The same for an own place, where the place itself says where a path really lies.</summary>
     protected bool Resolves(ILocalFiles local, string path, bool follow)
     {
-        if (!releases.Covers(placeId, path)) return false;
+        if (!Releases.Covers(placeId, path)) return false;
         // where the entry itself lies, with every link above it followed: that is what a step on it touches
-        if (path != "/" && !(local.RealPathOf(RemotePath.Parent(path)) is { } parent && releases.Covers(placeId, RemotePath.Join(parent, RemotePath.NameOf(path))))) return false;
-        return !follow || releases.Covers(placeId, local.RealPathOf(path));
+        if (path != "/" && !(local.RealPathOf(RemotePath.Parent(path)) is { } parent && Releases.Covers(placeId, RemotePath.Join(parent, RemotePath.NameOf(path))))) return false;
+        return !follow || Releases.Covers(placeId, local.RealPathOf(path));
     }
 
     protected async ValueTask<string> RequireAsync(string path, bool follow, CancellationToken ct)
@@ -80,7 +92,7 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
         using var renewing = Renewing();
         var clean = RemotePath.Normalize(directory, null) ?? throw NotReleased();
         if (await ReachesAsync(clean, follow: true, ct)) return await FilterAsync(await inner.ListAsync(clean, limit, ct), ct);
-        var names = releases.NamesBelow(placeId, clean);
+        var names = Releases.NamesBelow(placeId, clean);
         if (names.Count == 0) throw NotReleased();
         return new RemoteListing(names.Take(limit).Select(n => OnTheWay(RemotePath.Join(clean, n))).ToList(), names.Count > limit, 0);
     }
@@ -95,7 +107,8 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
     {
         using var renewing = Renewing();
         var clean = RemotePath.Normalize(path, null) ?? throw NotReleased();
-        if (!await ReachesAsync(clean, follow, ct)) return releases.NamesBelow(placeId, clean).Count > 0 ? OnTheWay(clean) : throw NotReleased();
+        if (_temps.Contains(clean) && !follow) return await inner.StatAsync(clean, follow, ct);
+        if (!await ReachesAsync(clean, follow, ct)) return Releases.NamesBelow(placeId, clean).Count > 0 ? OnTheWay(clean) : throw NotReleased();
         var entry = await inner.StatAsync(clean, follow, ct);
         return entry is { Kind: RemoteKind.Link } && !await ReachesAsync(clean, follow: true, ct) ? NameOnly(entry) : entry;
     }
@@ -106,12 +119,19 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
         return await inner.OpenReadAsync(await RequireAsync(path, follow: true, ct), ct);
     }
 
-    public async Task<Stream> CreateAsync(string path, CancellationToken ct) => await inner.CreateAsync(await RequireAsync(path, follow: false, ct), ct);
+    public async Task<Stream> CreateAsync(string path, CancellationToken ct)
+    {
+        var clean = await RequireAsync(path, follow: false, ct);
+        var made = await inner.CreateAsync(clean, ct);
+        if (FileBrowser.IsTempName(RemotePath.NameOf(clean))) _temps.Add(clean);
+        return made;
+    }
 
     public async Task RenameAsync(string from, string to, bool overwrite, bool fromIsLink, CancellationToken ct) =>
         await inner.RenameAsync(await RequireAsync(from, follow: false, ct), await RequireAsync(to, follow: false, ct), overwrite, fromIsLink, ct);
 
-    public async Task DeleteFileAsync(string path, bool isLink, CancellationToken ct) => await inner.DeleteFileAsync(await RequireAsync(path, follow: false, ct), isLink, ct);
+    public async Task DeleteFileAsync(string path, bool isLink, CancellationToken ct) =>
+        await inner.DeleteFileAsync(RemotePath.Normalize(path, null) is { } temp && _temps.Contains(temp) ? temp : await RequireAsync(path, follow: false, ct), isLink, ct);
 
     public async Task DeleteDirectoryAsync(string path, CancellationToken ct) => await inner.DeleteDirectoryAsync(await RequireAsync(path, follow: false, ct), ct);
 
@@ -119,15 +139,14 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
 }
 
 /// <summary>The guard over an own place, with its search and its moves to and from the recycle bin.</summary>
-public sealed class ReleasedLocalSession(ILocalFiles inner, string placeId, ReleaseSet releases) : ReleasedSession(inner, placeId, releases), ILocalFiles
+public sealed class ReleasedLocalSession(ILocalFiles inner, string placeId, ReleaseSet releases, Func<CancellationToken, ValueTask<ReleaseSet>>? again = null) : ReleasedSession(inner, placeId, releases, again), ILocalFiles
 {
     private readonly ILocalFiles _inner = inner;
     private readonly string _place = placeId;
-    private readonly ReleaseSet _releases = releases;
 
     public string? RealPathOf(string path) => _inner.RealPathOf(path);
 
-    public string? IdentityOf(string path, bool follow) => _releases.Covers(_place, path) ? _inner.IdentityOf(path, follow) : null;
+    public string? IdentityOf(string path, bool follow) => Releases.Covers(_place, path) ? _inner.IdentityOf(path, follow) : null;
 
     public IReadOnlyList<string> TreeOf(string path, int maxItems, int maxDepth, CancellationToken ct) =>
         Resolves(_inner, RemotePath.Normalize(path, null) ?? "", follow: false) ? _inner.TreeOf(path, maxItems, maxDepth, ct) : throw new PlaceProblem("not_released", "Not released for the AI.");
@@ -136,7 +155,7 @@ public sealed class ReleasedLocalSession(ILocalFiles inner, string placeId, Rele
     public FileSearchResult? Search(string directory, string? query, CancellationToken ct)
     {
         var dir = RemotePath.Normalize(directory, null) ?? throw new PlaceProblem("not_released", "Not released for the AI.");
-        var roots = Resolves(_inner, dir, follow: true) ? [dir] : _releases.Folders(_place).Where(f => RemotePath.IsInside(dir, f) && Resolves(_inner, f, follow: true)).ToList();
+        var roots = Resolves(_inner, dir, follow: true) ? [dir] : Releases.Folders(_place).Where(f => RemotePath.IsInside(dir, f) && Resolves(_inner, f, follow: true)).ToList();
         if (roots.Count == 0) throw new PlaceProblem("not_released", "Not released for the AI.");
         var found = new Dictionary<string, FileItem>(StringComparer.Ordinal);
         var truncated = false;
@@ -144,7 +163,7 @@ public sealed class ReleasedLocalSession(ILocalFiles inner, string placeId, Rele
         {
             if (_inner.Search(root, query, ct) is not { } result) { if (roots.Count == 1) return null; continue; }
             truncated |= result.Truncated;
-            foreach (var item in result.Results) if (_releases.Covers(_place, "/" + item.Path)) found[item.Path] = item;
+            foreach (var item in result.Results) if (Releases.Covers(_place, "/" + item.Path)) found[item.Path] = item;
         }
         return new FileSearchResult([.. found.Values.Take(FileBrowser.MaxResults)], truncated || found.Count > FileBrowser.MaxResults);
     }
@@ -155,7 +174,7 @@ public sealed class ReleasedLocalSession(ILocalFiles inner, string placeId, Rele
 }
 
 /// <summary>A machine's session for everybody, so that releases follow what is renamed there through Files and end with what is deleted (an own place does the same itself, <see cref="LocalFiles"/>).</summary>
-public sealed class FollowingSession(IFileSession inner, string placeId, AiReleases releases) : IFileSession
+public sealed class FollowingSession(IFileSession inner, string placeId, AiReleases releases, bool carry = true) : IFileSession
 {
     public string HomeDirectory => inner.HomeDirectory;
 
@@ -174,7 +193,8 @@ public sealed class FollowingSession(IFileSession inner, string placeId, AiRelea
     public async Task RenameAsync(string from, string to, bool overwrite, bool fromIsLink, CancellationToken ct)
     {
         await inner.RenameAsync(from, to, overwrite, fromIsLink, ct);
-        await releases.FollowAsync(placeId, from, to, null);
+        if (carry) await releases.FollowAsync(placeId, from, to, null);
+        else await releases.EndUnderAsync(placeId, from, null);
     }
 
     public async Task DeleteFileAsync(string path, bool isLink, CancellationToken ct)

@@ -125,7 +125,7 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
         var user = caller.UserId;
         if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
-        try { opened = await access.OpenForAsync(caller, i.Place, null, null, ct); }
+        try { opened = await access.OpenForAsync(caller, i.Place, null, null, ct, job: true); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         var place = opened.Place;
         var config = await access.Settings.ReadAsync(ct);
@@ -222,7 +222,7 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, AiReleases re
         if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
         var action = i.Move ? "move" : "copy";
         OpenedPlace src;
-        try { src = await access.OpenForAsync(caller, i.Place, null, null, ct); }
+        try { src = await access.OpenForAsync(caller, i.Place, null, null, ct, job: true); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         var config = await access.Settings.ReadAsync(ct);
         var same = string.IsNullOrEmpty(i.TargetPlace) || i.TargetPlace == i.Place;
@@ -234,7 +234,7 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, AiReleases re
         if (paths is null) return await Fail(FileErrors.Of("invalid_path"));
         if (!same)
         {
-            try { dst = await access.OpenForAsync(caller, i.TargetPlace, null, null, ct); }
+            try { dst = await access.OpenForAsync(caller, i.TargetPlace, null, null, ct, job: true); }
             catch (Exception e) when (e is not OperationCanceledException) { await access.AuditAsync(user, src.Place, action, PlaceAccess.Describe(paths), "failed", FileErrors.Code(e)); return await Fail(FileErrors.Of(e)); }
             if (await access.WriteGateAsync(user, dst.Place, config, action, PlaceAccess.Describe(paths)) is { } deniedTarget) return await Fail(deniedTarget);
         }
@@ -250,8 +250,8 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, AiReleases re
         var move = i.Move;
         var overwrite = i.Overwrite;
         var limits = FileLimits.Default with { MaxBytes = config.MaxBytes };
-        // what the person released of the things that move (decision 93): it goes with them, also when a move is a copy and a delete (which alone would end it)
-        var carried = move ? (await releases.ListAsync(user, ct)).Where(r => r.Place == src.Place.Id && paths.Any(p => RemotePath.IsInside(p, r.Path))).ToList() : [];
+        // what the person released of the things they move (decision 93): it goes with them, also when a move is a copy and a delete (which alone would end it). A job of the AI carries and makes none (decision 97).
+        var carried = move && !PlaceAccess.IsAi(caller) ? (await releases.ListAsync(user, ct)).Where(r => r.Place == src.Place.Id && paths.Any(p => RemotePath.IsInside(p, r.Path))).ToList() : [];
         var job = jobs.Start(user, action, place, async (j, ct) =>
         {
             await using (src.Session) await using (same ? null : dst!.Session)

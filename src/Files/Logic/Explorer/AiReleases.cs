@@ -12,6 +12,9 @@ public sealed class ReleaseSet(IReadOnlyList<AiRelease> rows)
 {
     public bool Any => rows.Count > 0;
 
+    /// <summary>Whether this release, for this place and folder, is one of the set.</summary>
+    public bool Holds(AiRelease release) => rows.Any(r => r.Place == release.Place && r.Path == release.Path);
+
     /// <summary>Something of this place is released.</summary>
     public bool On(string? placeId) => rows.Any(r => r.Place == placeId);
 
@@ -40,8 +43,9 @@ public sealed class AiReleases(NpgsqlDataSource db, TimeProvider clock, ILogger<
 {
     public const int MaxPerPerson = 200;
 
+    /// <summary>Nothing for a person who is not active: a blocked person's releases count for nothing, also for a job that is running (decision 97).</summary>
     public Task<List<AiRelease>> ListAsync(Guid person, CancellationToken ct) =>
-        db.QueryAsync("select place_id, path, account from files_ai_releases where user_id = $1 order by place_id, path", static r => new AiRelease(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2)), ct, person);
+        db.QueryAsync("select place_id, path, account from files_ai_releases r join users u on u.id = r.user_id and u.state = 'active' where r.user_id = $1 order by place_id, path", static r => new AiRelease(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2)), ct, person);
 
     /// <summary>False when the person has the most releases there may be.</summary>
     public async Task<bool> AddAsync(Guid person, string placeId, string path, string? account, CancellationToken ct)
