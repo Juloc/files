@@ -356,6 +356,7 @@
     filterIn.placeholder = start ? t('files.fx.search_start') : t('files.fx.search_in', titleOf(S.place, S.path) || placeName(S.place));
     tabChip.replaceChildren(icon('copy'), el('span', { text: S.tabs.length === 1 ? t('files.fx.tab_one') : t('files.fx.tabs_n', S.tabs.length) }));
     pLeft.hidden = atHome() && !S.sel.size;
+    paintHead();
   }
 
   // ---------- tabs (E2): only here, in this browser ----------
@@ -1016,7 +1017,7 @@
     return a;
   };
   const section = (title, ...kids) => el('section', { class: 'stack' }, el('h2', { class: 'ct', text: title }), ...kids);
-  const RECENT_SHOWN = 6;
+  const RECENT_SHOWN = 6, RECENT_WIDTH = 162;      // a tile of base's file grid and its gap: a wide screen shows as many as one row holds
   const CAT = { pdf: 8, doc: 0, xls: 3, arc: 7, txt: 4, md: 4, vid: 2, aud: 5 };      // base's colour of a kind of file
   /** A file opened lately as a tile of files (base's ftile): its thumbnail or the ending of its name, the name and when it was opened. */
   function recentTile(r) {
@@ -1042,7 +1043,7 @@
     const d = S.startData ?? { drives: [], recent: [] };
     const places = S.places.map((p) => placeTile(p, d.drives.find((x) => x.place === p.id)));
     if (d.driveOffer) places.push(driveTile('external', t('files.drive.title'), '/drive/connect', { rests: true, line: t('files.fx.tap_connect') }));
-    const recent = d.recent.slice(0, RECENT_SHOWN).map(recentTile);
+    const recent = d.recent.slice(0, wide.matches ? Math.max(RECENT_SHOWN, Math.floor(startBox.clientWidth / RECENT_WIDTH)) : RECENT_SHOWN).map(recentTile);
     // no counts, no hint texts, and a section with nothing in it is not shown (the owner's calm start page)
     startBox.replaceChildren(...[
       section(t('files.fx.start_places'), el('div', { class: 'cat-grid' }, places)),      // base's grid of about 220 px columns (the catalogue's; base has no tile grid of its own name yet)
@@ -1651,6 +1652,26 @@
   });
 
   // ---------- start ----------
+  // base's page head is the heading of a computer (decision 89): the name of what is shown, its height the same for every folder; a phone keeps the name in its bar, so the head is not drawn and base's title stays empty there
+  document.querySelector('.shell-title')?.replaceChildren();
+  const headTitle = document.querySelector('.shell-main .page-head .page-title'), startTitle = headTitle?.textContent ?? '';
+  const frame = root.closest('.fx-page');
+  /** The explorer fills the window under whatever base draws above it (bar, head): measured, so it is as high as the window at every size. A phone keeps its own height. */
+  function fitFrame() {
+    if (!frame?.parentElement) return;
+    if (!wide.matches) { frame.style.removeProperty('--fx-h'); return; }
+    const above = frame.getBoundingClientRect().top + scrollY, below = parseFloat(getComputedStyle(frame.parentElement).paddingBottom) || 0;
+    frame.style.setProperty('--fx-h', `calc(100dvh - ${Math.ceil(above + below)}px)`);
+  }
+  if (headTitle) headTitle.closest('.page-head').hidden = !wide.matches;
+  function paintHead() {
+    if (!headTitle) return;
+    headTitle.closest('.page-head').hidden = !wide.matches;
+    const view = viewNow();
+    headTitle.textContent = view ? t('files.fx.nav_' + view) : atStart() ? startTitle : titleOf(S.place, S.path) || placeName(S.place);
+    headTitle.title = headTitle.textContent;
+    fitFrame();
+  }
   addEventListener('resize', () => { detailsKey = ''; paintChrome(); paintDetails(); });
   wide.addEventListener('change', () => paintChrome());
   (async () => {

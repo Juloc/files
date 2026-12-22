@@ -89,8 +89,12 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   // base's top bar: name and "n of m · folder" in the page's slot, the tools of a wide screen beside them, Share and Download of a phone
   const slot = document.getElementById('vw-slot')?.parentElement;
   if (slot) slot.append(el('div', { class: 'g' }, title, pos), wideTools, el('div', { class: 'slot-phone line' }, pShare, pDown));
-  const paintWidth = () => { wideTools.hidden = narrow.matches; pull.hidden = !narrow.matches; };
+  // base's page head is the heading of a computer (decision 89) and names the file; its copy in the bar is for a phone, and base's own bar title stays empty there
+  document.querySelector('.shell-title')?.replaceChildren();
+  const heading = document.querySelector('.shell-main .page-head .page-title'), desk = matchMedia('(min-width: 900px)');
+  const paintWidth = () => { wideTools.hidden = narrow.matches; pull.hidden = !narrow.matches; title.hidden = desk.matches && !!heading; if (heading) heading.closest('.page-head').hidden = !desk.matches; };
   narrow.addEventListener('change', paintWidth);
+  desk.addEventListener('change', paintWidth);
   paintWidth();
   // the stage fills the window under whatever base draws above it (bar, head) and over what it keeps free below (the pill): measured, so the page never scrolls
   const frame = root.closest('.fx-page');
@@ -257,7 +261,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     let zoom = 1, pageNo = 1, timer = 0;
     const holder = el('div', { class: 'vw-pages' });
     const pages = [];
-    const cssWidth = () => Math.max(120, (stage.clientWidth - 24) * zoom);
+    const cssWidth = () => Math.max(120, Math.min(stage.clientWidth - 24, 1100) * zoom);      // at "fit" a page is at most as wide as it reads well on a very wide screen
     const sizeOf = (i) => sizes[i] || sizes[0];
     const layout = () => {
       const w = cssWidth();
@@ -438,6 +442,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     release();
     img = null;
     title.textContent = name; title.title = name;
+    if (heading) heading.textContent = heading.title = name;
     document.title = name;
     pDown.href = dDown.href = download;
     const g = group(name);

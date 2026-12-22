@@ -111,7 +111,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-tile.sel .fx-check, .fx-tile:hover .fx-check { display: grid; }
 
 /* the details pane */
-.fx-details { flex: none; width: 240px; overflow: auto; overflow-x: hidden; }
+.fx-details { flex: none; width: clamp(240px, 16vw, 400px); overflow: auto; overflow-x: hidden; }
 .fx-d-thumb { width: 100%; height: 168px; object-fit: cover; border-radius: var(--r-m); background: var(--surface-2); }
 .fx-d-icon { display: grid; place-items: center; height: 168px; border-radius: var(--r-m); background: var(--surface-1); color: var(--text-2); }
 .fx-d-big { width: 56px; height: 56px; }

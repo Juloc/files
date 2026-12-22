@@ -8,7 +8,6 @@ class	src/Files/Pages/Explorer/FilesPage.cs	ct
 class	src/Files/Pages/Explorer/FilesPage.cs	form-actions
 class	src/Files/Pages/Explorer/FxParts.cs	fx
 class	src/Files/Pages/Explorer/FxParts.cs	fx-tabs-slot
-class	src/Files/Pages/Explorer/FxParts.cs	sr-only
 class	src/Files/Pages/Explorer/JobPage.cs	job-watch
 class	src/Files/Pages/Explorer/MachinePages.cs	form-actions
 class	src/Files/Pages/Explorer/ReadPages.cs	file-image
