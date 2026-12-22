@@ -171,7 +171,6 @@ css	src/Files/Pages/Explorer/FilesPage.css	.fx-ptop .btn .icon
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-ptop .btn.icon-only
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-ptop [hidden]
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-ptop.fx-at-start .fx-pleft
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-ptop.fx-at-start .fx-ptitle
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-ptop.fx-searching .fx-pfilter
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-ptop.fx-searching .fx-ptitle
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-pv-fig
@@ -272,11 +271,9 @@ css	src/Files/Pages/Explorer/FilesPage.css	.fx-view-page .fx-start
 css	src/Files/Pages/Explorer/FilesPage.css	.fx:not(.fx-on)
 css	src/Files/Pages/Explorer/FilesPage.css	.sel > .fx-check, .fx-check.on
 css	src/Files/Pages/Explorer/FilesPage.css	.shell.topbar .shell-main:has(.fx-page)
-css	src/Files/Pages/Explorer/FilesPage.css	.shell.topbar > .shell-head:has(#fx-tabs-slot) > .head-brand
 css	src/Files/Pages/Explorer/FilesPage.css	.shell.topbar > .shell-head:has(#fx-tabs-slot) > :is(.head-bell, .top-gear, .person-button, .shell-title)
 css	src/Files/Pages/Explorer/FilesPage.css	.shell.topbar > .shell-head:has(.fx-ptop)
 css	src/Files/Pages/Explorer/FilesPage.css	.shell.topbar > .shell-head:has(.fx-ptop:not(.fx-at-start)) .top-slot
-css	src/Files/Pages/Explorer/FilesPage.css	.shell.topbar > .shell-head:has(.fx-ptop:not(.fx-at-start)) > :is(.head-brand, .shell-title)
 css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 1100px) and (min-width: 721px)
 css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 720px)
 css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 720px)

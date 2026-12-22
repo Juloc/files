@@ -232,7 +232,6 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 }
 @media (max-width: 720px) {
   /* stopgap until base offers the calm phone bar (owner 2026-12-11, C-14) */
-  .shell.topbar > .shell-head:has(.fx-ptop) > .shell-title { display: none; }
   .shell.topbar > .shell-head:has(.fx-ptop) { padding-left: var(--s2); }
   .shell.topbar > .shell-head:has(.fx-ptop:not(.fx-at-start)) .top-slot { margin-left: 0; }
 }
