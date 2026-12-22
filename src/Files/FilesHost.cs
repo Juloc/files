@@ -68,6 +68,8 @@ public static class FilesHost
         {
             Scopes = [new(PickScopes.Pick, "connect.scope.files_pick"), new(PickScopes.Save, "connect.scope.files_save")],
         },
+        // the door of the connected apps: redeem a ticket, put the bytes of a file into a slot (the key and its scope are checked by the door, decision 74)
+        Doors = [PickDoor.Door],
     };
 
     /// <summary>
@@ -91,6 +93,7 @@ public static class FilesHost
         app.MapMachineDoors();          // add, remove and the mode of the machines (decision 69)
         app.MapTrashDoors();           // the JSON doors of the recycle bin (decision 47)
         app.MapLinkDoors();            // the JSON doors of the share links (decision 32)
+        app.MapPickDoor();             // POST /api/files/v1/pick/redeem and PUT /api/files/v1/save/{slot} for connected apps (decision 74)
         app.MapShareDoors();           // GET /s/{token}/file, the bytes of a share link for a stranger; the page /s/{token} is a Page
         return app;
     }

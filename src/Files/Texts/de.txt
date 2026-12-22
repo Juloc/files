@@ -613,3 +613,5 @@ err.files.pick_too_many = Es sind mehr Dateien gewählt, als diese App annimmt.
 err.files.pick_root = Dateien aus Orten mit Root-Rechten können nicht gewählt werden.
 err.files.pick_not_accepted = Dieser Dateityp passt nicht zu dem, was die App annimmt.
 err.files.save_place = In diesen Ort kann hier nicht gespeichert werden.
+files.audit.action.give = Weitergegeben an
+files.audit.action.keep = Gespeichert von
