@@ -1019,7 +1019,7 @@
     const recent = d.recent.slice(0, RECENT_SHOWN).map(recentTile);
     // no counts, no hint texts, and a section with nothing in it is not shown (the owner's calm start page)
     startBox.replaceChildren(...[
-      section(t('files.fx.start_places'), el('div', { class: 'page columns' }, places)),
+      section(t('files.fx.start_places'), el('div', { class: 'cat-grid' }, places)),      // base's grid of about 220 px columns (the catalogue's; base has no tile grid of its own name yet)
       recent.length ? section(t('files.fx.start_recent'), el('ul', { class: 'fgrid' }, recent)) : null,
       S.pins.length ? section(t('files.fx.start_favorites'), el('div', { class: 'chips' }, S.pins.map(favChip))) : null].filter(Boolean));
     askUsage();
@@ -1036,7 +1036,9 @@
     // the tag stands in the name's line, never beside the text column (it would squeeze the meter); a tile without one keeps a hidden one, so the line is as high in every tile
     const mark = tag ?? el('span', { class: 'badge' }, '\u00a0');
     if (!tag) mark.style.visibility = 'hidden';
-    const link = el('a', { class: 'row', href }, el('span', { class: rests ? 'ico themed' : 'ico' }, icon(ic)), el('div', { class: 'g' }, el('div', { class: 'stack s' }, el('div', { class: 'line between' }, el('span', { class: 'rn grow', text: name }), mark), meter, words)));
+    // the name's line holds the icon, the name (it wraps, never cut) and the tag; the meter and the words stand under it over the whole width of the tile
+    const title = el('div', { class: 'line between' }, el('span', { class: rests ? 'ico themed' : 'ico' }, icon(ic)), el('span', { class: 'rn grow', text: name }), mark);
+    const link = el('a', { class: 'row wrap', href }, el('div', { class: 'g' }, el('div', { class: 'stack s' }, title, meter, words)));
     const card = el('section', { class: 'card flush' }, el('ul', { class: 'list' }, el('li', {}, link)));
     Object.assign(card, { link, meter, bar, words });
     return card;
