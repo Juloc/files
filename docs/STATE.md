@@ -20,6 +20,7 @@
 - **Pick and save windows on base parts, branch `files-lift`** (22 Dec, decision 83): base 2.0.1-dev.69, `EmbeddedPage` and `FileLines`; `PickPage.css` is gone. One place is left: the link that opens a window keeping its opener (`PickPopupLink`, two `ui-guard` hits `btn` and `go`) until base has such a link.
 - **"Shared with me" in Drive** (22 Dec, decision 82): the first folder of the place, tested against the made-up Drive (`DriveSharedTests`); never looked at in a browser, never against the real Google.
 
+- **Start page as tiles, branch `files-look`, not merged** (22 Dec, decision 84, draft `look/plan-dateien` 1A): base's classes written by the explorer's script, `fx-drive`, `fx-fav` and `fx-rec` CSS gone. Looked at 375 and 1280 px, light and dark, only as the script with the base CSS and made-up answers in a static page (no free queue slot for the app); **not looked at in the running app**. Missing data the draft shows: the size of a sleeping NAS and when it was last awake, "Erreichbar"/"Aus" of a machine, the size of a recent file; no "Hochladen" pill on Start (upload needs a folder).
 - **Drive not verified:** never run against the real Google (no client, no account); only the "not set up" states were looked at (375 and 1440, light and dark), the connected list and the connect flow are tested as pages only, so whether the connect window closes itself after Google is open; never run against the base's `FilePick`.
 
 ## Waiting
