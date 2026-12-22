@@ -53,7 +53,8 @@ public sealed class AiReleasesPage(ReadAiReleases releases, ReadPlaces places, S
         var machines = _rows.Any(r => PlaceAccess.IsMachine(r.Release.Place));
         page.Add(new Table<Row>(_rows, columns, "files.ai.empty")
         {
-            Explorer = true, LabelKey = "files.ai.title", Empty = new EmptyState("bot", "files.ai.empty", "files.ai.empty_text"),
+            // not the explorer's look: its switch column is too narrow for the switch's name (the base's plain table takes the width it needs)
+            LabelKey = "files.ai.title", Empty = new EmptyState("bot", "files.ai.empty", "files.ai.empty_text"),
             ShowActionsOnPhone = true,
             Actions = static (ref Html h, Row r) => new PostButton(FileLinks.Root + "/ai", "files.ai.end") { Fields = [("place", r.Release.Place), ("path", r.Release.Path)] }.Write(ref h),
             Active = machines
