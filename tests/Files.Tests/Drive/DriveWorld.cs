@@ -94,12 +94,12 @@ internal sealed partial class FakeDrive : HttpMessageHandler
         if (all.FirstOrDefault(i => i.Id == parts[0]) is not { } item) return Status(HttpStatusCode.NotFound);
         if (parts.Length == 2 && parts[1] == "export") return query["mimeType"] == "application/pdf" ? Bytes(Pdf(item)) : Status(HttpStatusCode.BadRequest);
         if (query["alt"] != "media") return Json(Facts(item));
-        if (request.Headers.Range?.Ranges.SingleOrDefault() is not { From: { } from, To: { } to }) return Bytes(item.Content);
+        if (request.Headers.Range?.Ranges.SingleOrDefault() is not { From: { } first, To: { } last }) return Bytes(item.Content);
         Ranges.Add(request.Headers.Range.ToString());
         if (IgnoreRange) return Bytes(item.Content);
-        var part = Bytes(item.Content[(int)from..((int)to + 1)]);
+        var part = Bytes(item.Content[(int)first..((int)last + 1)]);
         part.StatusCode = HttpStatusCode.PartialContent;
-        part.Content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(from, to, item.Content.Length);
+        part.Content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(first, last, item.Content.Length);
         return part;
     }
 

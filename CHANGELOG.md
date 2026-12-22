@@ -5,7 +5,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## Unreleased
 
 - **Other apps can take files from Files and save into it:** an app connected to Files (settings, "Another app", rights `files.pick` and `files.save`) can open a small window of Files in which you choose files (never root places) or a folder and a name, and receives exactly those files, once, within ten minutes. Every hand-over appears in the history. You need an account that is connected with JulOS for this.
-- **Google Drive in Files (read only):** connect your Google account once and your Drive stands beside your own folders; in the window other apps open you can choose files from it, too. Google documents, sheets and slides come as PDF. Files can never change anything in your Drive. An administrator has to set up Google on the settings page first (or JulOS provides it).
+- **Google Drive in Files (read only):** connect your Google account once and your Drive stands beside your own folders; in the window other apps open you can choose files from it, too. Google documents, sheets and slides come as PDF. Files can never change anything in your Drive. You can see which account is connected and disconnect it at any time. An administrator has to set up Google on the settings page first (or JulOS provides it).
 
 ## 0.2.0-dev.1 (2026-12-15, pre-release)
 
