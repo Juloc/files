@@ -37,7 +37,8 @@ public sealed class ToolWriteTests
     /// <summary>What a person has, with the ids a tool would need to reach it.</summary>
     private sealed record Things(Guid Job, Guid Trash, Guid Link, Guid Undo, string Machine);
 
-    private static readonly string[] Dangerous = ["delete", "delete_forever", "create_link", "remove_machine", "save_text_on_machine", "set_settings"];
+    private static readonly string[] Dangerous = ["delete", "delete_forever", "create_link", "remove_machine", "save_text_on_machine", "set_settings", "make_folder_on_machine", "create_text_on_machine", "rename_on_machine",
+        "copy_on_machine", "move_on_machine"];
 
     private static async Task<(ExplorerHost Host, FakeNas Nas)> StartAsync()
     {
@@ -122,6 +123,11 @@ public sealed class ToolWriteTests
         await Past<CreateLink, LinkArgs, Files.Links.NewLink>("create_link", new LinkArgs("mine", "/a-secret.txt", 1));
         await Past<Files.Tools.RemoveMachine, MachineArgs, None>("remove_machine", new MachineArgs(x.Machine));
         await Past<SetSettings, SettingsArgs, AiSettings>("set_settings", new SettingsArgs(true));
+        await Past<MakeFolderOnMachine, FolderArgs, AiMade>("make_folder_on_machine", new FolderArgs(x.Machine, "/", "new"));
+        await Past<CreateTextOnMachine, NewTextArgs, AiMade>("create_text_on_machine", new NewTextArgs(x.Machine, "/", "new.txt", "x"));
+        await Past<RenameOnMachine, RenameArgs, AiMade>("rename_on_machine", new RenameArgs(x.Machine, "/a-secret.txt", "gone.txt"));
+        await Past<CopyOnMachine, CopyArgs, AiSent>("copy_on_machine", new CopyArgs("mine", ["/a-secret.txt"], "/", x.Machine));
+        await Past<MoveOnMachine, CopyArgs, AiSent>("move_on_machine", new CopyArgs("mine", ["/a-secret.txt"], "/", x.Machine));
         await Door("undo_file_change", new { id = x.Undo });
         Assert.All(said, s => Assert.DoesNotContain("approval_needed", s.Value.Item2));          // every tool really ran
         return said;
@@ -175,7 +181,8 @@ public sealed class ToolWriteTests
             Assert.DoesNotContain(things.Link.ToString(), answer.Text);
         }
         foreach (var tool in new[] { "list_folder", "read_file_text", "read_entry", "read_job", "read_place_usage", "read_nas_wake", "save_text", "save_text_on_machine", "rename", "copy", "move", "cancel_job", "set_pin",
-                                     "restore_trash", "end_link", "delete", "delete_forever", "create_link", "remove_machine", "read_files_settings", "set_settings", "undo_file_change" })
+                                     "restore_trash", "end_link", "delete", "delete_forever", "create_link", "remove_machine", "read_files_settings", "set_settings", "undo_file_change",
+                                     "make_folder_on_machine", "create_text_on_machine", "rename_on_machine", "copy_on_machine", "move_on_machine" })
             Assert.True(said[tool].Error, tool + ": " + said[tool].Text);
         foreach (var empty in new[] { "read_recent", "read_pins", "list_trash", "list_links" }) Assert.Equal("[]", said[empty].Text);
         Assert.Equal("[]", ToolKit.Json(said["search_files"].Text).GetProperty("results").GetRawText());
@@ -218,7 +225,7 @@ public sealed class ToolWriteTests
         var host = ((AddedMachines)h.Kit.App.Services.GetRequiredService<IHostFiles>());
         var listed = await h.CallAsync(a, "list_folder", new { place = x.Machine, path = "/" });
         Assert.False(listed.Error, listed.Text);
-        var made = await h.AsAiAsync<CreateText, NewTextArgs, AiDone>(a, new NewTextArgs(x.Machine, "/", "machine-note.txt", "on the machine"));
+        var made = await h.AsAiAsync<CreateTextOnMachine, NewTextArgs, AiMade>(a, new NewTextArgs(x.Machine, "/", "machine-note.txt", "on the machine"));
         Assert.True(made.Ok, made.Error?.Code);
         var read = await h.CallAsync(a, "read_file_text", new { place = x.Machine, path = "/machine-note.txt" });
         var version = ToolKit.Json(read.Text).GetProperty("version").GetString()!;

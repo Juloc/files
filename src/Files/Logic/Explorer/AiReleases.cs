@@ -20,6 +20,9 @@ public sealed class ReleaseSet(IReadOnlyList<AiRelease> rows)
 
     public bool Whole(string? placeId) => rows.Any(r => r.Place == placeId && r.Path == "/");
 
+    /// <summary>The path lies in a release with "without asking" (decision 105).</summary>
+    public bool Unasked(string? placeId, string? path) => RemotePath.Normalize(path, null) is { } clean && rows.Any(r => r.Place == placeId && r.NoAsk && RemotePath.IsInside(r.Path, clean));
+
     public bool Covers(string? placeId, string? path) => RemotePath.Normalize(path, null) is { } clean && rows.Any(r => r.Place == placeId && RemotePath.IsInside(r.Path, clean));
 
     public IReadOnlyList<string> Folders(string placeId) => rows.Where(r => r.Place == placeId).Select(r => r.Path).Order(StringComparer.Ordinal).ToList();
@@ -45,8 +48,8 @@ public sealed class AiReleases(NpgsqlDataSource db, TimeProvider clock, ILogger<
 
     /// <summary>Nothing for a person who is not active: a blocked person's releases count for nothing, also for a job that is running (decision 97).</summary>
     public Task<List<AiRelease>> ListAsync(Guid person, CancellationToken ct) =>
-        db.QueryAsync("select place_id, path, account, folder_id from files_ai_releases r join users u on u.id = r.user_id and u.state = 'active' where r.user_id = $1 order by place_id, path",
-            static r => new AiRelease(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3)), ct, person);
+        db.QueryAsync("select place_id, path, account, folder_id, no_ask from files_ai_releases r join users u on u.id = r.user_id and u.state = 'active' where r.user_id = $1 order by place_id, path",
+            static r => new AiRelease(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.GetBoolean(4)), ct, person);
 
     /// <summary>False when the person has the most releases there may be.</summary>
     public async Task<bool> AddAsync(Guid person, string placeId, string path, string? account, string? folder, CancellationToken ct)
@@ -81,10 +84,10 @@ public sealed class AiReleases(NpgsqlDataSource db, TimeProvider clock, ILogger<
             await db.ExecAsync("""
                 with moved as (
                     delete from files_ai_releases where place_id = $1 and (path = $2 or path like $3 escape '\') and ($4::uuid is null or user_id = $4)
-                    returning user_id, path, account, created_at, folder_id)
-                insert into files_ai_releases (user_id, place_id, path, account, created_at, folder_id)
-                select user_id, $1, $5 || substr(path, length($2) + 1), account, created_at, folder_id from moved
-                on conflict (user_id, place_id, path) do update set account = excluded.account, folder_id = excluded.folder_id
+                    returning user_id, path, account, created_at, folder_id, no_ask)
+                insert into files_ai_releases (user_id, place_id, path, account, created_at, folder_id, no_ask)
+                select user_id, $1, $5 || substr(path, length($2) + 1), account, created_at, folder_id, no_ask from moved
+                on conflict (user_id, place_id, path) do update set account = excluded.account, folder_id = excluded.folder_id, no_ask = excluded.no_ask
                 """, CancellationToken.None, placeId, from, Below(from), owner, to);
         }
         catch (NpgsqlException e) { log.LogError("The releases for the AI did not follow a rename ({Type})", e.GetType().Name); }

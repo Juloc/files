@@ -21,6 +21,8 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin, FileJobs jo
         if (!access.Within(c.UserId, "write", 120)) return FileErrors.Of("rate_limited");
         if (await AiUndo.TakeAsync(c.Tx, c.UserId, c.In, c.Ct) is not { } taken) return FileErrors.Of("nothing_to_undo");
         var (kind, data) = taken;
+        // taking back on a machine is a change there like any other: without asking only in a release with "without asking" (decision 105)
+        if (await access.AsksThereAsync(c.Caller, asked: false, c.Ct, Ends(kind, data)) is { } ask) return ask;
         try
         {
             var done = kind switch
@@ -40,6 +42,15 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin, FileJobs jo
         }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
     }
+
+    /// <summary>The ends an undo changes: what the step made goes, and what it renamed or moved goes back.</summary>
+    private static (string? Place, string? Path)[] Ends(string kind, UndoData data) => kind switch
+    {
+        "mkdir" or "create" => [(data.Place, data.Items![0].Path)],
+        "rename" => [(data.Place, data.Items![0].Path), (data.Place, data.Items[0].From)],
+        "move" => [.. data.Items!.SelectMany(i => new[] { (data.TargetPlace, (string?)i.Path), (data.Place, i.From) })],
+        _ => [],          // a copy on a machine is not taken back at all, everything else is in an own place
+    };
 
     /// <summary>Opens the place of an undo for this caller and checks that it may be written to.</summary>
     private async Task<Result<OpenedPlace>> OpenAsync(Call<Guid> c, string? placeId, string action, string path)

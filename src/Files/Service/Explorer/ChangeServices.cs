@@ -26,12 +26,12 @@ public sealed class MakeFolder(PlaceAccess access) : Service<MakeFolderInput, st
     protected override async ValueTask<Result<string>> Run(Call<MakeFolderInput> c) => await ForAsync(c.Caller, c.In, c.Ct);
 
     /// <summary>The same step for the browser and for the AI's tool (<c>Files.Tools.MakeFolder</c>).</summary>
-    internal async Task<Result<string>> ForAsync(Caller caller, MakeFolderInput i, CancellationToken ct)
+    internal async Task<Result<string>> ForAsync(Caller caller, MakeFolderInput i, CancellationToken ct, bool asked = false)
     {
         var user = caller.UserId;
         if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
-        try { opened = await access.OpenForAsync(caller, i.Place, null, null, ct); }
+        try { opened = await access.OpenForAsync(caller, i.Place, null, null, ct, asked: asked); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         await using var session = opened.Session;
         var place = opened.Place;
@@ -44,6 +44,7 @@ public sealed class MakeFolder(PlaceAccess access) : Service<MakeFolderInput, st
             var folder = RemotePath.Normalize(i.Dir, session.HomeDirectory);
             if (folder is null) return FileErrors.Of("invalid_path");
             target = RemotePath.Join(folder, i.Name!);
+            if (await access.AsksThereAsync(caller, asked, ct, (place.Id, target)) is { } ask) return ask;
             if (await access.StartedAsync(user, place, "mkdir", target, 1, Changes.Level(place)) is { } stopped) return stopped;
             await session.CreateDirectoryAsync(target, ct);
             await access.AuditAsync(user, place, "mkdir", target, "ok", null, 1);
@@ -66,12 +67,12 @@ public sealed class RenameEntry(PlaceAccess access) : Service<RenameInput, strin
     protected override async ValueTask<Result<string>> Run(Call<RenameInput> c) => await ForAsync(c.Caller, c.In, c.Ct);
 
     /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>.</summary>
-    internal async Task<Result<string>> ForAsync(Caller caller, RenameInput i, CancellationToken ct)
+    internal async Task<Result<string>> ForAsync(Caller caller, RenameInput i, CancellationToken ct, bool asked = false)
     {
         var user = caller.UserId;
         if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
-        try { opened = await access.OpenForAsync(caller, i.Place, null, null, ct); }
+        try { opened = await access.OpenForAsync(caller, i.Place, null, null, ct, asked: asked); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         await using var session = opened.Session;
         var place = opened.Place;
@@ -91,6 +92,7 @@ public sealed class RenameEntry(PlaceAccess access) : Service<RenameInput, strin
             if (there is not null && (there.Kind == RemoteKind.Link || source.Kind == RemoteKind.Link)) return FileErrors.Of("target_is_link");
             if (there is not null && !i.Overwrite) return FileErrors.Of("exists");
             if (there is not null && (there.Kind == RemoteKind.Directory || source.Kind == RemoteKind.Directory)) return FileErrors.Of("type_mismatch");
+            if (await access.AsksThereAsync(caller, asked, ct, (place.Id, from), (place.Id, to)) is { } ask) return ask;
             var label = $"{from} → {i.Name}";
             if (await access.StartedAsync(user, place, "rename", label, 1, Changes.Level(place)) is { } stopped) return stopped;
             await session.RenameAsync(from, to, i.Overwrite, source.Kind == RemoteKind.Link, ct);
@@ -120,12 +122,12 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
     /// <summary>
     /// The same step for the browser and for the AI's tool in <c>Files.Tools</c>. <paramref name="versions"/>: per cleaned path what the person approved (<see cref="Files.Tools.AiVersion"/>), compared right before each entry goes.
     /// </summary>
-    internal async Task<Result<DeleteStarted>> ForAsync(Caller caller, DeleteInput i, CancellationToken ct, IReadOnlyDictionary<string, string>? versions = null)
+    internal async Task<Result<DeleteStarted>> ForAsync(Caller caller, DeleteInput i, CancellationToken ct, IReadOnlyDictionary<string, string>? versions = null, bool asked = false)
     {
         var user = caller.UserId;
         if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
-        try { opened = await access.OpenForAsync(caller, i.Place, null, null, ct, job: true); }
+        try { opened = await access.OpenForAsync(caller, i.Place, null, null, ct, job: true, asked: asked); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         var place = opened.Place;
         var config = await access.Settings.ReadAsync(ct);
@@ -216,13 +218,13 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, AiReleases re
     protected override async ValueTask<Result<Guid>> Run(Call<CopyInput> c) => await ForAsync(c.Caller, c.In, c.Ct);
 
     /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>. <paramref name="marked"/>: the job keeps what arrived, for the undo (decision 98).</summary>
-    internal async Task<Result<Guid>> ForAsync(Caller caller, CopyInput i, CancellationToken ct, bool marked = false)
+    internal async Task<Result<Guid>> ForAsync(Caller caller, CopyInput i, CancellationToken ct, bool marked = false, bool asked = false)
     {
         var user = caller.UserId;
         if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
         var action = i.Move ? "move" : "copy";
         OpenedPlace src;
-        try { src = await access.OpenForAsync(caller, i.Place, null, null, ct, job: true); }
+        try { src = await access.OpenForAsync(caller, i.Place, null, null, ct, job: true, asked: asked); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         var config = await access.Settings.ReadAsync(ct);
         var same = string.IsNullOrEmpty(i.TargetPlace) || i.TargetPlace == i.Place;
@@ -234,7 +236,7 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, AiReleases re
         if (paths is null) return await Fail(FileErrors.Of("invalid_path"));
         if (!same)
         {
-            try { dst = await access.OpenForAsync(caller, i.TargetPlace, null, null, ct, job: true); }
+            try { dst = await access.OpenForAsync(caller, i.TargetPlace, null, null, ct, job: true, asked: asked); }
             catch (Exception e) when (e is not OperationCanceledException) { await access.AuditAsync(user, src.Place, action, PlaceAccess.Describe(paths), "failed", FileErrors.Code(e)); return await Fail(FileErrors.Of(e)); }
             if (await access.WriteGateAsync(user, dst.Place, config, action, PlaceAccess.Describe(paths)) is { } deniedTarget) return await Fail(deniedTarget);
         }
@@ -242,6 +244,9 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, AiReleases re
         var dir = RemotePath.Normalize(i.TargetDir, target.Session.HomeDirectory);
         if (dir is null) return await Fail(FileErrors.Of("invalid_path"));
         if (await access.ReleaseRefusalAsync(caller, ct, [.. paths.Select(p => ((string?)src.Place.Id, (string?)p)), (target.Place.Id, dir)]) is { } closed) return await Fail(closed);
+        // what changes: what arrives, and for a move what goes (decision 105)
+        var ends = paths.Select(p => ((string?)target.Place.Id, (string?)RemotePath.Join(dir, RemotePath.NameOf(p)))).Concat(i.Move ? paths.Select(p => ((string?)src.Place.Id, (string?)p)) : []).ToArray();
+        if (await access.AsksThereAsync(caller, asked, ct, ends) is { } ask) return await Fail(ask);
         var place = src.Place.Name + (same ? "" : " → " + target.Place.Name);
         var label = $"{PlaceAccess.Describe(paths)} → {dir}";
         // the line "started" says "root" when the source or the target works as root (a copy TO a root place counts as root)

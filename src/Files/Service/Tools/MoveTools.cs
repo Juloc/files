@@ -17,6 +17,8 @@ public sealed class Rename(PlaceAccess access, RenameEntry rename, TimeProvider 
     {
         var from = RemotePath.Normalize(c.In.Path, null);
         if (from is null || from == "/") return FileErrors.Of("invalid_path");
+        try { await ToolEntries.LinksLeadInsideAsync(access, c.Caller, c.In.Place, [from], c.Ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         var renamed = await rename.ForAsync(c.Caller, new RenameInput(c.In.Place, from, c.In.Name, Overwrite: false), c.Ct);
         if (!renamed.Ok) return renamed.Error!;
         var now = (await ToolEntries.LookAsync(access, c.Caller, c.In.Place, [renamed.Value], c.Ct))[0];
@@ -47,26 +49,33 @@ public sealed class Move(PlaceAccess access, CopyEntries copy, TimeProvider cloc
 
 internal static class CopyOrMove
 {
-    public static async ValueTask<Result<AiJob>> RunAsync(Call<CopyArgs> c, PlaceAccess access, CopyEntries copy, TimeProvider clock, bool move)
+    /// <summary>The entries of a copy or move as they are and where they will arrive; every new name must be free.</summary>
+    public static async Task<Result<(string[] Paths, string TargetPlace, string Dir, List<UndoItem> Items)>> CheckAsync(CopyArgs i, Caller caller, PlaceAccess access, CancellationToken ct)
     {
-        if (ToolEntries.Paths(c.In.Paths) is not { } paths) return FileErrors.Of("invalid_path");
-        var targetPlace = string.IsNullOrEmpty(c.In.TargetPlace) ? c.In.Place : c.In.TargetPlace;
-        var dir = RemotePath.Normalize(c.In.TargetDir, null);
+        if (ToolEntries.Paths(i.Paths) is not { } paths) return FileErrors.Of("invalid_path");
+        var targetPlace = string.IsNullOrEmpty(i.TargetPlace) ? i.Place : i.TargetPlace;
+        var dir = RemotePath.Normalize(i.TargetDir, null);
         if (dir is null) return FileErrors.Of("invalid_path");
-        if (await access.ReleaseRefusalAsync(c.Caller, c.Ct, [.. paths.Select(p => ((string?)c.In.Place, (string?)p)), (targetPlace, dir)]) is { } closed) return closed;
+        if (await access.ReleaseRefusalAsync(caller, ct, [.. paths.Select(p => ((string?)i.Place, (string?)p)), (targetPlace, dir)]) is { } closed) return closed;
         // what is there, and that every new name is free: nothing is replaced or merged, so the undo can tell what this step made
-        List<UndoItem> items;
         try
         {
-            items = await ToolEntries.LookAsync(access, c.Caller, c.In.Place, paths, c.Ct);
+            var items = await ToolEntries.LookAsync(access, caller, i.Place, paths, ct);
             if (items.Any(x => x.Size < 0)) return FileErrors.Of("not_found");
-            await ToolEntries.LinksLeadInsideAsync(access, c.Caller, c.In.Place, paths, c.Ct);
+            await ToolEntries.LinksLeadInsideAsync(access, caller, i.Place, paths, ct);
             var targets = paths.Select(p => RemotePath.Join(dir, RemotePath.NameOf(p))).ToList();
             if (targets.Distinct(StringComparer.Ordinal).Count() != targets.Count) return FileErrors.Of("exists");
-            if ((await ToolEntries.LookAsync(access, c.Caller, targetPlace, targets, c.Ct)).Any(x => x.Size >= 0)) return FileErrors.Of("exists");
-            items = items.Select((x, n) => x with { Path = targets[n], From = x.Path }).ToList();
+            if ((await ToolEntries.LookAsync(access, caller, targetPlace, targets, ct)).Any(x => x.Size >= 0)) return FileErrors.Of("exists");
+            return (paths, targetPlace, dir, items.Select((x, n) => x with { Path = targets[n], From = x.Path }).ToList());
         }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
+    }
+
+    public static async ValueTask<Result<AiJob>> RunAsync(Call<CopyArgs> c, PlaceAccess access, CopyEntries copy, TimeProvider clock, bool move)
+    {
+        var looked = await CheckAsync(c.In, c.Caller, access, c.Ct);
+        if (!looked.Ok) return looked.Error!;
+        var (paths, targetPlace, dir, items) = looked.Value;
         var started = await copy.ForAsync(c.Caller, new CopyInput(c.In.Place, paths, targetPlace, dir, move, Overwrite: false), c.Ct, marked: true);
         if (!started.Ok) return started.Error!;
         var action = move ? "move" : "copy";

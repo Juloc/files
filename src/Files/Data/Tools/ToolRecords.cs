@@ -57,6 +57,12 @@ public sealed record SettingsArgs(bool Write, int? MaxMb = null, int? PreviewMb 
 
 public sealed record AiSettings(bool Write, int? MaxMb, int? PreviewMb);
 
+/// <summary>What an asked step on a machine made or renamed.</summary>
+public sealed record AiMade(string Place, string Path);
+
+/// <summary>A copy or move the person approved: <see cref="Job"/> is followed with read_job.</summary>
+public sealed record AiSent(Guid Job, string Place, IReadOnlyList<string> Paths);
+
 /// <summary>An answer that names what was made or changed; <see cref="Id"/> is what the undo takes.</summary>
 public sealed record AiDone(Guid Id, string Place, string Path);
 

@@ -105,6 +105,17 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
         return new ReleaseSet(rows);
     }
 
+    /// <summary>A machine or the NAS: a place whose releases carry "without asking" (decision 105). My files and Shared keep the former state, Drive is read only.</summary>
+    public static bool IsMachine(string? placeId) => !string.IsNullOrEmpty(placeId) && !FilePlaces.IsLocal(placeId) && placeId != FilePlaces.DriveId;
+
+    /// <summary>
+    /// The gate of the AI's routine changes on a machine (decision 105): <c>asks_there</c> unless every changed end that lies there is in a release with "without asking". <paramref name="asked"/>: the person approved exactly this call (a dangerous tool).
+    /// An end that is not released at all is left to the guard, which says <c>not_released</c>.
+    /// </summary>
+    public async Task<Error?> AsksThereAsync(Caller caller, bool asked, CancellationToken ct, params (string? Place, string? Path)[] ends) =>
+        !asked && ends.Any(e => IsMachine(e.Place)) && await ReleasedAsync(caller, ct) is { } set && ends.Any(e => IsMachine(e.Place) && set.Covers(e.Place, e.Path) && !set.Unasked(e.Place, e.Path))
+            ? FileErrors.Of("asks_there") : null;
+
     /// <summary>
     /// Which folder on disk stands at a path of an own place (<see cref="FileBrowser.Identity"/>); null for a whole place, a machine or Drive, where a release is bound to the path alone, and when nothing is there.
     /// </summary>
@@ -123,8 +134,9 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     /// <see cref="OpenAsync"/> for a service the AI may call: the AI never reaches a root place (<see cref="EnsureNotRootForAiAsync"/>, decision 73, and again on the place that was opened, in case it became one meanwhile: that session is closed unread), nothing
     /// of which nothing is released (decision 93), never a sleeping NAS, and never types a logon or confirms a host key, which is the person's own step in the browser. What it gets is the guarded session (<see cref="ReleasedSession"/>).
     /// For a person in the browser it is exactly <see cref="OpenAsync"/>. <paramref name="job"/>: the session is for a job, which outlives the call; what the AI's job renames or moves carries no release with it (decision 97).
+    /// <paramref name="asked"/>: the person approved exactly this call, so the session may change a machine whatever its releases say about asking (decision 105).
     /// </summary>
-    public async Task<OpenedPlace> OpenForAsync(Caller caller, string? placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct, bool job = false)
+    public async Task<OpenedPlace> OpenForAsync(Caller caller, string? placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct, bool job = false, bool asked = false)
     {
         if (!IsAi(caller)) return await OpenAsync(caller.UserId, placeId, logon, acceptHostKey, ct);
         if (logon is not null || !string.IsNullOrEmpty(acceptHostKey)) throw new PlaceProblem("invalid_request", "A logon or a host key is only for the person in the browser.");
@@ -141,7 +153,7 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
         var again = Again(caller.UserId, released);
         return opened with
         {
-            Session = opened.Session is ILocalFiles local ? new ReleasedLocalSession(local, opened.Place.Id, released, again) : new ReleasedSession(opened.Session, opened.Place.Id, released, again),
+            Session = opened.Session is ILocalFiles local ? new ReleasedLocalSession(local, opened.Place.Id, released, again) : new ReleasedSession(opened.Session, opened.Place.Id, released, again, asked),
         };
     }
 

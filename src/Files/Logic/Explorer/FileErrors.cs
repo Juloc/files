@@ -22,7 +22,7 @@ public static class FileErrors
         ["connection_not_found"] = ErrorKind.NotFound, ["target_not_allowed"] = ErrorKind.Forbidden, ["password_required"] = ErrorKind.Conflict, ["login_required"] = ErrorKind.Conflict, ["julos_mode"] = ErrorKind.Conflict, ["password_unreadable"] = ErrorKind.Conflict,
         ["logon_failed"] = ErrorKind.Invalid, ["unreachable"] = ErrorKind.BadGateway, ["timeout"] = ErrorKind.GatewayTimeout, ["sftp_unavailable"] = ErrorKind.BadGateway,
         ["host_key_changed"] = ErrorKind.Conflict, ["too_many_sessions"] = ErrorKind.TooMany,
-        ["version_needed"] = ErrorKind.Invalid, ["refused"] = ErrorKind.Forbidden, ["rate_limited"] = ErrorKind.TooMany, ["busy"] = ErrorKind.TooMany, ["job_not_found"] = ErrorKind.NotFound, ["cancelled"] = ErrorKind.Invalid, ["too_many_pins"] = ErrorKind.TooLarge, ["changed"] = ErrorKind.Conflict,
+        ["version_needed"] = ErrorKind.Invalid, ["asks_there"] = ErrorKind.Forbidden, ["refused"] = ErrorKind.Forbidden, ["rate_limited"] = ErrorKind.TooMany, ["busy"] = ErrorKind.TooMany, ["job_not_found"] = ErrorKind.NotFound, ["cancelled"] = ErrorKind.Invalid, ["too_many_pins"] = ErrorKind.TooLarge, ["changed"] = ErrorKind.Conflict,
         ["link_place"] = ErrorKind.Invalid, ["search_place"] = ErrorKind.Invalid, ["trash_place"] = ErrorKind.Invalid, ["trash_lost"] = ErrorKind.NotFound, ["restore_parent_file"] = ErrorKind.Conflict, ["trash_other_disk"] = ErrorKind.Conflict, ["too_many_links"] = ErrorKind.TooLarge,
         // JulOS and its vault (decision 64): the codes of Files.Julos.JulosCodes
         ["julos_not_connected"] = ErrorKind.Unavailable, ["julos_no_right"] = ErrorKind.Forbidden, ["julos_denied"] = ErrorKind.Unavailable, ["julos_unknown_person"] = ErrorKind.Unavailable,
@@ -55,7 +55,8 @@ public static class FileErrors
         ["ai_person_only"] = "Only the person releases folders for the AI, in the browser.",
         ["nas_asleep"] = "The NAS is asleep; nothing was asked of it. Wake it with the NAS app's tool nas_wake, then ask again.",
         ["on_machine"] = "This place is a machine, which has no recycle bin: use save_text_on_machine.",
-        ["on_local"] = "This is My files or Shared: use save_text, which keeps the former text in the recycle bin.",
+        ["on_local"] = "Nothing on a machine is changed by this: use the tool without _on_machine (save_text for a text, which keeps the former one in the recycle bin).",
+        ["asks_there"] = "On this machine or the NAS the AI asks the person before every change. Use the tool with _on_machine (make_folder_on_machine, create_text_on_machine, rename_on_machine, copy_on_machine, move_on_machine), or the person switches \"Without asking\" on for this release in Files (Settings, Released for the AI).",
         ["changed"] = "It changed since it was read. Read it again.",
         ["version_needed"] = "Nothing was done: give the version of every entry (the preview of this tool names them; the current ones are in fields.versions, in the order of the entries) and call again.",
         ["unchanged"] = "Nothing to change: it is like that already.",

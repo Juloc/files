@@ -59,6 +59,10 @@ internal static class ToolKit
         Assert.True(r.Status == HttpStatusCode.OK, r.Body);
     }
 
+    /// <summary>"Without asking" on a release, as the switch of the person's page stores it.</summary>
+    public static Task QuietAsync(this ExplorerHost h, Guid person, string place, string path) => h.Kit.Data.ExecAsync(
+        "update files_ai_releases set no_ask = true where user_id = $1 and place_id = $2 and path = $3", CancellationToken.None, person, place, path);
+
     public static async Task<List<string>> ReleasesAsync(this ExplorerHost h, string session)
     {
         var r = await h.GetAsync("/api/files/ai", session);

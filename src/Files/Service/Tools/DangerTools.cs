@@ -42,7 +42,7 @@ public sealed class Delete(DeleteEntries delete, PlaceAccess access) : Service<D
             if (expected is null) return ToolEntries.VersionNeeded(now);
         }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
-        var done = await delete.ForAsync(c.Caller, new DeleteInput(c.In.Place, paths, c.In.Recursive), c.Ct, expected);
+        var done = await delete.ForAsync(c.Caller, new DeleteInput(c.In.Place, paths, c.In.Recursive), c.Ct, expected, asked: true);
         if (done.Ok) AiUndo.Note(c, "delete", "file", paths[0], new JsonObject { ["place"] = c.In.Place, ["paths"] = new JsonArray([.. paths.Select(p => (JsonNode)p)]) }, null);
         return done;
     }

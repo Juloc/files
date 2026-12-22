@@ -35,38 +35,52 @@ public sealed class CreateText(PlaceAccess access, TimeProvider clock) : Service
 
     protected override async ValueTask<Result<AiDone>> Run(Call<NewTextArgs> c)
     {
-        if (!access.Within(c.UserId, "transfer", 60)) return FileErrors.Of("rate_limited");
-        var bytes = new UTF8Encoding(false).GetBytes(c.In.Text ?? "");
+        var made = await NewText.MakeAsync(access, c.Caller, c.In, asked: false, c.Ct);
+        if (!made.Ok) return made.Error!;
+        var (place, target, bytes) = made.Value;
+        var id = await AiUndo.AddAsync(c.Tx, c.UserId, "create", new UndoData(place, Items: [new UndoItem(target, Size: bytes.Length, Hash: AiAnswer.VersionOf(bytes))]), clock.GetUtcNow(), c.Ct);
+        AiUndo.Note(c, "create", "file", target, null, new JsonObject { ["place"] = place, ["path"] = target, ["bytes"] = bytes.Length });
+        return new AiDone(id, place, target);
+    }
+}
+
+/// <summary>The one way the AI makes a text file, for <see cref="CreateText"/> and its asked twin for machines.</summary>
+internal static class NewText
+{
+    public static async Task<Result<(string Place, string Path, byte[] Bytes)>> MakeAsync(PlaceAccess access, Caller caller, NewTextArgs i, bool asked, CancellationToken ct)
+    {
+        var user = caller.UserId;
+        if (!access.Within(user, "transfer", 60)) return FileErrors.Of("rate_limited");
+        var bytes = new UTF8Encoding(false).GetBytes(i.Text ?? "");
         if (bytes.Length > FileLimits.Default.MaxPreview) return FileErrors.Of("too_large");
         OpenedPlace opened;
-        try { opened = await access.OpenForAsync(c.Caller, c.In.Place, null, null, c.Ct); }
+        try { opened = await access.OpenForAsync(caller, i.Place, null, null, ct, asked: asked); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         await using var session = opened.Session;
         var place = opened.Place;
-        var config = await access.Settings.ReadAsync(c.Ct);
-        if (await access.WriteGateAsync(c.UserId, place, config, "save", c.In.Dir) is { } denied) return denied;
-        if (!RemotePath.ValidName(c.In.Name)) return FileErrors.Of("invalid_name");
+        var config = await access.Settings.ReadAsync(ct);
+        if (await access.WriteGateAsync(user, place, config, "save", i.Dir) is { } denied) return denied;
+        if (!RemotePath.ValidName(i.Name)) return FileErrors.Of("invalid_name");
         string? target = null;
         try
         {
-            var folder = RemotePath.Normalize(c.In.Dir, session.HomeDirectory);
+            var folder = RemotePath.Normalize(i.Dir, session.HomeDirectory);
             if (folder is null) return FileErrors.Of("invalid_path");
-            var there = await session.StatAsync(folder, follow: true, c.Ct);
+            var there = await session.StatAsync(folder, follow: true, ct);
             if (there is null) return FileErrors.Of("not_found");
             if (there.Kind != RemoteKind.Directory) return FileErrors.Of("not_a_directory");
-            target = RemotePath.Join(folder, c.In.Name);
-            if (await session.StatAsync(target, follow: false, c.Ct) is not null) return FileErrors.Of("exists");
-            if (await access.StartedAsync(c.UserId, place, "save", target, 1, Changes.Level(place)) is { } stopped) return stopped;
+            target = RemotePath.Join(folder, i.Name);
+            if (await session.StatAsync(target, follow: false, ct) is not null) return FileErrors.Of("exists");
+            if (await access.AsksThereAsync(caller, asked, ct, (place.Id, target)) is { } ask) return ask;
+            if (await access.StartedAsync(user, place, "save", target, 1, Changes.Level(place)) is { } stopped) return stopped;
             await using var body = new MemoryStream(bytes);
-            await FileTransfer.WriteAtomicAsync(session, target, body, overwrite: false, FileLimits.Default.MaxPreview, FileLimits.Default.BufferSize, null, c.Ct);
-            await access.AuditAsync(c.UserId, place, "save", target, "ok", "new", 1);
-            var id = await AiUndo.AddAsync(c.Tx, c.UserId, "create", new UndoData(place.Id, Items: [new UndoItem(target, Size: bytes.Length, Hash: AiAnswer.VersionOf(bytes))]), clock.GetUtcNow(), c.Ct);
-            AiUndo.Note(c, "create", "file", target, null, new JsonObject { ["place"] = place.Id, ["path"] = target, ["bytes"] = bytes.Length });
-            return new AiDone(id, place.Id, target);
+            await FileTransfer.WriteAtomicAsync(session, target, body, overwrite: false, FileLimits.Default.MaxPreview, FileLimits.Default.BufferSize, null, ct);
+            await access.AuditAsync(user, place, "save", target, "ok", "new", 1);
+            return (place.Id, target, bytes);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            await access.AuditAsync(c.UserId, place, "save", target ?? c.In.Dir, "failed", FileErrors.Code(e));
+            await access.AuditAsync(user, place, "save", target ?? i.Dir, "failed", FileErrors.Code(e));
             return FileErrors.Of(e);
         }
     }
@@ -158,7 +172,7 @@ public sealed class SaveTextOnMachine(PlaceAccess access) : Service<SaveOnMachin
     {
         if (!access.Within(c.UserId, "transfer", 60)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
-        try { opened = await access.OpenForAsync(c.Caller, c.In.Place, null, null, c.Ct); }
+        try { opened = await access.OpenForAsync(c.Caller, c.In.Place, null, null, c.Ct, asked: true); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         await using var session = opened.Session;
         var place = opened.Place;

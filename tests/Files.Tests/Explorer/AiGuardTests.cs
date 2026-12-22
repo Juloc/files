@@ -5,7 +5,8 @@ namespace Files.Tests.Explorer;
 /// <summary>The guard of the releases by itself (<see cref="ReleasedSession"/>), over made-up places (SEC-06).</summary>
 public sealed class AiGuardTests
 {
-    private static ReleaseSet Released(string place, params string[] folders) => new(folders.Select(f => new AiRelease(place, f)).ToList());
+    /// <summary>Releases "without asking", so that the guard on the way is what these tests see.</summary>
+    private static ReleaseSet Released(string place, params string[] folders) => new(folders.Select(f => new AiRelease(place, f, NoAsk: true)).ToList());
 
     private static async Task RefusedAsync(Func<Task> step) => Assert.Equal("not_released", (await Assert.ThrowsAsync<PlaceProblem>(step)).Code);
 

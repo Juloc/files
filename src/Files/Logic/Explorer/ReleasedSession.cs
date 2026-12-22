@@ -7,7 +7,7 @@ namespace Files.Explorer;
 /// links on the way lead to. An own place is resolved as it resolves itself; on a machine a path that goes through a link below the released folder is not followed at all (nobody can say where it leads), unless the whole machine is released.
 /// Above a released folder there are only the names on the way: a list and a folder entry without size or time.
 /// </summary>
-public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet releases, Func<CancellationToken, ValueTask<ReleaseSet>>? again = null) : IFileSession
+public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet releases, Func<CancellationToken, ValueTask<ReleaseSet>>? again = null, bool asked = false) : IFileSession
 {
     private readonly bool _drive = placeId == FilePlaces.DriveId;
 
@@ -30,6 +30,12 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
 
     /// <summary>Google renews its token on the way (a write of base, not of the person's data), which a read of the AI would otherwise be stopped from doing; Drive itself is read only.</summary>
     private IDisposable? Renewing() => _drive ? RequestDb.Audit() : null;
+
+    /// <summary>On a machine nothing is changed unasked outside a release with "without asking" (decision 105), so no tool can forget it either.</summary>
+    private void MayChange(string path)
+    {
+        if (!asked && PlaceAccess.IsMachine(placeId) && !Releases.Unasked(placeId, path)) throw new PlaceProblem("asks_there", "The AI asks there first.");
+    }
 
     private static PlaceProblem NotReleased() => new("not_released", "Not released for the AI.");
 
@@ -128,6 +134,7 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
     public async Task<Stream> CreateAsync(string path, CancellationToken ct)
     {
         var clean = await RequireAsync(path, follow: false, ct);
+        MayChange(clean);
         var made = await Inner.CreateAsync(clean, ct);
         if (FileBrowser.IsTempName(RemotePath.NameOf(clean))) _temps.Add(clean);
         return made;
@@ -138,18 +145,35 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
         var (a, b) = (await RequireAsync(from, follow: false, ct), await RequireAsync(to, follow: false, ct));
         // a link is moved or renamed only when what it leads to is released too (decision 101)
         if (await Inner.StatAsync(a, follow: false, ct) is { Kind: RemoteKind.Link } && !await ReachesAsync(a, follow: true, ct)) throw NotReleased();
+        MayChange(a);
+        MayChange(b);
         await Inner.RenameAsync(a, b, overwrite, fromIsLink, ct);
     }
 
     public async Task DeleteFileAsync(string path, bool isLink, CancellationToken ct)
     {
         if (RemotePath.Normalize(path, null) is { } temp && _temps.Contains(temp)) await _plain.DeleteFileAsync(temp, isLink, ct);
-        else await Inner.DeleteFileAsync(await RequireAsync(path, follow: false, ct), isLink, ct);
+        else
+        {
+            var clean = await RequireAsync(path, follow: false, ct);
+            MayChange(clean);
+            await Inner.DeleteFileAsync(clean, isLink, ct);
+        }
     }
 
-    public async Task DeleteDirectoryAsync(string path, CancellationToken ct) => await Inner.DeleteDirectoryAsync(await RequireAsync(path, follow: false, ct), ct);
+    public async Task DeleteDirectoryAsync(string path, CancellationToken ct)
+    {
+        var clean = await RequireAsync(path, follow: false, ct);
+        MayChange(clean);
+        await Inner.DeleteDirectoryAsync(clean, ct);
+    }
 
-    public async Task CreateDirectoryAsync(string path, CancellationToken ct) => await Inner.CreateDirectoryAsync(await RequireAsync(path, follow: false, ct), ct);
+    public async Task CreateDirectoryAsync(string path, CancellationToken ct)
+    {
+        var clean = await RequireAsync(path, follow: false, ct);
+        MayChange(clean);
+        await Inner.CreateDirectoryAsync(clean, ct);
+    }
 }
 
 /// <summary>The guard over an own place, with its search and its moves to and from the recycle bin.</summary>

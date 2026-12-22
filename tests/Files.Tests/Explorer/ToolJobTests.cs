@@ -33,11 +33,12 @@ public sealed class ToolJobTests
     }
 
     /// <summary>A copy is held before it reads its first file; <paramref name="meanwhile"/> happens; then it goes on.</summary>
-    private static async Task StoppedByAsync(Func<ExplorerHost, Task> meanwhile)
+    private static async Task StoppedByAsync(Func<ExplorerHost, Task> meanwhile, string code = "not_released")
     {
         var (h, token) = await StartAsync();
         await using var _ = h;
         await h.ReleaseAsync(h.Admin, "host1", "/open");
+        await h.QuietAsync(h.AdminId, "host1", "/open");
         var reached = new TaskCompletionSource();
         var go = new TaskCompletionSource();
         h.Hosts.Reading = () => { reached.TrySetResult(); return go.Task; };
@@ -47,7 +48,7 @@ public sealed class ToolJobTests
         go.SetResult();
         await EndedAsync(job);
         Assert.Equal("failed", job.State);
-        Assert.Equal("not_released", job.Error);
+        Assert.Equal(code, job.Error);
         // nothing arrived, and the temporary file of the step that was cut off is gone
         Assert.Empty(Directory.EnumerateFiles(h.HostPath("host1", "open/dst"), "*", SearchOption.AllDirectories));
     }
@@ -59,6 +60,9 @@ public sealed class ToolJobTests
     public Task Blocking_the_person_ends_a_running_job_at_its_next_step() => StoppedByAsync(h => h.Kit.Data.ExecAsync("update users set state = 'blocked' where id = $1", CancellationToken.None, h.AdminId));
 
     [Fact]
+    public Task Switching_without_asking_off_ends_a_running_job_there_at_its_next_step() => StoppedByAsync(h => h.Kit.Data.ExecAsync("update files_ai_releases set no_ask = false", CancellationToken.None), "asks_there");
+
+    [Fact]
     public async Task A_move_of_the_AI_carries_no_release_and_makes_none()
     {
         var (h, token) = await StartAsync();
@@ -67,6 +71,7 @@ public sealed class ToolJobTests
         h.MineFile(h.AdminId, "box/dst/keep.txt", "keep");
         foreach (var (place, path) in new[] { ("host1", "/open"), ("host1", "/open/sub"), ("host1", "/open/far"), ("host2", "/in"), ("mine", "/box"), ("mine", "/box/inner") })
             await h.ReleaseAsync(h.Admin, place, path);
+        foreach (var (place, path) in new[] { ("host1", "/open"), ("host2", "/in") }) await h.QuietAsync(h.AdminId, place, path);
 
         await EndedAsync(await StartedAsync(h, token, "move", new { place = "host1", paths = new[] { "/open/sub" }, targetDir = "/open/dst" }));
         await EndedAsync(await StartedAsync(h, token, "move", new { place = "host1", paths = new[] { "/open/far" }, targetDir = "/in", targetPlace = "host2" }));
