@@ -32,10 +32,10 @@ public sealed class HistoryPage(ReadFilesAudit read) : Page
             new("files.audit.col.at", static (ref Html h, FileAuditEntry e) => h.At(e.At)) { Width = ColumnWidth.Medium },
             new("files.audit.col.action", static (ref Html h, FileAuditEntry e) => { if (Actions.Contains(e.Action)) h.T("files.audit.action." + e.Action); else h.Text(e.Action); }) { Width = ColumnWidth.Medium },
             new("files.audit.col.place", static (ref Html h, FileAuditEntry e) => h.Text(e.Place)) { From = ColumnFrom.M, Width = ColumnWidth.Narrow },
-            new("files.audit.col.path", static (ref Html h, FileAuditEntry e) => Files.Drive.DriveShared.WritePath(ref h, e.Place == Files.Drive.DrivePlace.Place.Name, e.Path ?? "")) { Wrap = true, From = ColumnFrom.M },
+            new("files.audit.col.path", static (ref Html h, FileAuditEntry e) => Files.Drive.DriveShared.WritePath(ref h, e.Place == Files.Drive.DrivePlace.Place.Name, e.Path ?? "")) { Wrap = true, From = ColumnFrom.M, OwnLine = true },
             new("files.audit.col.result", static (ref Html h, FileAuditEntry e) =>
                 StateTag.Write(ref h, e.Result switch { "ok" => "ok", "started" => "waiting", "cancelled" => "hidden", "denied" => "blocked", _ => "warn" }, Results.Contains(e.Result) ? "files.audit.result." + e.Result : "files.audit.result.failed", null, null, true)) { State = true },
-            new("files.audit.col.detail", static (ref Html h, FileAuditEntry e) => h.Text(e.Detail ?? "")) { Wrap = true },
+            new("files.audit.col.detail", static (ref Html h, FileAuditEntry e) => h.Text(e.Detail ?? "")) { Wrap = true, PhoneHide = true },
         };
         page.Add(new Table<FileAuditEntry>(_entries, columns, "files.audit.empty") { Explorer = true, LabelKey = "files.history", Empty = new EmptyState("list", "files.audit.empty", "files.audit.empty_text") });
     }

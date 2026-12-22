@@ -77,7 +77,10 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
     public override void Define(PageBody page)
     {
         // the explorer fills the page (decision 16): no head of its own; its first state is everything below, which the script replaces when it runs
-        page.Title("files.title").TopBarSlot(new FxTabsSlot()).HeadMenuSlot().Layout("stack fx-page");      // base's page head is the heading of a computer (decision 89); the script names it after the folder
+        // a refusal of the place (a password, a key), a plain page asked for (?plain=1) and no place at all are the server's own page: no slot for the explorer's bar, else a phone's bar would stand empty
+        var plain = _error is not null || _plain || _places.Places.Count == 0;
+        page.Title("files.title").Layout(plain ? _error is not null ? "narrow stack" : "stack" : "stack fx-page");
+        if (!plain) page.TopBarSlot(new FxTabsSlot()).HeadMenuSlot();      // base's page head is the heading of a computer (decision 89); the script names it after the folder
         var first = new List<IComponent>();
         if (_places.Places.Count == 0) first.Add(new Card(null, new EmptyState("folder", "files.no_places", "files.no_places_text")));
         else
@@ -90,8 +93,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
         // the actions of the page stand in the first state itself, not in the frame's action bar: the frame would write them into the top bar as well, beside the explorer's own pill and "+"
         // (the script replaces the whole first state; without script these links and the table's own bulk buttons are the way, PAGE-01)
         if (_actions.Count > 0) first.Insert(1, new El(Tag.Div, [.. _actions]).Class("cluster"));
-        // a refusal of the place (a password, a key) or a plain page asked for (?plain=1) is the server's own: the script leaves it alone
-        page.Add(new FxRoot(plain: _error is not null || _plain || _places.Places.Count == 0, [.. first]));
+        page.Add(new FxRoot(plain, [.. first]));          // plain: the script leaves it alone
     }
 
     /// <summary>

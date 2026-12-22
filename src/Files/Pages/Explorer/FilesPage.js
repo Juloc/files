@@ -318,6 +318,8 @@
     { label: t('files.fx.nav_links'), icon: 'globe', run: () => go(LINKS, '') }, { label: t('files.fx.nav_trash'), icon: 'trash', run: () => go(BIN, '') },
     ...(S.julos || !atHome() ? [] : [{ label: t('files.fx.machine_add'), icon: 'plus', run: () => location.assign(ADD_MACHINE) }]),
     ...(S.place === DRIVE ? [manageItem()] : []),
+    // the settings and the administration: base's own keys of the bar, for which a phone has no room beside the explorer's (they are not drawn there); who may see one is base's word, so the lines are read from them
+    ...(phone() ? [...document.querySelectorAll('.shell-head > .top-gear:not(.wide-only)')].map((a, i) => ({ label: a.title, icon: i ? 'shield' : 'sliders', run: () => location.assign(a.href) })) : []),
   ];
   const paintHeadLines = () => window.baseHeadMenu?.set(headLines().map(({ label, icon: name }) => ({ label, icon: name })));
   customElements.whenDefined('b-headlines').then(paintHeadLines);
@@ -1072,6 +1074,7 @@
   /** The grid of the places: two in a row on a phone (base's file grid, 132 px and more), about 220 px each on a wide screen (the catalogue's grid; base has no tile grid of its own name yet). */
   function placesGrid(tiles) {
     const grid = el('div', { class: phone() ? 'fgrid' : 'cat-grid' }, tiles);
+    if (!phone()) grid.style.gridTemplateColumns = 'repeat(auto-fill, minmax(220px, 1fr))';          // few places stay narrow on a wide screen, they are not stretched over it (the owner: narrower, more in a row)
     grid.style.gridAutoRows = '1fr';          // every tile as high as the highest, in every row (the owner: all the same size)
     return grid;
   }
