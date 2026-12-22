@@ -70,11 +70,12 @@ public sealed class StoreSave(PlaceAccess access, NpgsqlDataSource db, TimeProvi
                     target = RemotePath.Join(folder, name);
                     if (await session.StatAsync(target, follow: false, c.Ct) is not null) continue;
                     if (await access.StartedAsync(slot.UserId, place, "keep", target, 1, slot.App) is { } stopped) return stopped;
+                    var read = false;
                     try
                     {
-                        await FileTransfer.WriteAtomicAsync(session, target, c.In.Body, overwrite: false, limit, FileLimits.Default.BufferSize, null, c.Ct);
+                        await FileTransfer.WriteAtomicAsync(session, target, c.In.Body, overwrite: false, limit, FileLimits.Default.BufferSize, _ => read = true, c.Ct);
                     }
-                    catch (RemoteFileException ex) when (ex.Error == RemoteFileError.Exists) { continue; }          // somebody was faster: the next number
+                    catch (RemoteFileException ex) when (ex.Error == RemoteFileError.Exists && !read) { continue; }          // somebody was faster before a byte was read: the next number. After that the bytes are gone (a second try would save an empty file): it is `exists`, and the app sends them again
                     await access.AuditAsync(slot.UserId, place, "keep", target, "ok", slot.App, 1);
                     return new SavedView(place.Id, target, name);
                 }

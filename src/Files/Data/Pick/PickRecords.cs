@@ -7,7 +7,7 @@ public static class PickScopes
 }
 
 /// <summary>
-/// A connected app that holds a right, as the pick and save pages and the doors know it. <see cref="App"/> is the name the app gave at connect in the form of a key (lower case, letters, digits and dash: <see cref="PickApps.KeyOf"/>), the one value
+/// A connected app that holds a right, as the pick and save pages and the doors know it. <see cref="App"/> is the id the app told at connect (<see cref="PickApps.KeyOf"/>), the one value
 /// the consumer sends as <c>app=</c>; <see cref="Origin"/> is the origin it came from and the only one that may frame the pages.
 /// </summary>
 public sealed record PickApp(Guid ConnectionId, string App, string Name, string Origin);

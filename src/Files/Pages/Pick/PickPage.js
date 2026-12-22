@@ -1,22 +1,30 @@
 // The script of the pick and save windows (decision 74). The page works without it (links and a form); this only talks to the window that holds the page.
-// A message goes to ONE origin, the one the server wrote into data-origin from the connected app (never "*"), and to the parent when the page is in a frame, else to the window that opened it.
+// A message for the app goes to ONE origin, the one the server wrote into data-origin from the connected app (never "*"), and to the parent when the page is in a frame, else to the window that opened it.
 (() => {
   const root = document.querySelector('[data-pick]');
   if (!root) return;
   const kind = root.dataset.pick;
   const origin = root.dataset.origin || '';
 
-  /** The window the message is for: the parent frame, or the opener (a popup); an opener of this very origin is our own frame, so its parent is the app's window */
-  function target() {
-    let t = window.parent !== window ? window.parent : window.opener;
-    if (!t || t === window) return null;
-    try { if (t.location.origin === location.origin) t = t.parent !== t ? t.parent : t.opener; } catch (e) { /* another origin: this is the app's window */ }
-    return t && t !== window ? t : null;
+  // The app believes a message only from the window it opened itself: this page in its frame, or its own popup. A popup that THIS page opened from inside the frame (PickPopupLink, when the cookie does not reach the frame) is not one of them,
+  // so it hands its message to the frame (same origin), and the frame sends it on.
+  const framed = window.parent !== window;
+  const TYPES = ['base.files.pick', 'base.files.save', 'base.files.cancel'];
+  if (framed && origin) {
+    window.addEventListener('message', (e) => {
+      if (e.origin === location.origin && e.source !== window.parent && e.data && e.data.v === 1 && TYPES.includes(e.data.type)) window.parent.postMessage(e.data, origin);
+    });
   }
+
   function send(message) {
-    const t = target();
-    if (!t || !origin) return false;
-    t.postMessage(message, origin);
+    if (!origin) return false;
+    if (framed) { window.parent.postMessage(message, origin); return true; }
+    const opener = window.opener;
+    if (!opener || opener === window) return false;
+    let frame = false;
+    try { frame = opener.location.origin === location.origin && opener.parent !== opener; } catch (e) { /* another origin: this is the app's window */ }
+    opener.postMessage(message, frame ? location.origin : origin);
+    if (frame) setTimeout(() => window.close(), 100);          // the app does not know this window and cannot close it
     return true;
   }
 

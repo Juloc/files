@@ -22,13 +22,16 @@ public sealed class PickTests
     private static int _origin;
 
     /// <summary>A connected app as the connect protocol leaves it: a row with the SHA-256 of a made-up key, the name it gave and its scopes. Returns its key and its origin.</summary>
-    private static async Task<(string Key, Guid Id, string Origin)> ConnectAsync(ExplorerHost h, string name, params string[] scopes)
+    private static async Task<(string Key, Guid Id, string Origin)> ConnectAsync(ExplorerHost h, string name, params string[] scopes) => await ConnectAsAsync(h, name, null, scopes);
+
+    /// <summary>The same for an app that told its id at connect (<c>client_id</c>), as every app on the base does.</summary>
+    private static async Task<(string Key, Guid Id, string Origin)> ConnectAsAsync(ExplorerHost h, string name, string? clientId, params string[] scopes)
     {
         var key = ConnectRules.NewKey();
         var id = Guid.NewGuid();
         var origin = $"https://app{Interlocked.Increment(ref _origin)}.example.com";
-        await h.Kit.Data.ExecAsync("insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at) values ($1, $2, $3, $4, $5, $6, now())",
-            CancellationToken.None, id, origin, name, origin + "/connect/back", scopes, ConnectRules.Hash(key));
+        await h.Kit.Data.ExecAsync("insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, client_id, linked_at) values ($1, $2, $3, $4, $5, $6, $7, now())",
+            CancellationToken.None, id, origin, name, origin + "/connect/back", scopes, ConnectRules.Hash(key), clientId);
         return (key, id, origin);
     }
 
@@ -99,6 +102,48 @@ public sealed class PickTests
 
         Assert.Equal(1, await h.CountAsync("select count(*) from files_pick_tickets where token_hash = $1", Base.Accounts.FileRules.HashOf(ticket)));
         Assert.Equal(0, await h.CountAsync("select count(*) from files_pick_tickets where encode(token_hash, 'escape') like '%' || $1 || '%'", ticket));
+    }
+
+    [Fact]
+    public async Task The_app_is_known_by_the_id_it_told_at_connect_and_not_by_the_name_people_see()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        var (key, _, origin) = await ConnectAsAsync(h, "Meine Belege", "receipts", PickScopes.Pick);
+        h.MineFile(h.MemberId, "bill.txt", "made up");
+        Assert.Contains(origin, (await h.GetAsync("/pick?app=receipts", h.Member)).Headers["Content-Security-Policy"]);
+        Assert.Equal("made up", (await Redeem(h, key, (await PickAsync(h, "receipts", "mine", h.Member, "/bill.txt"))[0])).Body);
+        // another app that calls itself like that id does not take its place, and with two of one id neither is trusted
+        Assert.DoesNotContain(origin, (await h.GetAsync("/pick?app=belege", h.Member)).Headers["Content-Security-Policy"]);
+        await ConnectAsync(h, "receipts", PickScopes.Pick);
+        Assert.Contains("frame-ancestors 'none'", (await h.GetAsync("/pick?app=receipts", h.Member)).Headers["Content-Security-Policy"]);
+    }
+
+    /// <summary>A body during which somebody else puts a file of the same name there.</summary>
+    private sealed class Overtaken(Action between) : HttpContent
+    {
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+        {
+            await stream.WriteAsync("first "u8.ToArray()); await stream.FlushAsync();
+            await Task.Delay(300);
+            between();
+            await stream.WriteAsync("second"u8.ToArray());
+        }
+
+        protected override bool TryComputeLength(out long length) { length = 0; return false; }
+    }
+
+    [Fact]
+    public async Task A_name_taken_while_the_bytes_arrive_is_a_refusal_and_never_an_empty_file()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        var (key, _, _) = await ConnectAsync(h, "Mail", PickScopes.Save);
+        var slot = await SlotAsync(h, "mail", "bill.txt", 12, h.Member);
+        var other = "";
+        var put = await Put(h, key, slot, new Overtaken(() => other = h.MineFile(h.MemberId, "bill.txt", "the other one")));
+        Assert.Equal(HttpStatusCode.Conflict, put.Status);
+        Assert.Contains("exists", put.Body);
+        Assert.Equal(["bill.txt"], Directory.EnumerateFiles(Path.GetDirectoryName(other)!).Select(Path.GetFileName));          // no "bill (2).txt" of nothing, no leftover .part
+        Assert.Equal("the other one", await File.ReadAllTextAsync(other, CancellationToken.None));
     }
 
     [Fact]
