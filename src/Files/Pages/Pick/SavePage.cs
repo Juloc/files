@@ -87,22 +87,18 @@ public sealed class SavePage(FindPickApp find, ReadPickPlaces places, ListFolder
 
     public override void Define(PageBody page)
     {
-        page.Door().Title("files.save.title");
-        if (_app is null) { page.Add(new PickFrame("save", null, null, new El(Tag.Div, Notice.Danger("files.pick.not_connected"), new Muted("files.pick.not_connected_text")).Class("pick-body").Class("stack"))); return; }
-        if (_cancelled) { page.Add(new PickFrame("save", _app.Origin, null, Body(Notice.Info("files.pick.cancelled")))); return; }
-        if (_bad) { page.Add(new PickFrame("save", _app.Origin, null, Body(Notice.Danger("files.save.bad")))); return; }
-        if (!_signedIn) { page.Add(new PickFrame("save", _app.Origin, null, Body(Notice.Info("files.pick.popup_text"), new PickPopupLink(_here))) { SignedIn = false }); return; }
-        if (_slot is { } token)
-        {
-            page.Add(new PickFrame("save", _app.Origin, JsonSerializer.Serialize(new { slot = token }), Body(Notice.Ok("files.save.done"))));
-            return;
-        }
-        if (_unlinked)
-        {
-            page.Add(new PickFrame("save", _app.Origin, null, PickNoSubject.Parts(PickLinks.Of(PickLinks.SaveRoute, [("app", _appName), ("cancel", "1")]))));
-            return;
-        }
-        var inside = new List<IComponent> { new SaveFileRow(_from, _size), new FormControl("name", "files.save.name", Form, maxLength: 150).Raw().Required() };
+        page.Door().Title("files.save.title").Add(Window());
+    }
+
+    private EmbeddedPage Window()
+    {
+        if (_app is null) return PickFrame.Of("save", null, null, [Notice.Danger("files.pick.not_connected"), new Muted("files.pick.not_connected_text")]);
+        if (_cancelled) return Only(Notice.Info("files.pick.cancelled"));
+        if (_bad) return Only(Notice.Danger("files.save.bad"));
+        if (!_signedIn) return PickFrame.Of("save", _app.Origin, null, [Notice.Info("files.pick.popup_text"), new PickPopupLink(_here)], signedIn: false);
+        if (_slot is { } token) return PickFrame.Of("save", _app.Origin, JsonSerializer.Serialize(new { slot = token }), [Notice.Ok("files.save.done")]);
+        if (_unlinked) return PickNoSubject.Frame("save", _app.Origin, PickLinks.Of(PickLinks.SaveRoute, [("app", _appName), ("cancel", "1")]));
+        var inside = new List<IComponent> { SaveFileRow.Of(_from, _size), new FormControl("name", "files.save.name", Form, maxLength: 150).Raw().Required() };
         if (_error is { } error) inside.Add(Notice.Danger(new ProblemText(error)));
         if (_places.Count > 0)
             inside.Add(new Chips("files.pick.places", [.. _places.Select(p => new Chip(Link(p.Id, null), FilePlaces.NameKey(p.Id), p.Id == _place, FilePlaces.NameKey(p.Id) is null ? p.Name : null, FilePlaces.IsLocal(p.Id) ? Ic.Folder : Ic.Monitor))]));
@@ -113,17 +109,17 @@ public sealed class SavePage(FindPickApp find, ReadPickPlaces places, ListFolder
             if (folder.Writable)
             {
                 canSave = true;
-                inside.Add(new SaveFolders(folder, _from, path => Link(folder.Place.Id, path), Form.Value("dest"), Form.Value("newdir")));
+                inside.AddRange(SaveFolders.Of(folder, _from, path => Link(folder.Place.Id, path), Form.Value("dest"), Form.Value("newdir")));
             }
             else inside.Add(Notice.Info("files.write_off_notice"));
         }
-        var cancel = new LinkButton(PickLinks.Of(PickLinks.SaveRoute, [("app", _appName), ("cancel", "1")]), "files.pick.cancel", ButtonKind.Quiet) { IconName = Ic.X };
-        var foot = new El(Tag.Div, canSave ? new IComponent[] { cancel, new Button("files.save.go", ButtonKind.Primary) { IconName = "download" } } : new IComponent[] { cancel }).Class("pick-foot");
-        var body = new El(Tag.Div, [.. inside]).Class("pick-body").Class("stack");
-        page.Add(new PickFrame("save", _app.Origin, null, new Form(Link(_place, _path), body, foot) { Layout = "pick-form" }));
+        var cancel = PickCancel.To(PickLinks.Of(PickLinks.SaveRoute, [("app", _appName), ("cancel", "1")]));
+        IComponent[] foot = canSave ? [cancel, new Button("files.save.go", ButtonKind.Primary) { IconName = "download" }] : [cancel];
+        return PickFrame.Of("save", _app.Origin, null, inside, foot, Link(_place, _path));
     }
 
-    private static IComponent Body(params IComponent[] parts) => new El(Tag.Div, parts).Class("pick-body").Class("stack");
+    /// <summary>A window of a connected app that only says something.</summary>
+    private EmbeddedPage Only(params IComponent[] parts) => PickFrame.Of("save", _app!.Origin, null, parts);
 
     private IComponent Crumbs(FolderView folder)
     {

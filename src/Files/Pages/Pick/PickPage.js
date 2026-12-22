@@ -90,8 +90,7 @@
     return;
   }
 
-  const foot = root.querySelector('.pick-foot');
-  const cancel = foot && foot.querySelector('a.btn');
+  const cancel = root.querySelector('a[data-cancel]');
   if (cancel) cancel.addEventListener('click', (e) => { if (send({ type: 'base.files.cancel', v: 1 })) e.preventDefault(); });
 
   // typing a name for a new folder chooses that row
@@ -103,7 +102,7 @@
   // the number of chosen files on the main button, and one file at most when the app asked for one
   if (kind === 'pick') {
     const boxes = [...root.querySelectorAll('input[name="p"]')];
-    const main = foot && foot.querySelector('button');
+    const main = root.querySelector('form button[type="submit"]');
     const multiple = new URLSearchParams(location.search).get('multiple') === '1';
     if (main) {
       const label = [...main.childNodes].reverse().find((n) => n.nodeType === 3);

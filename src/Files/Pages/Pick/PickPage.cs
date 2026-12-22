@@ -102,31 +102,25 @@ public sealed class PickPage(FindPickApp find, ReadPickPlaces places, ListFolder
 
     public override void Define(PageBody page)
     {
-        page.Door().Title("files.pick.title");
-        if (_app is null) { page.Add(new PickFrame("pick", null, null, new El(Tag.Div, Notice.Danger("files.pick.not_connected"), new Muted("files.pick.not_connected_text")).Class("pick-body").Class("stack"))); return; }
-        if (_cancelled) { page.Add(new PickFrame("pick", _app.Origin, null, Body(Notice.Info("files.pick.cancelled")))); return; }
-        if (!_signedIn)
-        {
-            page.Add(new PickFrame("pick", _app.Origin, null, Body(Notice.Info("files.pick.popup_text"), new PickPopupLink(_here))) { SignedIn = false });
-            return;
-        }
+        page.Door().Title("files.pick.title").Add(Window());
+    }
+
+    private EmbeddedPage Window()
+    {
+        if (_app is null) return PickFrame.Of("pick", null, null, [Notice.Danger("files.pick.not_connected"), new Muted("files.pick.not_connected_text")]);
+        if (_cancelled) return Only(Notice.Info("files.pick.cancelled"));
+        if (!_signedIn) return PickFrame.Of("pick", _app.Origin, null, [Notice.Info("files.pick.popup_text"), new PickPopupLink(_here)], signedIn: false);
         if (_given is { } files)
         {
             var json = JsonSerializer.Serialize(new { files = files.Select(f => new { ticket = f.Ticket, name = f.Name, size = f.Size, type = f.Type }) }, Web);
-            page.Add(new PickFrame("pick", _app.Origin, json, Body(Notice.Ok("files.pick.done"))));
-            return;
+            return PickFrame.Of("pick", _app.Origin, json, [Notice.Ok("files.pick.done")]);
         }
-        if (_unlinked)
-        {
-            // no hub subject, no file for another app: one sentence, nothing listed
-            page.Add(new PickFrame("pick", _app.Origin, null, PickNoSubject.Parts(PickLinks.Of(PickLinks.PickRoute, [("app", _appName), ("cancel", "1")]))));
-            return;
-        }
+        // no hub subject, no file for another app: one sentence, nothing listed
+        if (_unlinked) return PickNoSubject.Frame("pick", _app.Origin, PickLinks.Of(PickLinks.PickRoute, [("app", _appName), ("cancel", "1")]));
         if (_drive is { } state && !(state.HasClient && state.Connected))
         {
-            if (!state.HasClient) page.Add(new PickFrame("pick", _app.Origin, null, Body(Notice.Info("files.drive.no_client"), state.CanSetUp ? new El(Tag.P, new NewWindowLink("/settings/outside", "files.drive.to_settings")) : new Nothing())));
-            else page.Add(new PickFrame("pick", _app.Origin, null, Body(new PickPopupLink(DriveGoogle.ConnectRoute, "files.drive.connect"))) { AwaitsDrive = true });
-            return;
+            if (!state.HasClient) return Only(Notice.Info("files.drive.no_client"), state.CanSetUp ? new El(Tag.P, new NewWindowLink("/settings/outside", "files.drive.to_settings")) : new Nothing());
+            return PickFrame.Of("pick", _app.Origin, null, [new PickPopupLink(DriveGoogle.ConnectRoute, "files.drive.connect")], awaitsDrive: true);
         }
         var inside = new List<IComponent>();
         if (_error is { } error) inside.Add(Problem(error));
@@ -135,16 +129,15 @@ public sealed class PickPage(FindPickApp find, ReadPickPlaces places, ListFolder
         if (_folder is { } folder)
         {
             inside.Add(Crumbs(folder));
-            inside.Add(new PickRows(folder.Place.Id, folder.Entries, path => Link(folder.Place.Id, path), PickAccept.Parse(_accept), "files.pick.empty"));
+            inside.AddRange(PickLines.Of(folder.Place.Id, folder.Entries, path => Link(folder.Place.Id, path), PickAccept.Parse(_accept), "files.pick.empty"));
             if (folder.Truncated) inside.Add(Notice.Warn("files.truncated"));
         }
-        var cancel = new LinkButton(PickLinks.Of(PickLinks.PickRoute, [("app", _appName), ("cancel", "1")]), "files.pick.cancel", ButtonKind.Quiet) { IconName = Ic.X };
-        var body = new El(Tag.Div, [.. inside]).Class("pick-body").Class("stack");
-        var foot = new El(Tag.Div, cancel, new Button("files.pick.attach", ButtonKind.Primary) { IconName = Ic.Paperclip }).Class("pick-foot");
-        page.Add(new PickFrame("pick", _app.Origin, null, new Form(Link(_place, _path), body, foot) { Layout = "pick-form" }));
+        var cancel = PickCancel.To(PickLinks.Of(PickLinks.PickRoute, [("app", _appName), ("cancel", "1")]));
+        return PickFrame.Of("pick", _app.Origin, null, inside, [cancel, new Button("files.pick.attach", ButtonKind.Primary) { IconName = Ic.Paperclip }], Link(_place, _path));
     }
 
-    private static IComponent Body(params IComponent[] parts) => new El(Tag.Div, parts).Class("pick-body").Class("stack");
+    /// <summary>A window of a connected app that only says something.</summary>
+    private EmbeddedPage Only(params IComponent[] parts) => PickFrame.Of("pick", _app!.Origin, null, parts);
 
     private IComponent Crumbs(FolderView folder)
     {

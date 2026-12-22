@@ -17,6 +17,7 @@
 - **Pick and save not verified:** never run against the real consumer (the base's `FilePick` is built elsewhere), no real second site (the cookie-less frame and the popup path are read from the code and tested only as pages), no machine or NAS place picked or saved to, the wake and logon questions of a machine only link to Files.
 
 - **Google Drive built on branch `files-drive`, not merged** (22 Dec, decisions 78, 79): connect and disconnect per person on `/drive/connect`, the read-only place `drive`, `/pick?source=drive` (decisions 80 and 81 after the independent review); tests in `tests/Files.Tests/Drive/` against a made-up Drive behind a fake HTTP handler.
+- **Pick and save windows on base parts, branch `files-lift`** (22 Dec, decision 82): base 2.0.1-dev.69, `EmbeddedPage` and `FileLines`; `PickPage.css` is gone. One place is left: the link that opens a window keeping its opener (`PickPopupLink`, two `ui-guard` hits `btn` and `go`) until base has such a link.
 - **Drive not verified:** never run against the real Google (no client, no account); only the "not set up" states were looked at (375 and 1440, light and dark), the connected list and the connect flow are tested as pages only, so whether the connect window closes itself after Google is open; never run against the base's `FilePick`.
 
 ## Waiting

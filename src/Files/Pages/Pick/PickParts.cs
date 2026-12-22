@@ -50,31 +50,24 @@ internal static class PickSignIn
 
 internal static class PickAttrs
 {
-    public static readonly Attr Kind = Attr.Data("pick"), Drive = Attr.Data("drive"), SaveName = Attr.Data("save-name"), Origin = Attr.Data("origin"), Result = Attr.Data("result"), Signed = Attr.Data("signed"), Loading = Attr.Of("loading");
+    public static readonly Attr Kind = Attr.Data("pick"), SaveName = Attr.Data("save-name");
+    public static readonly (string Name, string Value)[] Cancel = [("data-cancel", "1")];
 }
 
 /// <summary>
-/// The frame of both windows: the part the base dialog shows, with nothing around it. Its attributes tell the script where messages go (<c>data-origin</c>, the one origin of the connected app, written by the server from the connection and never from the request) and,
-/// after the person pressed the main button, what to send (<c>data-result</c>, the JSON of the tickets or the slot). The script is <c>PickPage.js</c> for both windows.
+/// The frame of both windows (base's <see cref="EmbeddedPage"/>): what the base dialog shows, with nothing around it. Its data attributes tell the script where messages go (<c>data-origin</c>, the one origin of the connected app, written by the server from the connection
+/// and never from the request) and, after the person pressed the main button, what to send (<c>data-result</c>, the JSON of the tickets or the slot). <c>data-signed</c> is "0" on the page that asks to sign in (the script then waits for the window of the sign-in and loads
+/// the frame again), <c>data-drive</c> is set on the page that offers "Google verbinden" (decision 79). The script is <c>PickPage.js</c> for both windows.
 /// </summary>
-internal sealed class PickFrame(string kind, string? origin, string? result, params IComponent[] inside) : IComponent
+internal static class PickFrame
 {
-    /// <summary>False for the page that asks to sign in: the script then waits for the window of the sign-in and loads the frame again.</summary>
-    public bool SignedIn { get; init; } = true;
-
-    /// <summary>True for the page that offers "Google verbinden": the script then loads it again once the window of the connect says it is done (decision 79).</summary>
-    public bool AwaitsDrive { get; init; }
-
-    public void Write(ref Html h)
+    public static EmbeddedPage Of(string kind, string? origin, string? result, IReadOnlyList<IComponent> body, IComponent[]? foot = null, string? post = null, bool signedIn = true, bool awaitsDrive = false)
     {
-        h.Use("p/PickPage.js"); h.Use("p/PickPage.css");
-        h.Open(Tag.Div); h.Class("pick-frame"u8); h.Set(PickAttrs.Kind, kind);
-        if (origin is not null) h.Set(PickAttrs.Origin, origin);
-        if (result is not null) h.Set(PickAttrs.Result, result);
-        h.Set(PickAttrs.Signed, SignedIn ? "1" : "0");
-        if (AwaitsDrive) h.Set(PickAttrs.Drive, "connect");
-        foreach (var part in inside) part.Write(ref h);
-        h.Close(Tag.Div);
+        var data = new Dictionary<string, string> { ["pick"] = kind, ["signed"] = signedIn ? "1" : "0" };
+        if (origin is not null) data["origin"] = origin;
+        if (result is not null) data["result"] = result;
+        if (awaitsDrive) data["drive"] = "connect";
+        return new EmbeddedPage([new El(Tag.Div, [.. body]).Class("stack")], foot ?? []) { Post = post, Data = data, Script = "p/PickPage.js" };
     }
 }
 
@@ -93,79 +86,48 @@ internal sealed class PickPopupLink(string href, string textKey = "files.pick.po
     }
 }
 
+/// <summary>"Abbrechen" in the foot of a window: a link that works without script; the script sends the app the message instead.</summary>
+internal static class PickCancel
+{
+    public static LinkButton To(string href) => new(href, "files.pick.cancel", ButtonKind.Quiet) { IconName = Ic.X, Data = PickAttrs.Cancel };
+}
+
 /// <summary>What a person without a hub subject sees in either window: that the account must be connected with JulOS first, and "Abbrechen".</summary>
 internal static class PickNoSubject
 {
-    public static IComponent[] Parts(string cancelHref) =>
-    [
-        new El(Tag.Div, Notice.Info("err.files.pick_no_subject")).Class("pick-body").Class("stack"),
-        new El(Tag.Div, new LinkButton(cancelHref, "files.pick.cancel", ButtonKind.Quiet) { IconName = Ic.X }).Class("pick-foot"),
-    ];
+    public static EmbeddedPage Frame(string kind, string origin, string cancelHref) =>
+        PickFrame.Of(kind, origin, null, [Notice.Info("err.files.pick_no_subject")], [PickCancel.To(cancelHref)]);
 }
 
 /// <summary>
-/// The rows of a folder, as the explorer's own list does it: a folder opens (a link), a file has a check box that belongs to the form of the window. Only regular files can be chosen (a link, a socket and the like are not shown); a name whose extension says it does not
+/// The lines of a folder, as the explorer's own list does it: a folder opens (a link), a file has a check box that belongs to the form of the window. Only regular files can be chosen (a link, a socket and the like are not shown); a name whose extension says it does not
 /// match <c>accept</c> is not shown either. A name is data and is written as text (SEC-05).
 /// </summary>
-internal sealed class PickRows(string place, IReadOnlyList<RemoteEntry> entries, Func<string, string> folderHref, IReadOnlyList<string> accept, string emptyKey) : IComponent
+internal static class PickLines
 {
     public const int MaxRows = 300;
 
-    public void Write(ref Html h)
+    public static IReadOnlyList<IComponent> Of(string place, IReadOnlyList<RemoteEntry> entries, Func<string, string> folderHref, IReadOnlyList<string> accept, string emptyKey)
     {
         var shown = entries.Where(e => e.IsOpenable || (e.Kind == RemoteKind.File && PickAccept.Offers(accept, e.Name))).Take(MaxRows).ToList();
-        if (shown.Count == 0) { h.Open(Tag.P); h.Class("muted"u8); h.T(emptyKey); h.Close(Tag.P); return; }
-        h.Open(Tag.Ul); h.Class("list"u8); h.Class("v-rows"u8);
-        foreach (var e in shown)
-        {
-            h.Open(Tag.Li);
-            if (e.IsOpenable)
-            {
-                h.Open(Tag.A); h.Class("row"u8); h.Class("wrap"u8); h.Set(Attr.Href, folderHref(e.Path));
-                PickPicture.Folder(ref h);
-                h.Open(Tag.Div); h.Class("g"u8); h.Open(Tag.Span); h.Class("rn"u8); h.Text(e.Name); h.Close(Tag.Span); h.Close(Tag.Div);
-                Icon.Write(ref h, Ic.Right);
-                h.Close(Tag.A);
-            }
-            else
-            {
-                h.Open(Tag.Label); h.Class("row"u8); h.Class("wrap"u8);
-                PickPicture.File(ref h, e.Name, place == FilePlaces.DriveId ? null : place, e.Path);          // no thumbnails of Drive
-                h.Open(Tag.Div); h.Class("g"u8);
-                h.Open(Tag.Span); h.Class("rn"u8); h.Text(e.Name); h.Close(Tag.Span);
-                h.Open(Tag.Span); h.Class("rm"u8); if (e.Size >= 0) { h.Bytes(e.Size); h.Text(" · "); } h.At(e.Modified); h.Close(Tag.Span);
-                h.Close(Tag.Div);
-                h.Open(Tag.Input); h.Class("t-check"u8); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, "p"); h.Set(Attr.Value, e.Path);
-                h.Close(Tag.Label);
-            }
-            h.Close(Tag.Li);
-        }
-        h.Close(Tag.Ul);
-        if (entries.Count > shown.Count && shown.Count == MaxRows) { h.Open(Tag.P); h.Class("muted"u8); h.T("files.pick.more"); h.Close(Tag.P); }
+        if (shown.Count == 0) return [new Muted(emptyKey)];
+        var list = new FileLines([.. shown.Select(e => e.IsOpenable
+            ? Folder(e, folderHref)
+            : new FileLine(PickPicture.File(e.Name, place == FilePlaces.DriveId ? null : place, e.Path), new Text(e.Name), LineEnd.Check("p", e.Path)) { Size = e.Size >= 0 ? e.Size : null, At = e.Modified })]);          // no thumbnails of Drive
+        return entries.Count > shown.Count && shown.Count == MaxRows ? [list, new Muted("files.pick.more")] : [list];
     }
+
+    public static FileLine Folder(RemoteEntry e, Func<string, string> folderHref) => new(LinePicture.Folder, new Text(e.Name), LineEnd.Link(folderHref(e.Path)));
 }
 
-/// <summary>The small picture at the start of a row, in the look of the base's file tile (<c>ft-pic</c>): a folder, the thumbnail of a picture (<c>GET /api/files/thumb</c>), or the ending of the name on the colour of its kind.</summary>
+/// <summary>The picture of a file's line: the thumbnail of a picture (<c>GET /api/files/thumb</c>), else base draws the ending of the name.</summary>
 internal static class PickPicture
 {
     private static readonly HashSet<string> Thumbs = new(["JPG", "JPEG", "PNG", "GIF", "WEBP"], StringComparer.Ordinal);
 
-    public static void Folder(ref Html h) { h.Open(Tag.Span); h.Class("ft-pic"u8); h.Class("folder"u8); Icon.Write(ref h, Ic.Folder); h.Close(Tag.Span); }
-
     /// <summary>With no place there is no thumbnail (the file is not in Files yet).</summary>
-    public static void File(ref Html h, string name, string? place, string? path)
-    {
-        var ending = FileTile.EndingOf(name);
-        h.Open(Tag.Span); h.Class("ft-pic"u8); h.Class("file"u8);
-        if (place is not null && path is not null && Thumbs.Contains(ending))
-        {
-            h.Open(Tag.Img); h.Set(Attr.Src, ExplorerPaths.Thumb + "?place=" + Uri.EscapeDataString(place) + "&path=" + Uri.EscapeDataString(path)); h.Set(Attr.Alt, ""); h.Set(PickAttrs.Loading, "lazy"); h.Close(Tag.Img);
-        }
-        else
-        {
-            h.Class(ending switch { "PDF" => "cat-8", "DOC" or "DOCX" or "ODT" => "cat-5", "XLS" or "XLSX" or "CSV" => "cat-2", "MP4" or "MOV" or "MKV" or "MP3" => "cat-1", _ => "cat-4" });
-            if (ending.Length > 0) { h.Open(Tag.B); h.Text(ending); h.Close(Tag.B); } else Icon.Write(ref h, "file");
-        }
-        h.Close(Tag.Span);
-    }
+    public static LinePicture File(string name, string? place, string? path) =>
+        LinePicture.File(name, place is not null && path is not null && Thumbs.Contains(FileTile.EndingOf(name))
+            ? ExplorerPaths.Thumb + "?place=" + Uri.EscapeDataString(place) + "&path=" + Uri.EscapeDataString(path)
+            : null);
 }
