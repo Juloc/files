@@ -1042,7 +1042,7 @@
   function renderStart() {
     const d = S.startData ?? { drives: [], recent: [] };
     const places = S.places.map((p) => placeTile(p, d.drives.find((x) => x.place === p.id)));
-    if (d.driveOffer) places.push(driveTile('external', t('files.drive.title'), '/drive/connect', { rests: true, line: t('files.fx.tap_connect') }));
+    if (d.driveOffer) places.push(driveTile('external', t('files.drive.title'), '/drive/connect', { rests: true, act: ['plug', t('files.fx.tap_connect')] }));
     const recent = d.recent.slice(0, wide.matches ? Math.max(RECENT_SHOWN, Math.floor(startBox.clientWidth / RECENT_WIDTH)) : RECENT_SHOWN).map(recentTile);
     // no counts, no hint texts, and a section with nothing in it is not shown (the owner's calm start page)
     startBox.replaceChildren(...[
@@ -1062,19 +1062,24 @@
    * One place as a tile (base's card with one row, the whole tile one link). Every tile has the same three lines: the name with its tag, the meter and one line of words. The meter and the line keep their place when nothing is known, so the tiles are
    * all as high and nothing moves when the answer of a machine arrives (SHELL-02). The icon stands on the app's colour; on the pale plate when the place rests and a tap wakes or connects it first (`rests`).
    */
-  function driveTile(ic, name, href, { tag = null, line = '', rests = false } = {}) {
+  function driveTile(ic, name, href, { tag = null, line = '', rests = false, act = null } = {}) {
     const bar = el('i', { class: 'mfill meter-w-0' });
     const meter = el('div', { class: 'meter-row bare' }, el('span', { class: 'meter' }, bar));
     meter.style.visibility = 'hidden';
     const words = el('span', { class: 'rm', text: line || '\u00a0' });
+    // under the name: the meter and the words, or a button when a tap has to do something first (wake, connect, sign in). The whole tile is the link, so the button is only drawn; its place is as high either way, nothing moves when one takes the other's place
+    const foot = el('div', { class: 'stack s' }, meter, words);
+    foot.style.minHeight = '40px';
+    const showAct = (a) => foot.replaceChildren(...(a ? [el('div', { class: 'line' }, el('span', { class: 'btn sm' }, icon(a[0]), el('span', { text: a[1] })))] : [meter, words]));
+    if (act) showAct(act);
     // the tag stands in the name's line, never beside the text column (it would squeeze the meter); a tile without one keeps a hidden one, so the line is as high in every tile
     const mark = tag ?? el('span', { class: 'badge' }, '\u00a0');
     if (!tag) mark.style.visibility = 'hidden';
     // the icon's line holds the tag at its end; the name stands below over the whole width (it wraps between words, never cut beside a tag), then the meter and the words
     const top = el('div', { class: 'line between' }, el('span', { class: 'ico' + (rests ? ' themed' : '') + (phone() ? ' m' : '') }, icon(ic)), mark);
-    const link = el('a', { class: 'row wrap', href }, el('div', { class: 'g' }, el('div', { class: 'stack s' }, top, el('span', { class: 'rn', text: name }), meter, words)));
+    const link = el('a', { class: 'row wrap', href }, el('div', { class: 'g' }, el('div', { class: 'stack s' }, top, el('span', { class: 'rn', text: name }), foot)));
     const card = el('section', { class: 'card flush' }, el('ul', { class: 'list' }, el('li', {}, link)));
-    Object.assign(card, { link, meter, bar, words });
+    Object.assign(card, { link, meter, bar, words, showAct });
     return card;
   }
   /** A place as a tile: an own place knows what it holds (decision 65); a machine is asked once afterwards (askUsage) and fills its tile; a NAS that sleeps leads to the question whether to wake it (decision 71) and is not asked. */
@@ -1082,7 +1087,7 @@
     const machine = !p.local && p.id !== DRIVE;
     if (p.asleep) {
       const href = `/files/wake?place=${encodeURIComponent(p.id)}`;
-      const asleep = driveTile(placeIcon(p.id), placeName(p.id), href, { rests: true, line: t('files.fx.tap_wake'), tag: el('span', { class: 'badge wait' }, icon('moon'), t('files.fx.asleep')) });
+      const asleep = driveTile(placeIcon(p.id), placeName(p.id), href, { rests: true, act: ['power', t('files.fx.tap_wake')], tag: el('span', { class: 'badge wait' }, icon('moon'), t('files.fx.asleep')) });
       holdable(asleep.link, (x, y) => openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => location.assign(href) }], x, y, asleep.link));
       return asleep;
     }
@@ -1101,7 +1106,9 @@
       if (known) for (const [k, val] of [['role', 'meter'], ['aria-label', t('files.fx.free_of', bytes(v.freeBytes), bytes(v.totalBytes))], ['aria-valuemin', '0'], ['aria-valuemax', '100'], ['aria-valuenow', String(share)]]) card.meter.setAttribute(k, val);
       const used = v?.usedBytes != null ? t('files.fx.usage_used', bytes(v.usedBytes)) : '';
       const free = known ? t('files.fx.free_of', bytes(v.freeBytes), bytes(v.totalBytes)) : '';
-      card.words.textContent = (p.local ? used || free : free || used) || v?.line || (machine && asked ? t('files.fx.usage_login') : '\u00a0');
+      const said = (p.local ? used || free : free || used) || v?.line;
+      card.words.textContent = said || '\u00a0';
+      card.showAct(machine && asked && !said ? ['key', t('files.fx.usage_login')] : null);
     };
     card.fill(machine ? S.usage.get(p.id) : u, machine && S.usage.has(p.id));
     return card;

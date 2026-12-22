@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Start page: a real button to wake, connect or sign in; two places in a row on a phone, all tiles as high. File view: full screen by a button.
 - **The colour of Files is the light yellow of its folder icon**, and the folder for everyone is called "Geteilt" in German.
 - **A calmer folder view:** the list looks like the lists of the other apps, New, Upload and Share float at the bottom, and the details pane on the right comes only with its button. A click now opens a file or folder; tick its box to choose it.
 - Tiles show their pictures and names again.

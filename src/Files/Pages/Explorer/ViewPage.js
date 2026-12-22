@@ -51,7 +51,10 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   const pageTools = el('div', { class: 'line' }, bPgUp, pageLabel, bPgDown);
   const bActual = el('button', { type: 'button', class: 'btn ghost', title: t('files.vw.actual'), text: '1:1', onclick: () => actual() });
   const zoomTools = el('div', { class: 'line' }, bOut, zoomLabel, bIn, bFit, bActual);
-  const wideTools = el('div', { class: 'line' }, bPrev, bNext, pageTools, zoomTools);
+  // the whole screen for the stage alone (the owner, 22 Dec: the bar stays, full screen by a button); the arrows and the zoom go on there, Escape leaves it. Not offered where the browser or a window around the app does not allow it
+  const full = () => (document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen()).catch(() => {});
+  const bFull = document.fullscreenEnabled ? el('button', { type: 'button', class: 'btn ghost', title: t('files.vw.full'), text: t('files.vw.full'), onclick: full }) : null;
+  const wideTools = el('div', { class: 'line' }, bPrev, bNext, pageTools, zoomTools, bFull);
   // Share and Download: in the phone's bar (base's "slot-phone": not drawn from 900 px) and in base's pill (drawn from 900 px)
   const dLabel = (ic, label) => [icon(ic), el('span', { class: 'act-label', text: label })];
   const pShare = btn('share', t('files.vw.share'), () => share());
@@ -665,7 +668,8 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     else if (ev.key === '-') zoomBy(0.8);
     else if (ev.key === '0') fit();
     else if (ev.key === '1') actual();
-    else if (ev.key === 'Escape') location.assign(back);
+    else if (ev.key === 'f' && bFull) full();
+    else if (ev.key === 'Escape' && !document.fullscreenElement) location.assign(back);
   });
   show();
 })();
