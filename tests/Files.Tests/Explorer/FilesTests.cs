@@ -207,7 +207,8 @@ public class FilesTests
     {
         await using var h = await ExplorerHost.StartAsync();
         var mapped = h.Kit.App.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
-            .Where(e => e.RoutePattern.RawText is { } t && t.StartsWith("/api/files/"))
+            // the door of the connected apps (/api/files/v1, decision 74) is an ApiDoor with its own key check, not one of the raw doors of the explorer
+            .Where(e => e.RoutePattern.RawText is { } t && t.StartsWith("/api/files/") && !t.StartsWith("/api/files/v1/"))
             .SelectMany(e => (e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["*"]).Select(m => (m, e.RoutePattern.RawText!)))
             .OrderBy(d => d.Item2).ThenBy(d => d.m).ToList();
         var listed = RawDoors.Of(FilesHost.Options).Where(d => d.Path.StartsWith("/api/files/")).Select(d => (d.Method, d.Path)).OrderBy(d => d.Path).ThenBy(d => d.Method).ToList();
