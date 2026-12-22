@@ -32,8 +32,12 @@ internal sealed class FakeHostFiles(string baseDir) : IHostFiles
     /// <summary>When set, asking for the usage throws this (a place that fails in a way nobody planned).</summary>
     public Exception? UsageFault { get; set; }
 
+    /// <summary>Runs before each opening of a place: a test changes something between two steps here.</summary>
+    public Action? Opening { get; set; }
+
     public Task<OpenedPlace> OpenAsync(Guid userId, string placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
     {
+        Opening?.Invoke();
         if (!Names.Contains(placeId)) throw new PlaceProblem("connection_not_found", "No such place.");
         if (placeId == "locked" && logon?.Password != Password) throw new PlaceProblem(logon?.Password is null ? "password_required" : "logon_failed", "Password.");
         if (placeId == "keyed" && acceptHostKey != KeyId)

@@ -115,7 +115,7 @@ public sealed class DeleteForever(PlaceAccess access, TrashBin bin) : Service<Tr
     protected override async ValueTask<Result<int>> Run(Call<TrashPurge> c) => await ForAsync(c.Caller, c.In, c.Ct);
 
     /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>.</summary>
-    internal async Task<Result<int>> ForAsync(Caller caller, TrashPurge i, CancellationToken ct)
+    internal async Task<Result<int>> ForAsync(Caller caller, TrashPurge i, CancellationToken ct, IReadOnlyDictionary<Guid, string>? versions = null)
     {
         var user = caller.UserId;
         if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
@@ -124,6 +124,8 @@ public sealed class DeleteForever(PlaceAccess access, TrashBin bin) : Service<Tr
         var rows = i.All ? await bin.ListAsync(user, i.Place!, ct) : await bin.FindAsync(user, i.Ids!, ct);
         if (rows.Count == 0) return i.All ? 0 : FileErrors.Of("not_found");
         if (released is not null && (i.All || !rows.All(r => released.Covers(r.PlaceId, r.Path)))) return FileErrors.Of("not_released");          // decision 93; "empty the bin" stays the person's
+        // what the person approved for the AI: the items they saw, and no other (decision 96)
+        if (versions is not null && rows.Any(r => versions.GetValueOrDefault(r.Id) != Files.Tools.AiVersion.Of(r))) return FileErrors.Of("changed");
         foreach (var group in rows.GroupBy(r => r.PlaceId))
         {
             var place = new FilePlace(group.Key, group.Key == FilePlaces.MineId ? PlaceAccess.MineName : PlaceAccess.SharedName);

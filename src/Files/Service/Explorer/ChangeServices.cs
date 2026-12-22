@@ -117,8 +117,10 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
 
     protected override async ValueTask<Result<DeleteStarted>> Run(Call<DeleteInput> c) => await ForAsync(c.Caller, c.In, c.Ct);
 
-    /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>.</summary>
-    internal async Task<Result<DeleteStarted>> ForAsync(Caller caller, DeleteInput i, CancellationToken ct)
+    /// <summary>
+    /// The same step for the browser and for the AI's tool in <c>Files.Tools</c>. <paramref name="versions"/>: per cleaned path what the person approved (<see cref="Files.Tools.AiVersion"/>), compared right before each entry goes.
+    /// </summary>
+    internal async Task<Result<DeleteStarted>> ForAsync(Caller caller, DeleteInput i, CancellationToken ct, IReadOnlyDictionary<string, string>? versions = null)
     {
         var user = caller.UserId;
         if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
@@ -135,11 +137,12 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
         var describe = PlaceAccess.Describe(paths);
         var recursive = i.Recursive;
         if (await access.StartedAsync(user, place, "delete", describe, null, Changes.Level(place)) is { } stopped) { await opened.Session.DisposeAsync(); return stopped; }
-        if (opened.Session is ILocalFiles local && !i.Permanent) return await ToTrash(user, ct, local, place, paths, describe, recursive);
+        if (opened.Session is ILocalFiles local && !i.Permanent) return await ToTrash(user, ct, local, place, paths, describe, recursive, versions);
         var limits = FileLimits.Default with { MaxBytes = config.MaxBytes };
         var job = jobs.Start(user, "delete", place.Name, async (j, ct) =>
         {
-            await using (opened.Session) j.Result = await FileTransfer.DeleteAsync(opened.Session, paths, recursive, limits, j.Progress, ct);
+            await using (opened.Session) j.Result = await FileTransfer.DeleteAsync(opened.Session, paths, recursive, limits, j.Progress, ct,
+                versions is null ? null : e => SameAsync(opened.Session, e.Path, e, versions, ct));
         }, j => AuditJob(access, j, place, "delete", describe, recursive ? "recursive" : null), Touched(place.Id, paths));
         if (job is null) { await access.AuditAsync(user, place, "delete", describe, "failed", "busy"); await opened.Session.DisposeAsync(); return FileErrors.Of("busy"); }
         return new DeleteStarted(job.Id, []);
@@ -149,7 +152,7 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
     /// The own places: the job exists so the page and the history work as before, but the moves are done here, before the answer, so the ids are in the bin (and restorable) the moment the client has them. The job waits for them; a failure of one entry stops the rest
     /// and fails the job (the page shows it as before), and the ids of what was moved before it are answered all the same, so even a half delete can be undone.
     /// </summary>
-    private async ValueTask<Result<DeleteStarted>> ToTrash(Guid user, CancellationToken ct, ILocalFiles local, FilePlace place, string[] paths, string describe, bool recursive)
+    private async ValueTask<Result<DeleteStarted>> ToTrash(Guid user, CancellationToken ct, ILocalFiles local, FilePlace place, string[] paths, string describe, bool recursive, IReadOnlyDictionary<string, string>? versions)
     {
         var gate = new TaskCompletionSource<TransferResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var job = jobs.Start(user, "delete", place.Name, async (j, ct) =>
@@ -168,6 +171,7 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
                 if (p == "/") throw new FileRuleException("root_forbidden", "The root folder is never deleted.");
                 var entry = await local.StatAsync(p, follow: false, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
                 if (entry.Kind == RemoteKind.Directory && !recursive && (await local.ListAsync(p, 1, ct)).Entries.Count > 0) throw new RemoteFileException(RemoteFileError.NotEmpty, "The folder is not empty.");
+                if (versions is not null) await SameAsync(local, p, entry, versions, ct);
                 ids.Add(await bin.TrashAsync(local, user, place.Id, p, entry, ct));
                 if (entry.Kind == RemoteKind.Directory) dirs++; else files++;
                 job.Progress.ItemDone();
@@ -179,8 +183,15 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
             gate.SetException(e);
             // the bin is on another disk than the place: nothing moved, so the door answers with its own code and the client may ask for a permanent delete (Permanent = true); never a silent one
             if (e is RemoteFileException { Error: RemoteFileError.OtherDevice } && ids.Count == 0) return FileErrors.Of("trash_other_disk");
+            // an approved entry that became another one is refused as such, not answered as a delete that started
+            if (e is FileRuleException { Code: "changed" } && ids.Count == 0) return FileErrors.Of("changed");
         }
         return new DeleteStarted(job.Id, ids);
+    }
+
+    private static async Task SameAsync(IFileSession session, string path, RemoteEntry entry, IReadOnlyDictionary<string, string> versions, CancellationToken ct)
+    {
+        if (versions.GetValueOrDefault(path) != await Files.Tools.AiVersion.OfAsync(session, path, entry, follow: false, ct)) throw new FileRuleException("changed", "It changed.");
     }
 
     private static List<(string, string)> Touched(string placeId, string[] paths) => paths.Select(p => (placeId, p)).ToList();

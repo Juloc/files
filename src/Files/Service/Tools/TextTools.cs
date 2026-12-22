@@ -74,7 +74,8 @@ public sealed class CreateText(PlaceAccess access, TimeProvider clock) : Service
 /// <summary>What the two saving tools share: the file that is there, and that it still holds what the AI read.</summary>
 internal static class SaveSteps
 {
-    public static async Task<Result<(string Path, RemoteEntry Entry, byte[] New)>> CheckAsync(IFileSession session, SaveTextArgs i, CancellationToken ct)
+    /// <summary>The file and its new text; <c>Now</c> is the version of what is there, compared with <paramref name="version"/> when one is given.</summary>
+    public static async Task<Result<(string Path, RemoteEntry Entry, byte[] New, string Now)>> CheckAsync(IFileSession session, (string Path, string Text) i, string? version, CancellationToken ct)
     {
         var bytes = new UTF8Encoding(false).GetBytes(i.Text ?? "");
         if (bytes.Length > FileLimits.Default.MaxPreview) return FileErrors.Of("too_large");
@@ -87,8 +88,9 @@ internal static class SaveSteps
         if (there.Kind != RemoteKind.File) return FileErrors.Of("not_a_file");
         var current = there.Size > FileLimits.Default.MaxPreview ? null : await AiUndo.BytesAsync(session, target, FileLimits.Default.MaxPreview, ct);
         if (current is null) return FileErrors.Of("too_large");
-        if (AiAnswer.VersionOf(current) != i.Version) return FileErrors.Of("changed");
-        return (target, there, bytes);
+        var now = AiAnswer.VersionOf(current);
+        if (version is not null && now != version) return FileErrors.Of("changed");
+        return (target, there, bytes, now);
     }
 }
 
@@ -113,9 +115,9 @@ public sealed class SaveText(PlaceAccess access, TrashBin bin, TimeProvider cloc
         string? target = null;
         try
         {
-            var checkedFile = await SaveSteps.CheckAsync(session, c.In, c.Ct);
+            var checkedFile = await SaveSteps.CheckAsync(session, (c.In.Path, c.In.Text), c.In.Version ?? "", c.Ct);
             if (!checkedFile.Ok) return checkedFile.Error!;
-            var (path, entry, bytes) = checkedFile.Value;
+            var (path, entry, bytes, _) = checkedFile.Value;
             target = path;
             if (await access.StartedAsync(c.UserId, place, "save", path, 1) is { } stopped) return stopped;
             var kept = await bin.TrashAsync(local, c.UserId, place.Id, path, entry, c.Ct);
@@ -147,11 +149,11 @@ public sealed class SaveText(PlaceAccess access, TrashBin bin, TimeProvider cloc
 
 /// <summary>Replaces the text of a file on a machine or the NAS. No recycle bin there, so the former text is gone: dangerous, asked every time, with <see cref="PreviewSaveTextOnMachine"/>.</summary>
 [Tool]
-public sealed class SaveTextOnMachine(PlaceAccess access) : Service<SaveTextArgs, AiSaved>
+public sealed class SaveTextOnMachine(PlaceAccess access) : Service<SaveOnMachineArgs, AiSaved>
 {
     public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewSaveTextOnMachine) };
 
-    protected override async ValueTask<Result<AiSaved>> Run(Call<SaveTextArgs> c)
+    protected override async ValueTask<Result<AiSaved>> Run(Call<SaveOnMachineArgs> c)
     {
         if (!access.Within(c.UserId, "transfer", 60)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
@@ -165,9 +167,10 @@ public sealed class SaveTextOnMachine(PlaceAccess access) : Service<SaveTextArgs
         string? target = null;
         try
         {
-            var checkedFile = await SaveSteps.CheckAsync(session, c.In, c.Ct);
+            var checkedFile = await SaveSteps.CheckAsync(session, (c.In.Path, c.In.Text), c.In.Version, c.Ct);
             if (!checkedFile.Ok) return checkedFile.Error!;
-            var (path, entry, bytes) = checkedFile.Value;
+            var (path, entry, bytes, now) = checkedFile.Value;
+            if (c.In.Version is null) return ToolEntries.VersionNeeded([now]);
             target = path;
             if (await access.StartedAsync(c.UserId, place, "save", path, 1, Changes.Level(place)) is { } stopped) return stopped;
             await using var body = new MemoryStream(bytes);
@@ -186,11 +189,11 @@ public sealed class SaveTextOnMachine(PlaceAccess access) : Service<SaveTextArgs
 
 /// <summary>What <see cref="SaveTextOnMachine"/> would do: which file, how big before and after. It changes nothing and writes no history.</summary>
 [NoTool("the preview of save_text_on_machine, shown with the question")]
-public sealed class PreviewSaveTextOnMachine(PlaceAccess access) : Service<SaveTextArgs, AiPreview>
+public sealed class PreviewSaveTextOnMachine(PlaceAccess access) : Service<SaveOnMachineArgs, AiPreview>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
-    protected override async ValueTask<Result<AiPreview>> Run(Call<SaveTextArgs> c)
+    protected override async ValueTask<Result<AiPreview>> Run(Call<SaveOnMachineArgs> c)
     {
         OpenedPlace opened;
         try { opened = await access.OpenForAsync(c.Caller, c.In.Place, null, null, c.Ct); }
@@ -199,10 +202,10 @@ public sealed class PreviewSaveTextOnMachine(PlaceAccess access) : Service<SaveT
         if (FilePlaces.IsLocal(opened.Place.Id)) return FileErrors.Of("on_local");
         try
         {
-            var checkedFile = await SaveSteps.CheckAsync(session, c.In, c.Ct);
+            var checkedFile = await SaveSteps.CheckAsync(session, (c.In.Path, c.In.Text), null, c.Ct);
             if (!checkedFile.Ok) return checkedFile.Error!;
-            var (path, entry, bytes) = checkedFile.Value;
-            return new AiPreview("Replace the text of a file on a machine", opened.Place.Name, [new AiPreviewItem(entry.Name, path, "file", entry.Size)], 1, 1, 0, bytes.Length, false,
+            var (path, entry, bytes, now) = checkedFile.Value;
+            return new AiPreview("Replace the text of a file on a machine", opened.Place.Name, [new AiPreviewItem(entry.Name, path, "file", entry.Size, now)], 1, 1, 0, bytes.Length, false,
                 $"The {entry.Size} bytes there now are replaced by {bytes.Length} new ones. A machine has no recycle bin: the former text is gone for good.");
         }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }

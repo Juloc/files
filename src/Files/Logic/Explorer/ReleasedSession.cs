@@ -127,6 +127,11 @@ public sealed class ReleasedLocalSession(ILocalFiles inner, string placeId, Rele
 
     public string? RealPathOf(string path) => _inner.RealPathOf(path);
 
+    public string? IdentityOf(string path, bool follow) => _releases.Covers(_place, path) ? _inner.IdentityOf(path, follow) : null;
+
+    public IReadOnlyList<string> TreeOf(string path, int maxItems, int maxDepth, CancellationToken ct) =>
+        Resolves(_inner, RemotePath.Normalize(path, null) ?? "", follow: false) ? _inner.TreeOf(path, maxItems, maxDepth, ct) : throw new PlaceProblem("not_released", "Not released for the AI.");
+
     /// <summary>Below a folder that is released: that folder; above releases: each released folder below, and only they.</summary>
     public FileSearchResult? Search(string directory, string? query, CancellationToken ct)
     {

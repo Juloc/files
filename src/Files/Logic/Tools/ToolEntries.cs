@@ -1,3 +1,4 @@
+using Base.Core;
 using Base.Service;
 using Files.Explorer;
 
@@ -12,6 +13,24 @@ public static class ToolEntries
     /// <summary>The cleaned paths, each once; null for none, too many, "/" or a path that is refused.</summary>
     public static string[]? Paths(string[]? paths) =>
         paths is { Length: > 0 and <= Max } && PlaceAccess.NormalizeAll(paths) is { } clean && !clean.Contains("/") ? clean : null;
+
+    /// <summary>
+    /// The version the caller approved for each cleaned path, from two lists in the same order; null when they do not fit together (another length, one path with two versions).
+    /// </summary>
+    public static Dictionary<string, string>? Expected(string[] paths, string[] versions)
+    {
+        if (paths.Length != versions.Length) return null;
+        var expected = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var i = 0; i < paths.Length; i++)
+        {
+            var clean = RemotePath.Normalize(paths[i], null)!;
+            if (!expected.TryAdd(clean, versions[i]) && expected[clean] != versions[i]) return null;
+        }
+        return expected;
+    }
+
+    /// <summary>Nothing was done, because the call named no version: it says which versions stand now, in the order of the entries asked for.</summary>
+    public static Error VersionNeeded(IEnumerable<string> now) => FileErrors.Of("version_needed") with { Fields = new Dictionary<string, string> { ["versions"] = string.Join(',', now) } };
 
     /// <summary>Each entry as the place says it now (through the caller's own session); <c>Size</c> -1 where there is nothing.</summary>
     public static async Task<List<UndoItem>> LookAsync(PlaceAccess access, Caller caller, string? placeId, IReadOnlyList<string> paths, CancellationToken ct)

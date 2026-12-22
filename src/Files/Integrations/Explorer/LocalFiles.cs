@@ -7,6 +7,10 @@ public interface ILocalFiles : IFileSession
     Task MoveToTrashAsync(string path, string destination, CancellationToken ct);
     Task MoveFromTrashAsync(string source, string path, CancellationToken ct);
     string? RealPathOf(string path);
+    /// <summary>Which entry on disk stands at a path (<see cref="FileBrowser.Identity"/>).</summary>
+    string? IdentityOf(string path, bool follow);
+    /// <summary>The lines of the tree below a folder (<see cref="FileBrowser.Tree"/>).</summary>
+    IReadOnlyList<string> TreeOf(string path, int maxItems, int maxDepth, CancellationToken ct);
 }
 
 /// <summary>
@@ -64,6 +68,10 @@ public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = nul
     public FileSearchResult? Search(string directory, string? query, CancellationToken ct) => browser.Search(Relative(directory), query, ct);
 
     public string? RealPathOf(string path) => browser.RealRelative(Relative(path));
+
+    public string? IdentityOf(string path, bool follow) => browser.Identity(Relative(path), follow);
+
+    public IReadOnlyList<string> TreeOf(string path, int maxItems, int maxDepth, CancellationToken ct) => browser.Tree(Relative(path), maxItems, maxDepth, ct);
 
     public Task<Stream> CreateAsync(string path, CancellationToken ct) => Task.FromResult<Stream>(browser.CreateNew(Relative(path)));
 

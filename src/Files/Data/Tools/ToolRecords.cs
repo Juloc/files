@@ -33,13 +33,21 @@ public sealed record TrashArgs(Guid[] Ids);
 /// <summary>What came back from the recycle bin; <see cref="Id"/> is what the undo takes.</summary>
 public sealed record AiRestored(Guid Id, IReadOnlyList<RestoredItem> Restored, int Missing, string? Error);
 
-/// <summary>Up to 50 entries of one place to delete; a folder with content needs <see cref="Recursive"/>.</summary>
-public sealed record DeleteArgs(string Place, string[] Paths, bool Recursive = false);
+/// <summary>
+/// Up to 50 entries of one place to delete; a folder with content needs <see cref="Recursive"/>. <see cref="Versions"/>: one per path, in the same order, as the preview gave them: each entry goes only while it is still that one (decision 96).
+/// </summary>
+public sealed record DeleteArgs(string Place, string[] Paths, bool Recursive = false, string[]? Versions = null);
+
+/// <summary>The ids of items of the recycle bin to remove for good, up to 50, with the version of each as the preview gave it.</summary>
+public sealed record PurgeArgs(Guid[] Ids, string[]? Versions = null);
+
+/// <summary>The new text of a file on a machine; <see cref="Version"/> is what <c>read_file_text</c> or the preview answered for the text it replaces.</summary>
+public sealed record SaveOnMachineArgs(string Place, string Path, string Text, string? Version = null);
 
 public sealed record AiPurged(int Removed);
 
-/// <summary>A public link to one file for 1, 7 or 30 days.</summary>
-public sealed record LinkArgs(string Place, string Path, int Days);
+/// <summary>A public link to one file for 1, 7 or 30 days; <see cref="Version"/> as the preview gave it: the link is made for that file and no other (decision 96).</summary>
+public sealed record LinkArgs(string Place, string Path, int Days, string? Version = null);
 
 /// <summary>The place id of a machine, as read_places gives it.</summary>
 public sealed record MachineArgs(string Id);
@@ -57,7 +65,8 @@ public sealed record AiSaved(string Place, string Path, long Bytes);
 /// <summary>What a step would do, for whoever approves it: the names, how many, how big, where, and whether it can be brought back.</summary>
 public sealed record AiPreview(string What, string Place, IReadOnlyList<AiPreviewItem> Items, int Count, int Files, int Folders, long Bytes, bool CanBeBroughtBack, string Note);
 
-public sealed record AiPreviewItem(string Name, string Path, string Kind, long Size);
+/// <summary><see cref="Version"/> is what the call gives back for this entry, so that the step runs on this one only (decision 96).</summary>
+public sealed record AiPreviewItem(string Name, string Path, string Kind, long Size, string? Version = null);
 
 /// <summary>One thing of an undo: the path as it is now (<see cref="Path"/>), where it was (<see cref="From"/>), how it looked, the short hash of a content, the id of a kept text in the recycle bin.</summary>
 public sealed record UndoItem(string Path, string? From = null, bool IsDir = false, long Size = 0, DateTimeOffset? Modified = null, string? Hash = null, Guid? TrashId = null, string? Place = null);

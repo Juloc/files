@@ -272,7 +272,8 @@ public static class FileTransfer
     /// Deletes. A file or a link is removed (a link never takes its target), a folder only when empty, or with <paramref name="recursive"/> with its content (links inside go as links, never followed). Counted first: over the limit nothing happens.
     /// The path "/" is always refused.
     /// </summary>
-    public static async Task<TransferResult> DeleteAsync(IFileSession s, IReadOnlyList<string> paths, bool recursive, FileLimits limits, TransferProgress progress, CancellationToken ct)
+    public static async Task<TransferResult> DeleteAsync(IFileSession s, IReadOnlyList<string> paths, bool recursive, FileLimits limits, TransferProgress progress, CancellationToken ct,
+        Func<RemoteEntry, Task>? before = null)
     {
         if (paths.Any(p => p == "/")) throw new FileRuleException("root_forbidden", "The root folder is never deleted.");
         var count = recursive ? await CountAsync(s, paths, limits, ct, checkBytes: false) : new TreeCount(paths.Count, 0, 0, 0);
@@ -292,7 +293,11 @@ public static class FileTransfer
             dirs++; progress.ItemDone();
         }
         foreach (var p in paths)
-            await Delete(await s.StatAsync(p, follow: false, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found."), 0);
+        {
+            var entry = await s.StatAsync(p, follow: false, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
+            if (before is not null) await before(entry);          // the last look, right before the entry goes
+            await Delete(entry, 0);
+        }
         return new TransferResult(files, dirs, 0, 0);
     }
 

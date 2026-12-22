@@ -672,6 +672,7 @@ aitool.save_text_on_machine.text = Replaces the text of a file on a machine or t
 # releases for the AI (decision 93)
 err.files.not_released = This is not released for the AI.
 err.files.ai_person_only = Only you release folders for the AI, in the browser.
+err.files.version_needed = The version of what is meant is missing, so nothing was done.
 err.files.too_many_releases = There are too many releases for the AI. End one first.
 files.fx.ai_release = Release for the AI
 files.fx.ai_end = End AI release

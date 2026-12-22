@@ -33,7 +33,7 @@ public sealed class CreateLink(PlaceAccess access, NpgsqlDataSource db, TimeProv
     protected override async ValueTask<Result<NewLink>> Run(Call<LinkInput> c) => await ForAsync(c.Caller, c.In, c.Ct);
 
     /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>.</summary>
-    internal async Task<Result<NewLink>> ForAsync(Caller caller, LinkInput i, CancellationToken ct)
+    internal async Task<Result<NewLink>> ForAsync(Caller caller, LinkInput i, CancellationToken ct, string? version = null)
     {
         var user = caller.UserId;
         if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
@@ -49,6 +49,8 @@ public sealed class CreateLink(PlaceAccess access, NpgsqlDataSource db, TimeProv
             var entry = await session.StatAsync(file, follow: true, ct);
             if (entry is null) return FileErrors.Of("not_found");
             if (entry.Kind != RemoteKind.File) return FileErrors.Of("not_a_file");
+            // what the person approved for the AI: the link below is stored with the size and time of this very look (decision 96)
+            if (version is not null && await Files.Tools.AiVersion.OfAsync(session, file, entry, follow: true, ct) != version) return FileErrors.Of("changed");
             if (await access.StartedAsync(user, place, "link", file, 1) is { } stopped) return stopped;
             var now = clock.GetUtcNow();
             var expires = now.AddDays(i.Days);

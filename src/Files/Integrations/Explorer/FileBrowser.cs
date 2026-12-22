@@ -250,6 +250,51 @@ public sealed partial class FileBrowser
         }
     }
 
+    // ---------- marks (decision 96) ----------
+
+    /// <summary>Which entry on disk this is, whatever its name: the inode number with the time of its making where the file system keeps one (a number is used again, the pair is not). Null when there is nothing.</summary>
+    public string? Identity(string? relative, bool follow)
+    {
+        var full = follow || Segments(relative) is { Length: 0 } ? Resolve(relative) : Entry(relative, allowTemp: false)?.Full;
+        if (full is null || Statx(-100, full, follow ? 0 : 0x100 /* AT_SYMLINK_NOFOLLOW */, 0x900 /* STATX_INO | STATX_BTIME */, out var found) != 0) return null;
+        return (found.Mask & 0x800) != 0 ? $"{found.Inode}-{found.BornSeconds}.{found.BornNanos}" : $"{found.Inode}";
+    }
+
+    /// <summary>One line per entry below a folder, in the order of the names, hidden names included, links not followed; the temporary files of a write are left out. Throws when there is more than the limits allow.</summary>
+    public IReadOnlyList<string> Tree(string? relative, int maxItems, int maxDepth, CancellationToken ct)
+    {
+        if (Resolve(relative) is not { } start || !Directory.Exists(start)) throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
+        var lines = new List<string>();
+        void Walk(string dir, string below, int depth)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (depth >= maxDepth) throw new FileRuleException("too_deep", "The folder is nested too deep.");
+            foreach (var e in new DirectoryInfo(dir).EnumerateFileSystemInfos().OrderBy(e => e.Name, StringComparer.Ordinal))
+            {
+                if (IsTempName(e.Name)) continue;
+                if (lines.Count >= maxItems) throw new FileRuleException("too_many_items", "Too many entries.");
+                var name = below + "/" + e.Name;
+                var link = e.LinkTarget is not null;
+                lines.Add(link ? $"{name}|Link|{e.LinkTarget}" : e is FileInfo f ? $"{name}|File|{f.Length}|{f.LastWriteTimeUtc.Ticks}" : $"{name}|Directory");
+                if (!link && e is DirectoryInfo) Walk(e.FullName, name, depth + 1);
+            }
+        }
+        Walk(start, "", 0);
+        return lines;
+    }
+
+    [StructLayout(LayoutKind.Explicit, Size = 256)]
+    private struct StatxBuffer
+    {
+        [FieldOffset(0)] public uint Mask;
+        [FieldOffset(32)] public ulong Inode;
+        [FieldOffset(80)] public long BornSeconds;
+        [FieldOffset(88)] public uint BornNanos;
+    }
+
+    [LibraryImport("libc", EntryPoint = "statx", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int Statx(int directory, string path, int flags, uint mask, out StatxBuffer buffer);
+
     // ---------- writing (decision 15) ----------
 
     /// <summary>The temporary name of a write (<c>.files-&lt;12 hex&gt;.part</c>): the one hidden name a write may touch; a listing never shows it.</summary>

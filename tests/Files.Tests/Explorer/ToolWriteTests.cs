@@ -109,7 +109,7 @@ public sealed class ToolWriteTests
         await Door("make_folder", new { place = "mine", dir = "/a-box", name = "new" });
         await Door("create_text", new { place = "mine", dir = "/a-box", name = "new.txt", text = "x" });
         await Door("save_text", new { place = "mine", path = "/a-secret.txt", text = "changed", version = "0" });
-        await Past<SaveTextOnMachine, SaveTextArgs, AiSaved>("save_text_on_machine", new SaveTextArgs(x.Machine, "/a-secret.txt", "changed", "0"));
+        await Past<SaveTextOnMachine, SaveOnMachineArgs, AiSaved>("save_text_on_machine", new SaveOnMachineArgs(x.Machine, "/a-secret.txt", "changed", "0"));
         await Door("rename", new { place = "mine", path = "/a-secret.txt", name = "gone.txt" });
         await Door("copy", new { place = "mine", paths = new[] { "/a-secret.txt" }, targetDir = "/a-box" });
         await Door("move", new { place = "mine", paths = new[] { "/a-secret.txt" }, targetDir = "/a-box" });
@@ -118,7 +118,7 @@ public sealed class ToolWriteTests
         await Door("restore_trash", new { ids = new[] { x.Trash } });
         await Door("end_link", new { id = x.Link });
         await Past<Delete, DeleteArgs, DeleteStarted>("delete", new DeleteArgs("mine", ["/a-secret.txt"]));
-        await Past<Files.Tools.DeleteForever, TrashArgs, AiPurged>("delete_forever", new TrashArgs([x.Trash]));
+        await Past<Files.Tools.DeleteForever, PurgeArgs, AiPurged>("delete_forever", new PurgeArgs([x.Trash]));
         await Past<CreateLink, LinkArgs, Files.Links.NewLink>("create_link", new LinkArgs("mine", "/a-secret.txt", 1));
         await Past<Files.Tools.RemoveMachine, MachineArgs, None>("remove_machine", new MachineArgs(x.Machine));
         await Door("set_settings", new { write = true });
@@ -252,7 +252,9 @@ public sealed class ToolWriteTests
 
         // approved (as the hub runs it after the person's yes), the public link comes with its whole address, which the door does not take for a secret
         await h.ReleaseAsync(h.Admin, "shared", "/");
-        var link = await h.AsAiAsync<CreateLink, LinkArgs, Files.Links.NewLink>(a, new LinkArgs("mine", "/a-secret.txt", 1));
+        var shown = await h.CallAsync(a, "create_link", new { place = "mine", path = "/a-secret.txt", days = 1 });
+        var seen = ToolKit.Json(shown.Text).GetProperty("preview").GetProperty("items")[0].GetProperty("version").GetString();
+        var link = await h.AsAiAsync<CreateLink, LinkArgs, Files.Links.NewLink>(a, new LinkArgs("mine", "/a-secret.txt", 1, seen));
         Assert.True(link.Ok, link.Error?.Code);
         Assert.Matches("^https?://[^/]+/s/[A-Za-z0-9_-]{40,}$", link.Value.Url);
     }
