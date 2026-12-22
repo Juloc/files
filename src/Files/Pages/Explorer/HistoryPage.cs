@@ -47,8 +47,7 @@ public sealed class HistoryPage(ReadFilesAudit read) : Page
 /// A dangerous step (AUTH-15): the proof first, and the post runs again after it. The role administrator alone; a line goes to the history of the accounts.
 /// </summary>
 [Page(FileLinks.Root + "/settings", FilesPermissions.Admin, MaxBody = 8192)]
-// 100 entries of six columns, each with its phone lines beside the cells: about 1 kB an entry
-[Budget(Calls = 3, Trips = 3, Kb = 110)]
+[Budget(Calls = 3, Trips = 3, Kb = 100)]
 public sealed class FilesSettingsPage(ReadFilesSettings read, SetFilesSettings set) : Page
 {
     private FilesConfig _config = new(false, FilesSettings.DefaultMaxMb, FilesSettings.DefaultPreviewMb);
