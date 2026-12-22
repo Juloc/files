@@ -84,6 +84,16 @@ internal sealed class PickPopupLink(string href, string textKey = "files.pick.po
     }
 }
 
+/// <summary>What a person without a hub subject sees in either window: that the account must be connected with JulOS first, and "Abbrechen".</summary>
+internal static class PickNoSubject
+{
+    public static IComponent[] Parts(string cancelHref) =>
+    [
+        new El(Tag.Div, Notice.Info("err.files.pick_no_subject")).Class("pick-body").Class("stack"),
+        new El(Tag.Div, new LinkButton(cancelHref, "files.pick.cancel", ButtonKind.Quiet) { IconName = Ic.X }).Class("pick-foot"),
+    ];
+}
+
 /// <summary>
 /// The rows of a folder, as the explorer's own list does it: a folder opens (a link), a file has a check box that belongs to the form of the window. Only regular files can be chosen (a link, a socket and the like are not shown); a name whose extension says it does not
 /// match <c>accept</c> is not shown either. A name is data and is written as text (SEC-05).

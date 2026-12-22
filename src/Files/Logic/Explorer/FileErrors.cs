@@ -34,7 +34,7 @@ public static class FileErrors
         // Google Drive (decision 78): the connection ended; a place that can only be read
         ["drive_connect"] = ErrorKind.Conflict, ["read_only"] = ErrorKind.Forbidden,
         // the pick and save windows for other apps (decision 74)
-        ["pick_not_connected"] = ErrorKind.NotFound, ["pick_none"] = ErrorKind.Invalid, ["pick_too_many"] = ErrorKind.Invalid, ["pick_root"] = ErrorKind.Forbidden, ["pick_not_accepted"] = ErrorKind.Invalid, ["save_place"] = ErrorKind.Invalid,
+        ["pick_not_connected"] = ErrorKind.NotFound, ["pick_none"] = ErrorKind.Invalid, ["pick_too_many"] = ErrorKind.Invalid, ["pick_root"] = ErrorKind.Forbidden, ["pick_no_subject"] = ErrorKind.Forbidden, ["pick_not_accepted"] = ErrorKind.Invalid, ["save_place"] = ErrorKind.Invalid,
         ["vault_missing"] = ErrorKind.NotFound, ["vault_conflict"] = ErrorKind.Conflict, ["vault_full"] = ErrorKind.TooLarge, ["vault_too_large"] = ErrorKind.TooLarge,
     };
 

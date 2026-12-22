@@ -23,12 +23,27 @@ public sealed class FindPickApp(PickApps apps) : Service<AppAsk, PickAppView>
     protected override async ValueTask<Result<PickAppView>> Run(Call<AppAsk> c) => new PickAppView(await apps.FindAsync(c.In.App, c.In.Scope, c.Ct));
 }
 
+/// <summary>What the two windows list: the places of a person who has a hub subject, else nothing (<see cref="Linked"/> false).</summary>
+public sealed record PickPlacesView(bool Linked, IReadOnlyList<FilePlace> Places);
+
+/// <summary>The places of the pick and save windows: only for a person with a hub subject, because only they can give a file to another app (contract, after the review). Without one nothing is asked and nothing listed.</summary>
+[NoTool("the windows for other apps are steps the person takes")]
+public sealed class ReadPickPlaces(PlaceAccess access, Files.Nas.NasPlaces nas, HubPeople hub) : Service<None, PickPlacesView>
+{
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+
+    protected override async ValueTask<Result<PickPlacesView>> Run(Call<None> c) =>
+        await hub.SubOfAsync(c.UserId, c.Ct) is { Length: > 0 }
+            ? new PickPlacesView(true, await nas.MarkAsync(c.UserId, await access.PlacesAsync(c.UserId, c.Ct), c.Ct))
+            : new PickPlacesView(false, []);
+}
+
 /// <summary>What the person ticked on the pick page: the place, the paths, and what the page was asked for (<c>accept</c>, <c>multiple</c>).</summary>
 public sealed record GiveInput(string? App, string? Place, string[]? Paths, string? Accept, bool Multiple);
 
 /// <summary>
 /// "Anhängen" of the pick page (decision 74): one ticket for each ticked file. The person reads the files as themselves; a root place is never a place to pick from (<c>pick_root</c>); only regular files count (a link, a folder and anything else is <c>not_a_file</c>); the
-/// type is what the first bytes say (FILE-02) and must match <c>accept</c>; with <c>multiple=0</c> one file at most. The ticket binds the person, their hub subject, the connected app, the place, path, size and time of the file now, and lives ten minutes
+/// type is what the first bytes say (FILE-02) and must match <c>accept</c>; with <c>multiple=0</c> one file at most. A person without a hub subject gets none (<c>pick_no_subject</c>). The ticket binds the person, their hub subject, the connected app, the place, path, size and time of the file now, and lives ten minutes
 /// (<see cref="PickStore"/>). Nothing is read from the file but its first bytes; nothing goes to the history yet (the line "given" is written when the app redeems the ticket). Counted per person and minute (30).
 /// </summary>
 [NoTool("a ticket hands a file to another app: a step the person takes in the pick window")]
@@ -42,6 +57,8 @@ public sealed class GivePick(PlaceAccess access, PickApps apps, HubPeople hub, N
     {
         if (!access.Within(c.UserId, "pick", 30)) return FileErrors.Of("rate_limited");
         if (await apps.FindAsync(c.In.App, PickScopes.Pick, c.Ct) is not { } app) return FileErrors.Of("pick_not_connected");
+        // a ticket is bound to the hub subject; a person without one gets none (contract, after the review)
+        if (await hub.SubOfAsync(c.UserId, c.Ct) is not { Length: > 0 } sub) return FileErrors.Of("pick_no_subject");
         if (c.In.Paths is not { Length: > 0 }) return FileErrors.Of("pick_none");
         if (c.In.Paths.Length > MaxFiles) return FileErrors.Of("pick_too_many");
         if (!c.In.Multiple && c.In.Paths.Length > 1) return FileErrors.Of("pick_too_many");
@@ -69,7 +86,7 @@ public sealed class GivePick(PlaceAccess access, PickApps apps, HubPeople hub, N
                 types.Add(type);
                 sizes.Add(size);
             }
-            var tokens = await PickStore.AddTicketsAsync(db, c.UserId, await hub.SubOfAsync(c.UserId, c.Ct), app, files, clock.GetUtcNow(), c.Ct);
+            var tokens = await PickStore.AddTicketsAsync(db, c.UserId, sub, app, files, clock.GetUtcNow(), c.Ct);
             if (tokens is null) return FileErrors.Of("busy");
             return files.Select((f, i) => new PickedFile(tokens[i], RemotePath.NameOf(f.Path), sizes[i], types[i])).ToList();
         }

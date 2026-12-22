@@ -636,3 +636,4 @@ files.drive.no_client = Google Drive ist noch nicht eingerichtet.
 files.drive.to_settings = Zu den Einstellungen
 err.files.drive_connect = Google Drive ist nicht verbunden, oder die Verbindung ist beendet. Verbinde Google neu.
 err.files.read_only = Dieser Ort kann nur gelesen werden.
+err.files.pick_no_subject = Verbinde dein Konto zuerst mit JulOS, dann kannst du Dateien an andere Apps geben.

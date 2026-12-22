@@ -14,10 +14,10 @@ namespace Files.Pick;
 /// </summary>
 [Page(PickLinks.SaveRoute, PageAttribute.Public, MaxBody = 16384)]
 [Budget(Calls = 3, Trips = 8, Kb = 100)]
-public sealed class SavePage(FindPickApp find, ReadPlaces places, ListFolder list, MakeSlot slot) : Page
+public sealed class SavePage(FindPickApp find, ReadPickPlaces places, ListFolder list, MakeSlot slot) : Page
 {
     private PickApp? _app;
-    private bool _signedIn, _cancelled, _bad;
+    private bool _signedIn, _cancelled, _bad, _unlinked;
     private string _appName = "", _name = "", _from = "", _place = "", _path = "/", _here = "/";
     private long _size;
     private IReadOnlyList<FilePlace> _places = [];
@@ -52,6 +52,7 @@ public sealed class SavePage(FindPickApp find, ReadPlaces places, ListFolder lis
     {
         var all = await c.Run(places, default);
         if (!all.Ok) { _error = all.Error; return; }
+        _unlinked = !all.Value.Linked;
         _places = [.. all.Value.Places.Where(p => !p.Root && !FilePlaces.IsReadOnly(p.Id))];
         var wanted = c.Query("place") ?? "";
         _place = _places.Any(p => p.Id == wanted) ? wanted : _places.FirstOrDefault()?.Id ?? "";
@@ -86,6 +87,11 @@ public sealed class SavePage(FindPickApp find, ReadPlaces places, ListFolder lis
         if (_slot is { } token)
         {
             page.Add(new PickFrame("save", _app.Origin, JsonSerializer.Serialize(new { slot = token }), Body(Notice.Ok("files.save.done"))));
+            return;
+        }
+        if (_unlinked)
+        {
+            page.Add(new PickFrame("save", _app.Origin, null, PickNoSubject.Parts(PickLinks.Of(PickLinks.SaveRoute, [("app", _appName), ("cancel", "1")]))));
             return;
         }
         var inside = new List<IComponent> { new SaveFileRow(_name, _from, _size), new FormControl("name", "files.save.name", Form, maxLength: 150, start: _name).Raw().Required() };

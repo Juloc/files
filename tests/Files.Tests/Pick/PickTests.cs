@@ -50,9 +50,12 @@ public sealed class PickTests
         return result.GetProperty("files").EnumerateArray().Select(f => f.GetProperty("ticket").GetString()!).ToArray();
     }
 
+    /// <summary>What the consumer says as its caller's subject: the member's unless a test says another; "" says none.</summary>
+    private static string? SubOrMember(ExplorerHost h, string? sub) => sub is null ? ExplorerHost.SubOf(h.MemberId) : sub.Length == 0 ? null : sub;
+
     private static Task<ExplorerHost.R> Redeem(ExplorerHost h, string? key, string? ticket, string? sub = null, long? max = null)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/files/v1/pick/redeem") { Content = new StringContent(JsonSerializer.Serialize(new { ticket, sub }), Encoding.UTF8, "application/json") };
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/files/v1/pick/redeem") { Content = new StringContent(JsonSerializer.Serialize(new { ticket, sub = SubOrMember(h, sub) }), Encoding.UTF8, "application/json") };
         if (key is not null) request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
         if (max is { } m) request.Headers.Add("X-Max-Bytes", m.ToString());
         return h.SendAsync(request);
@@ -69,7 +72,7 @@ public sealed class PickTests
     {
         var request = new HttpRequestMessage(HttpMethod.Put, "/api/files/v1/save/" + slot) { Content = content };
         if (key is not null) request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
-        if (sub is not null) request.Headers.Add("X-Hub-Subject", sub);
+        if (SubOrMember(h, sub) is { } said) request.Headers.Add("X-Hub-Subject", said);
         return h.SendAsync(request);
     }
 
@@ -88,7 +91,7 @@ public sealed class PickTests
     [Fact]
     public async Task A_ticket_gives_the_file_once_and_only_its_hash_is_stored()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         var (key, _, _) = await ConnectAsync(h, "Mail", PickScopes.Pick);
         h.MineFile(h.MemberId, "letter.txt", "hello made up");
         var ticket = (await PickAsync(h, "mail", "mine", h.Member, "/letter.txt"))[0];
@@ -114,7 +117,7 @@ public sealed class PickTests
     [Fact]
     public async Task Without_a_session_a_window_of_its_own_goes_to_the_sign_in_and_back_and_a_frame_stays_and_asks()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         await ConnectAsync(h, "Mail", PickScopes.Pick, PickScopes.Save);
         foreach (var url in new[] { "/pick?app=mail&multiple=1", "/save?app=mail&name=a.pdf&size=5&from=Mail" })
         {
@@ -133,7 +136,7 @@ public sealed class PickTests
     [Fact]
     public async Task The_app_is_known_by_the_id_it_told_at_connect_and_not_by_the_name_people_see()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         var (key, _, origin) = await ConnectAsAsync(h, "Meine Belege", "receipts", PickScopes.Pick);
         h.MineFile(h.MemberId, "bill.txt", "made up");
         Assert.Contains(origin, (await h.GetAsync("/pick?app=receipts", h.Member)).Headers["Content-Security-Policy"]);
@@ -161,7 +164,7 @@ public sealed class PickTests
     [Fact]
     public async Task A_name_taken_while_the_bytes_arrive_is_a_refusal_and_never_an_empty_file()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         var (key, _, _) = await ConnectAsync(h, "Mail", PickScopes.Save);
         var slot = await SlotAsync(h, "mail", "bill.txt", 12, h.Member);
         var other = "";
@@ -175,7 +178,7 @@ public sealed class PickTests
     [Fact]
     public async Task A_ticket_ends_after_ten_minutes()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         var (key, _, _) = await ConnectAsync(h, "Mail", PickScopes.Pick);
         h.MineFile(h.MemberId, "late.txt", "x");
         var ticket = (await PickAsync(h, "mail", "mine", h.Member, "/late.txt"))[0];
@@ -187,7 +190,7 @@ public sealed class PickTests
     [Fact]
     public async Task A_ticket_belongs_to_the_app_it_was_made_for_and_the_wrong_app_does_not_use_it_up()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         var (mail, _, _) = await ConnectAsync(h, "Mail", PickScopes.Pick);
         var (other, _, _) = await ConnectAsync(h, "Receipts", PickScopes.Pick);
         h.MineFile(h.MemberId, "a.txt", "mine");
@@ -202,7 +205,7 @@ public sealed class PickTests
     [Fact]
     public async Task A_ticket_belongs_to_the_subject_of_the_person()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         var (key, _, _) = await ConnectAsync(h, "Mail", PickScopes.Pick);
         await h.Kit.Data.ExecAsync("update users set hub_sub = 'sub-made-up-1' where id = $1", CancellationToken.None, h.MemberId);
         h.MineFile(h.MemberId, "s.txt", "for sub one");
@@ -214,9 +217,46 @@ public sealed class PickTests
     }
 
     [Fact]
+    public async Task A_ticket_and_a_slot_need_the_subject_on_both_sides()
+    {
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
+        var (key, _, _) = await ConnectAsync(h, "Mail", PickScopes.Pick, PickScopes.Save);
+        h.MineFile(h.MemberId, "s.txt", "s");
+        var ticket = (await PickAsync(h, "mail", "mine", h.Member, "/s.txt"))[0];
+        var slot = await SlotAsync(h, "mail", "k.txt", 1, h.Member);
+        // the consumer says none: nothing is given, nothing taken, nothing used up
+        Assert.Equal(HttpStatusCode.NotFound, (await Redeem(h, key, ticket, sub: "")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Put(h, key, slot, Bytes("k"), sub: "")).Status);
+        // a row without a subject (made before it was required) is taken by no subject either
+        await h.Kit.Data.ExecAsync("update files_pick_tickets set hub_sub = null", CancellationToken.None);
+        await h.Kit.Data.ExecAsync("update files_save_slots set hub_sub = null", CancellationToken.None);
+        Assert.Equal(HttpStatusCode.NotFound, (await Redeem(h, key, ticket)).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Redeem(h, key, ticket, sub: "")).Status);
+        Assert.Equal(HttpStatusCode.NotFound, (await Put(h, key, slot, Bytes("k"))).Status);
+        Assert.False(File.Exists(Path.Combine(h.Mine(h.MemberId), "k.txt")));
+        Assert.Equal(0, await h.CountAsync("select count(*) from files_pick_tickets where used_at is not null") + await h.CountAsync("select count(*) from files_save_slots where used_at is not null"));
+
+        // a person without a subject is told to connect, sees nothing and gets neither a ticket nor a slot
+        await h.Kit.Data.ExecAsync("update users set hub_sub = null where id = $1", CancellationToken.None, h.MemberId);
+        foreach (var url in new[] { "/pick?app=mail&place=mine", "/pick?app=mail&source=drive", "/save?app=mail&size=1&place=mine" })
+        {
+            var page = (await h.GetAsync(url, h.Member)).Body;
+            Assert.Contains("Connect your account with JulOS first", page);
+            Assert.DoesNotContain("s.txt", page);
+            Assert.DoesNotContain("type=\"checkbox\"", page);
+            Assert.DoesNotContain("type=\"radio\"", page);
+        }
+        await h.Kit.Data.ExecAsync("delete from files_pick_tickets", CancellationToken.None);
+        await h.Kit.Data.ExecAsync("delete from files_save_slots", CancellationToken.None);
+        Assert.DoesNotContain("data-result", (await h.PostAsync("/pick?app=mail&place=mine", h.Member, ("p", "/s.txt"))).Body);
+        Assert.DoesNotContain("data-result", (await h.PostAsync("/save?app=mail&size=1&place=mine&path=%2F", h.Member, ("name", "k.txt"), ("dest", "here"))).Body);
+        Assert.Equal(0, await h.CountAsync("select count(*) from files_pick_tickets") + await h.CountAsync("select count(*) from files_save_slots"));
+    }
+
+    [Fact]
     public async Task A_key_without_the_scope_or_without_a_key_or_revoked_opens_nothing()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         var (saveOnly, _, _) = await ConnectAsync(h, "Notes", PickScopes.Save);
         var (revoked, revokedId, _) = await ConnectAsync(h, "Old", PickScopes.Pick);
         await h.Kit.Data.ExecAsync("update connected_apps set key_hash = null, revoked_at = now() where id = $1", CancellationToken.None, revokedId);
@@ -232,7 +272,7 @@ public sealed class PickTests
     [Fact]
     public async Task A_root_place_cannot_be_picked_and_is_not_offered()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         await ConnectAsync(h, "Mail", PickScopes.Pick);
         h.HostFile("rootbox", "secret.txt", "root only");
         var page = await h.GetAsync("/pick?app=mail&place=rootbox", h.Member);
@@ -247,7 +287,7 @@ public sealed class PickTests
     [Fact]
     public async Task A_file_that_changed_after_it_was_chosen_is_not_given_and_a_limit_is_kept()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         var (key, _, _) = await ConnectAsync(h, "Mail", PickScopes.Pick);
         var path = h.MineFile(h.MemberId, "c.txt", "before");
         var changed = (await PickAsync(h, "mail", "mine", h.Member, "/c.txt"))[0];
@@ -264,7 +304,7 @@ public sealed class PickTests
     [Fact]
     public async Task What_the_app_does_not_accept_gets_no_ticket()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         await ConnectAsync(h, "Mail", PickScopes.Pick);
         h.MineFile(h.MemberId, "note.txt", "plain");
         var page = await h.PostFormAsync("/pick?app=mail&multiple=1&place=mine&accept=" + Uri.EscapeDataString("image/*"), h.Member, null, ("p", "/note.txt"));
@@ -281,7 +321,7 @@ public sealed class PickTests
     [Fact]
     public async Task Only_the_origin_of_the_connected_app_may_frame_the_windows()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         var (_, _, mailOrigin) = await ConnectAsync(h, "Mail", PickScopes.Pick, PickScopes.Save);
         var (_, _, _) = await ConnectAsync(h, "Receipts", PickScopes.Pick);
         foreach (var url in new[] { "/pick?app=mail", "/save?app=mail&name=a.txt&size=1" })
@@ -311,7 +351,7 @@ public sealed class PickTests
     [Fact]
     public async Task Two_connections_of_one_name_are_trusted_by_neither()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         await ConnectAsync(h, "Mail", PickScopes.Pick);
         await ConnectAsync(h, "mail", PickScopes.Pick);
         var page = await h.GetAsync("/pick?app=mail", h.Member);
@@ -323,7 +363,7 @@ public sealed class PickTests
     [Fact]
     public async Task A_slot_refuses_more_bytes_than_were_announced_and_leaves_nothing()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         var (key, _, _) = await ConnectAsync(h, "Mail", PickScopes.Save);
         // announced 5: a longer Content-Length is refused before a byte is read
         var slot = await SlotAsync(h, "mail", "five.txt", 5, h.Member);
@@ -347,7 +387,7 @@ public sealed class PickTests
     [Fact]
     public async Task A_name_that_exists_gets_a_number_and_nothing_is_overwritten()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         var (key, _, _) = await ConnectAsync(h, "Mail", PickScopes.Save);
         h.MineFile(h.MemberId, "bill.pdf", "old");
         var first = await Put(h, key, await SlotAsync(h, "mail", "bill.pdf", 3, h.Member), Bytes("new"));
@@ -367,7 +407,7 @@ public sealed class PickTests
     [Fact]
     public async Task The_suggested_and_the_new_folder_are_made_when_the_file_arrives_not_before()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         var (key, _, _) = await ConnectAsync(h, "Mail", PickScopes.Save);
         var suggested = await SlotAsync(h, "mail", "a.txt", 1, h.Member, dest: "suggest", suggest: "From Mail");
         Assert.False(Directory.Exists(Path.Combine(h.Mine(h.MemberId), "From Mail")));
@@ -384,7 +424,7 @@ public sealed class PickTests
     [Fact]
     public async Task A_slot_belongs_to_the_app_and_a_root_place_is_no_place_to_save()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         var (mail, _, _) = await ConnectAsync(h, "Mail", PickScopes.Save);
         var (other, _, _) = await ConnectAsync(h, "Receipts", PickScopes.Save);
         var slot = await SlotAsync(h, "mail", "x.txt", 1, h.Member);
@@ -401,7 +441,7 @@ public sealed class PickTests
     [Fact]
     public async Task The_history_says_which_app_got_a_file_and_which_one_saved_one()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         var (pick, _, _) = await ConnectAsync(h, "Mail", PickScopes.Pick, PickScopes.Save);
         h.MineFile(h.MemberId, "h.txt", "history");
         var ticket = (await PickAsync(h, "mail", "mine", h.Member, "/h.txt"))[0];
@@ -419,7 +459,7 @@ public sealed class PickTests
     [Fact]
     public async Task The_sweep_removes_what_ran_out_and_keeps_the_rest()
     {
-        await using var h = await ExplorerHost.StartAsync();
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         await ConnectAsync(h, "Mail", PickScopes.Pick, PickScopes.Save);
         h.MineFile(h.MemberId, "s.txt", "sweep");
         await PickAsync(h, "mail", "mine", h.Member, "/s.txt");

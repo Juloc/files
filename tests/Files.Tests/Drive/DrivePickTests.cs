@@ -39,7 +39,7 @@ public sealed class DrivePickTests
 
     private static Task<ExplorerHost.R> Redeem(DriveWorld w, string key, JsonElement file, long? max = null)
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/files/v1/pick/redeem") { Content = new StringContent(JsonSerializer.Serialize(new { ticket = file.GetProperty("ticket").GetString() }), Encoding.UTF8, "application/json") };
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/files/v1/pick/redeem") { Content = new StringContent(JsonSerializer.Serialize(new { ticket = file.GetProperty("ticket").GetString(), sub = ExplorerHost.SubOf(w.Host.MemberId) }), Encoding.UTF8, "application/json") };
         request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
         if (max is { } m) request.Headers.Add("X-Max-Bytes", m.ToString());
         return w.Host.SendAsync(request);

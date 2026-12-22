@@ -37,6 +37,17 @@ internal sealed class ExplorerHost : IAsyncDisposable
         return host;
     }
 
+    /// <summary>The made-up hub subject <see cref="LinkAsync"/> gives a person.</summary>
+    public static string SubOf(Guid user) => "sub-" + user.ToString("N");
+
+    /// <summary>Both people are connected with the hub (a made-up subject each): what the windows for other apps need.</summary>
+    public async Task<ExplorerHost> LinkAsync()
+    {
+        foreach (var id in new[] { AdminId, MemberId })
+            await Kit.Data.ExecAsync("update users set hub_sub = $2 where id = $1", CancellationToken.None, id, SubOf(id));
+        return this;
+    }
+
     public async ValueTask DisposeAsync()
     {
         await Kit.DisposeAsync();

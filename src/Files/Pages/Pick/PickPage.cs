@@ -13,16 +13,16 @@ namespace Files.Pick;
 /// to the window that holds it, to the exact origin of the app. Public, because the cookie of a session is <c>SameSite=Strict</c> and does not reach a frame on another site: such a visit says so and offers the same address as a window of its own. Never a root place:
 /// not in the list of places, not as a place of the address, not in a ticket. Pressing "Anhängen" makes the tickets (<see cref="GivePick"/>); the files are read later, when the app redeems them.
 /// With <c>source=drive</c> (decision 79) the window is the person's Google Drive alone, in one of three states: no Google client yet; not connected ("Google verbinden" opens <c>/drive/connect</c> in a window of its own, then this frame goes on by itself);
-/// folders and files. Without <c>source</c> the place <c>drive</c> is left out, so nothing stands twice.
+/// folders and files. Without <c>source</c> the place <c>drive</c> is left out, so nothing stands twice. A person without a hub subject is told to connect their account with JulOS and sees nothing (contract, after the review).
 /// </summary>
 [Page(PickLinks.PickRoute, PageAttribute.Public, MaxBody = 16384)]
 [Budget(Calls = 3, Trips = 8, Kb = 100)]
-public sealed class PickPage(FindPickApp find, ReadPlaces places, ListFolder list, GivePick give, ReadDriveState drive) : Page
+public sealed class PickPage(FindPickApp find, ReadPickPlaces places, ListFolder list, GivePick give, ReadDriveState drive) : Page
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     private PickApp? _app;
-    private bool _signedIn, _cancelled, _multiple, _fromDrive;
+    private bool _signedIn, _cancelled, _multiple, _fromDrive, _unlinked;
     private DriveState? _drive;
     private string _accept = "", _place = "", _path = "/", _appName = "";
     private IReadOnlyList<FilePlace> _places = [];
@@ -59,6 +59,7 @@ public sealed class PickPage(FindPickApp find, ReadPlaces places, ListFolder lis
         if (_fromDrive) { await BrowseDrive(c); return; }
         var all = await c.Run(places, default);
         if (!all.Ok) { _error = all.Error; return; }
+        _unlinked = !all.Value.Linked;
         _places = [.. all.Value.Places.Where(p => !p.Root && p.Id != FilePlaces.DriveId)];
         var wanted = c.Query("place") ?? "";
         _place = _places.Any(p => p.Id == wanted) ? wanted : _places.FirstOrDefault()?.Id ?? "";
@@ -75,7 +76,8 @@ public sealed class PickPage(FindPickApp find, ReadPlaces places, ListFolder lis
         var state = await c.Run(drive, default);
         if (!state.Ok) { _error = state.Error; return; }
         _drive = state.Value;
-        if (!_drive.HasClient || !_drive.Connected) return;
+        _unlinked = !_drive.Linked;
+        if (_unlinked || !_drive.HasClient || !_drive.Connected) return;
         _place = FilePlaces.DriveId;
         _path = c.Query("path") is { Length: > 0 } p ? p : "/";
         var result = await c.Run(list, new ListInput(_place, _path));
@@ -112,6 +114,12 @@ public sealed class PickPage(FindPickApp find, ReadPlaces places, ListFolder lis
         {
             var json = JsonSerializer.Serialize(new { files = files.Select(f => new { ticket = f.Ticket, name = f.Name, size = f.Size, type = f.Type }) }, Web);
             page.Add(new PickFrame("pick", _app.Origin, json, Body(Notice.Ok("files.pick.done"))));
+            return;
+        }
+        if (_unlinked)
+        {
+            // no hub subject, no file for another app: one sentence, nothing listed
+            page.Add(new PickFrame("pick", _app.Origin, null, PickNoSubject.Parts(PickLinks.Of(PickLinks.PickRoute, [("app", _appName), ("cancel", "1")]))));
             return;
         }
         if (_drive is { } state && !(state.HasClient && state.Connected))

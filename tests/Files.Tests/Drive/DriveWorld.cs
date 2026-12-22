@@ -149,6 +149,7 @@ internal sealed class DriveWorld : IAsyncDisposable
             s.AddSingleton(new OutsideHttp(new HttpClient(google)));
             s.AddSingleton<ILoggerProvider>(logs);
         });
+        await host.LinkAsync();
         return new DriveWorld { Host = host, Drive = drive, Google = google, Logs = logs };
     }
 

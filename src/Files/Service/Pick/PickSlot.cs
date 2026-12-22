@@ -23,6 +23,7 @@ public sealed class MakeSlot(PlaceAccess access, PickApps apps, HubPeople hub, N
     {
         if (!access.Within(c.UserId, "pick", 30)) return FileErrors.Of("rate_limited");
         if (await apps.FindAsync(c.In.App, PickScopes.Save, c.Ct) is not { } app) return FileErrors.Of("pick_not_connected");
+        if (await hub.SubOfAsync(c.UserId, c.Ct) is not { Length: > 0 } sub) return FileErrors.Of("pick_no_subject");          // a slot is bound to the hub subject
         if (!RemotePath.ValidName(c.In.Name) || c.In.Size < 0) return FileErrors.Of("invalid_name");
         OpenedPlace opened;
         try { opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct); }
@@ -56,7 +57,7 @@ public sealed class MakeSlot(PlaceAccess access, PickApps apps, HubPeople hub, N
                     return FileErrors.Of("invalid_request");
             }
             if (folder != here && await session.StatAsync(folder, follow: true, c.Ct) is { Kind: not RemoteKind.Directory }) return FileErrors.Of("not_a_directory");
-            var token = await PickStore.AddSlotAsync(db, c.UserId, await hub.SubOfAsync(c.UserId, c.Ct), app, place.Id, folder, c.In.Name!, c.In.Size, clock.GetUtcNow(), c.Ct);
+            var token = await PickStore.AddSlotAsync(db, c.UserId, sub, app, place.Id, folder, c.In.Name!, c.In.Size, clock.GetUtcNow(), c.Ct);
             return token is null ? FileErrors.Of("busy") : token;
         }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
