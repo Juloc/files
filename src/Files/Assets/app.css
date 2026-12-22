@@ -1,10 +1,7 @@
 /* The app's own styles. The look comes from the base (tokens.css, base.css, pages.css); here stands only what is special to this app.
  * The colour of the app is ONE variable (COLOR-01): --accent-hue (an angle on the colour wheel, 0 to 360) or --accent-color (any colour, e.g. #00e5ff). */
-:root { --accent-color: #1f1f1f; }
-/* graphite on light, near white on dark, like Caddy (the owner's choice of 2026-12-08), set per scheme because a relative colour cannot read through light-dark() */
-@media (prefers-color-scheme: dark) { :root { --accent-color: #e8e8e8; } }
-:root[data-scheme="dark"] { --accent-color: #e8e8e8; }
-:root[data-scheme="light"] { --accent-color: #1f1f1f; }
+/* the light folder yellow of the app's icon, in light and dark (the owner's choice of 2026-12-22); the base makes the readable ink and fills from it */
+:root { --accent-color: #f2bf62; }
 
 /* the script explorer has its own pill (.fx-pill); the page's action pill is for the page without script (D2) */
 body:has(.fx-on) .action-pill { display: none; }

@@ -40,7 +40,7 @@ public static class FilesHost
         // a file manager is dense on a desktop (the owner's rule): compact rows, the tables in the dense look (decision 387)
         Look = new Look(Radius.Round, Density.Compact, Elevation.Soft, Font.InterTight, Lists: ListVariant.Dense),
         // the colour of the app, the same as --accent-color in Assets/app.css (COLOR-01)
-        AccentColor = "#1f1f1f",
+        AccentColor = "#f2bf62",
         // the base tags its admin-only areas (People) like ours, "Admin" after the name (decision 441)
         TagAdminAreas = true,
         // JulOS is the hub: its one connection carries the sign-in, the AI and these two rights (decisions 64 and 416): the list of machines and the vault that holds the secrets of the connections
