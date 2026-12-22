@@ -727,6 +727,11 @@
     return items;
   }
   const FilesIsLocal = (place) => !!S.places.find((x) => x.id === place)?.local;
+  /** The small robot of a place or folder that is released for the AI itself (the owner, 22 Dec); what lies below it carries none, or every row of a released folder would. Null for anything else. */
+  function aiMark(place, path) {
+    if (!S.released.some((r) => r.place === place && r.path === path)) return null;
+    return el('span', { class: 'line muted', role: 'img', 'aria-label': t('files.fx.ai_on'), title: t('files.fx.ai_on') }, icon('bot'));
+  }
   /** The one line about the AI in the menu of a place or folder (decision 93): release it, end that release, or say that a folder above releases it. A root place has none. */
   function aiItems(place, path) {
     if (!place || S.places.find((x) => x.id === place)?.root) return [];
@@ -736,7 +741,7 @@
     return [{ label: t('files.fx.ai_release'), icon: 'bot', run: () => release(place, path, true) }];
   }
   async function release(place, path, released) {
-    try { await api('/api/files/ai', { place, path, released }); S.released = await api('/api/files/ai'); toast(t(released ? 'files.fx.ai_released' : 'files.fx.ai_ended')); } catch (e) { fail(e); }
+    try { await api('/api/files/ai', { place, path, released }); S.released = await api('/api/files/ai'); if (atStart()) { if (startBox.querySelector('[data-place]')) renderStart(); } else render(); toast(t(released ? 'files.fx.ai_released' : 'files.fx.ai_ended')); } catch (e) { fail(e); }
   }
   const ADD_MACHINE = '/files/machines/add';
   /** The one line of Google Drive's menu (decision 80): the page where the connection is seen, made new or ended. */
@@ -817,7 +822,7 @@
     const r = el('tr', { class: 't-row fx-row' + (e.name.startsWith('.') ? ' dim' : ''), 'data-i': i, draggable: canWrite() ? 'true' : false },
       el('td', { class: 'c-sel' }, el('input', { class: 't-check', type: 'checkbox', 'aria-label': e.name })),
       el('td', { class: 'c-title' },
-        el('div', { class: 't-name line' }, fileIco(e), el('span', { class: 't-text fx-nm', text: e.name, title: e.name })),
+        el('div', { class: 't-name line' }, fileIco(e), el('span', { class: 't-text fx-nm', text: e.name, title: e.name }), e.openable ? aiMark(S.place, e.path) : null),
         el('div', { class: 't-sub-m' }, (S.found ? [where] : [size, when(e.modified)]).map((x) => el('span', { text: x })))),
       S.found ? el('td', { class: 'c-col m-hide', text: where, title: where }) : el('td', { class: 'c-col m-hide', text: when(e.modified) }),
       el('td', { class: 'c-col m-hide', text: size }),
@@ -828,13 +833,13 @@
   /** The compact list (decision 60): names in columns. */
   function listRow(e, i) {
     const r = el('div', { class: 'fx-row' + (e.name.startsWith('.') ? ' dim' : ''), role: 'row', 'data-i': i, draggable: canWrite() ? 'true' : false },
-      check(), el('div', { class: 'fx-c fx-c-name', role: 'gridcell' }, fileIco(e), el('span', { class: 'fx-nm', text: e.name, title: e.name })));
+      check(), el('div', { class: 'fx-c fx-c-name', role: 'gridcell' }, fileIco(e), el('span', { class: 'fx-nm', text: e.name, title: e.name }), e.openable ? aiMark(S.place, e.path) : null));
     wireEntry(r, e, i);
     return r;
   }
   function tile(e, i) {
     const r = el('div', { class: 'fx-tile' + (e.name.startsWith('.') ? ' dim' : ''), role: 'row', 'data-i': i, draggable: canWrite() ? 'true' : false },
-      check(), el('span', { class: 'fx-tfig' }, e.openable ? icon('folder', 'fx-ico-big') : fileIco(e)), el('span', { class: 'fx-nm', text: e.name, title: S.found ? `${e.name}\n${hitWhere(e)}` : e.name }));
+      check(), el('span', { class: 'fx-tfig' }, e.openable ? icon('folder', 'fx-ico-big') : fileIco(e)), el('span', { class: 'fx-nm', text: e.name, title: S.found ? `${e.name}\n${hitWhere(e)}` : e.name }), e.openable ? aiMark(S.place, e.path) : null);
     wireEntry(r, e, i);
     return r;
   }
@@ -1074,7 +1079,7 @@
    * One place as a tile (base's card with one row, the whole tile one link). Every tile has the same three lines: the name with its tag, the meter and one line of words. The meter and the line keep their place when nothing is known, so the tiles are
    * all as high and nothing moves when the answer of a machine arrives (SHELL-02). The icon stands on the app's colour; on the pale plate when the place rests and a tap wakes or connects it first (`rests`).
    */
-  function driveTile(ic, name, href, { tag = null, line = '', rests = false, act = null } = {}) {
+  function driveTile(ic, name, href, { tag = null, line = '', rests = false, act = null, ai = null } = {}) {
     const bar = el('i', { class: 'mfill meter-w-0' });
     const meter = el('div', { class: 'meter-row bare' }, el('span', { class: 'meter' }, bar));
     meter.style.visibility = 'hidden';
@@ -1089,7 +1094,7 @@
     if (!tag) mark.style.visibility = 'hidden';
     // the icon's line holds the tag at its end; the name stands below over the whole width (it wraps between words, never cut beside a tag), then the meter and the words
     const top = el('div', { class: 'line between' }, el('span', { class: 'ico' + (rests ? ' themed' : '') + (phone() ? ' m' : '') }, icon(ic)), mark);
-    const link = el('a', { class: 'row wrap', href }, el('div', { class: 'g' }, el('div', { class: 'stack s' }, top, el('span', { class: 'rn', text: name }), foot)));
+    const link = el('a', { class: 'row wrap', href }, el('div', { class: 'g' }, el('div', { class: 'stack s' }, top, ai ? el('div', { class: 'line' }, el('span', { class: 'rn', text: name }), ai) : el('span', { class: 'rn', text: name }), foot)));
     const card = el('section', { class: 'card flush' }, el('ul', { class: 'list' }, el('li', {}, link)));
     Object.assign(card, { link, meter, bar, words, showAct });
     return card;
@@ -1099,11 +1104,11 @@
     const machine = !p.local && p.id !== DRIVE;
     if (p.asleep) {
       const href = `/files/wake?place=${encodeURIComponent(p.id)}`;
-      const asleep = driveTile(placeIcon(p.id), placeName(p.id), href, { rests: true, act: ['power', t('files.fx.tap_wake')], tag: el('span', { class: 'badge wait' }, icon('moon'), t('files.fx.asleep')) });
+      const asleep = driveTile(placeIcon(p.id), placeName(p.id), href, { rests: true, ai: aiMark(p.id, '/'), act: ['power', t('files.fx.tap_wake')], tag: el('span', { class: 'badge wait' }, icon('moon'), t('files.fx.asleep')) });
       holdable(asleep.link, (x, y) => openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => location.assign(href) }, ...aiItems(p.id, '/')], x, y, asleep.link));
       return asleep;
     }
-    const card = driveTile(placeIcon(p.id), placeName(p.id), url(p.id, '/'), { line: p.id === DRIVE ? t('files.fx.drive_readonly') : '' });
+    const card = driveTile(placeIcon(p.id), placeName(p.id), url(p.id, '/'), { ai: aiMark(p.id, '/'), line: p.id === DRIVE ? t('files.fx.drive_readonly') : '' });
     linkTo(card.link, () => go(p.id, '/'), { place: p.id, path: '/' });
     card.dataset.place = p.id;
     const own = machine ? () => machineItem(p.id) : p.id === DRIVE ? manageItem : null;
