@@ -48,7 +48,7 @@ public sealed class PickPage(FindPickApp find, ReadPickPlaces places, ListFolder
     public override async ValueTask Load(PageContext c)
     {
         await Prepare(c);
-        if (_app is not null && PickSignIn.Needed(c)) { c.Redirect(PickSignIn.Address(c)); return; }
+        if (_app is not null && PickSignIn.Needed(c)) { c.Redirect(PickSignIn.Address(c.Here)); return; }
         if (_app is null || _cancelled || !_signedIn) return;
         await Browse(c);
     }

@@ -44,6 +44,42 @@
     }
   }
 
+  if (kind === 'save' && !root.dataset.result) naming();
+
+  // The file's name never stands in an address. A save window without a result says it is ready: a frame to the app that holds it, a window the frame opened to that frame. Only an answer from exactly that window AND origin is taken,
+  // as text (never as HTML), at most 150 characters. What the person typed over it is kept for the life of this frame (window.name stays over the loads inside it).
+  function naming() {
+    const field = root.querySelector('input[name="name"]');
+    const row = root.querySelector('[data-save-name]');
+    const clean = (v) => String(v).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 150);
+    let received = '';
+    const typed = () => { try { const kept = JSON.parse(window.name); return typeof kept.typed === 'string' ? kept.typed : null; } catch (e) { return null; } };
+    if (field) field.addEventListener('input', () => { window.name = JSON.stringify({ typed: field.value }); });
+    const show = () => {
+      if (row && received) row.textContent = received;
+      if (field) field.value = typed() ?? (received || field.value);
+    };
+    show();
+    const isName = (d) => !!d && d.type === 'base.files.name' && d.v === 1 && typeof d.name === 'string';
+    const isReady = (d) => !!d && d.type === 'base.files.ready' && d.v === 1;
+
+    // who may tell this window the name: the frame's parent (the app), or, for a window the frame of this app opened, that frame
+    let teller = null, tellerOrigin = '';
+    if (framed) { teller = window.parent; tellerOrigin = origin; }
+    else if (window.opener && window.opener !== window) {
+      try { if (window.opener.location.origin === location.origin && window.opener.parent !== window.opener) { teller = window.opener; tellerOrigin = location.origin; } } catch (e) { /* another origin: no frame of ours */ }
+    }
+    window.addEventListener('message', (e) => {
+      if (teller && e.source === teller && e.origin === tellerOrigin && isName(e.data)) { received = clean(e.data.name); show(); return; }
+      // a window this very frame opened asks for the name (same origin)
+      if (!framed || e.origin !== location.origin || !e.source || !isReady(e.data)) return;
+      let mine = false;
+      try { mine = e.source.opener === window; } catch (x) { /* not ours */ }
+      if (mine) e.source.postMessage({ type: 'base.files.name', v: 1, name: typed() ?? received }, location.origin);
+    });
+    if (teller && tellerOrigin) teller.postMessage({ type: 'base.files.ready', v: 1 }, tellerOrigin);
+  }
+
   // the answer of the main button: the server rendered it into the page
   if (root.dataset.result) {
     try {

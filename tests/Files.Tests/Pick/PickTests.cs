@@ -63,7 +63,7 @@ public sealed class PickTests
 
     private static async Task<string> SlotAsync(ExplorerHost h, string app, string name, long size, string session, string place = "mine", string path = "/", string dest = "here", string newdir = "", string suggest = "From Mail")
     {
-        var page = await h.PostFormAsync($"/save?app={app}&name={Uri.EscapeDataString(name)}&size={size}&from=Mail&place={place}&path={Uri.EscapeDataString(path)}", session, null,
+        var page = await h.PostFormAsync($"/save?app={app}&size={size}&from=Mail&place={place}&path={Uri.EscapeDataString(path)}", session, null,
             ("name", name), ("dest", dest), ("newdir", newdir), ("suggest", suggest));
         return Result(page).GetProperty("slot").GetString()!;
     }
@@ -119,7 +119,7 @@ public sealed class PickTests
     {
         await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         await ConnectAsync(h, "Mail", PickScopes.Pick, PickScopes.Save);
-        foreach (var url in new[] { "/pick?app=mail&multiple=1", "/save?app=mail&name=a.pdf&size=5&from=Mail" })
+        foreach (var url in new[] { "/pick?app=mail&multiple=1", "/save?app=mail&size=5&from=Mail" })
         {
             var window = await Anonymous(h, url, "document");
             Assert.Equal(HttpStatusCode.SeeOther, window.Status);
@@ -254,6 +254,48 @@ public sealed class PickTests
     }
 
     [Fact]
+    public async Task No_answer_of_the_save_window_writes_the_file_name_into_an_address()
+    {
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
+        await ConnectAsync(h, "Mail", PickScopes.Save);
+        h.MineFile(h.MemberId, "Folder/x.txt", "x");
+        // a name somebody still puts into the address is not passed on: not into a link, the form, the sign-in or the window of the sign-in
+        const string url = "/save?app=mail&name=secret-bill.pdf&size=5&from=Mail&place=mine";
+        var pages = new[]
+        {
+            await h.GetAsync(url, h.Member), await h.GetAsync(url + "&path=%2FFolder", h.Member), await h.GetAsync(url + "&cancel=1", h.Member),
+            await Anonymous(h, url, "iframe"), await Anonymous(h, url, "document"),
+            await h.PostFormAsync(url, h.Member, null, ("name", ""), ("dest", "here")),
+        };
+        foreach (var page in pages)
+        {
+            Assert.DoesNotContain("secret-bill", page.Body);
+            Assert.DoesNotContain("secret-bill", page.Location ?? "");
+            Assert.DoesNotContain("name%3Dsecret", page.Body + page.Location);
+        }
+        // and a name the page was posted with is in no address of the answer
+        var posted = await h.PostFormAsync("/save?app=mail&size=5&place=mine&path=%2F", h.Member, null, ("name", "posted-name.pdf"), ("dest", "nonsense"));
+        Assert.DoesNotContain("name=posted", posted.Body);
+        Assert.DoesNotContain("posted-name.pdf&", posted.Body);
+        Assert.Contains("data-save-name", pages[0].Body);
+    }
+
+    [Fact]
+    public async Task An_empty_name_is_an_error_of_the_field_and_the_folder_stays()
+    {
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
+        await ConnectAsync(h, "Mail", PickScopes.Save);
+        h.MineFile(h.MemberId, "Folder/Inner/x.txt", "x");
+        var page = await h.PostFormAsync("/save?app=mail&size=1&place=mine&path=%2FFolder", h.Member, null, ("name", "  "), ("dest", "new"), ("newdir", "Taxes"));
+        Assert.DoesNotContain("data-result", page.Body);
+        Assert.Contains("aria-invalid=\"true\"", page.Body);
+        Assert.Contains("Inner", page.Body);                                            // still in the folder
+        Assert.Contains("value=\"Taxes\"", page.Body);                                  // and what was chosen stays
+        Assert.Contains("path=%2FFolder", page.Body);
+        Assert.Equal(0, await h.CountAsync("select count(*) from files_save_slots"));
+    }
+
+    [Fact]
     public async Task A_key_without_the_scope_or_without_a_key_or_revoked_opens_nothing()
     {
         await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
@@ -324,7 +366,7 @@ public sealed class PickTests
         await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
         var (_, _, mailOrigin) = await ConnectAsync(h, "Mail", PickScopes.Pick, PickScopes.Save);
         var (_, _, _) = await ConnectAsync(h, "Receipts", PickScopes.Pick);
-        foreach (var url in new[] { "/pick?app=mail", "/save?app=mail&name=a.txt&size=1" })
+        foreach (var url in new[] { "/pick?app=mail", "/save?app=mail&size=1" })
         {
             var ok = await h.GetAsync(url, h.Member);
             var csp = ok.Headers["Content-Security-Policy"];
@@ -334,7 +376,7 @@ public sealed class PickTests
             Assert.False(ok.Headers.ContainsKey("X-Frame-Options"));
         }
         // an app that is not connected, one that does not hold the right and one that does not exist: nobody may frame, and the page says "not connected"
-        foreach (var url in new[] { "/pick?app=nobody", "/save?app=receipts&name=a.txt&size=1", "/pick?app=", "/pick" })
+        foreach (var url in new[] { "/pick?app=nobody", "/save?app=receipts&size=1", "/pick?app=", "/pick" })
         {
             var refused = await h.GetAsync(url, h.Member);
             Assert.Contains("frame-ancestors 'none'", refused.Headers["Content-Security-Policy"]);
@@ -417,7 +459,7 @@ public sealed class PickTests
         var fresh = await SlotAsync(h, "mail", "b.txt", 1, h.Member, dest: "new", newdir: "Taxes");
         Assert.Equal("/Taxes/b.txt", J(await Put(h, key, fresh, Bytes("b"))).GetProperty("path").GetString());
         // a name that is no name is no slot
-        var bad = await h.PostFormAsync("/save?app=mail&name=a.txt&size=1&place=mine&path=%2F", h.Member, null, ("name", "a.txt"), ("dest", "new"), ("newdir", "../x"));
+        var bad = await h.PostFormAsync("/save?app=mail&size=1&place=mine&path=%2F", h.Member, null, ("name", "a.txt"), ("dest", "new"), ("newdir", "../x"));
         Assert.DoesNotContain("data-result", bad.Body);
     }
 
@@ -431,7 +473,7 @@ public sealed class PickTests
         Assert.Equal(HttpStatusCode.NotFound, (await Put(h, other, slot, Bytes("x"))).Status);
         Assert.Equal(HttpStatusCode.OK, (await Put(h, mail, slot, Bytes("x"))).Status);
         await h.WriteOnAsync();
-        var root = await h.PostFormAsync("/save?app=mail&name=x.txt&size=1&place=rootbox&path=%2F", h.Member, null, ("name", "x.txt"), ("dest", "here"));
+        var root = await h.PostFormAsync("/save?app=mail&size=1&place=rootbox&path=%2F", h.Member, null, ("name", "x.txt"), ("dest", "here"));
         Assert.DoesNotContain("data-result", root.Body);
         Assert.Equal(1, await h.CountAsync("select count(*) from files_save_slots"));
     }

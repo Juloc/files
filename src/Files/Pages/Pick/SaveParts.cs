@@ -3,15 +3,18 @@ using Files.Explorer;
 
 namespace Files.Pick;
 
-/// <summary>The file the app wants to save: its name, where it comes from and its size, as a row (the name is data, written as text, SEC-05).</summary>
-internal sealed class SaveFileRow(string name, string from, long size) : IComponent
+/// <summary>
+/// The file the app wants to save: its name, where it comes from and its size, as a row. The server knows no name (it never stands in an address): the line keeps its height with a no-break space until the script writes the name the app says, as text
+/// (<c>data-save-name</c>, SEC-05).
+/// </summary>
+internal sealed class SaveFileRow(string from, long size) : IComponent
 {
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("row"u8); h.Class("wrap"u8);
-        PickPicture.File(ref h, name, null, null);
+        PickPicture.File(ref h, "", null, null);
         h.Open(Tag.Div); h.Class("g"u8);
-        h.Open(Tag.Span); h.Class("rn"u8); h.Text(name); h.Close(Tag.Span);
+        h.Open(Tag.Span); h.Class("rn"u8); h.Set(PickAttrs.SaveName, "1"); h.Text("\u00a0"); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("rm"u8);
         if (from.Length > 0) { h.T("files.save.from_app", ("name", from)); h.Text(" · "); }
         h.Bytes(size);

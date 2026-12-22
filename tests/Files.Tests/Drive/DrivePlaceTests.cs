@@ -90,11 +90,11 @@ public sealed class DrivePlaceTests
         await using var w = await AnnAsync();
         var h = w.Host;
         await h.Kit.Data.CreateCommand("insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at) values (gen_random_uuid(), 'https://mail.example.com', 'mail', 'https://mail.example.com/connect/back', '{files.save}', 'made-up-hash', now())").ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
-        var save = await h.GetAsync("/save?app=mail&name=a.txt&size=1&from=Mail&place=drive", h.Member);
+        var save = await h.GetAsync("/save?app=mail&size=1&from=Mail&place=drive", h.Member);
         Assert.Contains("Save here", save.Body);
         Assert.DoesNotContain("Google Drive", save.Body);
         Assert.DoesNotContain("place=drive", save.Body);
-        var posted = await h.PostFormAsync("/save?app=mail&name=a.txt&size=1&from=Mail&place=drive&path=%2F", h.Member, null, ("name", "a.txt"), ("dest", "here"));
+        var posted = await h.PostFormAsync("/save?app=mail&size=1&from=Mail&place=drive&path=%2F", h.Member, null, ("name", "a.txt"), ("dest", "here"));
         Assert.DoesNotContain("data-result", posted.Body);
         Assert.Equal(0, await h.CountAsync("select count(*) from files_save_slots"));
 

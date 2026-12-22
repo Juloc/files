@@ -23,7 +23,7 @@ internal static class PickFraming
     }
 }
 
-/// <summary>The addresses of the two windows: every link and form of a page keeps what the consumer asked for (<c>app</c>, and for the pick page <c>multiple</c> and <c>accept</c>, for the save page <c>name</c>, <c>size</c> and <c>from</c>).</summary>
+/// <summary>The addresses of the two windows: every link and form of a page keeps what the consumer asked for (<c>app</c>, and for the pick page <c>multiple</c> and <c>accept</c>, for the save page <c>size</c> and <c>from</c>, never a file name).</summary>
 internal static class PickLinks
 {
     public const string PickRoute = "/pick", SaveRoute = "/save";
@@ -36,12 +36,12 @@ internal static class PickLinks
 internal static class PickSignIn
 {
     public static bool Needed(PageContext c) => c.Caller is null && c.Request.Headers["Sec-Fetch-Dest"].ToString() == "document";
-    public static string Address(PageContext c) => "/sign-in?next=" + Uri.EscapeDataString(c.Here);
+    public static string Address(string here) => "/sign-in?next=" + Uri.EscapeDataString(here);
 }
 
 internal static class PickAttrs
 {
-    public static readonly Attr Kind = Attr.Data("pick"), Drive = Attr.Data("drive"), Origin = Attr.Data("origin"), Result = Attr.Data("result"), Signed = Attr.Data("signed"), Loading = Attr.Of("loading");
+    public static readonly Attr Kind = Attr.Data("pick"), Drive = Attr.Data("drive"), SaveName = Attr.Data("save-name"), Origin = Attr.Data("origin"), Result = Attr.Data("result"), Signed = Attr.Data("signed"), Loading = Attr.Of("loading");
 }
 
 /// <summary>
