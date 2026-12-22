@@ -73,12 +73,12 @@ internal static class ToolKit
         "insert into freed_tools (user_id, tool, mode, freed_at) values ($1, $2, $3, now()) on conflict (user_id, tool) do update set mode = excluded.mode", CancellationToken.None, person, t, mode)));
 
     /// <summary>A service run as the AI of this token, with that person's rights and every rule of the tool door but the gate.</summary>
-    public static async Task<Result<TOut>> AsAiAsync<TService, TIn, TOut>(this ExplorerHost h, string token, TIn input) where TService : Service<TIn, TOut>
+    public static async Task<Result<TOut>> AsAiAsync<TService, TIn, TOut>(this ExplorerHost h, string token, TIn input, Via? via = null) where TService : Service<TIn, TOut>
     {
         await using var scope = h.Kit.App.Services.CreateAsyncScope();
         var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
         var read = await scope.ServiceProvider.GetRequiredService<TokenCallerReader>().ReadBearerAsync(request.Sql, "Bearer " + token, "test", CancellationToken.None);
-        request.UseCaller(read.Caller!);
+        request.UseCaller(via is { } other ? read.Caller! with { Via = other } : read.Caller!);
         request.SetClient(new ClientInfo("test", null, Host: "files.example.com"));
         return await request.Run(scope.ServiceProvider.GetRequiredService<TService>(), input, CancellationToken.None);
     }

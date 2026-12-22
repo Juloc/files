@@ -278,4 +278,21 @@ public sealed class ToolReleaseTests
         Assert.Empty(await h.ReleasesAsync(h.Admin));
         Assert.Equal(0L, await h.CountAsync("select count(*) from files_links"));
     }
+
+    [Fact]
+    public async Task Every_caller_that_is_not_the_browser_reaches_only_what_is_released()
+    {
+        await using var h = await FamilyAsync();
+        var token = await h.TokenAsync(h.AdminId);
+        await h.ReleaseAsync(h.Admin, "mine", "/Fotos");
+
+        foreach (var via in Enum.GetValues<Base.Service.Via>().Where(v => v != Base.Service.Via.Browser))
+        {
+            var closed = await h.AsAiAsync<ReadFileText, FileInput, TextView>(token, new FileInput("mine", "/Trip/plan.txt", null), via);
+            Assert.False(closed.Ok, via.ToString());
+            Assert.Equal("files.not_released", closed.Error!.Code);
+            Assert.True((await h.AsAiAsync<ReadFileText, FileInput, TextView>(token, new FileInput("mine", "/Fotos/sea.txt", null), via)).Ok, via.ToString());
+            Assert.Equal("files.ai_person_only", (await h.AsAiAsync<SetAiRelease, AiReleaseInput, Base.Service.None>(token, new AiReleaseInput("mine", "/", true), via)).Error!.Code);
+        }
+    }
 }

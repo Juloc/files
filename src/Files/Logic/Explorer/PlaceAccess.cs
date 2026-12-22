@@ -48,9 +48,10 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     }
 
     /// <summary>
-    /// Whether the call came through the tool door (an access token or the hub's statement): the AI, which acts as the person but never as root and never types a logon (decision 73, TOOL-02).
+    /// Whether the call did not come from the person in the browser (an access token, the hub's statement, a rule, the platform): it is held to everything the AI is held to, which acts as the person but never as root and never types a logon
+    /// (decisions 73 and 103, TOOL-02).
     /// </summary>
-    public static bool IsAi(Caller caller) => caller.Via is Via.Token or Via.Hub;
+    public static bool IsAi(Caller caller) => caller.Via != Via.Browser;
 
     /// <summary>
     /// For a service marked <c>ReadsOnly</c> (the AI's reads) that the browser uses too: a person in the browser may write on the way (their logon and a remembered password, the key of a machine seen for the first time, the renewal of Google's token),
