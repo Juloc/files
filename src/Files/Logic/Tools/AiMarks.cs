@@ -1,5 +1,6 @@
 using Base.Data;
 using Files.Explorer;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Files.Tools;
@@ -8,7 +9,7 @@ namespace Files.Tools;
 /// The fingerprints of what an AI's copy or move made (table <c>files_ai_marks</c>, decision 98). Before the job the shape of every source is taken (names, kinds and sizes); after it an entry gets its mark (<see cref="AiVersion"/>) only when what
 /// arrived has that shape. An entry without a mark is never taken back.
 /// </summary>
-public sealed class AiMarks(NpgsqlDataSource db, TimeProvider clock)
+public sealed class AiMarks(NpgsqlDataSource db, TimeProvider clock, ILogger<AiMarks> log)
 {
     /// <summary>The shape of each source, by the path it is going to arrive at.</summary>
     public static async Task<Dictionary<string, string>> ShapesAsync(IFileSession source, IReadOnlyList<string> paths, string dir, CancellationToken ct)
@@ -26,7 +27,9 @@ public sealed class AiMarks(NpgsqlDataSource db, TimeProvider clock)
         {
             if (await TryAsync(() => AiVersion.ShapeAsync(target, path, ct)) != shape) continue;
             if (await TryAsync(() => AiVersion.MarkAsync(target, path, ct)) is not { } mark) continue;
-            await db.ExecAsync("insert into files_ai_marks (job_id, user_id, path, mark, created_at) values ($1, $2, $3, $4, $5) on conflict (job_id, path) do nothing", ct, job, person, path, mark, clock.GetUtcNow());
+            // a mark that cannot be stored never fails the job that already did its work: that entry is just not taken back
+            try { await db.ExecAsync("insert into files_ai_marks (job_id, user_id, path, mark, created_at) values ($1, $2, $3, $4, $5) on conflict (job_id, path) do nothing", ct, job, person, path, mark, clock.GetUtcNow()); }
+            catch (NpgsqlException e) { log.LogError("The mark of a copy or move could not be stored ({Type})", e.GetType().Name); }
         }
     }
 
