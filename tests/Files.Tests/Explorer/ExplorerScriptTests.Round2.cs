@@ -30,7 +30,8 @@ public sealed partial class ExplorerScriptTests
         Assert.Contains("const BIN = '#trash', LINKS = '#links';", script);
         Assert.Contains("`/files?view=${view}`", script);
         Assert.Contains("item('trash', t('files.fx.nav_trash')", script);
-        Assert.Contains("[['trash', BIN, 'nav_trash'", script);
+        // from the start page (decision 84): a line of base's "⋮", not a tile
+        Assert.Contains("{ label: t('files.fx.nav_trash'), icon: 'trash', run: () => go(BIN, '') }", script);
         // one list of both own places; restore and delete for good go through the doors of decision 47
         Assert.Contains("/api/files/trash?place=", script);
         Assert.Contains("api('/api/files/trash/restore', { ids })", script);
@@ -45,7 +46,7 @@ public sealed partial class ExplorerScriptTests
     {
         var script = Source("FilesPage.js");
         Assert.Contains("item('globe', t('files.fx.nav_links')", script);
-        Assert.Contains("[['trash', BIN, 'nav_trash'], ['globe', LINKS, 'nav_links']]", script);
+        Assert.Contains("{ label: t('files.fx.nav_links'), icon: 'globe', run: () => go(LINKS, '') }", script);
         Assert.Contains("api('/api/files/links')", script);
         Assert.Contains("api(`/api/files/links/${encodeURIComponent(l.id)}`, undefined, 'DELETE')", script);
         // no confirm page any more (decision 72): the script never goes to /confirm and keeps no stored request
