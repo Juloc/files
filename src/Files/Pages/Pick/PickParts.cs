@@ -112,12 +112,13 @@ internal static class PickLines
         var shown = entries.Where(e => e.IsOpenable || (e.Kind == RemoteKind.File && PickAccept.Offers(accept, e.Name))).Take(MaxRows).ToList();
         if (shown.Count == 0) return [new Muted(emptyKey)];
         var list = new FileLines([.. shown.Select(e => e.IsOpenable
-            ? Folder(e, folderHref)
+            ? Folder(e, folderHref, place)
             : new FileLine(PickPicture.File(e.Name, place == FilePlaces.DriveId ? null : place, e.Path), new Text(e.Name), LineEnd.Check("p", e.Path)) { Size = e.Size >= 0 ? e.Size : null, At = e.Modified })]);          // no thumbnails of Drive
         return entries.Count > shown.Count && shown.Count == MaxRows ? [list, new Muted("files.pick.more")] : [list];
     }
 
-    public static FileLine Folder(RemoteEntry e, Func<string, string> folderHref) => new(LinePicture.Folder, new Text(e.Name), LineEnd.Link(folderHref(e.Path)));
+    public static FileLine Folder(RemoteEntry e, Func<string, string> folderHref, string place = "") =>
+        new(LinePicture.Folder, Files.Drive.DriveShared.NameKey(place, e.Path) is { } key ? new T(key) : new Text(e.Name), LineEnd.Link(folderHref(e.Path)));
 }
 
 /// <summary>The picture of a file's line: the thumbnail of a picture (<c>GET /api/files/thumb</c>), else base draws the ending of the name.</summary>

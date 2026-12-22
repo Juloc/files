@@ -154,9 +154,9 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
         var rows = view.Entries.Skip(_from).Take(PageRows).ToList();
         var columns = new Column<RemoteEntry>[]
         {
-            new("files.col.name", (ref Html h, RemoteEntry e) => EntryName(ref h, e)) { Wrap = true, Link = (ref Html h, RemoteEntry e) => h.Set(Attr.Href, e.IsOpenable ? FileLinks.Folder(place, e.Path) : FileLinks.Entry(place, e.Path)) },
+            new("files.col.name", (ref Html h, RemoteEntry e) => EntryName(ref h, place, e)) { Wrap = true, Link = (ref Html h, RemoteEntry e) => h.Set(Attr.Href, e.IsOpenable ? FileLinks.Folder(place, e.Path) : FileLinks.Entry(place, e.Path)) },
             new("files.col.size", static (ref Html h, RemoteEntry e) => { if (e.Kind == RemoteKind.File && e.Size >= 0) h.Bytes(e.Size); }) { End = true, From = ColumnFrom.M },
-            new("files.col.modified", static (ref Html h, RemoteEntry e) => h.At(e.Modified)) { From = ColumnFrom.M },
+            new("files.col.modified", static (ref Html h, RemoteEntry e) => { if (e.Modified > DateTimeOffset.UnixEpoch) h.At(e.Modified); }) { From = ColumnFrom.M },
         };
         var table = new Table<RemoteEntry>(rows, columns, "files.empty_folder") { Explorer = true, LabelKey = "files.title", Empty = new EmptyState("folder", "files.empty_folder", "files.empty_folder_text") };
         if (view.Writable)
@@ -175,11 +175,11 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
     private static Toolbar SearchBar(string place, string folder, string query) =>
         new("files.search_label", FileLinks.Root) { SearchValue = query, SearchPlaceholderKey = "files.search_placeholder", Keep = [("place", place), ("path", folder)] };
 
-    private static void EntryName(ref Html h, RemoteEntry e)
+    private static void EntryName(ref Html h, string place, RemoteEntry e)
     {
         Icon.Write(ref h, e.IsOpenable ? "folder" : "file");
         h.Text(" ");
-        h.Text(e.Name);
+        Files.Drive.DriveShared.WriteName(ref h, place, e.Path, e.Name);
         if (e.Kind == RemoteKind.Link) { h.Text(" "); Badge.Write(ref h, "files.link", ""); }
     }
 
@@ -190,7 +190,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
         page.Add(SearchBar(place, found.Path, found.Query));
         var columns = new Column<RemoteEntry>[]
         {
-            new("files.col.name", (ref Html h, RemoteEntry e) => EntryName(ref h, e)) { Wrap = true, Link = (ref Html h, RemoteEntry e) => h.Set(Attr.Href, e.IsDirectory ? FileLinks.Folder(place, e.Path) : FileLinks.Entry(place, e.Path)) },
+            new("files.col.name", (ref Html h, RemoteEntry e) => EntryName(ref h, place, e)) { Wrap = true, Link = (ref Html h, RemoteEntry e) => h.Set(Attr.Href, e.IsDirectory ? FileLinks.Folder(place, e.Path) : FileLinks.Entry(place, e.Path)) },
             new("files.col.where", (ref Html h, RemoteEntry e) => h.Text(FileLinks.Up(e.Path))) { From = ColumnFrom.M },
             new("files.col.size", static (ref Html h, RemoteEntry e) => { if (e.Kind == RemoteKind.File && e.Size >= 0) h.Bytes(e.Size); }) { End = true, From = ColumnFrom.M },
         };

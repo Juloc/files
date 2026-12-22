@@ -36,7 +36,7 @@ public sealed class DriveSessionTests
         var s = w.Session(w.Host.MemberId, "ann");
 
         var top = await s.ListAsync("/", 100, Ct);
-        Assert.Equal(["Tax", "scan ~TwinAA.txt", "scan ~TwinBB.txt"], top.Entries.Select(e => e.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["Tax", "scan ~TwinAA.txt", "scan ~TwinBB.txt", "~shared-with-me"], top.Entries.Select(e => e.Name).Order(StringComparer.Ordinal));
         Assert.False(top.Truncated);
         var tax = await s.ListAsync("/Tax", 100, Ct);
         Assert.Equal(["Plan.pdf", "a∕b.txt"], tax.Entries.Select(e => e.Name).Order(StringComparer.Ordinal));
@@ -129,7 +129,7 @@ public sealed class DriveSessionTests
         w.Drive.Tokens.Remove("at-old");
         w.Drive.Tokens["at-new"] = "ann";
         w.Google.Next.Enqueue("at-new");
-        Assert.Single((await w.Session(w.Host.MemberId, "ann").ListAsync("/", 10, Ct)).Entries);
+        Assert.Equal(2, (await w.Session(w.Host.MemberId, "ann").ListAsync("/", 10, Ct)).Entries.Count);          // "Shared with me" and the file
         Assert.Equal(1, w.Google.Refreshes);
 
         // Google refuses the fresh one too: the connection ends, and says so from then on without asking Drive

@@ -128,7 +128,7 @@ public sealed class PickPage(FindPickApp find, ReadPickPlaces places, ListFolder
             inside.Add(new Chips("files.pick.places", [.. _places.Select(p => new Chip(Link(p.Id, null), FilePlaces.NameKey(p.Id), p.Id == _place, FilePlaces.NameKey(p.Id) is null ? p.Name : null, FilePlaces.IsLocal(p.Id) ? Ic.Folder : Ic.Monitor))]));
         if (_folder is { } folder)
         {
-            inside.Add(Crumbs(folder));
+            inside.Add(FileCrumbs.Of(folder.Place, folder.Path, path => Link(folder.Place.Id, path)));
             inside.AddRange(PickLines.Of(folder.Place.Id, folder.Entries, path => Link(folder.Place.Id, path), PickAccept.Parse(_accept), "files.pick.empty"));
             if (folder.Truncated) inside.Add(Notice.Warn("files.truncated"));
         }
@@ -138,18 +138,6 @@ public sealed class PickPage(FindPickApp find, ReadPickPlaces places, ListFolder
 
     /// <summary>A window of a connected app that only says something.</summary>
     private EmbeddedPage Only(params IComponent[] parts) => PickFrame.Of("pick", _app!.Origin, null, parts);
-
-    private IComponent Crumbs(FolderView folder)
-    {
-        var steps = new List<Crumb> { new(Link(folder.Place.Id, "/"), FilePlaces.NameKey(folder.Place.Id), FilePlaces.NameKey(folder.Place.Id) is null ? folder.Place.Name : null) };
-        var built = "";
-        foreach (var part in folder.Path.Split('/', StringSplitOptions.RemoveEmptyEntries))
-        {
-            built += "/" + part;
-            steps.Add(new Crumb(Link(folder.Place.Id, built), null, part));
-        }
-        return new Breadcrumb("files.path", [.. steps]);
-    }
 
     /// <summary>A refusal in words; a place that wants a logon, a host key or the wake of the NAS is opened in Files itself, in a window of its own (those questions do not belong in a frame).</summary>
     private IComponent Problem(Error error)

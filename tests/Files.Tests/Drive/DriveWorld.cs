@@ -28,6 +28,8 @@ internal sealed partial class FakeDrive : HttpMessageHandler
         public byte[] Content = [];
         public string Modified = "2026-12-20T10:00:00.000Z";
         public bool Trashed;
+        /// <summary>Somebody else shares it with this account (it stands in no folder of its own).</summary>
+        public bool Shared;
     }
 
     private readonly Dictionary<string, List<Item>> _accounts = [];
@@ -83,8 +85,10 @@ internal sealed partial class FakeDrive : HttpMessageHandler
         var query = System.Web.HttpUtility.ParseQueryString(url.Query);
         if (url.AbsolutePath == "/drive/v3/files")
         {
-            var folder = Children().Match(query["q"] ?? "").Groups[1].Value;
-            var children = all.Where(i => i.Parent == folder && !i.Trashed).ToList();
+            var q = query["q"] ?? "";
+            var folder = Children().Match(q).Groups[1].Value;
+            var shared = q == "sharedWithMe = true and trashed = false and mimeType != 'application/vnd.google-apps.shortcut'";
+            var children = all.Where(i => (shared ? i.Shared : i.Parent == folder) && !i.Trashed).ToList();
             var from = int.TryParse(query["pageToken"], out var f) ? f : 0;
             var page = new Dictionary<string, object?> { ["files"] = children.Skip(from).Take(PageSize).Select(Facts).ToList() };
             if (from + PageSize < children.Count) page["nextPageToken"] = (from + PageSize).ToString();

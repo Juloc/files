@@ -49,11 +49,12 @@ public sealed partial class DriveApi : IDisposable
 
     private static bool CursorOk(string cursor) => cursor is { Length: > 0 and <= 2000 } && cursor.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '=' or '.' or '~' or '+' or '/');
 
-    /// <summary>One page of the children of a folder, without trashed entries and shortcuts, and the cursor of the next page (null at the end).</summary>
+    /// <summary>One page of the children of a folder (or of "Shared with me", <see cref="DriveShared.Id"/>), without trashed entries and shortcuts, and the cursor of the next page (null at the end).</summary>
     public Task<(IReadOnlyList<DriveItem> Items, string? Next)> ListAsync(string token, string folder, string? cursor, CancellationToken ct)
     {
-        Check(folder);
-        var query = $"'{folder}' in parents and trashed = false and mimeType != 'application/vnd.google-apps.shortcut'";
+        if (folder != DriveShared.Id) Check(folder);
+        var of = folder == DriveShared.Id ? "sharedWithMe = true" : $"'{folder}' in parents";
+        var query = $"{of} and trashed = false and mimeType != 'application/vnd.google-apps.shortcut'";
         var url = Api + "?pageSize=" + PageSize + "&q=" + Uri.EscapeDataString(query) + "&fields=" + Uri.EscapeDataString("nextPageToken,files(id,name,mimeType,size,modifiedTime)")
             + (cursor is null ? "" : "&pageToken=" + Uri.EscapeDataString(cursor));
         return SendAsync<(IReadOnlyList<DriveItem>, string?)>(url, token, async (response, limit) =>
