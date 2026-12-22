@@ -33,6 +33,17 @@ public sealed record TrashArgs(Guid[] Ids);
 /// <summary>What came back from the recycle bin; <see cref="Id"/> is what the undo takes.</summary>
 public sealed record AiRestored(Guid Id, IReadOnlyList<RestoredItem> Restored, int Missing, string? Error);
 
+/// <summary>Up to 50 entries of one place to delete; a folder with content needs <see cref="Recursive"/>.</summary>
+public sealed record DeleteArgs(string Place, string[] Paths, bool Recursive = false);
+
+public sealed record AiPurged(int Removed);
+
+/// <summary>A public link to one file for 1, 7 or 30 days.</summary>
+public sealed record LinkArgs(string Place, string Path, int Days);
+
+/// <summary>The place id of a machine, as read_places gives it.</summary>
+public sealed record MachineArgs(string Id);
+
 /// <summary>An answer that names what was made or changed; <see cref="Id"/> is what the undo takes.</summary>
 public sealed record AiDone(Guid Id, string Place, string Path);
 

@@ -110,33 +110,38 @@ public sealed class RenameEntry(PlaceAccess access) : Service<RenameInput, strin
 /// nothing, and the answer carries the ids it has there (<c>Trash</c>; "Undo" restores them); a folder with content still needs <c>Recursive</c>. On a machine the delete stays permanent: links go as links, never their target, "/" is never deleted, everything is counted BEFORE
 /// anything goes (at most 10 000 entries and 20 levels). Answers with the id of the job. When the bin cannot take the item because it lies on another disk the answer is <c>trash_other_disk</c> (nothing is removed); <c>Permanent</c> then deletes for good.
 /// </summary>
-[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+[NoTool("the AI's tool is Files.Tools.Delete, which asks the person each time and never deletes for good in an own place (decision 92)")]
 public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bin) : Service<DeleteInput, DeleteStarted>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
-    protected override async ValueTask<Result<DeleteStarted>> Run(Call<DeleteInput> c)
+    protected override async ValueTask<Result<DeleteStarted>> Run(Call<DeleteInput> c) => await ForAsync(c.Caller, c.In, c.Ct);
+
+    /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>.</summary>
+    internal async Task<Result<DeleteStarted>> ForAsync(Caller caller, DeleteInput i, CancellationToken ct)
     {
-        if (!access.Within(c.UserId, "write", 120)) return FileErrors.Of("rate_limited");
+        var user = caller.UserId;
+        if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
-        try { opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct); }
+        try { opened = await access.OpenForAsync(caller, i.Place, null, null, ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         var place = opened.Place;
-        var config = await access.Settings.ReadAsync(c.Ct);
-        if (await access.WriteGateAsync(c.UserId, place, config, "delete", PlaceAccess.Describe(c.In.Paths)) is { } denied) { await opened.Session.DisposeAsync(); return denied; }
-        if (c.In.Paths is not { Length: > 0 and <= 500 }) { await opened.Session.DisposeAsync(); return FileErrors.Of("invalid_request"); }
-        var paths = PlaceAccess.NormalizeAll(c.In.Paths);
+        var config = await access.Settings.ReadAsync(ct);
+        if (await access.WriteGateAsync(user, place, config, "delete", PlaceAccess.Describe(i.Paths)) is { } denied) { await opened.Session.DisposeAsync(); return denied; }
+        if (i.Paths is not { Length: > 0 and <= 500 }) { await opened.Session.DisposeAsync(); return FileErrors.Of("invalid_request"); }
+        var paths = PlaceAccess.NormalizeAll(i.Paths);
         if (paths is null) { await opened.Session.DisposeAsync(); return FileErrors.Of("invalid_path"); }
+        if (await access.ReleaseRefusalAsync(caller, ct, [.. paths.Select(x => ((string?)place.Id, (string?)x))]) is { } closed) { await opened.Session.DisposeAsync(); return closed; }          // decision 93
         var describe = PlaceAccess.Describe(paths);
-        var recursive = c.In.Recursive;
-        if (await access.StartedAsync(c.UserId, place, "delete", describe, null, Changes.Level(place)) is { } stopped) { await opened.Session.DisposeAsync(); return stopped; }
-        if (opened.Session is ILocalFiles local && !c.In.Permanent) return await ToTrash(c, local, place, paths, describe, recursive);
+        var recursive = i.Recursive;
+        if (await access.StartedAsync(user, place, "delete", describe, null, Changes.Level(place)) is { } stopped) { await opened.Session.DisposeAsync(); return stopped; }
+        if (opened.Session is ILocalFiles local && !i.Permanent) return await ToTrash(user, ct, local, place, paths, describe, recursive);
         var limits = FileLimits.Default with { MaxBytes = config.MaxBytes };
-        var job = jobs.Start(c.UserId, "delete", place.Name, async (j, ct) =>
+        var job = jobs.Start(user, "delete", place.Name, async (j, ct) =>
         {
             await using (opened.Session) j.Result = await FileTransfer.DeleteAsync(opened.Session, paths, recursive, limits, j.Progress, ct);
         }, j => AuditJob(access, j, place, "delete", describe, recursive ? "recursive" : null), Touched(place.Id, paths));
-        if (job is null) { await access.AuditAsync(c.UserId, place, "delete", describe, "failed", "busy"); await opened.Session.DisposeAsync(); return FileErrors.Of("busy"); }
+        if (job is null) { await access.AuditAsync(user, place, "delete", describe, "failed", "busy"); await opened.Session.DisposeAsync(); return FileErrors.Of("busy"); }
         return new DeleteStarted(job.Id, []);
     }
 
@@ -144,14 +149,14 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
     /// The own places: the job exists so the page and the history work as before, but the moves are done here, before the answer, so the ids are in the bin (and restorable) the moment the client has them. The job waits for them; a failure of one entry stops the rest
     /// and fails the job (the page shows it as before), and the ids of what was moved before it are answered all the same, so even a half delete can be undone.
     /// </summary>
-    private async ValueTask<Result<DeleteStarted>> ToTrash(Call<DeleteInput> c, ILocalFiles local, FilePlace place, string[] paths, string describe, bool recursive)
+    private async ValueTask<Result<DeleteStarted>> ToTrash(Guid user, CancellationToken ct, ILocalFiles local, FilePlace place, string[] paths, string describe, bool recursive)
     {
         var gate = new TaskCompletionSource<TransferResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var job = jobs.Start(c.UserId, "delete", place.Name, async (j, ct) =>
+        var job = jobs.Start(user, "delete", place.Name, async (j, ct) =>
         {
             await using (local) j.Result = await gate.Task.WaitAsync(ct);
         }, j => AuditJob(access, j, place, "delete", describe, recursive ? "recursive" : "trash"), Touched(place.Id, paths));
-        if (job is null) { await access.AuditAsync(c.UserId, place, "delete", describe, "failed", "busy"); await local.DisposeAsync(); return FileErrors.Of("busy"); }
+        if (job is null) { await access.AuditAsync(user, place, "delete", describe, "failed", "busy"); await local.DisposeAsync(); return FileErrors.Of("busy"); }
         var ids = new List<Guid>();
         int files = 0, dirs = 0;
         try
@@ -159,11 +164,11 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
             job.Progress.SetTotals(paths.Length, 0);
             foreach (var p in paths)
             {
-                c.Ct.ThrowIfCancellationRequested();
+                ct.ThrowIfCancellationRequested();
                 if (p == "/") throw new FileRuleException("root_forbidden", "The root folder is never deleted.");
-                var entry = await local.StatAsync(p, follow: false, c.Ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
-                if (entry.Kind == RemoteKind.Directory && !recursive && (await local.ListAsync(p, 1, c.Ct)).Entries.Count > 0) throw new RemoteFileException(RemoteFileError.NotEmpty, "The folder is not empty.");
-                ids.Add(await bin.TrashAsync(local, c.UserId, place.Id, p, entry, c.Ct));
+                var entry = await local.StatAsync(p, follow: false, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
+                if (entry.Kind == RemoteKind.Directory && !recursive && (await local.ListAsync(p, 1, ct)).Entries.Count > 0) throw new RemoteFileException(RemoteFileError.NotEmpty, "The folder is not empty.");
+                ids.Add(await bin.TrashAsync(local, user, place.Id, p, entry, ct));
                 if (entry.Kind == RemoteKind.Directory) dirs++; else files++;
                 job.Progress.ItemDone();
             }

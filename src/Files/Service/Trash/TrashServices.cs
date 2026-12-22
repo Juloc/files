@@ -96,7 +96,7 @@ public sealed class RestoreTrash(PlaceAccess access, TrashBin bin) : Service<Tra
 /// Removes items from the bin for good: the ones named by id, or with <c>All</c> everything the person sees in one place ("empty the bin"). Nothing can bring them back, so the page asks first (a question, no step-up, decision 72).
 /// The answer is the number removed. The history says so (a line <c>purge</c>, never a name list beyond the first).
 /// </summary>
-[NoTool("removing for good is the person's own step")]
+[NoTool("the AI's tool is Files.Tools.DeleteForever, by ids only, so the question names every item (decision 92)")]
 public sealed class DeleteForever(PlaceAccess access, TrashBin bin) : Service<TrashPurge, int>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
@@ -112,22 +112,29 @@ public sealed class DeleteForever(PlaceAccess access, TrashBin bin) : Service<Tr
         return TrashPlaces.IdsError(i.Ids);
     }
 
-    protected override async ValueTask<Result<int>> Run(Call<TrashPurge> c)
+    protected override async ValueTask<Result<int>> Run(Call<TrashPurge> c) => await ForAsync(c.Caller, c.In, c.Ct);
+
+    /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>.</summary>
+    internal async Task<Result<int>> ForAsync(Caller caller, TrashPurge i, CancellationToken ct)
     {
-        if (!access.Within(c.UserId, "write", 120)) return FileErrors.Of("rate_limited");
-        var rows = c.In.All ? await bin.ListAsync(c.UserId, c.In.Place!, c.Ct) : await bin.FindAsync(c.UserId, c.In.Ids!, c.Ct);
-        if (rows.Count == 0) return c.In.All ? 0 : FileErrors.Of("not_found");
+        var user = caller.UserId;
+        if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
+        var released = await access.ReleasedAsync(caller, ct);
+        if (released is { Any: false }) return FileErrors.Of("not_released");
+        var rows = i.All ? await bin.ListAsync(user, i.Place!, ct) : await bin.FindAsync(user, i.Ids!, ct);
+        if (rows.Count == 0) return i.All ? 0 : FileErrors.Of("not_found");
+        if (released is not null && (i.All || !rows.All(r => released.Covers(r.PlaceId, r.Path)))) return FileErrors.Of("not_released");          // decision 93; "empty the bin" stays the person's
         foreach (var group in rows.GroupBy(r => r.PlaceId))
         {
             var place = new FilePlace(group.Key, group.Key == FilePlaces.MineId ? PlaceAccess.MineName : PlaceAccess.SharedName);
-            if (await access.StartedAsync(c.UserId, place, "purge", group.First().Path, group.Count()) is { } stopped) return stopped;
+            if (await access.StartedAsync(user, place, "purge", group.First().Path, group.Count()) is { } stopped) return stopped;
         }
         // "All" goes on in batches until the place is empty (the first batch above only names the history line)
-        var (n, tried) = c.In.All ? await bin.PurgeAllAsync(c.UserId, c.In.Place!, c.Ct) : (await bin.PurgeAsync(c.UserId, rows, c.Ct), rows.Count);
+        var (n, tried) = i.All ? await bin.PurgeAllAsync(user, i.Place!, ct) : (await bin.PurgeAsync(user, rows, ct), rows.Count);
         foreach (var group in rows.GroupBy(r => r.PlaceId))
         {
             var place = new FilePlace(group.Key, group.Key == FilePlaces.MineId ? PlaceAccess.MineName : PlaceAccess.SharedName);
-            await access.AuditAsync(c.UserId, place, "purge", group.First().Path, n == tried ? "ok" : "failed", null, c.In.All ? tried : group.Count());
+            await access.AuditAsync(user, place, "purge", group.First().Path, n == tried ? "ok" : "failed", null, i.All ? tried : group.Count());
         }
         return n;
     }

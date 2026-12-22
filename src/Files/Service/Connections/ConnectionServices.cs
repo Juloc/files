@@ -50,7 +50,7 @@ public sealed class AddMachine(NpgsqlDataSource db, IJulosLink link, ConnectionA
 /// Removes a machine of the person and what is remembered for it: the row with its sealed password, and the vault entry of a JulOS host's row (the vault entry goes first: when JulOS cannot be reached the row stays). The input is
 /// the id of the row, or the place id <c>h-&lt;hostGuidN&gt;</c> of a JulOS host (then the person's row for that host: the saved logon is forgotten, the host stays in the list). Another person's machine is <c>connection_not_found</c>. A critical step (AUTH-15, decision 72): without the press of "Really?" nothing is removed; the history is written as for adding.
 /// </summary>
-[NoTool("removing a machine deletes what is remembered for it: the person's own step, confirmed by them")]
+[NoTool("the browser's step is confirmed by its button; the AI's tool is Files.Tools.RemoveMachine, asked each time (decision 92)")]
 public sealed class RemoveMachine(NpgsqlDataSource db, ConnectionVault vault, ConnectionAudit audit, AiReleases releases) : Service<string, None>
 {
     /// <summary>The purpose of the "Really?" (AUTH-15): it deletes the stored password, so the form that posts it carries it as <c>_confirms</c>.</summary>
@@ -61,31 +61,35 @@ public sealed class RemoveMachine(NpgsqlDataSource db, ConnectionVault vault, Co
     protected override Error? Validate(string id) => Parse(id) is null ? new Error(ErrorKind.Invalid, "invalid", "Some fields are not valid.", new Dictionary<string, string> { ["id"] = Validator.NotValid }) : null;
 
     /// <summary>The row id (format D or N) or the host id of a place id <c>h-...</c>; null when it is neither.</summary>
-    private static (Guid Id, bool Host)? Parse(string? id)
+    internal static (Guid Id, bool Host)? Parse(string? id)
     {
         if (string.IsNullOrEmpty(id)) return null;
         if (id.StartsWith("h-", StringComparison.OrdinalIgnoreCase)) return Guid.TryParse(id[2..], out var host) ? (host, true) : null;
         return Guid.TryParse(id, out var row) ? (row, false) : null;
     }
 
-    protected override async ValueTask<Result<None>> Run(Call<string> c)
+    protected override async ValueTask<Result<None>> Run(Call<string> c) => await ForAsync(c.Caller, c.In, c.Ct);
+
+    /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>.</summary>
+    internal async Task<Result<None>> ForAsync(Caller caller, string i, CancellationToken ct)
     {
-        var (key, byHost) = Parse(c.In)!.Value;
-        var rows = await ConnectionStore.ListAsync(db, c.UserId, c.Ct);
+        var user = caller.UserId;
+        var (key, byHost) = Parse(i)!.Value;
+        var rows = await ConnectionStore.ListAsync(db, user, ct);
         if (rows.FirstOrDefault(r => byHost ? r.HostId == key : r.Id == key) is not { } current) return FileErrors.Of("connection_not_found");
-        if (await audit.StartedAsync(c.UserId, current.Id, current.Name, ConnectionAudit.Remove) is { } stopped) return stopped;
+        if (await audit.StartedAsync(user, current.Id, current.Name, ConnectionAudit.Remove) is { } stopped) return stopped;
         // the vault entry of a JulOS host's row goes first and must go; a machine of its own may never have had one (best effort)
-        var refused = await vault.DeleteAsync(c.UserId, current.Id, c.Ct);
+        var refused = await vault.DeleteAsync(user, current.Id, ct);
         // without the right "vault" there is no secret that Files could reach, so none to delete (A2-1); with no JulOS at all there is no vault either, so a row of a gone JulOS can be removed (A2-2)
         if (refused is not null && current.HostId is not null && refused.Code is not ("files." + JulosCodes.NoRight or "files." + JulosCodes.NotConnected))
         {
-            await audit.DoneAsync(c.UserId, current.Id, current.Name, ConnectionAudit.Remove, refused);
+            await audit.DoneAsync(user, current.Id, current.Name, ConnectionAudit.Remove, refused);
             return refused;
         }
-        await ConnectionStore.RemoveAsync(db, c.UserId, current.Id, c.Ct);       // the sealed password is a column of the row and goes with it
+        await ConnectionStore.RemoveAsync(db, user, current.Id, ct);       // the sealed password is a column of the row and goes with it
         // decision 93: what was released of the machine for the AI ends with it (its place id is "h-<host>" for a JulOS host, else the row's id)
-        await releases.EndPlaceAsync(c.UserId, current.HostId is { } host ? "h-" + host.ToString("N") : current.Id.ToString("D"), c.Ct);
-        await audit.DoneAsync(c.UserId, current.Id, current.Name, ConnectionAudit.Remove, null);
+        await releases.EndPlaceAsync(user, current.HostId is { } host ? "h-" + host.ToString("N") : current.Id.ToString("D"), ct);
+        await audit.DoneAsync(user, current.Id, current.Name, ConnectionAudit.Remove, null);
         return new None();
     }
 }

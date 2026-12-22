@@ -13,7 +13,7 @@ namespace Files.Links;
 /// (<c>files_audit</c>) names the file and the days, never the token (FILE-04).
 /// // stopgap until base offers path share links (C-14): the base shares only the files it stores itself, by id.
 /// </summary>
-[NoTool("a public link hands a file out: a step the person takes and confirms themselves")]
+[NoTool("a public link hands a file out: the browser's step is confirmed by its button; the AI's tool is Files.Tools.CreateLink, asked each time (decision 92)")]
 public sealed class CreateLink(PlaceAccess access, NpgsqlDataSource db, TimeProvider clock) : Service<LinkInput, NewLink>
 {
     /// <summary>The purpose of the "Really?" (AUTH-15): the form of the link dialog carries it as <c>_confirms</c>.</summary>
@@ -30,37 +30,41 @@ public sealed class CreateLink(PlaceAccess access, NpgsqlDataSource db, TimeProv
         return v.Error;
     }
 
-    protected override async ValueTask<Result<NewLink>> Run(Call<LinkInput> c)
+    protected override async ValueTask<Result<NewLink>> Run(Call<LinkInput> c) => await ForAsync(c.Caller, c.In, c.Ct);
+
+    /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>.</summary>
+    internal async Task<Result<NewLink>> ForAsync(Caller caller, LinkInput i, CancellationToken ct)
     {
-        if (!access.Within(c.UserId, "write", 120)) return FileErrors.Of("rate_limited");
-        if (!FilePlaces.IsLocal(c.In.Place)) return FileErrors.Of("link_place");
-        var file = RemotePath.Normalize(c.In.Path, null)!;
+        var user = caller.UserId;
+        if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
+        if (!FilePlaces.IsLocal(i.Place)) return FileErrors.Of("link_place");
+        var file = RemotePath.Normalize(i.Path, null)!;
         OpenedPlace opened;
-        try { opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct); }
+        try { opened = await access.OpenForAsync(caller, i.Place, null, null, ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         await using var session = opened.Session;
         var place = opened.Place;
         try
         {
-            var entry = await session.StatAsync(file, follow: true, c.Ct);
+            var entry = await session.StatAsync(file, follow: true, ct);
             if (entry is null) return FileErrors.Of("not_found");
             if (entry.Kind != RemoteKind.File) return FileErrors.Of("not_a_file");
-            if (await access.StartedAsync(c.UserId, place, "link", file, 1) is { } stopped) return stopped;
+            if (await access.StartedAsync(user, place, "link", file, 1) is { } stopped) return stopped;
             var now = clock.GetUtcNow();
-            var expires = now.AddDays(c.In.Days);
+            var expires = now.AddDays(i.Days);
             var (token, hash) = FileRules.NewToken();
             var id = Guid.NewGuid();
-            if (!await LinkStore.AddAsync(db, c.UserId, place.Id, file, id, hash, entry.Size, entry.Modified, now, expires, c.Ct))
+            if (!await LinkStore.AddAsync(db, user, place.Id, file, id, hash, entry.Size, entry.Modified, now, expires, ct))
             {
-                await access.AuditAsync(c.UserId, place, "link", file, "failed", "too_many_links");
+                await access.AuditAsync(user, place, "link", file, "failed", "too_many_links");
                 return FileErrors.Of("too_many_links");
             }
-            await access.AuditAsync(c.UserId, place, "link", file, "ok", c.In.Days + "d", 1);
+            await access.AuditAsync(user, place, "link", file, "ok", i.Days + "d", 1);
             return new NewLink(id, LinkStore.UrlOf(token), expires);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            await access.AuditAsync(c.UserId, place, "link", file, "failed", FileErrors.Code(e));
+            await access.AuditAsync(user, place, "link", file, "failed", FileErrors.Code(e));
             return FileErrors.Of(e);
         }
     }

@@ -10,7 +10,7 @@ namespace Files.Tests.Explorer;
 public sealed class ToolReadTests
 {
     private static readonly string[] Plain = ["read_files_audit", "read_files_settings", "read_job", "read_machine_mode", "read_nas_wake", "read_pins", "read_place_usage", "read_usage"];
-    private static readonly string[] Main = ["list_folder", "list_links", "list_trash", "make_folder", "move", "read_entry", "read_file_text", "read_places", "read_recent", "save_text", "search_files"];
+    private static readonly string[] Main = ["delete", "list_folder", "list_links", "list_trash", "make_folder", "move", "read_entry", "read_file_text", "read_places", "read_recent", "save_text", "search_files"];
 
     private static string[] Names(JsonElement list) => list.GetProperty("result").GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()!).Order(StringComparer.Ordinal).ToArray();
 
