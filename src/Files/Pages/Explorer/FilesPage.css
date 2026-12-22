@@ -169,7 +169,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 
 /* a phone (E3, E4): the top bar with the place, the path and the tabs chip, the list, and the actions of a selection in the pill at the bottom */
 @media (max-width: 720px) {
-  .fx-page { --fx-h: calc(100dvh - 56px - var(--s6) - env(safe-area-inset-bottom)); }
+  .fx-page { --fx-h: calc(100dvh - 110px - env(safe-area-inset-bottom)); }
   .fx-tabs, .fx-cmd, .fx-tree, .fx-nav, .fx-thead, .fx-c-mod, .fx-c-type, .fx-c-size, .fx-sorticon, .fx-status, .fx-refresh,
   .fx-addrrow, .fx-pmeta, .fx-pover { display: none; }
   .fx-view { gap: var(--s2); }
@@ -181,7 +181,6 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .fx-ptop .btn .icon { width: 20px; height: 20px; }
   .fx-ptop [hidden] { display: none; }
   .fx-ptop.fx-at-start .fx-pleft { display: none; }
-  .fx-ptop.fx-at-start .fx-ptitle { visibility: hidden; }
   .fx-pfilter { display: none; flex: 1; min-width: 0; height: 40px; padding: 0 var(--s4); border: 0; border-radius: var(--r-full); background: var(--surface-2); color: var(--text); font: inherit; font-size: var(--text-m); outline: none; }
   .fx-ptop.fx-searching .fx-pfilter { display: block; }
   .fx-ptop.fx-searching .fx-ptitle { display: none; }
@@ -225,7 +224,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .fx-dialog.fx-sheet { width: 100%; max-width: none; margin: auto 0 0; padding: var(--s3) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; }
 }
 
-/* stopgap until base offers the calm phone bar (owner 2026-12-11, C-14): on a phone the base's bar carries only the explorer's own controls (back, name, search, menu); the brand stands at Start only, and the bell, the gear and the account
+/* stopgap until base offers the calm phone bar (owner 2026-12-11, C-14): on a phone the base's bar carries only the explorer's own controls (back, name, search, menu), and the bell, the gear and the account
  * move into the menu (FilesPage.js, phoneItems). A browser without script keeps the base's bar whole (scripting: none). The first state already hides them, so nothing jumps when the script takes over. */
 @media (max-width: 720px) and (scripting: enabled) {
   /* stopgap until base offers the calm phone bar (owner 2026-12-11, C-14) */
@@ -233,10 +232,9 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 }
 @media (max-width: 720px) {
   /* stopgap until base offers the calm phone bar (owner 2026-12-11, C-14) */
-  .shell.topbar > .shell-head:has(.fx-ptop:not(.fx-at-start)) > :is(.head-brand, .shell-title) { display: none; }
+  .shell.topbar > .shell-head:has(.fx-ptop) > .shell-title { display: none; }
   .shell.topbar > .shell-head:has(.fx-ptop) { padding-left: var(--s2); }
   .shell.topbar > .shell-head:has(.fx-ptop:not(.fx-at-start)) .top-slot { margin-left: 0; }
-  .shell.topbar > .shell-head:has(#fx-tabs-slot) > .head-brand { padding-left: var(--s2); }
 }
 @media (min-width: 721px) { .fx-pill, .fx-clipbar { display: none; } }
 

@@ -209,10 +209,9 @@
   }, 'fx-psearch');
   // Stopgap (C-14): base will let a page add its items as the first group of the bar's one ⋮ after dev.71; switch then.
   // base's bar owns the one "⋮" on a phone (decision 59); this is the page's options behind the sort icon, hidden where it has nothing of its own (Bin, Shared links) and while a selection shows (its menu is the pill's "More")
-  const pMore = btn('sort', t('files.fx.sort_view'), (ev) => menuAt(ev, phoneItems()), 'fx-pmore');
   // the + of the phone stands in the top bar (the owner: a page's actions are up there on a phone): upload, new folder, new file in a sheet; hidden where the place is read only and while choosing
   const pNew = btn('plus', t('files.fx.new'), () => newSheet(), 'go');
-  const ptop = el('div', { class: 'fx-ptop' }, pLeft, el('div', { class: 'fx-ptitle' }, pOver, pName), pFilter, pSearch, pNew, pMore);
+  const ptop = el('div', { class: 'fx-ptop' }, pLeft, el('div', { class: 'fx-ptitle' }, pOver, pName), pFilter, pSearch, pNew);
   pFilter.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') pSearch.click(); });
   const resetFilter = () => { filterIn.value = ''; pFilter.value = ''; S.filter = ''; S.found = null; searchToken++; clearTimeout(searchTimer); };
   // The search field (user test F09): at once it filters the open folder by name; from two characters on, after 300 ms, the server also searches below the open folder (places of this app only:
@@ -312,21 +311,18 @@
     { label: t('files.fx.comfy'), checked: S.comfy, run: () => { S.comfy = !S.comfy; setPref('comfy', S.comfy ? '1' : '0'); paintChrome(); } },
     { label: t('files.fx.hidden_show'), checked: S.hidden, run: () => { S.hidden = !S.hidden; setPref('hidden', S.hidden ? '1' : '0'); renderList(); } },
   ];
-  // the start page has nothing to sort: what the navigation pane holds on a wide screen (a phone has no pane) stands in base's own "⋮" (HeadMenuSlot), and the page's sort button is gone there
-  const homeLines = () => [
+  // what the navigation pane holds on a wide screen (a phone has no pane) stands in base's own "⋮" (HeadMenuSlot) on every page of the explorer; in a folder on a phone the order and the view stand there too (a key of their own left no room for the folder's name)
+  const headLines = () => [
+    ...(phone() && !atHome() && !viewNow() ? [{ label: t('files.fx.sort_view'), icon: 'sort', run: () => openMenu(phoneItems(), 0, 0, null) }] : []),
     { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
     { label: t('files.fx.nav_links'), icon: 'globe', run: () => go(LINKS, '') }, { label: t('files.fx.nav_trash'), icon: 'trash', run: () => go(BIN, '') },
-    ...(S.julos ? [] : [{ label: t('files.fx.machine_add'), icon: 'plus', run: () => location.assign(ADD_MACHINE) }]),
-  ];
-  const paintHeadLines = () => window.baseHeadMenu?.set(atHome() ? homeLines().map(({ label, icon: name }) => ({ label, icon: name })) : []);
-  customElements.whenDefined('b-headlines').then(paintHeadLines);
-  document.addEventListener('base-head-line', (ev) => { if (atHome()) homeLines()[ev.detail.index]?.run(); });
-  const phoneItems = () => [
-    ...sortItems(), { sep: true }, ...viewItems(), { sep: true },
-    { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
-    { sep: true }, { label: t('files.fx.nav_links'), icon: 'globe', run: () => go(LINKS, '') },
+    ...(S.julos || !atHome() ? [] : [{ label: t('files.fx.machine_add'), icon: 'plus', run: () => location.assign(ADD_MACHINE) }]),
     ...(S.place === DRIVE ? [manageItem()] : []),
   ];
+  const paintHeadLines = () => window.baseHeadMenu?.set(headLines().map(({ label, icon: name }) => ({ label, icon: name })));
+  customElements.whenDefined('b-headlines').then(paintHeadLines);
+  document.addEventListener('base-head-line', (ev) => { headLines()[ev.detail.index]?.run(); });
+  const phoneItems = () => [...sortItems(), { sep: true }, ...viewItems()];
 
   function paintChrome() {
     const start = atStart(), tab = S.tabs[S.tab];
@@ -340,7 +336,6 @@
     status.hidden = start || phone();
     root.classList.toggle('fx-at-start', start);
     ptop.classList.toggle('fx-at-start', atHome());
-    pMore.hidden = !!viewNow() || atHome() || S.sel.size > 0;
     pNew.hidden = !canWrite() || S.sel.size > 0;
     paintHeadLines();
     root.classList.toggle('fx-det-on', !phone() && detailsOn() && !start);
@@ -945,11 +940,10 @@
     }
     // the phone's top bar and pill
     pOver.textContent = n ? size : t('files.fx.phone_title');
-    pName.textContent = n ? t('files.fx.n_selected', n) : viewNow() ? t('files.fx.nav_' + viewNow()) : atStart() ? t('files.fx.tab_start') : titleOf(S.place, S.path) || placeName(S.place);
+    pName.textContent = n ? t('files.fx.n_selected', n) : viewNow() ? t('files.fx.nav_' + viewNow()) : atStart() ? startTitle : titleOf(S.place, S.path) || placeName(S.place);
     pLeft.replaceChildren(icon(n ? 'x' : 'left')); pLeft.hidden = atHome() && !n;
     pLeft.title = pLeft.ariaLabel = n ? t('files.fx.clear') : t('files.fx.back');
     pSearch.hidden = !!n || atStart();
-    pMore.hidden = !!viewNow() || atHome() || n > 0;
     paintPill(sel, size);
     paintClip();
     paintDetails();
@@ -1695,10 +1689,9 @@
   document.querySelector('.shell-title')?.replaceChildren();
   const headTitle = document.querySelector('.shell-main .page-head .page-title'), startTitle = headTitle?.textContent ?? '';
   const frame = root.closest('.fx-page');
-  /** The explorer fills the window under whatever base draws above it (bar, head): measured, so it is as high as the window at every size. A phone keeps its own height. */
+  /** The explorer fills the window under whatever base draws above it (bar, head): measured, so it is as high as the window at every size, on a phone too. */
   function fitFrame() {
     if (!frame?.parentElement) return;
-    if (!wide.matches) { frame.style.removeProperty('--fx-h'); return; }
     const above = frame.getBoundingClientRect().top + scrollY, below = parseFloat(getComputedStyle(frame.parentElement).paddingBottom) || 0;
     frame.style.setProperty('--fx-h', `calc(100dvh - ${Math.ceil(above + below)}px)`);
   }

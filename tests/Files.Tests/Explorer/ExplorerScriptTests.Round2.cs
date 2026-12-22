@@ -163,7 +163,7 @@ public sealed partial class ExplorerScriptTests
         Assert.Contains("t('files.fx.properties')", more);
         var items = script[script.IndexOf("const phoneItems = () => [", StringComparison.Ordinal)..script.IndexOf("function paintChrome()", StringComparison.Ordinal)];
         Assert.DoesNotContain("newItems()", items);
-        Assert.Contains("menuAt(ev, phoneItems())", script);   // the top button is the page options only (decision 59); a selection has the pill's More
+        Assert.Contains("run: () => openMenu(phoneItems(), 0, 0, null)", script);   // the line of base's "⋮" is the page options only (decisions 59 and 109); a selection has the pill's More
     }
 
     [Fact]
