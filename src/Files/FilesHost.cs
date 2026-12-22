@@ -110,6 +110,7 @@ public static class FilesHost
         services.AddSingleton<RootTickets>();
         services.AddSingleton<LinkEnder>();           // ends the share links of what is removed or replaced (decision 32)
         services.AddSingleton<PlaceAccess>();
+        services.AddSingleton<PickApps>();            // the connected app behind a pick or save window (decision 74)
         services.AddSingleton<Files.Trash.TrashBin>();          // the recycle bin (decision 47)
         services.AddHostedService<Files.Trash.TrashSweeper>();
         services.AddHostedService<Files.Thumbs.ThumbSweeper>();

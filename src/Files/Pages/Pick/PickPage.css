@@ -1,0 +1,9 @@
+/* The pick and save windows of other apps (decision 74): the inner part of a dialog, no frame around it. Only the layout of body and foot; everything else is the explorer's own look. */
+.auth:has(> .pick-frame) { min-height: 0; padding: 0; place-items: stretch; }
+.pick-frame { width: 100%; }
+.pick-form { display: flex; flex-direction: column; min-height: 100dvh; }
+.pick-body { flex: 1 1 auto; padding: var(--s3) var(--s4); }
+.pick-foot { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: var(--s2); padding: var(--s3) var(--s4); border-top: 1px solid var(--hair); background: var(--surface); }
+.pick-foot .btn { flex: 0 1 auto; min-width: 0; }
+.pick-frame .row.wrap { flex-wrap: nowrap; }
+.pick-frame .row .g { flex: 1 1 0; min-width: 0; }
