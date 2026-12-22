@@ -68,8 +68,11 @@ public sealed record AiPreview(string What, string Place, IReadOnlyList<AiPrevie
 /// <summary><see cref="Version"/> is what the call gives back for this entry, so that the step runs on this one only (decision 96).</summary>
 public sealed record AiPreviewItem(string Name, string Path, string Kind, long Size, string? Version = null);
 
-/// <summary>One thing of an undo: the path as it is now (<see cref="Path"/>), where it was (<see cref="From"/>), how it looked, the short hash of a content, the id of a kept text in the recycle bin.</summary>
-public sealed record UndoItem(string Path, string? From = null, bool IsDir = false, long Size = 0, DateTimeOffset? Modified = null, string? Hash = null, Guid? TrashId = null, string? Place = null);
+/// <summary>
+/// One thing of an undo: the path as it is now (<see cref="Path"/>), where it was (<see cref="From"/>), how it looked, the short hash of a content, the id of a kept text in the recycle bin, and the fingerprint it had when the step ended
+/// (<see cref="Mark"/>, decision 98; for a copy or move it is in <c>files_ai_marks</c>).
+/// </summary>
+public sealed record UndoItem(string Path, string? From = null, bool IsDir = false, long Size = 0, DateTimeOffset? Modified = null, string? Hash = null, Guid? TrashId = null, string? Place = null, string? Mark = null);
 
 /// <summary>What one undo needs, kept as JSON: the place (and the other one of a move or copy), the things, the job that did it, and for the settings and pins how it was before and after.</summary>
 public sealed record UndoData(string? Place = null, string? TargetPlace = null, IReadOnlyList<UndoItem>? Items = null, Guid? Job = null, bool? Before = null, FilesSettingsInput? Old = null, FilesSettingsInput? New = null);

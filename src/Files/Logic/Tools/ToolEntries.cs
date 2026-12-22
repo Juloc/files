@@ -32,6 +32,16 @@ public static class ToolEntries
     /// <summary>Nothing was done, because the call named no version: it says which versions stand now, in the order of the entries asked for.</summary>
     public static Error VersionNeeded(IEnumerable<string> now) => FileErrors.Of("version_needed") with { Fields = new Dictionary<string, string> { ["versions"] = string.Join(',', now) } };
 
+    /// <summary>The fingerprint of each entry right after a step, for its undo (decision 98); null where it cannot be told.</summary>
+    public static async Task<List<string?>> MarksAsync(PlaceAccess access, Caller caller, string? placeId, IReadOnlyList<string> paths, CancellationToken ct)
+    {
+        var opened = await access.OpenForAsync(caller, placeId, null, null, ct);
+        await using var session = opened.Session;
+        var marks = new List<string?>(paths.Count);
+        foreach (var path in paths) marks.Add(await AiVersion.MarkAsync(session, path, ct));
+        return marks;
+    }
+
     /// <summary>Each entry as the place says it now (through the caller's own session); <c>Size</c> -1 where there is nothing.</summary>
     public static async Task<List<UndoItem>> LookAsync(PlaceAccess access, Caller caller, string? placeId, IReadOnlyList<string> paths, CancellationToken ct)
     {

@@ -209,14 +209,14 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
 /// touched without <c>Overwrite</c> (the page shows which names would be replaced and asks). A move across places copies first and deletes only what arrived safely. Both places must allow writing (the shared folder is read only).
 /// </summary>
 [NoTool("the AI's tools are Files.Tools.Copy and Move, which never replace or merge and can be undone (decision 92)")]
-public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, AiReleases releases) : Service<CopyInput, Guid>
+public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, AiReleases releases, Files.Tools.AiMarks marks) : Service<CopyInput, Guid>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override async ValueTask<Result<Guid>> Run(Call<CopyInput> c) => await ForAsync(c.Caller, c.In, c.Ct);
 
-    /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>.</summary>
-    internal async Task<Result<Guid>> ForAsync(Caller caller, CopyInput i, CancellationToken ct)
+    /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>. <paramref name="marked"/>: the job keeps what arrived, for the undo (decision 98).</summary>
+    internal async Task<Result<Guid>> ForAsync(Caller caller, CopyInput i, CancellationToken ct, bool marked = false)
     {
         var user = caller.UserId;
         if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
@@ -255,8 +255,12 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, AiReleases re
         var job = jobs.Start(user, action, place, async (j, ct) =>
         {
             await using (src.Session) await using (same ? null : dst!.Session)
+            {
+                var shapes = marked ? await Files.Tools.AiMarks.ShapesAsync(src.Session, paths, dir, ct) : null;
                 j.Result = move ? await FileTransfer.MoveAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, j.Progress, ct)
                                 : await FileTransfer.CopyAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, j.Progress, ct);
+                if (shapes is not null) await marks.KeepAsync(user, j.Id, target.Session, shapes, ct);
+            }
             foreach (var r in carried)
             {
                 var moved = paths.First(p => RemotePath.IsInside(p, r.Path));

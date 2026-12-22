@@ -20,6 +20,8 @@ public static class AiUndo
         var id = Guid.NewGuid();
         await tx.ExecAsync("insert into files_ai_undo (id, user_id, kind, data, created_at) values ($1, $2, $3, $4::jsonb, $5)", ct, id, person, kind, JsonSerializer.Serialize(data, JsonSerializerOptions.Web), now);
         await tx.ExecAsync("delete from files_ai_undo where user_id = $1 and id not in (select id from files_ai_undo where user_id = $1 order by created_at desc, id limit $2)", ct, person, KeepPerPerson);
+        // the marks of a job go with its undo row; a young one may belong to a row that is not committed yet
+        await tx.ExecAsync("delete from files_ai_marks where user_id = $1 and created_at < $2 and job_id::text not in (select data->>'job' from files_ai_undo where user_id = $1 and data->>'job' is not null)", ct, person, now.AddDays(-1));
         return id;
     }
 

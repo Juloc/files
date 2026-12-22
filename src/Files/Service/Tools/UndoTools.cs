@@ -10,7 +10,7 @@ namespace Files.Tools;
 /// takes anything of the person's with it, and nothing is removed for good: in My files and Shared things go to the recycle bin, on a machine only what is certainly empty or unchanged goes. An error rolls the row back: it can be tried again.
 /// </summary>
 [Tool]
-public sealed class UndoFileChange(PlaceAccess access, TrashBin bin, FileJobs jobs, CopyEntries copy) : Service<Guid, None>
+public sealed class UndoFileChange(PlaceAccess access, TrashBin bin, FileJobs jobs, CopyEntries copy, AiMarks marks) : Service<Guid, None>
 {
     private const string Undo = "undo";
 
@@ -61,6 +61,7 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin, FileJobs jo
         if (entry is null) return FileErrors.Of("unchanged");
         if (entry.Kind != RemoteKind.Directory) return FileErrors.Of("changed");
         if ((await session.ListAsync(item.Path, 1, c.Ct)).Entries.Count > 0) return FileErrors.Of("not_empty");
+        if (!await SameAsync(session, entry, item, c.Ct)) return FileErrors.Of("changed");
         return await RemoveAsync(c, session, place, entry, item.Path);
     }
 
@@ -88,9 +89,16 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin, FileJobs jo
         return true;
     }
 
-    /// <summary>The entry is still the one the step left: the same kind and, for a file, the same size (a rename keeps the time too).</summary>
-    private static bool Same(RemoteEntry? now, UndoItem item, bool time) =>
-        now is not null && (now.Kind == RemoteKind.Directory) == item.IsDir && (item.IsDir || (now.Size == item.Size && (!time || now.Modified == item.Modified)));
+    /// <summary>The entry is still the one the step left: its fingerprint is the one of then, for a folder that of its whole tree (decision 98). Without one, nothing is taken back.</summary>
+    private static async Task<bool> SameAsync(IFileSession session, RemoteEntry? now, UndoItem item, CancellationToken ct) =>
+        now is not null && item.Mark is not null && (now.Kind == RemoteKind.Directory) == item.IsDir && await AiVersion.MarkAsync(session, item.Path, ct) == item.Mark;
+
+    /// <summary>The items of a copy or move, each with the fingerprint its job kept.</summary>
+    private async Task<IReadOnlyList<UndoItem>> MarkedAsync(Call<Guid> c, UndoData data)
+    {
+        var kept = await marks.OfJobAsync(c.UserId, data.Job!.Value, c.Ct);
+        return data.Items!.Select(i => i with { Mark = kept.GetValueOrDefault(i.Path) }).ToList();
+    }
 
     private async Task<Result<bool>> RenameAsync(Call<Guid> c, UndoData data)
     {
@@ -101,7 +109,7 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin, FileJobs jo
         var place = open.Value.Place;
         var now = await session.StatAsync(item.Path, follow: false, c.Ct);
         if (now is null && await session.StatAsync(item.From!, follow: false, c.Ct) is not null) return FileErrors.Of("unchanged");
-        if (!Same(now, item, time: true)) return FileErrors.Of("changed");
+        if (!await SameAsync(session, now, item, c.Ct)) return FileErrors.Of("changed");
         if (await session.StatAsync(item.From!, follow: false, c.Ct) is not null) return FileErrors.Of("exists");
         var label = $"{item.Path} → {RemotePath.NameOf(item.From!)}";
         if (await access.StartedAsync(c.UserId, place, "rename", label, 1) is { } stopped) return stopped;
@@ -120,10 +128,10 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin, FileJobs jo
         await using var session = open.Value.Session;
         var place = open.Value.Place;
         var there = new List<(string Path, RemoteEntry Entry)>();
-        foreach (var item in data.Items!)
+        foreach (var item in await MarkedAsync(c, data))
         {
             if (await session.StatAsync(item.Path, follow: false, c.Ct) is not { } now) continue;
-            if (!Same(now, item, time: false)) return FileErrors.Of("changed");
+            if (!await SameAsync(session, now, item, c.Ct)) return FileErrors.Of("changed");
             there.Add((item.Path, now));
         }
         if (there.Count == 0) return FileErrors.Of("unchanged");
@@ -152,12 +160,12 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin, FileJobs jo
         await using var former = other?.Session;
         var origin = former ?? now;
         var moving = new List<(UndoItem Item, RemoteEntry Entry)>();
-        foreach (var item in data.Items!)
+        foreach (var item in await MarkedAsync(c, data))
         {
             var at = await now.StatAsync(item.Path, follow: false, c.Ct);
             var was = await origin.StatAsync(item.From!, follow: false, c.Ct);
             if (at is null && was is not null) continue;          // it never left
-            if (was is not null || !Same(at, item, time: false)) return FileErrors.Of("changed");
+            if (was is not null || !await SameAsync(now, at, item, c.Ct)) return FileErrors.Of("changed");
             moving.Add((item, at!));
         }
         if (moving.Count == 0) return FileErrors.Of("unchanged");
@@ -189,7 +197,7 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin, FileJobs jo
         return true;
     }
 
-    /// <summary>What was brought back goes into the bin again, when it is still what came back.</summary>
+    /// <summary>What was brought back goes into the bin again, when it is still what came back. Everything is looked at before anything goes.</summary>
     private async Task<Result<bool>> BinAsync(Call<Guid> c, UndoData data)
     {
         var moved = 0;
@@ -199,9 +207,16 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin, FileJobs jo
             if (!open.Ok) return open.Error!;
             await using var session = open.Value.Session;
             foreach (var item in group)
+                if (await session.StatAsync(item.Path, follow: false, c.Ct) is { } there && !await SameAsync(session, there, item, c.Ct)) return FileErrors.Of("changed");
+        }
+        foreach (var group in data.Items!.GroupBy(i => i.Place))
+        {
+            var open = await OpenAsync(c, group.Key, "delete", group.First().Path);
+            if (!open.Ok) return open.Error!;
+            await using var session = open.Value.Session;
+            foreach (var item in group)
             {
                 if (await session.StatAsync(item.Path, follow: false, c.Ct) is not { } now) continue;
-                if (!Same(now, item, time: false)) return FileErrors.Of("changed");
                 if (await RemoveAsync(c, session, open.Value.Place, now, item.Path) is { Ok: false } failed) return failed.Error!;
                 moved++;
             }

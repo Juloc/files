@@ -20,7 +20,8 @@ public sealed class Rename(PlaceAccess access, RenameEntry rename, TimeProvider 
         var renamed = await rename.ForAsync(c.Caller, new RenameInput(c.In.Place, from, c.In.Name, Overwrite: false), c.Ct);
         if (!renamed.Ok) return renamed.Error!;
         var now = (await ToolEntries.LookAsync(access, c.Caller, c.In.Place, [renamed.Value], c.Ct))[0];
-        var id = await AiUndo.AddAsync(c.Tx, c.UserId, "rename", new UndoData(c.In.Place, Items: [now with { From = from }]), clock.GetUtcNow(), c.Ct);
+        var mark = (await ToolEntries.MarksAsync(access, c.Caller, c.In.Place, [renamed.Value], c.Ct))[0];
+        var id = await AiUndo.AddAsync(c.Tx, c.UserId, "rename", new UndoData(c.In.Place, Items: [now with { From = from, Mark = mark }]), clock.GetUtcNow(), c.Ct);
         AiUndo.Note(c, "update", "file", renamed.Value, new JsonObject { ["place"] = c.In.Place, ["path"] = from }, new JsonObject { ["place"] = c.In.Place, ["path"] = renamed.Value });
         return new AiDone(id, c.In.Place, renamed.Value);
     }
@@ -65,7 +66,7 @@ internal static class CopyOrMove
             items = items.Select((x, n) => x with { Path = targets[n], From = x.Path }).ToList();
         }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
-        var started = await copy.ForAsync(c.Caller, new CopyInput(c.In.Place, paths, targetPlace, dir, move, Overwrite: false), c.Ct);
+        var started = await copy.ForAsync(c.Caller, new CopyInput(c.In.Place, paths, targetPlace, dir, move, Overwrite: false), c.Ct, marked: true);
         if (!started.Ok) return started.Error!;
         var action = move ? "move" : "copy";
         var data = new UndoData(c.In.Place, targetPlace, items, started.Value);

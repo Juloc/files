@@ -118,6 +118,7 @@ public static class FilesHost
         services.AddSingleton<RootTickets>();
         services.AddSingleton<LinkEnder>();           // ends the share links of what is removed or replaced (decision 32)
         services.AddSingleton<AiReleases>();          // what a person has released for the AI (decision 93)
+        services.AddSingleton<Files.Tools.AiMarks>();          // the fingerprints of what an AI's copy or move made (decision 98)
         services.AddSingleton<PlaceAccess>();
         services.AddSingleton<PickApps>();            // the connected app behind a pick or save window (decision 74)
         services.TryAddSingleton(_ => new DriveApi());          // Google Drive, read only (decision 78); TryAdd, so a test puts a fake Drive in before

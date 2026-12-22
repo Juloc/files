@@ -12,7 +12,7 @@ namespace Files.Tools;
 
 /// <summary>Makes a folder, the same step as the explorer's; the answer's id takes it back while it is empty.</summary>
 [Tool(Main = true)]
-public sealed class MakeFolder(Files.Explorer.MakeFolder make, TimeProvider clock) : Service<FolderArgs, AiDone>
+public sealed class MakeFolder(Files.Explorer.MakeFolder make, PlaceAccess access, TimeProvider clock) : Service<FolderArgs, AiDone>
 {
     public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Undo = typeof(UndoFileChange) };
 
@@ -20,7 +20,8 @@ public sealed class MakeFolder(Files.Explorer.MakeFolder make, TimeProvider cloc
     {
         var made = await make.ForAsync(c.Caller, new MakeFolderInput(c.In.Place, c.In.Dir, c.In.Name), c.Ct);
         if (!made.Ok) return made.Error!;
-        var id = await AiUndo.AddAsync(c.Tx, c.UserId, "mkdir", new UndoData(c.In.Place, Items: [new UndoItem(made.Value, IsDir: true)]), clock.GetUtcNow(), c.Ct);
+        var mark = (await ToolEntries.MarksAsync(access, c.Caller, c.In.Place, [made.Value], c.Ct))[0];
+        var id = await AiUndo.AddAsync(c.Tx, c.UserId, "mkdir", new UndoData(c.In.Place, Items: [new UndoItem(made.Value, IsDir: true, Mark: mark)]), clock.GetUtcNow(), c.Ct);
         AiUndo.Note(c, "create", "folder", made.Value, null, new JsonObject { ["place"] = c.In.Place, ["path"] = made.Value });
         return new AiDone(id, c.In.Place, made.Value);
     }

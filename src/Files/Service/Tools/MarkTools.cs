@@ -53,7 +53,11 @@ public sealed class RestoreTrash(Files.Trash.RestoreTrash restore, PlaceAccess a
         if (!done.Ok) return done.Error!;
         var items = new List<UndoItem>();
         foreach (var group in done.Value.Restored.GroupBy(r => r.Place))
-            items.AddRange((await ToolEntries.LookAsync(access, c.Caller, group.Key, group.Select(r => r.Path).ToList(), c.Ct)).Select(x => x with { Place = group.Key }));
+        {
+            var paths = group.Select(r => r.Path).ToList();
+            var marks = await ToolEntries.MarksAsync(access, c.Caller, group.Key, paths, c.Ct);
+            items.AddRange((await ToolEntries.LookAsync(access, c.Caller, group.Key, paths, c.Ct)).Select((x, n) => x with { Place = group.Key, Mark = marks[n] }));
+        }
         var id = await AiUndo.AddAsync(c.Tx, c.UserId, "restore", new UndoData(Items: items), clock.GetUtcNow(), c.Ct);
         AiUndo.Note(c, "create", "bin", id.ToString("D"), null, new JsonObject { ["restored"] = new JsonArray([.. items.Take(20).Select(x => (JsonNode)x.Path)]) });
         return new AiRestored(id, done.Value.Restored, done.Value.Missing, done.Value.Error);
