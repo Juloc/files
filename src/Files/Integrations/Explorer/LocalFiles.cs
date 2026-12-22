@@ -11,6 +11,8 @@ public interface ILocalFiles : IFileSession
     string? IdentityOf(string path, bool follow);
     /// <summary>The lines of the tree below a folder (<see cref="FileBrowser.Tree"/>).</summary>
     IReadOnlyList<string> TreeOf(string path, int maxItems, int maxDepth, CancellationToken ct);
+    /// <summary>The same place where every opened handle is asked about (<see cref="FileBrowser.Guarded"/>).</summary>
+    ILocalFiles Guarded(Func<string, bool> allowed);
 }
 
 /// <summary>
@@ -21,6 +23,8 @@ public interface ILocalFiles : IFileSession
 public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = null, string placeId = "", Guid? owner = null, AiReleases? releases = null, bool carry = true) : ILocalFiles
 {
     public string HomeDirectory => "/";
+
+    public ILocalFiles Guarded(Func<string, bool> allowed) => new LocalFiles(browser.Guarded(allowed), links, placeId, owner, releases, carry);
 
     private static string Relative(string path) => path.TrimStart('/');
 

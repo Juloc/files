@@ -220,4 +220,39 @@ public sealed class ToolReleaseTests
         Assert.Equal(["host1:/moved", "shared:/moved"], await h.ReleasesAsync(h.Admin));
         Assert.Equal(["host1:/dir", "host1:/gone", "shared:/moved"], await h.ReleasesAsync(h.Member));
     }
+
+    [Fact]
+    public async Task A_link_that_leads_out_of_the_release_is_not_renamed_copied_or_moved()
+    {
+        await using var h = await FamilyAsync();
+        await h.WriteOnAsync();
+        var mine = h.Mine(h.AdminId);
+        File.CreateSymbolicLink(Path.Combine(mine, "Fotos", "out.txt"), Path.Combine(mine, "Trip", "plan.txt"));
+        Directory.CreateSymbolicLink(Path.Combine(mine, "Fotos", "door"), Path.Combine(mine, "Trip"));
+        File.CreateSymbolicLink(Path.Combine(mine, "Fotos", "near.txt"), Path.Combine(mine, "Fotos", "sea.txt"));
+        h.HostFile("host1", "open/note.txt", "note");
+        h.HostFile("host1", "closed/key.txt", "closed words");
+        File.CreateSymbolicLink(h.HostPath("host1", "open/key"), h.HostPath("host1", "closed/key.txt"));
+        Directory.CreateDirectory(Path.Combine(mine, "Fotos", "sub"));
+        Directory.CreateDirectory(h.HostPath("host1", "open/sub"));
+        var token = await h.TokenAsync(h.AdminId);
+        await h.ReleaseAsync(h.Admin, "mine", "/Fotos");
+        await h.ReleaseAsync(h.Admin, "host1", "/open");
+        await h.FreeAsync(h.AdminId, "rename", "copy", "move");
+
+        foreach (var (place, path) in new[] { ("mine", "/Fotos/out.txt"), ("mine", "/Fotos/door"), ("host1", "/open/key") })
+        {
+            var folder = RemotePath.Parent(path);
+            await NotReleasedAsync(h, token, "rename", new { place, path, name = "renamed" });
+            await NotReleasedAsync(h, token, "copy", new { place, paths = new[] { path }, targetDir = folder + "/sub" });
+            await NotReleasedAsync(h, token, "move", new { place, paths = new[] { path }, targetDir = folder + "/sub" });
+        }
+        Assert.NotNull(new FileInfo(Path.Combine(mine, "Fotos", "out.txt")).LinkTarget);
+        Assert.NotNull(new FileInfo(Path.Combine(mine, "Fotos", "door")).LinkTarget);
+        Assert.NotNull(new FileInfo(h.HostPath("host1", "open/key")).LinkTarget);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(Path.Combine(mine, "Fotos", "sub")));
+        // a link that stays inside is renamed as before
+        var near = await h.CallAsync(token, "rename", new { place = "mine", path = "/Fotos/near.txt", name = "close.txt" });
+        Assert.False(near.Error, near.Text);
+    }
 }

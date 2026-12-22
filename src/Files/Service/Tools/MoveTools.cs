@@ -60,6 +60,7 @@ internal static class CopyOrMove
         {
             items = await ToolEntries.LookAsync(access, c.Caller, c.In.Place, paths, c.Ct);
             if (items.Any(x => x.Size < 0)) return FileErrors.Of("not_found");
+            await ToolEntries.LinksLeadInsideAsync(access, c.Caller, c.In.Place, paths, c.Ct);
             var targets = paths.Select(p => RemotePath.Join(dir, RemotePath.NameOf(p))).ToList();
             if (targets.Distinct(StringComparer.Ordinal).Count() != targets.Count) return FileErrors.Of("exists");
             if ((await ToolEntries.LookAsync(access, c.Caller, targetPlace, targets, c.Ct)).Any(x => x.Size >= 0)) return FileErrors.Of("exists");

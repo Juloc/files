@@ -34,6 +34,56 @@ public sealed partial class FileBrowser
         _root = Path.GetFullPath(root);
     }
 
+    private FileBrowser(FileBrowser from, Func<string, bool> allowed) => (_root, _allowed) = (from._root, allowed);
+
+    private readonly Func<string, bool>? _allowed;
+
+    /// <summary>
+    /// The same folder for a caller that may only reach parts of it (the AI's releases, decision 101). <paramref name="allowed"/> is asked with where the OPENED handle really lies ("/a/b"), right before the step on it, so nothing that is swapped after a
+    /// check leads anywhere else; a refusal is <c>not_released</c>.
+    /// </summary>
+    public FileBrowser Guarded(Func<string, bool> allowed) => new(this, allowed);
+
+    private static string Within(string actual, string root) => actual == root ? "/" : actual[root.TrimEnd('/').Length..];
+
+    private bool Allows(string actual, string root) => _allowed is null || _allowed(Within(actual, root));
+
+    private static PlaceProblem NotAllowed() => new("not_released", "Not released for the AI.");
+
+    /// <summary>A folder held open: <see cref="Real"/> is where that handle really is, and every step on a name in it goes through the handle.</summary>
+    private readonly record struct Held(SafeFileHandle Handle, string Real) : IDisposable
+    {
+        public int Fd => (int)Handle.DangerousGetHandle();
+
+        /// <summary>The path of a name in the held folder, whatever has happened to the folder's own path meanwhile.</summary>
+        public string Under(string name) => $"/proc/self/fd/{Fd}/{name}";
+
+        public void Dispose() => Handle.Dispose();
+    }
+
+    private static Held Hold(string directory)
+    {
+        var fd = OpenNonBlocking(directory, PathOnly | CloseOnExec);
+        if (fd < 0) throw Errno("The folder could not be opened.");
+        var handle = new SafeFileHandle(fd, ownsHandle: true);
+        if (new FileInfo("/proc/self/fd/" + fd).LinkTarget is { } real) return new Held(handle, real);
+        handle.Dispose();
+        throw new RemoteFileException(RemoteFileError.Denied, "This place is not allowed.");
+    }
+
+    /// <summary>The parent folder of an entry held open, checked: inside the root, and the entry in it within what the caller may reach.</summary>
+    private Held HoldParent(string full, string name)
+    {
+        var root = RealRoot() ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
+        var held = Hold(Path.GetDirectoryName(full)!);
+        try
+        {
+            if (!Inside(held.Real, root)) throw new RemoteFileException(RemoteFileError.Denied, "This place is not allowed.");
+            return Allows(Join(held.Real, name), root) ? held : throw NotAllowed();
+        }
+        catch { held.Dispose(); throw; }
+    }
+
     public bool Enabled => _root is not null;
 
     /// <summary>Splits a user path. null = refused (".." , NUL, hidden name, too long).</summary>
@@ -123,9 +173,10 @@ public sealed partial class FileBrowser
 
     private static string Normalize(string[] parts) => string.Join('/', parts);
 
-    private static string? Safe(FileSystemInfo entry, string root)
+    private static string? Safe(FileSystemInfo entry, string folder, string root)
     {
-        var real = entry.LinkTarget is null ? entry.FullName : RealPath(entry.FullName);
+        var full = Join(folder, entry.Name);
+        var real = entry.LinkTarget is null ? full : RealPath(full);
         return real is not null && Inside(real, root) ? real : null;
     }
 
@@ -168,10 +219,13 @@ public sealed partial class FileBrowser
         var truncated = false;
         try
         {
-            foreach (var entry in new DirectoryInfo(dir).EnumerateFileSystemInfos())
+            using Held? held = _allowed is null ? null : Hold(dir);
+            if (held is { } h && !(Inside(h.Real, root) && Allows(h.Real, root))) throw NotAllowed();
+            var parent = held?.Real ?? dir;
+            foreach (var entry in new DirectoryInfo(held is { } open ? $"/proc/self/fd/{open.Fd}/" : dir).EnumerateFileSystemInfos())
             {
                 if (entry.Name.StartsWith('.')) continue;
-                if (Safe(entry, root) is not { } real) continue;     // a symlink to the outside, a loop or to nothing: invisible
+                if (Safe(entry, parent, root) is not { } real) continue;     // a symlink to the outside, a loop or to nothing: invisible
                 if (Describe(entry.Name, JoinRel(rel, entry.Name), real, entry.LinkTarget is not null) is not { } item) continue;
                 if (items.Count >= max) { truncated = true; break; }
                 items.Add(item);
@@ -237,6 +291,7 @@ public sealed partial class FileBrowser
                 // Where does the opened descriptor really point? Catches a folder replaced by a symlink between the check and the open.
                 var actual = new FileInfo("/proc/self/fd/" + stream.SafeFileHandle.DangerousGetHandle()).LinkTarget;
                 if (actual is null || !Inside(actual, root)) { stream.Dispose(); return null; }
+                if (!Allows(actual, root)) { stream.Dispose(); throw NotAllowed(); }
                 return stream;
             }
 
@@ -339,19 +394,21 @@ public sealed partial class FileBrowser
     {
         var e = Entry(relative, allowTemp: true) ?? throw Refused(relative);
         var root = RealRoot() ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
-        var fd = OpenCreate(e.Full, WriteOnly | Create | Exclusive | NoFollow | CloseOnExec, 420 /* 0644 */);
+        using var parent = HoldParent(e.Full, e.Name);
+        var fd = OpenCreate(parent.Fd, e.Name, WriteOnly | Create | Exclusive | NoFollow | CloseOnExec, 420 /* 0644 */);
         if (fd < 0) throw Errno("The file could not be made.");
         var handle = new SafeFileHandle(fd, ownsHandle: true);
         FileStream? stream = null;
         try
         {
             stream = new FileStream(handle, FileAccess.Write, bufferSize: 1, isAsync: false);
-            // where did the descriptor land? A parent swapped for a link between the check and the open is caught here; the file is ours (O_EXCL), so it goes again.
+            // where did the descriptor land? The file is ours (O_EXCL), so when that is not where it may be, it goes again.
             var actual = new FileInfo("/proc/self/fd/" + stream.SafeFileHandle.DangerousGetHandle()).LinkTarget;
-            if (actual is null || !Inside(actual, root))
+            if (actual is null || !Inside(actual, root) || !Allows(actual, root))
             {
                 stream.Dispose();
-                if (actual is not null) Unlink(actual);
+                Unlink(parent.Fd, e.Name, 0);
+                if (actual is not null && Inside(actual, root)) throw NotAllowed();
                 throw new RemoteFileException(RemoteFileError.Denied, "This place is not allowed.");
             }
             return stream;
@@ -360,21 +417,23 @@ public sealed partial class FileBrowser
     }
 
     /// <summary>
-    /// Renames or moves inside the root; both parents are resolved, neither final component is followed (a link is moved as a link). Without <paramref name="overwrite"/> a target is <see cref="RemoteFileError.Exists"/> (and the kernel refuses to replace
-    /// it even when somebody was faster); with it only a file replaces a file: a folder or a link is never replaced and a folder never replaces anything.
+    /// Renames or moves inside the root; both parents are resolved and held open, neither final component is followed (a link is moved as a link). Without <paramref name="overwrite"/> a target is <see cref="RemoteFileError.Exists"/> (and the kernel refuses
+    /// to replace it even when somebody was faster); with it only a file replaces a file: a folder or a link is never replaced and a folder never replaces anything.
     /// </summary>
     public void Rename(string? from, string? to, bool overwrite)
     {
         var f = Entry(from, allowTemp: true) ?? throw Refused(from);
         var t = Entry(to, allowTemp: false) ?? throw Refused(to);
-        var source = Kind(f.Full) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
-        var target = Kind(t.Full);
+        using var a = HoldParent(f.Full, f.Name);
+        using var b = HoldParent(t.Full, t.Name);
+        var source = Kind(a.Under(f.Name)) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
+        var target = Kind(b.Under(t.Name));
         if (target is not null)
         {
             if (!overwrite) throw new RemoteFileException(RemoteFileError.Exists, "This path exists.");
             if (source != 'f' || target != 'f') throw new RemoteFileException(RemoteFileError.Denied, "Only a file replaces a file.");
         }
-        var rc = target is null ? RenameNoReplace(f.Full, t.Full) : Rename(f.Full, t.Full);
+        var rc = target is null ? RenameNoReplace(a.Fd, f.Name, b.Fd, t.Name, b.Under(t.Name)) : RenameAt2(a.Fd, f.Name, b.Fd, t.Name, 0);
         if (rc != 0) throw Errno("The entry could not be moved.");
     }
 
@@ -382,15 +441,17 @@ public sealed partial class FileBrowser
     public void DeleteFile(string? relative)
     {
         var e = Entry(relative, allowTemp: true) ?? throw Refused(relative);
-        if (Unlink(e.Full) != 0) throw Errno("The file could not be deleted.");
+        using var parent = HoldParent(e.Full, e.Name);
+        if (Unlink(parent.Fd, e.Name, 0) != 0) throw Errno("The file could not be deleted.");
     }
 
     /// <summary>Removes an empty folder (<see cref="RemoteFileError.NotEmpty"/> otherwise); a link to a folder is not a folder here.</summary>
     public void DeleteDirectory(string? relative)
     {
         var e = Entry(relative, allowTemp: false) ?? throw Refused(relative);
-        RemoveTempFiles(e.Full, DateTime.MaxValue);       // a leftover of an upload is invisible and must not make a folder "not empty" (decision 15)
-        if (RemoveDirectory(e.Full) != 0) throw Errno("The folder could not be deleted.");
+        using var parent = HoldParent(e.Full, e.Name);
+        if (Kind(parent.Under(e.Name)) == 'd') RemoveTempFiles(parent.Under(e.Name), DateTime.MaxValue);       // a leftover of an upload is invisible and must not make a folder "not empty" (decision 15)
+        if (Unlink(parent.Fd, e.Name, 0x200 /* AT_REMOVEDIR */) != 0) throw Errno("The folder could not be deleted.");
     }
 
     /// <summary>Unlinks the temporary files (<see cref="IsTempName"/>, real files only) directly in <paramref name="folder"/> whose last change is before <paramref name="cutoff"/>; the number removed. Nothing else is touched.</summary>
@@ -400,7 +461,7 @@ public sealed partial class FileBrowser
         try
         {
             foreach (var f in new DirectoryInfo(folder).EnumerateFiles(".files-*.part"))
-                if (IsTempName(f.Name) && f.LinkTarget is null && f.LastWriteTimeUtc < cutoff && Unlink(f.FullName) == 0) n++;
+                if (IsTempName(f.Name) && f.LinkTarget is null && f.LastWriteTimeUtc < cutoff && Unlink(-100, f.FullName, 0) == 0) n++;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* the folder is gone or unreadable: nothing to sweep */ }
         return n;
@@ -435,16 +496,18 @@ public sealed partial class FileBrowser
     public void MoveOut(string? relative, string destination)
     {
         var e = Entry(relative, allowTemp: false) ?? throw Refused(relative);
-        if (Kind(e.Full) is null) throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
-        if (RenameNoReplace(e.Full, destination) != 0) throw Errno("The entry could not be moved.");
+        using var parent = HoldParent(e.Full, e.Name);
+        if (Kind(parent.Under(e.Name)) is null) throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
+        if (RenameNoReplace(parent.Fd, e.Name, -100 /* AT_FDCWD */, destination, destination) != 0) throw Errno("The entry could not be moved.");
     }
 
     /// <summary>The other way: moves <paramref name="source"/> (a path the app made outside every place) to a free name INSIDE the root; the target's parent is resolved like every write, so nothing lands outside the root. Nothing is replaced.</summary>
     public void MoveIn(string source, string? relative)
     {
         var t = Entry(relative, allowTemp: false) ?? throw Refused(relative);
+        using var parent = HoldParent(t.Full, t.Name);
         if (Kind(source) is null) throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
-        if (RenameNoReplace(source, t.Full) != 0) throw Errno("The entry could not be moved.");
+        if (RenameNoReplace(-100 /* AT_FDCWD */, source, parent.Fd, t.Name, parent.Under(t.Name)) != 0) throw Errno("The entry could not be moved.");
     }
 
     /// <summary>Makes the folder and every missing one above it (each step resolved like <see cref="MakeDirectory"/>); a folder that is there is fine, a file in the way is <see cref="RemoteFileError.Exists"/>.</summary>
@@ -465,7 +528,8 @@ public sealed partial class FileBrowser
     public void MakeDirectory(string? relative)
     {
         var e = Entry(relative, allowTemp: false) ?? throw Refused(relative);
-        if (MakeDir(e.Full, 493 /* 0755 */) != 0) throw Errno("The folder could not be made.");
+        using var parent = HoldParent(e.Full, e.Name);
+        if (MakeDir(parent.Fd, e.Name, 493 /* 0755 */) != 0) throw Errno("The folder could not be made.");
     }
 
     private static RemoteFileException Refused(string? relative) =>
@@ -493,35 +557,29 @@ public sealed partial class FileBrowser
         _ => new(RemoteFileError.Failed, message),
     };
 
-    private static int RenameNoReplace(string from, string to)
+    private static int RenameNoReplace(int fromDir, string from, int toDir, string to, string toPath)
     {
-        var rc = RenameAt2(-100, from, -100, to, 1 /* RENAME_NOREPLACE */);
+        var rc = RenameAt2(fromDir, from, toDir, to, 1 /* RENAME_NOREPLACE */);
         if (rc == 0 || Marshal.GetLastPInvokeError() is not (22 or 38)) return rc;
-        return Kind(to) is null ? Rename(from, to) : SetExists();     // a file system without the flag: the check before it has to do
+        return Kind(toPath) is null ? RenameAt2(fromDir, from, toDir, to, 0) : SetExists();     // a file system without the flag: the check before it has to do
     }
 
     private static int SetExists() { Marshal.SetLastPInvokeError(17); return -1; }
 
-    private const int WriteOnly = 1, Create = 0x40, Exclusive = 0x80;
+    private const int WriteOnly = 1, Create = 0x40, Exclusive = 0x80, PathOnly = 0x200000;
     private static int NoFollow => RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? 0x8000 : 0x20000;      // the one flag that differs between x86-64 and arm64
 
-    [LibraryImport("libc", EntryPoint = "open", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
-    private static partial int OpenCreate(string path, int flags, int mode);
-
-    [LibraryImport("libc", EntryPoint = "rename", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
-    private static partial int Rename(string from, string to);
+    [LibraryImport("libc", EntryPoint = "openat", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int OpenCreate(int directory, string name, int flags, int mode);
 
     [LibraryImport("libc", EntryPoint = "renameat2", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
     private static partial int RenameAt2(int fromDir, string from, int toDir, string to, uint flags);
 
-    [LibraryImport("libc", EntryPoint = "unlink", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
-    private static partial int Unlink(string path);
+    [LibraryImport("libc", EntryPoint = "unlinkat", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int Unlink(int directory, string name, int flags);
 
-    [LibraryImport("libc", EntryPoint = "rmdir", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
-    private static partial int RemoveDirectory(string path);
-
-    [LibraryImport("libc", EntryPoint = "mkdir", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
-    private static partial int MakeDir(string path, int mode);
+    [LibraryImport("libc", EntryPoint = "mkdirat", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
+    private static partial int MakeDir(int directory, string name, int mode);
 
     private const int ReadOnly = 0, NonBlocking = 0x800, CloseOnExec = 0x80000;     // Linux (x86-64 and arm64)
 

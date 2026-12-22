@@ -32,6 +32,15 @@ public static class ToolEntries
     /// <summary>Nothing was done, because the call named no version: it says which versions stand now, in the order of the entries asked for.</summary>
     public static Error VersionNeeded(IEnumerable<string> now) => FileErrors.Of("version_needed") with { Fields = new Dictionary<string, string> { ["versions"] = string.Join(',', now) } };
 
+    /// <summary>A link is copied or moved only when what it leads to is released too (decision 101): the guarded look that follows it refuses the others, so the call says so instead of a job that leaves them out.</summary>
+    public static async Task LinksLeadInsideAsync(PlaceAccess access, Caller caller, string? placeId, IReadOnlyList<string> paths, CancellationToken ct)
+    {
+        var opened = await access.OpenForAsync(caller, placeId, null, null, ct);
+        await using var session = opened.Session;
+        foreach (var path in paths)
+            if (await session.StatAsync(path, follow: false, ct) is { Kind: RemoteKind.Link }) await session.StatAsync(path, follow: true, ct);
+    }
+
     /// <summary>The fingerprint of each entry right after a step, for its undo (decision 98); null where it cannot be told.</summary>
     public static async Task<List<string?>> MarksAsync(PlaceAccess access, Caller caller, string? placeId, IReadOnlyList<string> paths, CancellationToken ct)
     {

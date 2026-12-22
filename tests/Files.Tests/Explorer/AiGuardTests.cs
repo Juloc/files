@@ -36,4 +36,69 @@ public sealed class AiGuardTests
         await (await guard.CreateAsync("/rel/dark/new.txt", default)).DisposeAsync();
         Assert.Equal(["/rel/note.txt", "/rel/dark/plain.txt", "/rel/new.txt", "/rel/dark/new.txt"], machine.Touched);
     }
+
+    [Fact]
+    public async Task In_an_own_place_a_folder_swapped_for_a_link_after_the_check_leads_nowhere()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "files-explorertest-guard-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            string At(string relative) => Path.Combine(root, relative);
+            void Write(string relative, string text) { Directory.CreateDirectory(Path.GetDirectoryName(At(relative))!); File.WriteAllText(At(relative), text); }
+            Write("Trip/a.txt", "the person's own");
+            Directory.CreateDirectory(At("Trip/empty"));
+            var released = Released("mine", "/Fotos");
+
+            // each step finds /Fotos/box a plain folder when it is checked, and a link to /Trip when it acts
+            async Task SwappedAsync(string step, Func<ReleasedLocalSession, Task> act)
+            {
+                if (Directory.Exists(At("Fotos"))) Directory.Delete(At("Fotos"), recursive: true);
+                Write("Fotos/box/a.txt", "released");
+                Write("Fotos/other.txt", "released too");
+                Directory.CreateDirectory(At("Fotos/box/empty"));
+                var session = new ReleasedLocalSession(new SwappedPlace(new LocalFiles(new FileBrowser(root), placeId: "mine"), () =>
+                {
+                    if (new FileInfo(At("Fotos/box")).LinkTarget is not null) return;
+                    Directory.Delete(At("Fotos/box"), recursive: true);
+                    Directory.CreateSymbolicLink(At("Fotos/box"), At("Trip"));
+                }), "mine", released);
+                var refused = await Assert.ThrowsAsync<PlaceProblem>(() => act(session));
+                Assert.True(refused.Code == "not_released", step + " " + refused.Code);
+                Assert.Equal("the person's own", File.ReadAllText(At("Trip/a.txt")));
+                Assert.Equal(["a.txt", "empty"], Directory.EnumerateFileSystemEntries(At("Trip")).Select(Path.GetFileName).Order().ToArray());
+            }
+
+            await SwappedAsync("read", async s => await (await s.OpenReadAsync("/Fotos/box/a.txt", default)).DisposeAsync());
+            await SwappedAsync("list", s => s.ListAsync("/Fotos/box", 100, default));
+            await SwappedAsync("create", async s => await (await s.CreateAsync("/Fotos/box/new.txt", default)).DisposeAsync());
+            await SwappedAsync("make folder", s => s.CreateDirectoryAsync("/Fotos/box/new", default));
+            await SwappedAsync("rename from", s => s.RenameAsync("/Fotos/box/a.txt", "/Fotos/a.txt", false, false, default));
+            await SwappedAsync("rename to", s => s.RenameAsync("/Fotos/other.txt", "/Fotos/box/other.txt", false, false, default));
+            await SwappedAsync("delete file", s => s.DeleteFileAsync("/Fotos/box/a.txt", false, default));
+            await SwappedAsync("delete folder", s => s.DeleteDirectoryAsync("/Fotos/box/empty", default));
+            await SwappedAsync("to the bin", s => s.MoveToTrashAsync("/Fotos/box/a.txt", At("binned"), default));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+}
+/// <summary>An own place where something is swapped on disk after the guard looked and before the step acts (SEC-06).</summary>
+internal sealed class SwappedPlace(ILocalFiles inner, Action swap) : ILocalFiles
+{
+    public string HomeDirectory => inner.HomeDirectory;
+    public ValueTask DisposeAsync() => inner.DisposeAsync();
+    public ILocalFiles Guarded(Func<string, bool> allowed) => new SwappedPlace(inner.Guarded(allowed), swap);
+    public string? RealPathOf(string path) => inner.RealPathOf(path);
+    public string? IdentityOf(string path, bool follow) => inner.IdentityOf(path, follow);
+    public IReadOnlyList<string> TreeOf(string path, int maxItems, int maxDepth, CancellationToken ct) => inner.TreeOf(path, maxItems, maxDepth, ct);
+    public FileSearchResult? Search(string directory, string? query, CancellationToken ct) => inner.Search(directory, query, ct);
+    public Task<RemoteListing> ListAsync(string directory, int limit, CancellationToken ct) { swap(); return inner.ListAsync(directory, limit, ct); }
+    public Task<RemoteEntry?> StatAsync(string path, bool follow, CancellationToken ct) => inner.StatAsync(path, follow, ct);
+    public Task<Stream> OpenReadAsync(string path, CancellationToken ct) { swap(); return inner.OpenReadAsync(path, ct); }
+    public Task<Stream> CreateAsync(string path, CancellationToken ct) { swap(); return inner.CreateAsync(path, ct); }
+    public Task RenameAsync(string from, string to, bool overwrite, bool fromIsLink, CancellationToken ct) { swap(); return inner.RenameAsync(from, to, overwrite, fromIsLink, ct); }
+    public Task DeleteFileAsync(string path, bool isLink, CancellationToken ct) { swap(); return inner.DeleteFileAsync(path, isLink, ct); }
+    public Task DeleteDirectoryAsync(string path, CancellationToken ct) { swap(); return inner.DeleteDirectoryAsync(path, ct); }
+    public Task CreateDirectoryAsync(string path, CancellationToken ct) { swap(); return inner.CreateDirectoryAsync(path, ct); }
+    public Task MoveToTrashAsync(string path, string destination, CancellationToken ct) { swap(); return inner.MoveToTrashAsync(path, destination, ct); }
+    public Task MoveFromTrashAsync(string source, string path, CancellationToken ct) { swap(); return inner.MoveFromTrashAsync(source, path, ct); }
 }
