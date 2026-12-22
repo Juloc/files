@@ -52,6 +52,9 @@ public sealed class NasWakeTests
             Assert.False(places["mine"]);
         }
         Assert.Equal(1, nas.Calls.Count(c => c == "status"));
+        // the start page's tile of a sleeping NAS (decision 84): the NAS place says it sleeps, no other place does
+        var asleep = J(await h.GetAsync("/api/files/places", h.Admin)).GetProperty("places").EnumerateArray().Where(p => p.GetProperty("asleep").GetBoolean()).Select(p => p.GetProperty("id").GetString()!).ToList();
+        Assert.Equal([box.PlaceId], asleep);
         var page = await h.GetAsync("/files/wake?place=" + box.PlaceId, h.Admin);
         Assert.Equal(HttpStatusCode.OK, page.Status);
         Assert.Contains("Wake the NAS?", page.Body);

@@ -114,7 +114,6 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-ico { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: var(--r-s); background: var(--surface-2); color: var(--text-2); }
 .fx-ico .icon { width: 18px; height: 18px; }
 .fx-row:nth-child(even) .fx-ico { background: var(--surface); }
-.fx-ico.big { width: 40px; height: 40px; border-radius: var(--r-m); }
 /* a thumbnail and a type badge take the place of the grey icon (the owner's mockups of 2026-12-11); the badge colours are the type's, the same in light and dark, white bold label */
 .fx-ico.fx-thumb { overflow: hidden; background: var(--surface-2); }
 .fx-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; }
@@ -129,7 +128,6 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-b-xls { --b: #217346; }
 .fx-b-vid { --b: #7b1fa2; }
 .fx-b-aud { --b: #e8710a; }
-.fx-ico.big .icon { width: 22px; height: 22px; }
 .fx-name { min-width: 0; display: flex; flex-direction: column; }
 .fx-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-sub { display: none; color: var(--text-3); font-size: var(--text-xs); }
@@ -188,35 +186,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 /* the start page: drives, favourites, recent */
 .fx-start { flex: 1; min-width: 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--s4); }
 .fx-s-h { margin: 0 0 var(--s2) var(--s1); font-size: var(--text-m); font-weight: 600; }
-.fx-drives { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: var(--s3); }
-.fx-drive { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s3) var(--s4) var(--s4); border: 0; border-radius: var(--r-l); background: var(--surface); box-shadow: var(--shadow-card); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.fx-drive:hover { background: var(--surface-1); }
-.fx-drive-top { display: flex; align-items: center; gap: var(--s3); }
-.fx-drive-t { display: flex; flex-direction: column; min-width: 0; }
-.fx-drive-n { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fx-drive-s, .fx-drive-line { font-size: var(--text-s); color: var(--text-2); }
-.fx-bar-track { display: block; height: 8px; margin-top: var(--s2); border-radius: var(--r-full); background: var(--track); overflow: hidden; }
-.fx-bar-fill { display: block; width: var(--pct, 0); height: 100%; border-radius: var(--r-full); background: var(--accent); }
-.fx-drive.low .fx-bar-fill { background: var(--warn); }
-.fx-drive.low .fx-drive-free { color: var(--warn); font-weight: 600; }
-.fx-drive-free { font-size: var(--text-s); }
 /* a drive always has its three rows (bar, free, used), empty ones keep their height, so the answer of a machine moves nothing (SHELL-02) */
-.fx-bar-track[hidden] { display: block; visibility: hidden; }
-.fx-drive-free:empty::before, .fx-drive-line:empty::before { content: "\00a0"; }
-.fx-favs { display: grid; grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: var(--s2); }
-.fx-fav { display: flex; align-items: center; gap: var(--s3); min-width: 0; padding: var(--s2) var(--s2) var(--s2) var(--s3); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--shadow-card); cursor: pointer; }
-.fx-fav:hover { background: var(--surface-1); }
-.fx-fav-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.fx-fav-n { font-size: var(--text-s); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fx-fav-s { font-size: var(--text-xs); color: var(--text-2); }
-.fx .fx-fav-x { color: var(--text-3); }
-.fx-recs { padding: var(--s2); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--shadow-card); }
-.fx-rec { display: grid; grid-template-columns: 28px minmax(0, 1fr) minmax(0, 1fr) 160px; align-items: center; column-gap: var(--s3); min-height: 36px; padding: 2px var(--s2); border-radius: var(--r-s); font-size: var(--text-s); cursor: pointer; }
-.fx-rec:nth-child(even) { background: var(--surface-1); }
-.fx-rec:hover { background: var(--surface-2); }
-.fx-rec-h { min-height: 36px; font-size: var(--text-xs); font-weight: 600; color: var(--text-2); background: transparent !important; cursor: default; }
-.fx-rec-n { display: flex; flex-direction: column; min-width: 0; }
-.fx-rec-w, .fx-rec-t { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .fx-status { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex: none; min-height: 36px; padding: 0 var(--s2); font-size: var(--text-xs); color: var(--text-2); }
 .fx-status-l { display: flex; align-items: baseline; gap: var(--s3); }
@@ -276,8 +246,8 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 /* a phone (E3, E4): the top bar with the place, the path and the tabs chip, the list, and the actions of a selection in the pill at the bottom */
 @media (max-width: 720px) {
   .fx-page { --fx-h: calc(100dvh - 56px - var(--s6) - env(safe-area-inset-bottom)); }
-  .fx-tabs, .fx-cmd, .fx-tree, .fx-nav, .fx-thead, .fx-c-mod, .fx-c-type, .fx-c-size, .fx-sorticon, .fx-status, .fx-refresh, .fx-fav-s, .fx-fav-x, .fx-rec-w, .fx-rec-t, .fx-rec-h,
-  .fx-addrrow, .fx-pmeta, .fx-pover, .fx-drive-s { display: none; }
+  .fx-tabs, .fx-cmd, .fx-tree, .fx-nav, .fx-thead, .fx-c-mod, .fx-c-type, .fx-c-size, .fx-sorticon, .fx-status, .fx-refresh,
+  .fx-addrrow, .fx-pmeta, .fx-pover { display: none; }
   .fx-view { gap: var(--s2); }
   /* one bar: the explorer's controls stand in the base's top bar (the slot); the second row of the old phone layout is gone */
   .fx-ptop { display: flex; align-items: center; gap: var(--s1); flex: 1; min-width: 0; min-height: 40px; }
@@ -317,15 +287,6 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .fx-tile:hover { background: transparent; }
   .fx-tile .fx-check { top: var(--s2); left: var(--s2); }
   .fx-start { gap: var(--s4); padding: 0 var(--s2); }
-  .fx-drives { grid-template-columns: 1fr; }
-  .fx-favs { display: flex; gap: var(--s2); overflow-x: auto; scrollbar-width: none; }
-  .fx-fav { flex: none; height: 40px; padding: 0 var(--s4) 0 var(--s3); border-radius: var(--r-full); }
-  .fx-fav .fx-ico { width: 20px; height: 20px; background: transparent; }
-  .fx-recs { padding: 0; background: transparent; box-shadow: none; }
-  .fx-rec { grid-template-columns: 40px minmax(0, 1fr); min-height: 56px; background: transparent !important; }
-  .fx-rec .fx-ico { width: 40px; height: 40px; border-radius: 8px; }
-  .fx .fx-rec .fx-ico.fx-badge { font-size: 11px; }
-  .fx-rec .fx-sub { display: block; }
   .fx-pill { position: fixed; z-index: 20; left: var(--s3); right: var(--s3); bottom: calc(var(--s4) + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; gap: var(--s1); padding: var(--s2) var(--s3); border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--shadow-float); }
   .fx-pill[hidden] { display: none; }
   .fx-pill-n { display: flex; flex-direction: column; align-items: center; min-width: 60px; white-space: nowrap; font-size: var(--text-xs); color: var(--text-2); line-height: 1.1; }

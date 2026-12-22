@@ -78,7 +78,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
     public override void Define(PageBody page)
     {
         // the explorer fills the page (decision 16): no head of its own; its first state is everything below, which the script replaces when it runs
-        page.Title("files.title").TopBarSlot(new FxTabsSlot()).WithoutHead().Layout("stack fx-page");
+        page.Title("files.title").TopBarSlot(new FxTabsSlot()).HeadMenuSlot().WithoutHead().Layout("stack fx-page");
         var first = new List<IComponent>();
         if (_places.Places.Count == 0) first.Add(new Card(null, new EmptyState("folder", "files.no_places", "files.no_places_text")));
         else

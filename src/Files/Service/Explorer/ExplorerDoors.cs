@@ -34,7 +34,10 @@ internal static class ExplorerDoors
         {
             var usage = await s.Run(c.GetRequiredService<ReadUsage>(), default, ctx.RequestAborted);
             if (!usage.Ok) { await Fail(ctx, usage.Error!); return; }
-            await Reply(ctx, s.Run(c.GetRequiredService<ReadRecent>(), default, ctx.RequestAborted), recent => new { drives = usage.Value, recent });
+            // Google can be connected (a client is set up) and this person has not: the start page offers a tile for it (decision 84)
+            var drive = await s.Run(c.GetRequiredService<Files.Drive.ReadDriveState>(), default, ctx.RequestAborted);
+            var driveOffer = drive.Ok && drive.Value is { HasClient: true, Connected: false };
+            await Reply(ctx, s.Run(c.GetRequiredService<ReadRecent>(), default, ctx.RequestAborted), recent => new { drives = usage.Value, recent, driveOffer });
         }));
 
         // the listing of a machine that asked for a logon or a key (decision 69): the typed user name, password and key id travel in the body of a POST, never in an address
@@ -82,7 +85,7 @@ internal static class ExplorerDoors
 
     private static object Places(PlacesView v) => new
     {
-        places = v.Places.Select(p => new { id = p.Id, name = FilePlaces.NameKey(p.Id) is { } key ? (string?)null : p.Name, key = FilePlaces.NameKey(p.Id), root = p.Root, nas = p.Nas, local = FilePlaces.IsLocal(p.Id), sub = FilePlaces.SubKey(p), subArg = p.Sub }),
+        places = v.Places.Select(p => new { id = p.Id, name = FilePlaces.NameKey(p.Id) is { } key ? (string?)null : p.Name, key = FilePlaces.NameKey(p.Id), root = p.Root, nas = p.Nas, asleep = p.Asleep, local = FilePlaces.IsLocal(p.Id), sub = FilePlaces.SubKey(p), subArg = p.Sub }),
         write = v.Config.Write, maxMb = v.Config.MaxMb, previewMb = v.Config.PreviewMb,
     };
 

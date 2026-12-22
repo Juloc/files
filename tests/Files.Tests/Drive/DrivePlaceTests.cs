@@ -50,6 +50,20 @@ public sealed class DrivePlaceTests
         Assert.Equal(HttpStatusCode.NotFound, (await w.Host.GetAsync("/api/files/download?place=drive&path=%2Fann-only.txt", w.Host.Admin)).Status);
     }
 
+    /// <summary>The start page offers Google Drive as a tile (decision 84) only where a Google client is set up and this person has not connected.</summary>
+    [Fact]
+    public async Task The_start_page_offers_to_connect_only_with_a_client_and_without_a_connection()
+    {
+        await using var w = await DriveWorld.StartAsync();
+        async Task<bool> OfferAsync(string session) => JsonDocument.Parse((await w.Host.GetAsync("/api/files/start", session)).Body).RootElement.GetProperty("driveOffer").GetBoolean();
+        Assert.False(await OfferAsync(w.Host.Member));
+        await w.SetClientAsync();
+        Assert.True(await OfferAsync(w.Host.Member));
+        await w.ConnectAsync(w.Host.MemberId, "ann", "at-ann");
+        Assert.False(await OfferAsync(w.Host.Member));
+        Assert.True(await OfferAsync(w.Host.Admin));
+    }
+
     [Fact]
     public async Task A_change_of_any_kind_is_refused_as_read_only_also_with_the_switch_on()
     {

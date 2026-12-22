@@ -53,11 +53,9 @@ css	src/Files/Pages/Explorer/FilesPage.css	.fx .btn.danger
 css	src/Files/Pages/Explorer/FilesPage.css	.fx .btn.icon-only
 css	src/Files/Pages/Explorer/FilesPage.css	.fx .btn:disabled
 css	src/Files/Pages/Explorer/FilesPage.css	.fx .btn[aria-pressed="true"]
-css	src/Files/Pages/Explorer/FilesPage.css	.fx .fx-fav-x
 css	src/Files/Pages/Explorer/FilesPage.css	.fx .fx-ico.fx-badge
 css	src/Files/Pages/Explorer/FilesPage.css	.fx .fx-ico.fx-badge[class*="fx-b-"]
 css	src/Files/Pages/Explorer/FilesPage.css	.fx .fx-menu
-css	src/Files/Pages/Explorer/FilesPage.css	.fx .fx-rec .fx-ico.fx-badge
 css	src/Files/Pages/Explorer/FilesPage.css	.fx .fx-row .fx-ico.fx-badge
 css	src/Files/Pages/Explorer/FilesPage.css	.fx .fx-tab-add
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-addr
@@ -73,9 +71,6 @@ css	src/Files/Pages/Explorer/FilesPage.css	.fx-b-pdf
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-b-txt
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-b-vid
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-b-xls
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-bar-fill
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-bar-track
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-bar-track[hidden]
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-body
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-body
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-body
@@ -135,18 +130,6 @@ css	src/Files/Pages/Explorer/FilesPage.css	.fx-dlg-actions
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-dlg-error
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-dlg-label
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-dlg-text
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive-free
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive-free:empty::before, .fx-drive-line:empty::before
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive-n
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive-s, .fx-drive-line
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive-t
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive-top
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive.low .fx-bar-fill
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive.low .fx-drive-free
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-drive:hover
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-drives
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-drives
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-empty
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-empty .icon
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-fab
@@ -155,15 +138,6 @@ css	src/Files/Pages/Explorer/FilesPage.css	.fx-fab[hidden]
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-facts
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-facts dd
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-facts dt
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-fav
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-fav
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-fav .fx-ico
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-fav-n
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-fav-s
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-fav-t
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-fav:hover
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-favs
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-favs
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-filter
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-filter::placeholder
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-filter:disabled
@@ -179,8 +153,6 @@ css	src/Files/Pages/Explorer/FilesPage.css	.fx-hits .fx-sub
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-ico
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-ico .icon
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-ico-big
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-ico.big
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-ico.big .icon
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-ico.fx-thumb
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-link
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-linkrow
@@ -262,17 +234,6 @@ css	src/Files/Pages/Explorer/FilesPage.css	.fx-pv .fx-d-actions
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-pv .fx-ico.fx-badge
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-pv-fig
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-pv-img
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec .fx-ico
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec .fx-sub
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec-h
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec-n
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec-w, .fx-rec-t
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec:hover
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-rec:nth-child(even)
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-recs
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-recs
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-row
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-row .fx-c-name
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-row .fx-check
@@ -317,7 +278,7 @@ css	src/Files/Pages/Explorer/FilesPage.css	.fx-tab.on
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-tab:hover
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-tabchip, .fx-ptop, .fx-pmeta, .fx-fab
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-tabs
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-tabs, .fx-cmd, .fx-tree, .fx-nav, .fx-thead, .fx-c-mod, .fx-c-type, .fx-c-size, .fx-sorticon, .fx-status, .fx-refresh, .fx-fav-s, .fx-fav-x, .fx-rec-w, .fx-rec-t, .fx-rec-h, .fx-addrrow, .fx-pmeta, .fx-pover, .fx-drive-s
+css	src/Files/Pages/Explorer/FilesPage.css	.fx-tabs, .fx-cmd, .fx-tree, .fx-nav, .fx-thead, .fx-c-mod, .fx-c-type, .fx-c-size, .fx-sorticon, .fx-status, .fx-refresh, .fx-addrrow, .fx-pmeta, .fx-pover
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-tabsheet-go
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-tabsheet-go .icon
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-tabsheet-list

@@ -242,6 +242,7 @@
   })();
   const viewFirst = !!new URLSearchParams(location.search).get('view') || ['#trash', '#links'].includes((savedTabs?.tabs ?? [])[Math.max(0, Number(savedTabs?.i) || 0)]?.place) && !new URLSearchParams(location.search).get('place');
   root.classList.toggle('fx-at-start', startAtFirst);
+  cmd.hidden = status.hidden = startAtFirst && !viewFirst;
   ptop.classList.toggle('fx-at-start', startAtFirst && !viewFirst);
 
   function headCell(key, label) {
@@ -294,6 +295,15 @@
     { label: t('files.fx.comfy'), checked: S.comfy, run: () => { S.comfy = !S.comfy; setPref('comfy', S.comfy ? '1' : '0'); paintChrome(); } },
     { label: t('files.fx.hidden_show'), checked: S.hidden, run: () => { S.hidden = !S.hidden; setPref('hidden', S.hidden ? '1' : '0'); renderList(); } },
   ];
+  // the start page has nothing to sort: what the navigation pane holds on a wide screen (a phone has no pane) stands in base's own "⋮" (HeadMenuSlot), and the page's sort button is gone there
+  const homeLines = () => [
+    { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
+    { label: t('files.fx.nav_links'), icon: 'globe', run: () => go(LINKS, '') }, { label: t('files.fx.nav_trash'), icon: 'trash', run: () => go(BIN, '') },
+    ...(S.julos ? [] : [{ label: t('files.fx.machine_add'), icon: 'plus', run: () => location.assign(ADD_MACHINE) }]),
+  ];
+  const paintHeadLines = () => window.baseHeadMenu?.set(atHome() ? homeLines().map(({ label, icon: name }) => ({ label, icon: name })) : []);
+  customElements.whenDefined('b-headlines').then(paintHeadLines);
+  document.addEventListener('base-head-line', (ev) => { if (atHome()) homeLines()[ev.detail.index]?.run(); });
   const phoneItems = () => [
     ...sortItems(), { sep: true }, ...viewItems(), { sep: true },
     { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
@@ -306,10 +316,13 @@
     root.classList.toggle('fx-comfy', S.comfy);
     root.classList.toggle('fx-tiles', S.view === 'tiles');
     root.classList.toggle('fx-lst', S.view === 'list' && !phone());
-    root.classList.toggle('fx-nonav', !S.nav);
+    // the start page is tiles only: no command bar, and the navigation pane is always there (it holds the bin, the links and "add a machine")
+    root.classList.toggle('fx-nonav', !S.nav && !atHome());
+    cmd.hidden = status.hidden = atHome();
     root.classList.toggle('fx-at-start', start);
     ptop.classList.toggle('fx-at-start', atHome());
-    pMore.hidden = !!viewNow() || S.sel.size > 0;
+    pMore.hidden = !!viewNow() || atHome() || S.sel.size > 0;
+    paintHeadLines();
     fab.hidden = !canWrite() || !!S.clip;      // the + gives its place to the paste bar while one shows
     root.classList.toggle('fx-det-on', !phone() && detailsOn() && !start);
     pView.replaceChildren(icon(S.view === 'tiles' ? 'list' : 'grid'));
@@ -627,7 +640,7 @@
     input.addEventListener('blur', () => finish(false));
   }
   // a machine is a monitor, unless what is known of it says Synology or NAS (a drive of its own); an address is never guessed at
-  const placeIcon = (id) => (id === 'mine' ? 'folder' : id === 'shared' ? 'user' : /synology|nas/i.test(S.places.find((x) => x.id === id)?.subArg ?? '') ? 'database' : 'monitor');
+  const placeIcon = (id) => { if (id === 'mine') return 'folder'; if (id === 'shared') return 'user'; const p = S.places.find((x) => x.id === id); return p?.nas || /synology|nas/i.test(p?.subArg ?? '') ? 'database' : 'monitor'; };
 
   // the navigation pane (E2): Start, the favourites (the pins), the own places with their folders, and the machines
   function renderTree() {
@@ -831,15 +844,12 @@
     const w = canWrite();
     cCut.disabled = !w || !n; cCopy.disabled = !n; cRename.disabled = !w || n !== 1; cDelete.disabled = !w || !n; cPaste.disabled = !w || !S.clip;
     cNew.disabled = cUpload.disabled = !w;
-    // the status bar (the start page says what it holds)
-    // the views say their own count with the right singular; the start page says what it holds
+    // the status bar: the views say their own count with the right singular; the start page has no status bar
     const count = (n, one, many) => (n === 1 ? t(one) : t(many, n));
     if (viewNow() === 'trash') status.replaceChildren(el('span', { text: count(S.bin.items.length, 'files.fx.n_item_one', 'files.fx.n_items') }), el('span'));
     else if (viewNow() === 'links') status.replaceChildren(el('span', { text: count(S.links.length, 'files.fx.n_link_one', 'files.fx.n_links') }), el('span'));
-    else if (atStart()) {
-      const d = S.startData;
-      status.replaceChildren(el('span', { text: t('files.fx.start_counts', S.places.length, S.pins.length, d?.recent.length ?? 0) }), el('span'));
-    } else {
+    else if (atStart()) status.replaceChildren();
+    else {
       const shown = S.rows.length, all = S.found ? shown : S.entries.length;
       status.replaceChildren(
         el('span', { class: 'fx-status-l' }, el('span', { text: count(shown, 'files.fx.n_item_one', 'files.fx.n_items') + (shown < all ? ` (${t('files.fx.of_n', all)})` : '') }),
@@ -853,7 +863,7 @@
     pLeft.replaceChildren(icon(n ? 'x' : 'left')); pLeft.hidden = atHome() && !n;
     pLeft.title = pLeft.ariaLabel = n ? t('files.fx.clear') : t('files.fx.back');
     pSearch.hidden = !!n || atStart();
-    pMore.hidden = !!viewNow() || n > 0;
+    pMore.hidden = !!viewNow() || atHome() || n > 0;
     paintPill(sel, size);
     paintClip();
     paintDetails();
@@ -932,98 +942,105 @@
   }
 
 
-  // ---------- the start page (E5): the places as drives, the favourites, what was opened lately ----------
+  // ---------- the start page (decision 84, the owner's draft 1A): the places as tiles, what was opened lately, the favourites. Base's classes only, no style of the explorer's own ----------
   const when2 = (iso) => {
     const d = new Date(iso), now = new Date(), day = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
     const time = d.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
     const diff = Math.round((day(now) - day(d)) / 86400000);
     return diff === 0 ? t('files.fx.today', time) : diff === 1 ? t('files.fx.yesterday', time) : d.toLocaleDateString(lang, { weekday: 'short', day: '2-digit', month: '2-digit' });
   };
-  /** A recent row never shows a bare grey box: without a thumbnail it gets the badge of its type (a picture that does not come is swapped for it by fileIco). */
-  const recentIco = (e, place) => { const i = fileIco(e, place); return i.className === 'fx-ico' ? typeBadge(e, 'txt') : i; };
+  /** A link that stays in this tab of the explorer; with a modifier key the browser's own way applies. A middle click opens a tab of the explorer. */
+  const linkTo = (a, run, tab) => {
+    a.addEventListener('click', (ev) => { if (ev.ctrlKey || ev.metaKey || ev.shiftKey) return; ev.preventDefault(); run(); });
+    if (tab) a.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); newTab(tab); } });
+    return a;
+  };
+  const section = (title, ...kids) => el('section', { class: 'stack' }, el('h2', { class: 'ct', text: title }), ...kids);
+  const RECENT_SHOWN = 6;
+  const CAT = { pdf: 8, doc: 0, xls: 3, arc: 7, txt: 4, md: 4, vid: 2, aud: 5 };      // base's colour of a kind of file
+  /** A file opened lately as a tile of files (base's ftile): its thumbnail or the ending of its name, the name and when it was opened. */
+  function recentTile(r) {
+    const name = titleOf(r.place, r.path), e = { name, path: r.path, openable: false, size: 0 };
+    const where = [placeName(r.place), ...partsOf(r.place, parentOf(r.path))].join(' › ');
+    const ending = () => el('span', { class: `ft-pic file cat-${CAT[badgeOf(name)] ?? 6}` }, el('b', { text: extOf(name).slice(0, 5).toUpperCase() }));
+    let pic;
+    if (thumbOf(e)) {
+      const img = el('img', { alt: '', loading: 'lazy', decoding: 'async', width: '120', height: '120', src: thumbUrl(r.place, r.path) });
+      pic = el('span', { class: 'ft-pic' }, img);
+      img.addEventListener('error', () => pic.replaceWith(ending()));
+    } else pic = ending();
+    const a = el('a', { class: 'ftile', href: url(r.place, parentOf(r.path)), title: `${where} › ${name}` }, pic, el('span', { class: 'ft-name', text: name }), el('span', { class: 'ft-meta', text: when2(r.at) }));
+    return el('li', {}, linkTo(a, () => open(e, r.place)));
+  }
+  function favChip(p) {
+    const name = titleOf(p.place, p.path) || placeName(p.place);
+    const a = el('a', { class: 'chip', href: url(p.place, p.path), title: `${placeName(p.place)} · ${name}` }, icon('star'), name);
+    a.addEventListener('contextmenu', (ev) => { ev.preventDefault(); openMenu(nodeItems(p.place, p.path), ev.clientX, ev.clientY, a); });
+    return linkTo(a, () => go(p.place, p.path), { place: p.place, path: p.path });
+  }
   function renderStart() {
     const d = S.startData ?? { drives: [], recent: [] };
-    const section = (title, ...kids) => el('section', { class: 'fx-s-sec' }, el('h2', { class: 'fx-s-h', text: title }), ...kids);
-    const drives = S.places.map((p) => driveCard(p, d.drives.find((x) => x.place === p.id)));
-    if (!S.julos) drives.push(addCard());
-    const favs = S.pins.map((p) => {
-      const tileEl = el('div', { class: 'fx-fav', role: 'button', tabindex: '0', title: titleOf(p.place, p.path) },
-        el('span', { class: 'fx-ico' }, icon(p.place === 'shared' ? 'user' : 'folder')),
-        el('span', { class: 'fx-fav-t' }, el('span', { class: 'fx-fav-n', text: titleOf(p.place, p.path) || placeName(p.place) }), el('span', { class: 'fx-fav-s', text: placeName(p.place) })),
-        btn('star', t('files.fx.unpin'), (ev) => { ev.stopPropagation(); pin(p.place, p.path, false); }, 'fx-fav-x'));
-      tileEl.addEventListener('click', () => go(p.place, p.path));
-      tileEl.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); newTab({ place: p.place, path: p.path }); } });
-      tileEl.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') go(p.place, p.path); });
-      return tileEl;
-    });
-    const recent = d.recent.map((r) => {
-      const name = titleOf(r.place, r.path), where = [placeName(r.place), ...partsOf(r.place, parentOf(r.path))].join(' › ');
-      const row2 = el('div', { class: 'fx-rec', role: 'button', tabindex: '0' },
-        recentIco({ name, path: r.path, openable: false }, r.place),
-        el('span', { class: 'fx-rec-n' }, el('span', { class: 'fx-nm', text: name, title: name }), el('span', { class: 'fx-sub', text: `${where} · ${when2(r.at)}` })),
-        el('span', { class: 'fx-rec-w', text: where, title: where }), el('span', { class: 'fx-rec-t', text: when2(r.at) }));
-      row2.addEventListener('click', () => open({ name, path: r.path, openable: false, size: 0 }, r.place));
-      row2.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') open({ name, path: r.path, openable: false, size: 0 }, r.place); });
-      return row2;
-    });
+    const places = S.places.map((p) => placeTile(p, d.drives.find((x) => x.place === p.id)));
+    if (d.driveOffer) places.push(tile('external', t('files.drive.title'), '/drive/connect', { line: t('files.fx.tap_connect') }));
+    const recent = d.recent.slice(0, RECENT_SHOWN).map(recentTile);
     // no counts, no hint texts, and a section with nothing in it is not shown (the owner's calm start page)
     startBox.replaceChildren(...[
-      section(t('files.fx.start_places'), el('div', { class: 'fx-drives' }, drives)),
-      section(t('files.fx.start_more'), el('div', { class: 'fx-favs' }, [['trash', BIN, 'nav_trash'], ['globe', LINKS, 'nav_links']].map(([ic, to, key]) => {
-        const chip = el('div', { class: 'fx-fav', role: 'button', tabindex: '0', title: t('files.fx.' + key) }, el('span', { class: 'fx-ico' }, icon(ic)), el('span', { class: 'fx-fav-t' }, el('span', { class: 'fx-fav-n', text: t('files.fx.' + key) })));
-        chip.addEventListener('click', () => go(to, ''));
-        chip.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') go(to, ''); });
-        return chip;
-      }))),
-      favs.length ? section(t('files.fx.start_favorites'), el('div', { class: 'fx-favs' }, favs)) : null,
-      recent.length ? section(t('files.fx.start_recent'),
-        el('div', { class: 'fx-recs' }, el('div', { class: 'fx-rec fx-rec-h' }, el('span'), el('span', { text: t('files.fx.col_name') }), el('span', { class: 'fx-rec-w', text: t('files.fx.col_where') }), el('span', { class: 'fx-rec-t', text: t('files.fx.col_opened') })), recent)) : null].filter(Boolean));
+      section(t('files.fx.start_places'), el('div', { class: 'page columns' }, places)),
+      recent.length ? section(t('files.fx.start_recent'), el('ul', { class: 'fgrid' }, recent)) : null,
+      S.pins.length ? section(t('files.fx.start_favorites'), el('div', { class: 'chips' }, S.pins.map(favChip))) : null].filter(Boolean));
     askUsage();
   }
   /**
-   * A place as a drive (E5): the bar, "x free of y" and one line, always the same three rows, so a card does not grow when the answer of a machine arrives (SHELL-02). An own place knows its numbers from the start list (the line is what the folder itself uses,
-   * decision 65); a machine is asked once afterwards (askUsage) and fills its card; a machine that cannot tell says it needs a first logon.
+   * One place as a tile (base's card with one row, the whole tile one link). Every tile has the same three lines: the name with its tag, the meter and one line of words. The meter and the line keep their place when nothing is known, so the tiles are
+   * all as high and nothing moves when the answer of a machine arrives (SHELL-02).
    */
-  function driveCard(p, u) {
-    const machine = !p.local && p.id !== DRIVE;
-    const sub = p.id === 'mine' ? t('files.fx.drive_mine') : p.id === 'shared' ? t('files.fx.drive_shared') : p.sub ? t(p.sub, p.subArg ?? '') : machine ? t('files.fx.drive_machine') : '';
-    const track = el('span', { class: 'fx-bar-track', role: 'img' }, el('span', { class: 'fx-bar-fill' }));
-    const free = el('span', { class: 'fx-drive-free' }), line = el('span', { class: 'fx-drive-line' });
-    const card = el('button', { type: 'button', class: 'fx-drive', 'data-place': p.id },
-      el('span', { class: 'fx-drive-top' }, el('span', { class: 'fx-ico big' }, icon(placeIcon(p.id))), el('span', { class: 'fx-drive-t' }, el('span', { class: 'fx-drive-n', text: placeName(p.id) }), el('span', { class: 'fx-drive-s', text: sub }))),
-      track, free, line);
-    card.fill = (v, asked) => {
-      const known = v?.totalBytes > 0 && v.freeBytes != null;
-      const used = known ? Math.min(100, Math.max(0, (v.totalBytes - v.freeBytes) / v.totalBytes * 100)) : 0;
-      track.hidden = !known;
-      track.firstChild.style.setProperty('--pct', used.toFixed(1) + '%');
-      track.setAttribute('aria-label', known ? t('files.fx.free_of', bytes(v.freeBytes), bytes(v.totalBytes)) : '');
-      free.textContent = known ? t('files.fx.free_of', bytes(v.freeBytes), bytes(v.totalBytes)) : '';
-      const usedBytes = v?.usedBytes ?? (known ? v.totalBytes - v.freeBytes : null);
-      line.textContent = usedBytes != null ? t('files.fx.usage_used', bytes(usedBytes)) : v?.line ? v.line : machine && asked ? t('files.fx.usage_login') : '';
-      card.classList.toggle('low', used > 90);
-    };
-    card.fill(machine ? S.usage.get(p.id) : u, machine && S.usage.has(p.id));
-    card.addEventListener('click', () => go(p.id, '/'));
-    card.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); newTab({ place: p.id, path: '/' }); } });
-    const own = machine ? () => machineItem(p.id) : p.id === DRIVE ? manageItem : null;
-    if (own) card.addEventListener('contextmenu', (ev) => { ev.preventDefault(); openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => go(p.id, '/') }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place: p.id, path: '/' }) }, own()], ev.clientX, ev.clientY, card); });
+  function tile(ic, name, href, { tag = null, line = '' } = {}) {
+    const bar = el('i', { class: 'mfill meter-w-0' });
+    const meter = el('div', { class: 'meter-row bare' }, el('span', { class: 'meter' }, bar));
+    meter.style.visibility = 'hidden';
+    const words = el('span', { class: 'rm', text: line || '\u00a0' });
+    // the tag stands in the name's line, never beside the text column (it would squeeze the meter); a tile without one keeps a hidden one, so the line is as high in every tile
+    const mark = tag ?? el('span', { class: 'badge' }, '\u00a0');
+    if (!tag) mark.style.visibility = 'hidden';
+    const link = el('a', { class: 'row', href }, el('span', { class: 'dot big' }, icon(ic)), el('div', { class: 'g' }, el('div', { class: 'stack s' }, el('div', { class: 'line between' }, el('span', { class: 'rn grow', text: name }), mark), meter, words)));
+    const card = el('section', { class: 'card flush' }, el('ul', { class: 'list' }, el('li', {}, link)));
+    Object.assign(card, { link, meter, bar, words });
     return card;
   }
-  /** Without JulOS the drives end with the card that adds a machine by its address (decision 69, picture g1). */
-  function addCard() {
-    const card = el('button', { type: 'button', class: 'fx-drive' },
-      el('span', { class: 'fx-drive-top' }, el('span', { class: 'fx-ico big' }, icon('plus')), el('span', { class: 'fx-drive-t' }, el('span', { class: 'fx-drive-n', text: t('files.fx.machine_add') }), el('span', { class: 'fx-drive-s', text: t('files.fx.machine_add_sub') }))));
-    card.addEventListener('click', () => location.assign(ADD_MACHINE));
+  /** A place as a tile: an own place knows what it holds (decision 65); a machine is asked once afterwards (askUsage) and fills its tile; a NAS that sleeps leads to the question whether to wake it (decision 71) and is not asked. */
+  function placeTile(p, u) {
+    const machine = !p.local && p.id !== DRIVE;
+    if (p.asleep) {
+      return tile(placeIcon(p.id), placeName(p.id), `/files/wake?place=${encodeURIComponent(p.id)}`,
+        { line: t('files.fx.tap_wake'), tag: el('span', { class: 'badge wait' }, icon('moon'), t('files.fx.asleep')) });
+    }
+    const card = tile(placeIcon(p.id), placeName(p.id), url(p.id, '/'), { line: p.id === DRIVE ? t('files.fx.drive_readonly') : '' });
+    linkTo(card.link, () => go(p.id, '/'), { place: p.id, path: '/' });
+    card.dataset.place = p.id;
+    const own = machine ? () => machineItem(p.id) : p.id === DRIVE ? manageItem : null;
+    if (own) card.link.addEventListener('contextmenu', (ev) => { ev.preventDefault(); openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => go(p.id, '/') }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place: p.id, path: '/' }) }, own()], ev.clientX, ev.clientY, card.link); });
+    card.fill = (v, asked) => {
+      if (p.id === DRIVE) return;
+      const known = v?.totalBytes > 0 && v.freeBytes != null;
+      const share = known ? Math.min(100, Math.max(0, Math.round((v.totalBytes - v.freeBytes) / v.totalBytes * 100))) : 0;
+      card.meter.style.visibility = known ? '' : 'hidden';
+      card.meter.classList.toggle('warn', share > 90);
+      card.bar.className = `mfill meter-w-${share > 0 ? Math.max(2, share) : 0}`;
+      if (known) for (const [k, val] of [['role', 'meter'], ['aria-label', t('files.fx.free_of', bytes(v.freeBytes), bytes(v.totalBytes))], ['aria-valuemin', '0'], ['aria-valuemax', '100'], ['aria-valuenow', String(share)]]) card.meter.setAttribute(k, val);
+      const used = v?.usedBytes != null ? t('files.fx.usage_used', bytes(v.usedBytes)) : '';
+      const free = known ? t('files.fx.free_of', bytes(v.freeBytes), bytes(v.totalBytes)) : '';
+      card.words.textContent = (p.local ? used || free : free || used) || v?.line || (machine && asked ? t('files.fx.usage_login') : '\u00a0');
+    };
+    card.fill(machine ? S.usage.get(p.id) : u, machine && S.usage.has(p.id));
     return card;
   }
   /** Asks every machine for its space ONCE after the start page shows (one door call each, the server keeps the answer a minute); the answer fills the card that is already there. */
   function askUsage() {
-    for (const p of S.places.filter((x) => !x.local && x.id !== DRIVE && !S.usage.has(x.id) && !S.asking.has(x.id))) {
+    for (const p of S.places.filter((x) => !x.local && x.id !== DRIVE && !x.asleep && !S.usage.has(x.id) && !S.asking.has(x.id))) {
       S.asking.add(p.id);
       api(`/api/files/usage?place=${encodeURIComponent(p.id)}`).then((v) => v ?? null, () => null).then((v) => {
         S.usage.set(p.id, v);
-        for (const c of startBox.querySelectorAll('.fx-drive[data-place]')) if (c.dataset.place === p.id) c.fill(v, true);
+        for (const c of startBox.querySelectorAll('[data-place]')) if (c.dataset.place === p.id) c.fill(v, true);
       });
     }
   }

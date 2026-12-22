@@ -20,9 +20,9 @@ public sealed class NasPlaces(INasLink link, INasDoors doors, IFileConnections c
     public async Task<IReadOnlyList<FilePlace>> MarkAsync(Guid userId, IReadOnlyList<FilePlace> places, CancellationToken ct)
     {
         if (places.Count == 0 || places.All(p => FilePlaces.IsLocal(p.Id) || p.Id == FilePlaces.DriveId)) return places;
-        if (await CachedStatusAsync(ct) is not { Address: { } address }) return places;
+        if (await CachedStatusAsync(ct) is not { Address: { } address } status) return places;
         var ids = await NasPlaceIdsAsync(userId, address, ct);
-        return ids.Count == 0 ? places : [.. places.Select(p => ids.Contains(p.Id) ? p with { Nas = true } : p)];
+        return ids.Count == 0 ? places : [.. places.Select(p => ids.Contains(p.Id) ? p with { Nas = true, Asleep = status.State == NasState.Asleep } : p)];
     }
 
     /// <summary>The place of this person if it is the NAS (and its status just asked, not from the cache), else the code of why not.</summary>
