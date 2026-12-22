@@ -73,7 +73,6 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
     }
 
     private TableSelection<RemoteEntry>? _choose;
-    private ActionBar _bar = null!;
 
     public override void Define(PageBody page)
     {
@@ -88,14 +87,11 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
             else if (_found is { } found) SearchResults(first, found);
             else if (_folder is { } folder) Folder(first, folder);
         }
-        // the settings and the history are areas behind the gear of the top bar (decision 438)
-        var actions = new List<IComponent>();
-        actions.AddRange(_actions);
-        // D2: the actions of the page and of the selection are the base's action pill, at the bottom and never over content (D5); the script explorer has its own pill, so this one is hidden there (app.css)
-        _bar = new ActionBar(null, null, [.. actions]) { Pill = true, SelectionForm = _choose?.FormId, SelectionActions = _choose?.PillActions() };
+        // the actions of the page stand in the first state itself, not in the frame's action bar: the frame would write them into the top bar as well, beside the explorer's own pill and "+"
+        // (the script replaces the whole first state; without script these links and the table's own bulk buttons are the way, PAGE-01)
+        if (_actions.Count > 0) first.Insert(1, new El(Tag.Div, [.. _actions]).Class("cluster"));
         // a refusal of the place (a password, a key) or a plain page asked for (?plain=1) is the server's own: the script leaves it alone
         page.Add(new FxRoot(plain: _error is not null || _plain || _places.Places.Count == 0, [.. first]));
-        page.Add(_bar);
     }
 
     /// <summary>

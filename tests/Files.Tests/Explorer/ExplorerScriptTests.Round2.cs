@@ -58,7 +58,7 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
-    public void The_paste_bar_stays_across_folder_changes_until_pasted_or_cancelled_and_the_plus_gives_way()
+    public void The_paste_bar_stays_across_folder_changes_until_pasted_or_cancelled()
     {
         var script = Source("FilesPage.js");
         // opening another folder (go) never touches the clipboard
@@ -68,8 +68,8 @@ public sealed partial class ExplorerScriptTests
         Assert.Equal(2, Regex.Matches(script, @"S\.clip = null").Count);
         Assert.Contains("if (clip.mode === 'cut' && S.clip === clip) S.clip = null;", script);
         Assert.Contains("const clipCancel = () => { S.clip = null;", script);
-        // the + hides while the bar shows; the bar's button pastes into the open folder and waits where nothing can be pasted
-        Assert.Contains("fab.hidden = !canWrite() || !!S.clip;", script);
+        // the bar's button pastes into the open folder and waits where nothing can be pasted
+        Assert.Contains("dPaste.hidden = !S.clip;", script);
         Assert.Contains("disabled: !canWrite(), onclick: () => paste(S.path)", script);
         Assert.Contains("paintClip();\n    paintDetails();", script);
     }

@@ -7,6 +7,7 @@
   if (!root || root.dataset.fx !== '1' || root.dataset.plain) return;     // a refusal of the place (no logon yet, a changed key, a place that does not exist) is shown by the server's own card; the script asks for a logon in a dialog
 
   const lang = document.documentElement.lang || 'en';
+  const DENSITY = document.documentElement.dataset.density || 'compact';
   const TEXTS = {};
   for (const a of root.attributes) if (a.name.startsWith('data-t-')) TEXTS[a.name.slice(7)] = a.value;
   const t = (key, ...args) => (TEXTS[key.replace(/[._]/g, '-')] ?? key).replace(/\{(\d)\}/g, (_, i) => String(args[i] ?? ''));
@@ -141,18 +142,23 @@
   // ---------- parts of the page ----------
   const treeBox = el('nav', { class: 'fx-tree', 'aria-label': t('files.fx.tree') });
   const listBox = el('div', { class: 'fx-list', tabindex: '0', role: 'grid', 'aria-label': t('files.fx.list'), 'aria-multiselectable': 'true' });
-  const headBox = el('div', { class: 'fx-thead', role: 'row' });
+  // the list is base's explorer table (draft 2A), written by this script in base's classes; tiles and the compact list stand in the same box
+  const headRow = el('tr');
+  const tbody = el('tbody');
   const bodyBox = el('div', { class: 'fx-tbody' });
+  const rowsOf = () => bodyBox.querySelectorAll('[data-i]');
   const startBox = el('div', { class: 'fx-start' });
-  const detailsBox = el('aside', { class: 'fx-details', 'aria-label': t('files.fx.details'), hidden: true });
-  const status = el('div', { class: 'fx-status', role: 'status' });
-  const crumbs = el('div', { class: 'fx-crumbs' });
+  const detailsBox = el('aside', { class: 'card pad stack fx-details', 'aria-label': t('files.fx.details'), hidden: true });
+  const statusRow = el('div', { class: 'table-foot-row' });
+  const status = el('div', { class: 'table-foot', role: 'status' }, statusRow);
+  const panel = el('div', { class: 'panel table-panel t-explorer has-select' }, el('div', { class: 'table-wrap' }, el('table', { class: 'table rich', 'aria-label': t('files.fx.list') }, el('thead', {}, headRow), tbody)));
+  const crumbs = el('nav', { class: 'crumbs fx-crumbs', 'aria-label': t('files.fx.path') });
   const tabsRow = el('div', { class: 'fx-tabs', role: 'tablist', 'aria-label': t('files.fx.tabs_title') });
   const toasts = el('div', { class: 'fx-toasts', 'aria-live': 'polite' });
   const pill = el('div', { class: 'fx-pill', hidden: true });
   // the phone's paste bar (decision 53): after cut or copy it stays at the bottom across folder changes until the person pastes or cancels
   const clipbar = el('div', { class: 'fx-clipbar', hidden: true, role: 'region', 'aria-label': t('files.fx.paste') });
-  const filterIn = el('input', { type: 'search', class: 'fx-filter', 'aria-label': t('files.fx.filter'), autocomplete: 'off',
+  const filterIn = el('input', { type: 'search', class: 'input', 'aria-label': t('files.fx.filter'), autocomplete: 'off',
     oninput: () => { pFilter.value = filterIn.value; onFilter(filterIn.value); } });
   const fileIn = el('input', { type: 'file', multiple: true, hidden: true, onchange: () => { upload([...fileIn.files]); fileIn.value = ''; } });
   const tbtn = (ic, label, onclick, cls = '', after = null) => el('button', { type: 'button', class: `btn ${cls}`.trim(), title: label, 'aria-label': label, onclick }, icon(ic), el('span', { text: label }), after);
@@ -163,20 +169,30 @@
   const bUp = btn('up', t('files.fx.up'), () => goUp());
   const bRefresh = btn('refresh', t('files.fx.refresh'), () => reload(), 'fx-refresh');
   const tabChip = el('button', { type: 'button', class: 'fx-tabchip', onclick: () => tabsSheet() });
-  const cNew = tbtn('plus', t('files.fx.new'), (ev) => menuAt(ev, newItems()), 'go', icon('down', 'fx-caret'));
-  const cUpload = tbtn('upload', t('files.fx.upload'), () => fileIn.click());
-  const cCut = btn('scissors', t('files.fx.cut'), () => clipSet('cut'));
-  const cCopy = btn('copy', t('files.fx.copy'), () => clipSet('copy'));
-  const cPaste = btn('inbox', t('files.fx.paste'), () => paste(S.path));
-  const cRename = btn('edit', t('files.fx.rename'), () => rename(chosen()[0]));
-  const cDelete = btn('trash', t('files.fx.delete'), () => remove(chosen()));
-  const cSort = tbtn('sort', t('files.fx.sort_menu'), (ev) => menuAt(ev, sortItems()), 'ghost', icon('down', 'fx-caret'));
-  const cView = tbtn('list', t('files.fx.view_menu'), (ev) => menuAt(ev, viewItems()), 'ghost', icon('down', 'fx-caret'));
-  const gap = () => el('span', { class: 'fx-cmd-sep', 'aria-hidden': 'true' });
-  const cmd = el('div', { class: 'fx-cmd', role: 'toolbar' }, cNew, cUpload, gap(), cCut, cCopy, cPaste, cRename, cDelete, gap(), cSort, cView);
+  // sort, list or tiles, and the pane by its button stand at the end of the path row (draft 2A); New, Upload and Share stand in the pill
+  const bSort = btn('sort', t('files.fx.sort_view'), (ev) => menuAt(ev, [...sortItems(), { sep: true }, ...viewItems()]));
+  const viewKey = (v, ic, label) => {
+    const radio = el('input', { type: 'radio', name: 'fx-view', 'aria-label': label, onchange: () => setView(v) });
+    return { radio, node: el('label', { title: label }, radio, el('span', {}, icon(ic))) };
+  };
+  const vList = viewKey('details', 'list', t('files.fx.view_as_details')), vTiles = viewKey('tiles', 'grid', t('files.fx.view_as_tiles'));
+  const viewSwitch = el('div', { class: 'mini', role: 'radiogroup', 'aria-label': t('files.fx.view_menu') }, el('span', { class: 'thumb', 'aria-hidden': 'true' }), vList.node, vTiles.node);
+  const bPane = btn('sidebar', t('files.fx.details'), () => { setPane(detailsOn() ? 'none' : 'details'); detailsKey = ''; paintChrome(); paintDetails(); });
+  // between the phone and base's pill (900 px) there is no pill: "New" stands in the path row there
+  const bAdd = btn('plus', t('files.fx.new'), (ev) => menuAt(ev, newItems()), 'go');
+  const wide = matchMedia('(min-width: 900px)');
   const addrRow = el('div', { class: 'fx-addrrow' },
     el('div', { class: 'fx-nav' }, bBack, bFwd, bUp), el('div', { class: 'fx-addrbox' }, crumbs, bRefresh), tabChip,
-    el('label', { class: 'fx-search' }, icon('search'), filterIn));
+    el('div', { class: 'search fx-search' }, icon('search'), filterIn), bAdd, bSort, viewSwitch, bPane);
+  // base's pill (draft 2A): New, Upload, Share; "Paste" while something waits; everything else is behind the dots
+  const menuUp = (ev, items) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(items, r.left, r.top - 8, ev.currentTarget, true); };
+  const dockKey = (ic, label, onclick, cls = 'ghost') => el('button', { type: 'button', class: `btn ${cls} top-act dock-act`, title: label, 'aria-label': label, onclick }, icon(ic), el('span', { class: 'act-label', text: label }));
+  const dNew = dockKey('plus', t('files.fx.new'), (ev) => menuUp(ev, newItems()), 'go top-main');
+  const dUpload = dockKey('upload', t('files.fx.upload'), () => fileIn.click());
+  const dShare = dockKey('share', t('files.fx.share'), () => share(chosen()[0]));
+  const dPaste = dockKey('inbox', t('files.fx.paste'), () => paste(S.path));
+  const dMore = el('button', { type: 'button', class: 'btn ghost icon-only page-more-btn', title: t('files.fx.more'), 'aria-label': t('files.fx.more'), onclick: (ev) => menuUp(ev, chosen().length ? entryItems() : emptyItems()) }, icon('more'));
+  const dock = el('div', { class: 'action-bar float-bar action-pill actions-dock', role: 'region', 'aria-label': t('files.fx.more'), hidden: true }, el('div', { class: 'dock-acts' }, dNew, dUpload, dShare, dPaste, dMore));
 
   // the phone's top bar (E3, E4): back, the name of the place, search and the menu; a selection turns it into "N selected" with its size
   const pLeft = btn('left', t('files.fx.back'), () => (S.sel.size ? clearSel() : goUp()), 'fx-pleft');
@@ -192,7 +208,9 @@
   // Stopgap (C-14): base will let a page add its items as the first group of the bar's one ⋮ after dev.71; switch then.
   // base's bar owns the one "⋮" on a phone (decision 59); this is the page's options behind the sort icon, hidden where it has nothing of its own (Bin, Shared links) and while a selection shows (its menu is the pill's "More")
   const pMore = btn('sort', t('files.fx.sort_view'), (ev) => menuAt(ev, phoneItems()), 'fx-pmore');
-  const ptop = el('div', { class: 'fx-ptop' }, pLeft, el('div', { class: 'fx-ptitle' }, pOver, pName), pFilter, pSearch, pMore);
+  // the + of the phone stands in the top bar (the owner: a page's actions are up there on a phone): upload, new folder, new file in a sheet; hidden where the place is read only and while choosing
+  const pNew = btn('plus', t('files.fx.new'), () => newSheet(), 'go');
+  const ptop = el('div', { class: 'fx-ptop' }, pLeft, el('div', { class: 'fx-ptitle' }, pOver, pName), pFilter, pSearch, pNew, pMore);
   pFilter.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') pSearch.click(); });
   const resetFilter = () => { filterIn.value = ''; pFilter.value = ''; S.filter = ''; S.found = null; searchToken++; clearTimeout(searchTimer); };
   // The search field (user test F09): at once it filters the open folder by name; from two characters on, after 300 ms, the server also searches below the open folder (places of this app only:
@@ -214,23 +232,20 @@
       renderList();
     }, 300);
   }
-  const pSort = el('button', { type: 'button', class: 'fx-psort', onclick: (ev) => menuAt(ev, sortItems()) });
-  const pView = btn('grid', t('files.fx.view_tiles'), () => setView(S.view === 'tiles' ? 'details' : 'tiles'));
-  const pmeta = el('div', { class: 'fx-pmeta' }, pSort, pView);
   const mainBox = el('div', { class: 'fx-main' }, listBox, startBox);
-  // the + of the phone: upload, new folder, new file in a sheet (CSS shows it on a phone only; hidden where the place is read only)
-  const fab = el('button', { type: 'button', class: 'fx-fab', title: t('files.fx.new'), 'aria-label': t('files.fx.new'), hidden: true, onclick: () => newSheet() }, icon('plus'));
 
-  headBox.append(
-    el('div', { class: 'fx-th fx-c-chk', role: 'columnheader', onclick: () => selectAll() }, el('span', { class: 'fx-check', title: t('files.fx.select_all') }, icon('check'))),
-    headCell('name', t('files.fx.col_name')), headCell('mod', t('files.fx.col_mod')), headCell('type', t('files.fx.col_type')), headCell('size', t('files.fx.col_size')));
-  listBox.append(headBox, bodyBox);
+  const headCheck = el('input', { class: 't-check', type: 'checkbox', 'aria-label': t('files.fx.select_all'), onclick: () => selectAll() });
+  const headWhere = el('th', { scope: 'col', class: 'c-col m-hide', text: t('files.fx.place'), hidden: true });
+  const thName = headCell('name', t('files.fx.col_name'), 'c-title'), thMod = headCell('mod', t('files.fx.col_mod'), 'c-col m-hide'), thSize = headCell('size', t('files.fx.col_size'), 'c-col m-hide');
+  headRow.append(el('th', { scope: 'col', class: 'c-sel' }, headCheck), thName, headWhere, thMod, thSize, el('th', { scope: 'col', class: 'c-act' }, el('span', { class: 'sr-only', text: t('files.fx.more') })));
+  listBox.append(bodyBox);
   // the tabs stand in the top bar (decision 438, E3) when the server wrote its slot; else (no top bar) they stay the first row of the view
   const tabsSlot = document.getElementById('fx-tabs-slot');
   // the phone's controls (back, name, search, menu) stand in the same slot, so a phone has one bar; the slot's CSS shows the tabs on a wide screen and these on a phone
   if (tabsSlot) tabsSlot.replaceChildren(tabsRow, ptop);
-  const view = el('div', { class: 'fx-view' }, ...(tabsSlot ? [] : [tabsRow, ptop]), cmd, addrRow, pmeta, el('div', { class: 'fx-body' }, treeBox, mainBox, detailsBox), status);
-  root.replaceChildren(view, fileIn, fab, toasts, pill, clipbar);
+  const view = el('div', { class: 'fx-view' }, ...(tabsSlot ? [] : [tabsRow, ptop]), addrRow, el('div', { class: 'fx-body' }, treeBox, mainBox, detailsBox));
+  root.replaceChildren(view, fileIn, toasts, pill, clipbar);
+  document.body.append(dock);      // the pill floats over the page, so it stands outside the explorer's box (and its button sizes)
   root.classList.add('fx-on');
   // the first paint already knows whether the open tab is Start (from this browser's tabs and the address), so the phone's top bar does not move when the places arrive (SHELL-02)
   const startAtFirst = (() => {
@@ -242,19 +257,19 @@
   })();
   const viewFirst = !!new URLSearchParams(location.search).get('view') || ['#trash', '#links'].includes((savedTabs?.tabs ?? [])[Math.max(0, Number(savedTabs?.i) || 0)]?.place) && !new URLSearchParams(location.search).get('place');
   root.classList.toggle('fx-at-start', startAtFirst);
-  cmd.hidden = status.hidden = startAtFirst && !viewFirst;
+  status.hidden = startAtFirst;
   ptop.classList.toggle('fx-at-start', startAtFirst && !viewFirst);
 
-  function headCell(key, label) {
-    const c = el('div', { class: `fx-th fx-c-${key}`, role: 'columnheader', 'data-key': key, tabindex: '-1' }, el('span', { text: label }), icon('up', 'fx-sorticon'));
-    c.addEventListener('click', (ev) => { if (ev.target.closest('.fx-grip')) return; sortBy(key); });
+  function headCell(key, label, cls) {
+    const c = el('th', { scope: 'col', class: cls, 'data-key': key }, el('span', { class: 't-sort' }, el('span', { text: label }), icon('down')));
+    c.addEventListener('click', (ev) => { if (ev.target.closest('.t-grip')) return; sortBy(key); });
     if (key !== 'name') {
-      const grip = el('span', { class: 'fx-grip', 'aria-hidden': 'true' });
+      const grip = el('span', { class: 't-grip', 'aria-hidden': 'true' });
       grip.addEventListener('pointerdown', (ev) => {
         ev.preventDefault();
         const start = ev.clientX, w0 = S.cols[key];
         grip.setPointerCapture(ev.pointerId);
-        const move = (m) => { S.cols[key] = Math.max(56, Math.min(420, w0 - (m.clientX - start))); paintCols(); };
+        const move = (m) => { S.cols[key] = Math.max(80, Math.min(420, w0 + (m.clientX - start))); paintCols(); };
         const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); setPref('cols', JSON.stringify(S.cols)); };
         grip.addEventListener('pointermove', move);
         grip.addEventListener('pointerup', up);
@@ -264,9 +279,9 @@
     return c;
   }
   function paintCols() {
-    listBox.style.setProperty('--c-mod', S.cols.mod + 'px');
-    listBox.style.setProperty('--c-type', S.cols.type + 'px');
-    listBox.style.setProperty('--c-size', S.cols.size + 'px');
+    thName.style.width = 'auto';      // the name takes what the other columns leave
+    thMod.style.width = Math.max(150, S.cols.mod) + 'px';
+    thSize.style.width = S.cols.size + 'px';
   }
 
   function sortBy(key, dir) {
@@ -314,22 +329,25 @@
   function paintChrome() {
     const start = atStart(), tab = S.tabs[S.tab];
     root.classList.toggle('fx-comfy', S.comfy);
+    // more room between the rows is base's own density (data-density), not a style of the explorer's
+    document.documentElement.dataset.density = S.comfy ? 'airy' : DENSITY;
     root.classList.toggle('fx-tiles', S.view === 'tiles');
     root.classList.toggle('fx-lst', S.view === 'list' && !phone());
     // the start page is tiles only: no command bar, and the navigation pane is always there (it holds the bin, the links and "add a machine")
     root.classList.toggle('fx-nonav', !S.nav && !atHome());
-    cmd.hidden = status.hidden = atHome();
+    status.hidden = start || phone();
     root.classList.toggle('fx-at-start', start);
     ptop.classList.toggle('fx-at-start', atHome());
     pMore.hidden = !!viewNow() || atHome() || S.sel.size > 0;
+    pNew.hidden = !canWrite() || S.sel.size > 0;
     paintHeadLines();
-    fab.hidden = !canWrite() || !!S.clip;      // the + gives its place to the paste bar while one shows
     root.classList.toggle('fx-det-on', !phone() && detailsOn() && !start);
-    pView.replaceChildren(icon(S.view === 'tiles' ? 'list' : 'grid'));
-    pView.title = pView.ariaLabel = S.view === 'tiles' ? t('files.fx.view_list') : t('files.fx.view_tiles');
-    cNew.disabled = cUpload.disabled = !canWrite();
-    cPaste.disabled = !canWrite() || !S.clip;
-    cSort.disabled = cView.disabled = start;
+    (S.view === 'tiles' ? vTiles : vList).radio.checked = true;
+    bPane.ariaPressed = String(detailsOn() && !start);
+    bSort.disabled = bPane.disabled = vList.radio.disabled = vTiles.radio.disabled = start;
+    bAdd.hidden = wide.matches;
+    viewSwitch.hidden = !wide.matches;      // a narrow path row: list or tiles are in the sort menu
+    bAdd.disabled = !canWrite();
     bBack.disabled = !tab?.back.length;
     bFwd.disabled = !tab?.fwd.length;
     bUp.disabled = start;
@@ -612,23 +630,25 @@
   }
 
   function renderCrumbs() {
-    if (viewNow()) { crumbs.replaceChildren(crumb(t('files.fx.tab_start'), '', '', false, 'home'), icon('right', 'fx-sep'), el('span', { class: 'fx-crumb here' }, icon(viewNow() === 'trash' ? 'trash' : 'globe'), t('files.fx.nav_' + viewNow()))); return; }
-    if (atStart()) { crumbs.replaceChildren(el('span', { class: 'fx-crumb here' }, icon('home'), t('files.fx.tab_start'))); return; }
-    const parts = S.path.split('/').filter(Boolean);
+    const line = (...items) => crumbs.replaceChildren(el('ol', {}, items.map((c) => el('li', {}, c))));
+    const here = (ic, label) => el('span', { class: 'fx-crumb', 'aria-current': 'page' }, icon(ic), label);
+    if (viewNow()) { line(crumb(t('files.fx.tab_start'), '', '', false, 'home'), here(viewNow() === 'trash' ? 'trash' : 'globe', t('files.fx.nav_' + viewNow()))); return; }
+    if (atStart()) { line(here('home', t('files.fx.tab_start'))); return; }
+    const parts = S.path.split('/').filter(Boolean), labels = partsOf(S.place, S.path);
     const items = [crumb(placeName(S.place), S.place, '/', true)];
     let built = '';
-    const labels = partsOf(S.place, S.path);
-    for (const [i, p] of parts.entries()) { built += '/' + p; items.push(icon('right', 'fx-sep'), crumb(labels[i], S.place, built, false)); }
-    crumbs.replaceChildren(...items);
+    for (const [i, p] of parts.entries()) { built += '/' + p; items.push(crumb(labels[i], S.place, built, false)); }
+    items.at(-1).setAttribute('aria-current', 'page');
+    line(...items);
     crumbs.title = t('files.fx.address_hint');
   }
   function crumb(label, place, path, first, ic = '') {
-    const c = el('button', { type: 'button', class: 'fx-crumb', text: label, 'data-path': path, onclick: (ev) => { ev.stopPropagation(); go(place, path); } });
+    const c = el('a', { class: 'fx-crumb', href: place ? url(place, path) : '/files', 'data-path': path, onclick: (ev) => { ev.preventDefault(); ev.stopPropagation(); go(place, path); } }, label);
     if (first || ic) c.prepend(icon(ic || placeIcon(place)));
     if (place) dropTarget(c, () => ({ place, path }));
     return c;
   }
-  crumbs.addEventListener('click', (ev) => { if (ev.target === crumbs) editAddress(); });
+  crumbs.addEventListener('click', (ev) => { if (!ev.target.closest('.fx-crumb, input')) editAddress(); });
   crumbs.addEventListener('dblclick', (ev) => { if (!atStart() && (ev.target === crumbs || ev.target.closest('.fx-crumb'))) editAddress(); });
   function editAddress() {
     if (atStart()) return;
@@ -734,21 +754,29 @@
   function renderList() {
     if (atStart()) return;
     S.rows = visible();
-    for (const th of headBox.children) {
-      if (!th.dataset.key) continue;
-      const on = th.dataset.key === S.sort.key;
-      th.setAttribute('aria-sort', on ? (S.sort.dir > 0 ? 'ascending' : 'descending') : 'none');
-      th.classList.toggle('on', on);
-      th.querySelector('.fx-sorticon').classList.toggle('flip', on && S.sort.dir < 0);
+    for (const th of [thName, thMod, thSize]) {
+      if (th.dataset.key === S.sort.key) th.setAttribute('aria-sort', S.sort.dir > 0 ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort');
     }
-    const out = S.rows.map((e, i) => (S.view === 'tiles' ? tile(e, i) : row(e, i)));
+    // a search names the folder of each hit in a column of its own, in place of the date
+    headWhere.hidden = !S.found; thMod.hidden = !!S.found;
     // nothing to show: one calm message in the middle of the list (not a tile); a search the server has not answered yet says so
     const waiting = S.filter.length >= 2 && canSearch() && !S.found;
-    if (!out.length) out.push(el('div', { class: 'fx-empty' }, icon(S.filter ? 'search' : 'folder'), el('p', { text: waiting ? t('files.fx.searching') : S.found ? t('files.fx.no_found', S.found.query) : S.filter ? t('files.fx.no_match') : t('files.fx.empty') })));
-    bodyBox.className = 'fx-tbody' + (S.view === 'tiles' && out.length && S.rows.length ? ' fx-grid' : '') + (S.rows.length ? '' : ' fx-tbody-empty') + (S.found ? ' fx-hits' : '');
-    bodyBox.replaceChildren(...out);
-    if (S.truncated || S.found?.truncated) bodyBox.append(el('div', { class: 'fx-note', text: t('files.fx.truncated') }));
-    pSort.textContent = `${t('files.fx.col_' + S.sort.key)} ${S.sort.dir > 0 ? '↑' : '↓'} · ${t('files.fx.n_items', S.rows.length)}`;
+    const none = !S.rows.length, mode = S.view === 'tiles' ? 'tiles' : S.view === 'list' && !phone() ? 'list' : 'table';
+    bodyBox.className = 'fx-tbody' + (mode === 'tiles' && !none ? ' fx-grid' : '') + (none ? ' fx-tbody-empty' : '') + (S.found ? ' fx-hits' : '');
+    const note = S.truncated || S.found?.truncated ? el('div', { class: 'fx-note', text: t('files.fx.truncated') }) : null;
+    if (none) {
+      bodyBox.replaceChildren(el('div', { class: 'empty' }, el('span', { class: 'empty-mark' }, icon(S.filter ? 'search' : 'folder')),
+        el('p', { class: 'empty-title', text: waiting ? t('files.fx.searching') : S.found ? t('files.fx.no_found', S.found.query) : S.filter ? t('files.fx.no_match') : t('files.fx.empty') })));
+      listBox.append(status);
+    } else if (mode === 'table') {
+      tbody.replaceChildren(...S.rows.map(row));
+      panel.append(status);
+      bodyBox.replaceChildren(panel);
+    } else {
+      bodyBox.replaceChildren(...S.rows.map(mode === 'tiles' ? tile : listRow));
+      listBox.append(status);
+    }
+    if (note) bodyBox.append(note);
     paintSel();
   }
   const check = () => el('span', { class: 'fx-check', 'aria-hidden': 'true' }, icon('check'));
@@ -769,14 +797,25 @@
   }
   /** Where a search hit lies: the place and the folders above it. */
   const hitWhere = (e) => [placeName(S.place), ...partsOf(S.place, parentOf(e.path))].join(' › ');
+  /** One row of the table: the box that chooses, the name with its picture (and, on a phone, size and date under it), date, size, and the "⋯" that opens the row's menu. */
   function row(e, i) {
+    const size = e.openable ? '' : bytes(e.size), where = S.found ? hitWhere(e) : '';
+    const more = el('button', { type: 'button', class: 'btn sm ghost icon-only', title: t('files.fx.more'), 'aria-label': t('files.fx.more') }, icon('more'));
+    const r = el('tr', { class: 't-row fx-row' + (e.name.startsWith('.') ? ' dim' : ''), 'data-i': i, draggable: canWrite() ? 'true' : false },
+      el('td', { class: 'c-sel' }, el('input', { class: 't-check', type: 'checkbox', 'aria-label': e.name })),
+      el('td', { class: 'c-title' },
+        el('div', { class: 't-name line' }, fileIco(e), el('span', { class: 't-text fx-nm', text: e.name, title: e.name })),
+        el('div', { class: 't-sub-m' }, (S.found ? [where] : [size, when(e.modified)]).map((x) => el('span', { text: x })))),
+      S.found ? el('td', { class: 'c-col m-hide', text: where, title: where }) : el('td', { class: 'c-col m-hide', text: when(e.modified) }),
+      el('td', { class: 'c-col m-hide', text: size }),
+      el('td', { class: 'c-act' }, el('div', { class: 't-acts' }, el('span', { class: 't-more' }, more))));
+    wireEntry(r, e, i);
+    return r;
+  }
+  /** The compact list (decision 60): names in columns. */
+  function listRow(e, i) {
     const r = el('div', { class: 'fx-row' + (e.name.startsWith('.') ? ' dim' : ''), role: 'row', 'data-i': i, draggable: canWrite() ? 'true' : false },
-      check(),
-      el('div', { class: 'fx-c fx-c-name', role: 'gridcell' }, fileIco(e),
-        el('span', { class: 'fx-name' }, el('span', { class: 'fx-nm', text: e.name, title: e.name }), el('span', { class: 'fx-sub', text: S.found ? hitWhere(e) : [e.openable ? '' : bytes(e.size), when(e.modified)].filter(Boolean).join(' · ') }))),
-      el('div', { class: 'fx-c fx-c-mod', role: 'gridcell', text: when(e.modified) }),
-      el('div', { class: 'fx-c fx-c-type', role: 'gridcell', text: typeLabel(e) }),
-      el('div', { class: 'fx-c fx-c-size', role: 'gridcell', text: e.openable ? '' : bytes(e.size) }));
+      check(), el('div', { class: 'fx-c fx-c-name', role: 'gridcell' }, fileIco(e), el('span', { class: 'fx-nm', text: e.name, title: e.name })));
     wireEntry(r, e, i);
     return r;
   }
@@ -787,9 +826,10 @@
     return r;
   }
   function wireEntry(r, e, i) {
+    const pick = () => { if (!S.sel.has(e.path)) { S.sel = new Set([e.path]); S.anchor = S.cursor = i; paintSel(); } };
     r.addEventListener('contextmenu', (ev) => {
       ev.preventDefault();
-      if (!S.sel.has(e.path)) { S.sel = new Set([e.path]); S.anchor = S.cursor = i; paintSel(); }
+      pick();
       openMenu(entryItems(), ev.clientX, ev.clientY, r);
     });
     r.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); openInTab(e); } });
@@ -803,17 +843,17 @@
     let timer = null, longPressed = false;
     r.addEventListener('touchstart', () => { longPressed = false; timer = setTimeout(() => { longPressed = true; toggle(e, i); navigator.vibrate?.(10); }, 480); }, { passive: true });
     for (const n of ['touchend', 'touchmove', 'touchcancel']) r.addEventListener(n, () => clearTimeout(timer), { passive: true });
+    // a click opens (the owner, 22 Dec); choosing is the box, Ctrl or Shift with a click, the keys, or a long press
     r.addEventListener('click', (ev) => {
-      if (longPressed) { longPressed = false; return; }
-      if (ev.target.closest('.fx-check')) { toggle(e, i); return; }
+      if (longPressed) { longPressed = false; if (ev.target.closest('.t-check')) paintSel(); return; }
+      if (ev.target.closest('.t-check, .fx-check')) { toggle(e, i); return; }
+      const more = ev.target.closest('.t-more');
+      if (more) { pick(); const at = more.getBoundingClientRect(); openMenu(entryItems(), at.right, at.bottom + 4, more.firstChild); return; }
       if (ev.shiftKey && S.anchor >= 0) range(i);
-      else if (ev.ctrlKey || ev.metaKey) toggle(e, i);
-      else if (S.touch && S.sel.size === 0) { open(e); return; }
-      else if (S.touch) toggle(e, i);
-      else { S.sel = new Set([e.path]); S.anchor = S.cursor = i; }
+      else if (ev.ctrlKey || ev.metaKey || (S.touch && S.sel.size)) toggle(e, i);
+      else { if (ev.detail < 2) open(e); return; }      // the second click of a double click must not open what moved under the pointer
       paintSel();
     });
-    r.addEventListener('dblclick', () => { if (!S.touch) open(e); });
   }
   function toggle(e, i) { if (S.sel.has(e.path)) S.sel.delete(e.path); else S.sel.add(e.path); S.anchor = S.cursor = i; paintSel(); }
   function range(i) {
@@ -826,36 +866,36 @@
   function selectAll() { S.sel = S.sel.size === S.rows.length ? new Set() : new Set(S.rows.map((e) => e.path)); S.anchor = 0; paintSel(); }
 
   function paintSel() {
-    for (const r of bodyBox.children) {
-      if (r.dataset.i == null) continue;
-      const on = S.sel.has(S.rows[r.dataset.i]?.path);
+    for (const r of rowsOf()) {
+      const on = S.sel.has(S.rows[r.dataset.i]?.path), box = r.querySelector('.t-check');
+      if (box) box.checked = on;
       r.classList.toggle('sel', on);
+      r.classList.toggle('selected', on);
       r.setAttribute('aria-selected', String(on));
       r.classList.toggle('cur', Number(r.dataset.i) === S.cursor);
     }
     const sel = chosen(), n = sel.length;
     root.classList.toggle('fx-picking', n > 0);
     ptop.classList.toggle('fx-picking', n > 0);
-    headBox.querySelector('.fx-c-chk .fx-check').classList.toggle('on', n > 0 && n === S.rows.length);
+    panel.classList.toggle('selecting', phone() && n > 0);
+    headCheck.checked = n > 0 && n === S.rows.length;
+    headCheck.indeterminate = n > 0 && n < S.rows.length;
     const files = sel.filter((e) => !e.openable);
     const total = sum(files);
     const size = files.length ? bytes(total) : '';
-    // the command bar knows what the selection allows
+    // the pill knows what the folder and the selection allow
     const w = canWrite();
-    cCut.disabled = !w || !n; cCopy.disabled = !n; cRename.disabled = !w || n !== 1; cDelete.disabled = !w || !n; cPaste.disabled = !w || !S.clip;
-    cNew.disabled = cUpload.disabled = !w;
-    // the status bar: the views say their own count with the right singular; the start page has no status bar
-    const count = (n, one, many) => (n === 1 ? t(one) : t(many, n));
-    if (viewNow() === 'trash') status.replaceChildren(el('span', { text: count(S.bin.items.length, 'files.fx.n_item_one', 'files.fx.n_items') }), el('span'));
-    else if (viewNow() === 'links') status.replaceChildren(el('span', { text: count(S.links.length, 'files.fx.n_link_one', 'files.fx.n_links') }), el('span'));
-    else if (atStart()) status.replaceChildren();
-    else {
+    dock.hidden = atStart();
+    dNew.disabled = dUpload.disabled = bAdd.disabled = !w;
+    dShare.disabled = !(n === 1 && !sel[0].openable && hasBin(S.place));
+    dPaste.hidden = !S.clip;
+    dPaste.disabled = !w;
+    pNew.hidden = !w || n > 0;
+    // the foot of the table: the count with the right singular, the choice and its size
+    if (!atStart()) {
+      const count = (n, one, many) => (n === 1 ? t(one) : t(many, n));
       const shown = S.rows.length, all = S.found ? shown : S.entries.length;
-      status.replaceChildren(
-        el('span', { class: 'fx-status-l' }, el('span', { text: count(shown, 'files.fx.n_item_one', 'files.fx.n_items') + (shown < all ? ` (${t('files.fx.of_n', all)})` : '') }),
-          n ? el('strong', { text: t('files.fx.n_selected', n) }) : null, n && size ? el('span', { class: 'fx-status-r', text: size }) : null,
-          S.writable ? null : el('span', { class: 'fx-status-r', text: t('files.fx.read_only') })),
-        el('span'));
+      statusRow.replaceChildren(el('span', { text: [count(shown, 'files.fx.n_item_one', 'files.fx.n_items') + (shown < all ? ` (${t('files.fx.of_n', all)})` : ''), n ? t('files.fx.n_selected', n) : '', size, S.writable ? '' : t('files.fx.read_only')].filter(Boolean).join(' · ') }));
     }
     // the phone's top bar and pill
     pOver.textContent = n ? size : t('files.fx.phone_title');
@@ -890,55 +930,49 @@
     const k = [kind, S.place, S.path, S.entries.length, ...sel.map((e) => e.path), phone(), sel.length === 1 ? S.linkMap.get(sel[0].path)?.length ?? 0 : ''].join('\n');
     if (k === detailsKey) return;
     detailsKey = k;
-    const close = btn('x', t('files.fx.details_close'), () => { setPane('none'); paintChrome(); paintDetails(); });
-    const props = (rows) => el('div', { class: 'fx-props' }, rows.filter((r) => r[1]).map(([a, b]) => el('div', { class: 'fx-prop' }, el('span', { text: a }), el('span', { text: b }))));
-    const head = el('div', { class: 'fx-d-head' }, el('span', { class: 'fx-d-h', text: kind === 'preview' ? t('files.fx.pane_preview') : t('files.fx.pane_details') }), close);
+    // base's card with the picture, the name and base's facts (draft 2A); no buttons: opening, sharing and the rest are the click, the pill and the menu
+    const facts = (rows) => el('div', { class: 'block vals' }, rows.filter((r) => r[1]).map(([a, b]) => el('div', { class: 'kv' }, el('span', { class: 'k', text: a }), el('span', { class: 'v', text: b }))));
+    const title = (text) => el('h2', { class: 'ct fx-d-name', text });
+    const figure = (node, folder) => el('span', { class: 'ft-pic' + (folder ? ' folder' : '') }, node);
+    const none = () => el('p', { class: 'rm', text: t('files.fx.details_none') });
     let body;
-    if (kind === 'preview') {
-      detailsBox.replaceChildren(head, el('div', { class: 'fx-d-body fx-pv' }, previewOf(sel)));
-      return;
-    }
+    if (kind === 'preview') { detailsBox.replaceChildren(...previewOf(sel)); return; }
     if (sel.length === 1) {
       const e = sel[0], kind = kindOf(e);
-      const plain = () => el('div', { class: 'fx-d-icon' }, icon(e.openable ? 'folder' : 'file', 'fx-d-big'));
+      const plain = () => icon(e.openable ? 'folder' : 'file');
       let thumb = plain();
       if (thumbOf(e)) {
         // the thumb door first; a picture it cannot make is shown by the preview door when small enough, else by the icon
-        thumb = el('img', { class: 'fx-d-thumb', alt: '', src: thumbUrl(S.place, e.path) });
+        thumb = el('img', { alt: '', src: thumbUrl(S.place, e.path) });
         thumb.addEventListener('error', () => {
           if (thumb.dataset.tried || e.size > S.previewMb * 1048576) { thumb.replaceWith(plain()); return; }
           thumb.dataset.tried = '1'; thumb.src = `/api/files/preview?${q(S.place, e.path)}`;
         });
-      } else if (kind === 'image' && !e.openable && e.size <= S.previewMb * 1048576) thumb = el('img', { class: 'fx-d-thumb', alt: '', src: `/api/files/preview?${q(S.place, e.path)}` });
-      body = [thumb, el('h3', { class: 'fx-d-name', text: e.name }), el('p', { class: 'fx-d-sub', text: [typeLabel(e), e.openable ? '' : bytes(e.size)].filter(Boolean).join(' · ') }),
-        el('h4', { class: 'fx-d-sec', text: t('files.fx.details_props') }),
-        props([[t('files.fx.type'), typeLabel(e)], [t('files.fx.size'), e.openable ? '' : e.size < 1024 ? bytes(e.size) : `${bytes(e.size)} (${e.size.toLocaleString(lang)} B)`], [t('files.fx.modified'), when(e.modified)], [t('files.fx.place'), [placeName(S.place), ...partsOf(S.place, parentOf(e.path))].join(' › ')]]),
-        S.linkMap.get(e.path)?.length ? linksRow(S.linkMap.get(e.path)) : null,
-        el('div', { class: 'fx-d-actions' }, tbtn(e.openable ? 'folder' : 'eye', t('files.fx.open'), () => open(e), 'go'), e.openable ? null : tbtn('download', t('files.fx.download'), () => download(e), 'ghost'), !e.openable && hasBin(S.place) ? tbtn('upload', t('files.fx.share'), () => share(e), 'ghost') : null)];
+      } else if (kind === 'image' && !e.openable && e.size <= S.previewMb * 1048576) thumb = el('img', { alt: '', src: `/api/files/preview?${q(S.place, e.path)}` });
+      body = [figure(thumb, e.openable), title(e.name),
+        facts([[t('files.fx.type'), typeLabel(e)], [t('files.fx.size'), e.openable ? '' : e.size < 1024 ? bytes(e.size) : `${bytes(e.size)} (${e.size.toLocaleString(lang)} B)`], [t('files.fx.modified'), when(e.modified)], [t('files.fx.place'), [placeName(S.place), ...partsOf(S.place, parentOf(e.path))].join(' › ')]]),
+        S.linkMap.get(e.path)?.length ? linksRow(S.linkMap.get(e.path)) : null];
     } else if (sel.length > 1) {
       const total = sum(sel.filter((e) => !e.openable));
-      body = [el('div', { class: 'fx-d-icon' }, icon('file', 'fx-d-big')), el('h3', { class: 'fx-d-name', text: t('files.fx.n_selected', sel.length) }), el('p', { class: 'fx-d-sub', text: t('files.fx.details_sum', bytes(total)) }),
-        el('h4', { class: 'fx-d-sec', text: t('files.fx.details_selection') }),
-        el('div', { class: 'fx-props' }, sel.slice(0, 8).map((e) => el('div', { class: 'fx-prop' }, el('span', { text: e.name }), el('span', { text: e.openable ? '' : bytes(e.size) })))),
-        el('div', { class: 'fx-d-actions' }, tbtn('copy', t('files.fx.copy'), () => clipSet('copy'), 'ghost'), canWrite() ? tbtn('trash', t('files.fx.delete'), () => remove(sel), 'ghost danger') : null)];
+      body = [title(t('files.fx.n_selected', sel.length)), facts([[t('files.fx.size'), bytes(total)]]),
+        el('ul', { class: 'list' }, sel.slice(0, 8).map((e) => el('li', {}, el('div', { class: 'row' }, el('div', { class: 'g' }, el('span', { class: 'rn', text: e.name }), el('span', { class: 'rm', text: e.openable ? '' : bytes(e.size) }))))))];
     } else {
-      body = [el('div', { class: 'fx-d-icon' }, icon('folder', 'fx-d-big')), el('h3', { class: 'fx-d-name', text: titleOf(S.place, S.path) || placeName(S.place) }), el('p', { class: 'fx-d-sub', text: t('files.fx.n_items', S.entries.length) }),
-        props([[t('files.fx.place'), [placeName(S.place), ...partsOf(S.place, S.path)].join(' › ')]]), el('p', { class: 'fx-d-none', text: t('files.fx.details_none') })];
+      body = [figure(icon('folder'), true), title(titleOf(S.place, S.path) || placeName(S.place)),
+        facts([[t('files.fx.entries_label'), String(S.entries.length)], [t('files.fx.place'), [placeName(S.place), ...partsOf(S.place, S.path)].join(' › ')]]), none()];
     }
-    detailsBox.replaceChildren(head, el('div', { class: 'fx-d-body' }, body));
+    detailsBox.replaceChildren(...body.filter(Boolean));
   }
   /** The preview pane: the chosen file large (a picture by the thumb or preview door, anything else by its badge and an Open button), a folder by its icon. */
   function previewOf(sel) {
-    if (sel.length === 0) return [el('p', { class: 'fx-d-none', text: t('files.fx.details_none') })];
-    if (sel.length > 1) return [el('div', { class: 'fx-pv-fig' }, icon('file', 'fx-d-big')), el('h3', { class: 'fx-d-name', text: t('files.fx.n_selected', sel.length) })];
+    if (sel.length === 0) return [el('p', { class: 'rm', text: t('files.fx.details_none') })];
+    if (sel.length > 1) return [el('div', { class: 'fx-pv-fig' }, icon('file', 'fx-d-big')), el('h2', { class: 'ct fx-d-name', text: t('files.fx.n_selected', sel.length) })];
     const e = sel[0];
     const badge = () => el('div', { class: 'fx-pv-fig' }, e.openable ? icon('folder', 'fx-d-big') : typeBadge(e, badgeOf(e.name) || 'txt'));
     let fig = badge();
     if (!e.openable && kindOf(e) === 'image' && e.size <= S.previewMb * 1048576) fig = el('img', { class: 'fx-pv-img', alt: '', src: `/api/files/preview?${q(S.place, e.path)}` });
     else if (!e.openable && thumbOf(e)) fig = el('img', { class: 'fx-pv-img', alt: '', src: thumbUrl(S.place, e.path) });
     if (fig.tagName === 'IMG') fig.addEventListener('error', () => fig.replaceWith(badge()));
-    return [fig, el('h3', { class: 'fx-d-name', text: e.name }),
-      e.openable ? null : el('div', { class: 'fx-d-actions' }, tbtn(downloads(e, S.place) ? 'download' : 'eye', downloads(e, S.place) ? t('files.fx.download') : t('files.fx.open'), () => open(e), 'go'))];
+    return [fig, el('h2', { class: 'ct fx-d-name', text: e.name })];
   }
 
 
@@ -1248,7 +1282,7 @@
   function linkDialog(e) { location.assign(`/files/link?place=${encodeURIComponent(S.place)}&path=${encodeURIComponent(e.path)}`); }
   function clipSet(mode) {
     S.clip = { mode, place: S.place, paths: [...S.sel] };
-    for (const r of bodyBox.children) r.classList.toggle('cut', mode === 'cut' && S.sel.has(S.rows[r.dataset.i]?.path));
+    for (const r of rowsOf()) r.classList.toggle('cut', mode === 'cut' && S.sel.has(S.rows[r.dataset.i]?.path));
     if (phone()) { S.sel.clear(); S.anchor = S.cursor = -1; paintChrome(); paintSel(); } else toast(t(mode === 'cut' ? 'files.fx.cut_n' : 'files.fx.copied_n', S.clip.paths.length));
     paintClip();
   }
@@ -1259,7 +1293,7 @@
     if (clip.mode === 'cut' && S.clip === clip) S.clip = null;
     paintClip(); paintChrome();
   }
-  const clipCancel = () => { S.clip = null; for (const r of bodyBox.children) r.classList.remove('cut'); paintClip(); paintChrome(); paintSel(); };
+  const clipCancel = () => { S.clip = null; for (const r of rowsOf()) r.classList.remove('cut'); paintClip(); paintChrome(); paintSel(); };
   /** The paste bar: what waits, where to open, and "Paste here" for the open folder (not at the start page, in a read only folder or a view). */
   function paintClip() {
     const c = S.clip, n = c?.paths.length ?? 0;
@@ -1525,8 +1559,9 @@
   document.addEventListener('pointerdown', (ev) => { if (menu && !menu.contains(ev.target)) closeMenu(); }, true);
   addEventListener('blur', closeMenu);
   addEventListener('resize', () => { closeMenu(); paintChrome(); paintSel(); });
-  bodyBox.addEventListener('contextmenu', (ev) => { if (ev.target === bodyBox || ev.target.closest('.fx-empty')) { ev.preventDefault(); S.sel.clear(); paintSel(); openMenu(emptyItems(), ev.clientX, ev.clientY, listBox); } });
-  bodyBox.addEventListener('click', (ev) => { if (ev.target === bodyBox && S.sel.size) { S.sel.clear(); paintSel(); } });
+  const blank = (ev) => !ev.target.closest('[data-i], thead, .table-foot, button, a, input');
+  listBox.addEventListener('contextmenu', (ev) => { if (!atStart() && blank(ev)) { ev.preventDefault(); S.sel.clear(); paintSel(); openMenu(emptyItems(), ev.clientX, ev.clientY, listBox); } });
+  listBox.addEventListener('click', (ev) => { if (blank(ev) && S.sel.size) { S.sel.clear(); paintSel(); } });
 
   // ---------- keys ----------
   document.addEventListener('keydown', (ev) => {
@@ -1537,7 +1572,7 @@
       else if (ev.key === 'ArrowUp') { ev.preventDefault(); items[(at - 1 + items.length) % items.length]?.focus(); }
       return;
     }
-    if (document.querySelector('dialog[open]') || ev.target.closest('input, textarea, select') || !root.contains(ev.target) && ev.target !== document.body) {
+    if (document.querySelector('dialog[open]') || ev.target.closest('input:not(.t-check), textarea, select') || !root.contains(ev.target) && ev.target !== document.body) {
       if (ev.target === filterIn && ev.key === 'Escape') { resetFilter(); renderList(); listBox.focus(); }
       return;
     }
@@ -1574,6 +1609,7 @@
 
   // ---------- start ----------
   addEventListener('resize', () => { detailsKey = ''; paintChrome(); paintDetails(); });
+  wide.addEventListener('change', () => paintChrome());
   (async () => {
     try {
       // the mode is asked with the places, so the card "add a machine" is there from the first paint (SHELL-02); when it cannot be told, nothing is offered

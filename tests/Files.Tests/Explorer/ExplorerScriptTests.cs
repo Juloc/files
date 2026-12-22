@@ -49,6 +49,14 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
+    public void No_two_functions_of_the_explorer_share_a_name()
+    {
+        // a second declaration silently wins over the first (the grid's tile was lost to the start page's)
+        var names = Regex.Matches(Source("FilesPage.js"), @"^  (?:async )?function ([A-Za-z0-9_]+)", RegexOptions.Multiline).Select(m => m.Groups[1].Value).ToList();
+        Assert.Empty(names.GroupBy(n => n).Where(g => g.Count() > 1).Select(g => g.Key));
+    }
+
+    [Fact]
     public void Types_have_the_badge_and_the_colour_the_owner_approved_and_pictures_ask_the_thumb_door()
     {
         var script = Source("FilesPage.js");
@@ -132,7 +140,8 @@ public sealed partial class ExplorerScriptTests
     public void A_selection_on_a_phone_shows_its_count_once_and_hides_the_plus()
     {
         Assert.DoesNotContain("fx-pill-n", Source("FilesPage.js"));
-        Assert.Contains(".fx-picking .fx-fab { display: none; }", Source("FilesPage.css"));
+        // the + stands in the phone's top bar and gives way while something is chosen
+        Assert.Contains("pNew.hidden = !w || n > 0;", Source("FilesPage.js"));
     }
 
     [Fact]
