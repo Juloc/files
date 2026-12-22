@@ -57,6 +57,10 @@ public static class PickStore
         return rows.Count == 1 ? rows[0] : null;
     }
 
+    /// <summary>Takes every ticket of this person for files of one place away, so none is redeemed any more (a disconnect of Google Drive): the number removed.</summary>
+    public static Task<int> DropTicketsAsync(NpgsqlDataSource db, Guid person, string place, CancellationToken ct) =>
+        db.ExecAsync("delete from files_pick_tickets where user_id = $1 and place_id = $2", ct, person, place);
+
     // ---- slots ----
 
     /// <summary>Makes one save slot; null when the person holds too many open ones.</summary>

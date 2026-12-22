@@ -72,7 +72,7 @@ internal sealed partial class FakeDrive : HttpMessageHandler
     {
         if (url.Host != "www.googleapis.com" || request.Method != HttpMethod.Get) return Status(HttpStatusCode.BadRequest);
         if (request.Headers.Authorization is not { Scheme: "Bearer", Parameter: { } token } || !Tokens.TryGetValue(token, out var account)) return Status(HttpStatusCode.Unauthorized);
-        if (url.AbsolutePath == "/drive/v3/about") return Json(new { user = new { permissionId = account } });
+        if (url.AbsolutePath == "/drive/v3/about") return Json(new { user = new { permissionId = account, emailAddress = account + "@example.com" } });
         var all = _accounts.GetValueOrDefault(account) ?? [];
         var query = System.Web.HttpUtility.ParseQueryString(url.Query);
         if (url.AbsolutePath == "/drive/v3/files")
@@ -107,7 +107,7 @@ internal sealed class FakeGoogleTokens : HttpMessageHandler
     {
         // the base asks which account a fresh grant is for with its own client of the network
         if (request.RequestUri!.Host == "www.googleapis.com" && request.RequestUri.AbsolutePath == "/drive/v3/about")
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { user = new { permissionId = Account } }), Encoding.UTF8, "application/json") });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { user = new { permissionId = Account, emailAddress = Account + "@example.com" } }), Encoding.UTF8, "application/json") });
         if (request.RequestUri!.Host != "oauth2.googleapis.com" || request.RequestUri.AbsolutePath != "/token") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
         Refreshes++;
         var token = Next.Count > 0 ? Next.Dequeue() : null;

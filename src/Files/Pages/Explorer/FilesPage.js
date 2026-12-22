@@ -40,6 +40,7 @@
   const pref = (k, d) => { try { return localStorage.getItem('files.' + k) ?? d; } catch { return d; } };
   const setPref = (k, v) => { try { localStorage.setItem('files.' + k, v); } catch { /* storage may be off: the choice then lasts until reload */ } };
   const DRIVE = 'drive';      // a person's Google Drive: a place of its own that can only be read, no machine (decision 78)
+  const MANAGE = '/drive/connect?manage=1';
   const nameOf = (p) => p.slice(p.lastIndexOf('/') + 1);
   const parentOf = (p) => (p.lastIndexOf('/') <= 0 ? '/' : p.slice(0, p.lastIndexOf('/')));
   const join = (dir, name) => (dir === '/' ? '' : dir) + '/' + name;
@@ -292,6 +293,7 @@
     ...sortItems(), { sep: true }, ...viewItems(), { sep: true },
     { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
     { sep: true }, { label: t('files.fx.nav_links'), icon: 'globe', run: () => go(LINKS, '') },
+    ...(S.place === DRIVE ? [manageItem()] : []),
   ];
 
   function paintChrome() {
@@ -388,7 +390,7 @@
     if (ms) setTimeout(() => n.remove(), ms);
     return n;
   }
-  const fail = (e) => toast(errText(e), 'danger', 7000);
+  const fail = (e) => toast(errText(e), 'danger', 7000, e.code === 'files.drive_connect' ? { label: t('files.drive.connect'), run: () => location.assign(MANAGE) } : null);
 
   /** A modal question. Resolves with the typed value (input), true (a plain question) or null (cancelled). */
   function ask({ title, text, label, value = '', ok, danger = false, select, check }) {
@@ -680,10 +682,13 @@
     const items = [{ label: t('files.fx.open'), icon: 'folder', run: () => go(place, path) }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place, path }) }];
     if (path !== '/' || pinned) items.push({ label: pinned ? t('files.fx.unpin') : t('files.fx.pin'), icon: 'star', run: () => pin(place, path, !pinned) });
     if (path === '/' && !FilesIsLocal(place) && place !== DRIVE) items.push(machineItem(place));
+    if (path === '/' && place === DRIVE) items.push(manageItem());
     return items;
   }
   const FilesIsLocal = (place) => !!S.places.find((x) => x.id === place)?.local;
   const ADD_MACHINE = '/files/machines/add';
+  /** The one line of Google Drive's menu (decision 80): the page where the connection is seen, made new or ended. */
+  function manageItem() { return { label: t('files.fx.drive_manage'), icon: 'sliders', run: () => location.assign(MANAGE) }; }
   /** "Remove machine" of a machine's menu (decision 69): an own machine is removed from Files, a JulOS machine only forgets its saved logon; both ask first. */
   function machineItem(place) {
     const julos = place.startsWith('h-');
@@ -995,7 +1000,8 @@
     card.fill(machine ? S.usage.get(p.id) : u, machine && S.usage.has(p.id));
     card.addEventListener('click', () => go(p.id, '/'));
     card.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); newTab({ place: p.id, path: '/' }); } });
-    if (machine) card.addEventListener('contextmenu', (ev) => { ev.preventDefault(); openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => go(p.id, '/') }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place: p.id, path: '/' }) }, machineItem(p.id)], ev.clientX, ev.clientY, card); });
+    const own = machine ? () => machineItem(p.id) : p.id === DRIVE ? manageItem : null;
+    if (own) card.addEventListener('contextmenu', (ev) => { ev.preventDefault(); openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => go(p.id, '/') }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place: p.id, path: '/' }) }, own()], ev.clientX, ev.clientY, card); });
     return card;
   }
   /** Without JulOS the drives end with the card that adds a machine by its address (decision 69, picture g1). */

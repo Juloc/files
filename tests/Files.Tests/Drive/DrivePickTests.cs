@@ -195,6 +195,44 @@ public sealed class DrivePickTests
         Assert.Contains("DriveConnectPage.js", done);
         Assert.Equal(1, await h.CountAsync("select count(*) from outside_accounts where user_id = $1 and provider = 'google' and state = 'connected'", h.MemberId));
         Assert.Contains("data-drive-done", (await h.GetAsync("/drive/connect?outside=google&result=ready", h.Member)).Body);          // loaded again
-        Assert.Contains("data-drive-done", (await h.GetAsync("/drive/connect", h.Member)).Body);
+        // connected: which account it is, again or away, and the window does not close itself
+        var managed = (await h.GetAsync("/drive/connect", h.Member)).Body;
+        Assert.Contains("data-drive-done=\"stay\"", managed);
+        Assert.Contains("account-made-up@example.com", managed);
+        Assert.Contains("Disconnect Google Drive", managed);
+        Assert.Contains("Disconnecting changes nothing in your Google Drive.", managed);
+        Assert.DoesNotContain("<b-autostart", managed);
+    }
+
+    [Fact]
+    public async Task A_disconnect_ends_the_place_the_kept_folders_and_the_open_tickets_of_that_person_only()
+    {
+        await using var w = await DriveWorld.StartAsync();
+        var h = w.Host;
+        var key = await ConnectAppAsync(w);
+        await w.ConnectAsync(h.MemberId, "ann", "at-ann");
+        await w.ConnectAsync(h.AdminId, "bob", "at-bob");
+        w.Drive.Add("ann", "FileAAAAAA01", "a.txt", "text/plain", "ann's");
+        w.Drive.Add("bob", "FileBBBBBB01", "b.txt", "text/plain", "bob's");
+        var anns = (await PickAsync(w, Pick, "/a.txt"))[0];
+        var bobsPage = await h.PostFormAsync(Pick, h.Admin, null, ("p", "/b.txt"));
+        var bobs = JsonDocument.Parse(WebUtility.HtmlDecode(Regex.Match(bobsPage.Body, "data-result=\"([^\"]*)\"").Groups[1].Value)).RootElement.GetProperty("files")[0];
+        var cache = w.Get<DriveCache>();
+        Assert.NotNull(cache.Find(h.MemberId, "ann", "root"));
+
+        var posted = await h.PostFormAsync("/drive/connect", h.Member, null, ("do", "disconnect"));
+        Assert.Equal(HttpStatusCode.SeeOther, posted.Status);
+        var after = (await h.GetAsync(posted.Location!, h.Member)).Body;
+        Assert.Contains("Google Drive is disconnected.", after);
+        Assert.DoesNotContain("<b-autostart", after);
+
+        Assert.Null(cache.Find(h.MemberId, "ann", "root"));
+        Assert.NotNull(cache.Find(h.AdminId, "bob", "root"));
+        Assert.DoesNotContain("\"drive\"", (await h.GetAsync("/api/files/places", h.Member)).Body);
+        Assert.Contains("\"drive\"", (await h.GetAsync("/api/files/places", h.Admin)).Body);
+        Assert.Equal(HttpStatusCode.NotFound, (await Redeem(w, key, anns)).Status);
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/files/v1/pick/redeem") { Content = new StringContent(JsonSerializer.Serialize(new { ticket = bobs.GetProperty("ticket").GetString(), sub = ExplorerHost.SubOf(h.AdminId) }), Encoding.UTF8, "application/json") };
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
+        Assert.Equal("bob's", (await h.SendAsync(request)).Body);
     }
 }

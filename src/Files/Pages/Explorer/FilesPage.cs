@@ -129,6 +129,8 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
                     new Notice("danger", new Say("files.changed_text", ("name", name))),
                     new Form(here, new HiddenField("accept", fields.GetValueOrDefault("key") ?? ""),
                         new El(Tag.Div, new LinkButton(FileLinks.Root, "files.changed_no", ButtonKind.Quiet), new Button("files.changed_go", ButtonKind.Danger) { IconName = Ic.Check }).Class("form-actions")));
+            case "drive_connect":
+                return new Card(null, new Notice("danger", new ProblemText(error)), new LinkButton(Files.Drive.DriveConnectPage.Manage, "files.drive.connect", ButtonKind.Primary) { IconName = Ic.External });
             default:
                 return new Card(null, new Notice("danger", new ProblemText(error)));
         }
@@ -142,6 +144,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
         else if (!view.Writable) page.Add(new Notice("info", new T(FilePlaces.IsReadOnly(place) ? "err.files.read_only" : "files.write_off_notice")));
         var folder = view.Path;
         page.Add(FileCrumbs.Of(view.Place, folder));
+        if (place == FilePlaces.DriveId) _actions.Add(new LinkButton(Files.Drive.DriveConnectPage.Manage, "files.drive.manage", ButtonKind.Quiet) { IconName = "sliders" });
         if (view.Writable)
         {
             _actions.Add(new LinkButton(FileLinks.At("new-folder", place, folder, "dir"), "files.new_folder", ButtonKind.Quiet) { IconName = Ic.Plus });

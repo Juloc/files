@@ -43,6 +43,13 @@ public sealed class DriveCache(TimeProvider? clock = null)
         }
     }
 
+    /// <summary>Everything kept of one person goes (a disconnect).</summary>
+    public void Forget(Guid person)
+    {
+        lock (_gate)
+            foreach (var key in _items.Keys.Where(k => k.Person == person).ToList()) Remove(key);
+    }
+
     private void Remove((Guid, string, string) key)
     {
         if (!_items.Remove(key, out var item)) return;

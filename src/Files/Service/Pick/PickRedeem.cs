@@ -29,6 +29,7 @@ public sealed class RedeemPick(PlaceAccess access, HubPeople hub, NpgsqlDataSour
         try
         {
             try { opened = await access.OpenAsync(t.UserId, t.Place, null, null, c.Ct); }
+            catch (PlaceProblem p) when (p.Code == "drive_connect") { return FileErrors.Of("not_found"); }          // Google was disconnected after the choosing: the ticket is nothing any more
             catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
             var place = opened.Place;
             if (place.Root) return FileErrors.Of("pick_root");

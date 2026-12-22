@@ -6,71 +6,104 @@ using Base.Web;
 namespace Files.Drive;
 
 /// <summary>
-/// <c>/drive/connect</c> (decision 78): the window "Google verbinden" opens, and where the person lands after Google. Without a result it starts the connect for the person (the form of base's connect door, pressed by <see cref="AutoStart"/>, a button without script); with
-/// <c>result=ready</c> it finishes the connect under the person's own session; "denied", "failed" and "no client" are said in words. Once connected, its script tells the frames that wait (the channel of the sign-in) and closes the window.
-/// Without a session the base leads to the sign-in and back. The opener is kept on the way, as for the windows of the pick page.
+/// <c>/drive/connect</c> (decisions 78 and 80): the window "Google verbinden" opens, where the person lands after Google, and where they manage the connection. Without a connection it starts the connect for them (the form of base's connect door, pressed by
+/// <see cref="AutoStart"/>, a button without script); with <c>result=ready</c> it finishes it under the person's own session; "denied", "failed" and "no client" are said in words. Once connected, its script tells the frames that wait (the channel of the sign-in),
+/// and after a finished connect it closes the window. A connected person sees WHICH Google account it is, "Neu verbinden" and "Google Drive trennen" (the button is the confirmation; base's <see cref="DisconnectOutside"/>, then Files lets its folders in
+/// memory and the open tickets go). <c>manage=1</c> (the explorer's "Verbindung verwalten") never starts a connect by itself, also for a connection that has ended. Without a session the base leads to the sign-in and back.
 /// </summary>
 [Page(DriveGoogle.ConnectRoute, Permissions.Session, MaxBody = 4096)]
-// the services are Execute services with connections of their own: the client (own or the hub's), the connection of the person, and the finish
+// the services are Execute services with connections of their own: the client (own or the hub's), the connection of the person, the finish and the disconnect
 [Budget(Calls = 3, Trips = 12, Kb = 100)]
-public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect finish) : Page
+public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect finish, DisconnectOutside disconnect, ForgetDrive forget) : Page
 {
-    private enum Step { Start, Done, Denied, Failed, NoClient }
+    public const string Manage = DriveGoogle.ConnectRoute + "?manage=1";
+
+    private enum Step { Start, Manage, Done, Denied, Failed, NoClient, Gone }
 
     private Step _step = Step.Failed;
-    private bool _canSetUp;
+    private DriveState? _state;
 
     public override async ValueTask Load(PageContext c)
     {
         SecurityHeaders.KeepOpener(c.Request.HttpContext);
         var result = c.Query("result");
+        var finished = false;
         string? refused = null;
-        if (result is not null)
+        if (result is not null && c.Query("outside") != DriveGoogle.Provider) result = "failed";
+        if (result == "ready")
         {
-            if (c.Query("outside") != DriveGoogle.Provider) return;
-            if (result == "denied") { _step = Step.Denied; return; }
-            if (result == "ready")
-            {
-                var finished = await c.Run(finish, new OutsideProviderInput(DriveGoogle.Provider));
-                if (finished.Ok) { _step = Step.Done; return; }
-                refused = finished.Error!.Code;
-            }
-            else if (result != "noclient") return;
+            var done = await c.Run(finish, new OutsideProviderInput(DriveGoogle.Provider));
+            finished = done.Ok;
+            if (!done.Ok) refused = done.Error!.Code;
         }
         var state = await c.Run(read, default);
         if (!state.Ok) { c.Fail(state.Error!); return; }
-        _canSetUp = state.Value.CanSetUp;
-        if (!state.Value.HasClient || result == "noclient") _step = Step.NoClient;
-        else if (result is null) _step = state.Value.Connected ? Step.Done : Step.Start;
-        // a page that is loaded again after the finish: the flow is used up, the connection is there
-        else if (refused == "outside.flow" && state.Value.Connected) _step = Step.Done;
+        var now = _state = state.Value;
+        _step = result switch
+        {
+            "ready" when finished => Step.Done,
+            // a page that is loaded again after the finish: the flow is used up, the connection is there
+            "ready" when refused == "outside.flow" && now.Connected => Step.Done,
+            "denied" => Step.Denied,
+            "noclient" => Step.NoClient,
+            not null => Step.Failed,
+            null when c.Query("gone") == "1" && now.Account is null => Step.Gone,
+            null when now.Account is not null && (now.Connected || c.Query("manage") == "1") => Step.Manage,
+            null when !now.HasClient => Step.NoClient,
+            _ => Step.Start,
+        };
+    }
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        if (form.Get("do") != "disconnect") return PageResult.Render();
+        var gone = await c.Run(disconnect, new OutsideProviderInput(DriveGoogle.Provider));
+        if (!gone.Ok) return PageResult.Fail(gone.Error!);
+        var forgotten = await c.Run(forget, default);
+        return forgotten.Ok ? PageResult.Redirect(DriveGoogle.ConnectRoute + "?gone=1") : PageResult.Fail(forgotten.Error!);
     }
 
     public override void Define(PageBody page)
     {
         page.Door().Title("files.drive.title");
-        var button = new PostButton(OutsidePaths.Connect(DriveGoogle.Provider), "files.drive.connect") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.External };
-        IComponent[] parts = _step switch
+        var connect = new PostButton(OutsidePaths.Connect(DriveGoogle.Provider), _state?.Account is null ? "files.drive.connect" : "files.drive.reconnect")
+        { Kind = _state?.Connected == true ? ButtonKind.Outline : ButtonKind.Primary, Mini = false, IconName = Ic.External };
+        if (_step == Step.Start) { page.Add(new El(Tag.Div, new AutoStart(connect)).Class("stack")); return; }
+        var parts = new List<IComponent>();
+        switch (_step)
         {
-            Step.Start => [new AutoStart(button)],
-            Step.Done => [new DriveDone(Notice.Ok("files.drive.done"))],
-            Step.Denied => [Notice.Warn("files.drive.denied"), button],
-            Step.Failed => [Notice.Danger("files.drive.failed"), button],
-            _ => _canSetUp ? [Notice.Info("files.drive.no_client"), new LinkButton("/settings/outside", "files.drive.to_settings", ButtonKind.Outline) { IconName = Ic.Key }] : [Notice.Info("files.drive.no_client")],
-        };
-        page.Add(new El(Tag.Div, parts).Class("stack"));
+            case Step.Done: parts.Add(new DriveDone(Notice.Ok("files.drive.done"), close: true)); break;
+            case Step.Manage when _state!.Connected: parts.Add(new DriveDone(Notice.Ok("files.drive.connected"), close: false)); break;
+            case Step.Manage: parts.Add(Notice.Warn("files.drive.ended")); break;
+            case Step.Denied: parts.Add(Notice.Warn("files.drive.denied")); break;
+            case Step.Failed: parts.Add(Notice.Danger("files.drive.failed")); break;
+            case Step.Gone: parts.Add(Notice.Ok("files.drive.gone")); break;
+            default:
+                parts.Add(Notice.Info("files.drive.no_client"));
+                if (_state?.CanSetUp == true) parts.Add(new LinkButton("/settings/outside", "files.drive.to_settings", ButtonKind.Outline) { IconName = Ic.Key });
+                break;
+        }
+        if (_state?.Account is { } account)
+        {
+            parts.Add(new El(Tag.P, new Say("files.drive.account", ("name", account))));
+            if (_step != Step.NoClient) parts.Add(connect);
+            parts.Add(new PostButton(DriveGoogle.ConnectRoute, "files.drive.disconnect") { Kind = ButtonKind.QuietDanger, Mini = false, IconName = Ic.X, Fields = [("do", "disconnect")] });
+            parts.Add(new Muted("files.drive.disconnect_note"));
+        }
+        else if (_step is Step.Denied or Step.Failed or Step.Gone && _state?.HasClient == true) parts.Add(connect);
+        page.Add(new El(Tag.Div, [.. parts]).Class("stack"));
     }
 }
 
-/// <summary>The line that says the connect is done; its script (<c>DriveConnectPage.js</c>) tells the frames that wait and closes the window.</summary>
-internal sealed class DriveDone(IComponent line) : IComponent
+/// <summary>The line that says Google is connected; its script (<c>DriveConnectPage.js</c>) tells the frames that wait and, after a finished connect, closes the window.</summary>
+internal sealed class DriveDone(IComponent line, bool close) : IComponent
 {
     private static readonly Attr Done = Attr.Data("drive-done");
 
     public void Write(ref Html h)
     {
         h.Use("p/DriveConnectPage.js");
-        h.Open(Tag.Div); h.Set(Done, "1");
+        h.Open(Tag.Div); h.Set(Done, close ? "close" : "stay");
         line.Write(ref h);
         h.Close(Tag.Div);
     }
