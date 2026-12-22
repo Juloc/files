@@ -981,7 +981,7 @@
   function renderStart() {
     const d = S.startData ?? { drives: [], recent: [] };
     const places = S.places.map((p) => placeTile(p, d.drives.find((x) => x.place === p.id)));
-    if (d.driveOffer) places.push(tile('external', t('files.drive.title'), '/drive/connect', { line: t('files.fx.tap_connect') }));
+    if (d.driveOffer) places.push(driveTile('external', t('files.drive.title'), '/drive/connect', { line: t('files.fx.tap_connect') }));
     const recent = d.recent.slice(0, RECENT_SHOWN).map(recentTile);
     // no counts, no hint texts, and a section with nothing in it is not shown (the owner's calm start page)
     startBox.replaceChildren(...[
@@ -994,7 +994,7 @@
    * One place as a tile (base's card with one row, the whole tile one link). Every tile has the same three lines: the name with its tag, the meter and one line of words. The meter and the line keep their place when nothing is known, so the tiles are
    * all as high and nothing moves when the answer of a machine arrives (SHELL-02).
    */
-  function tile(ic, name, href, { tag = null, line = '' } = {}) {
+  function driveTile(ic, name, href, { tag = null, line = '' } = {}) {
     const bar = el('i', { class: 'mfill meter-w-0' });
     const meter = el('div', { class: 'meter-row bare' }, el('span', { class: 'meter' }, bar));
     meter.style.visibility = 'hidden';
@@ -1011,10 +1011,10 @@
   function placeTile(p, u) {
     const machine = !p.local && p.id !== DRIVE;
     if (p.asleep) {
-      return tile(placeIcon(p.id), placeName(p.id), `/files/wake?place=${encodeURIComponent(p.id)}`,
+      return driveTile(placeIcon(p.id), placeName(p.id), `/files/wake?place=${encodeURIComponent(p.id)}`,
         { line: t('files.fx.tap_wake'), tag: el('span', { class: 'badge wait' }, icon('moon'), t('files.fx.asleep')) });
     }
-    const card = tile(placeIcon(p.id), placeName(p.id), url(p.id, '/'), { line: p.id === DRIVE ? t('files.fx.drive_readonly') : '' });
+    const card = driveTile(placeIcon(p.id), placeName(p.id), url(p.id, '/'), { line: p.id === DRIVE ? t('files.fx.drive_readonly') : '' });
     linkTo(card.link, () => go(p.id, '/'), { place: p.id, path: '/' });
     card.dataset.place = p.id;
     const own = machine ? () => machineItem(p.id) : p.id === DRIVE ? manageItem : null;
