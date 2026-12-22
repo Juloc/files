@@ -11,6 +11,7 @@ using Files.Julos;
 using Files.Nas;
 using Files.Links;
 using Files.Trash;
+using Files.Pick;
 using Files.Thumbs;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -62,6 +63,11 @@ public static class FilesHost
             new(Roles.Admin, new Localized("Administrator", "Administration")),
             new("member", new Localized("Member", "Mitglied")),
         ],
+        // other apps connect to this one (CONTRACT-03, decision 74): files.pick reads files a person chose in the embedded pick page, files.save writes one file where a person chose in the embedded save page
+        Connect = new ConnectOptions
+        {
+            Scopes = [new(PickScopes.Pick, "connect.scope.files_pick"), new(PickScopes.Save, "connect.scope.files_save")],
+        },
     };
 
     /// <summary>

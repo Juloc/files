@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- **Other apps can take files from Files and save into it:** an app connected to Files (settings, "Another app", rights `files.pick` and `files.save`) can open a small window of Files in which you choose files (never root places) or a folder and a name, and receives exactly those files, once, within ten minutes. Every hand-over appears in the history.
+
 ## 0.2.0-dev.1 (2026-12-15, pre-release)
 
 - **Machines:** open a NAS or another PC by SFTP from Files: with JulOS its machines appear by themselves, without JulOS add one by its address (another port after a colon, `nas.local:2222`). The first opening asks once for the user name and the password, "Remember the sign-in" keeps it. A machine that suddenly shows another identity is not opened without asking. Every drive shows its free space.

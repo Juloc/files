@@ -592,3 +592,5 @@ files.link_ready = Der Link gilt bis {date}. Er wird nur jetzt gezeigt: Kopiere 
 files.machine_removed = Der Rechner wurde entfernt.
 files.machine_remove_q = {name} wird aus Files entfernt, samt der gemerkten Anmeldung. Die Dateien auf dem Rechner bleiben, wie sie sind.
 files.machine_forget_q = Files vergisst die gemerkte Anmeldung für {name}. Beim nächsten Öffnen fragt es wieder nach Benutzername und Passwort.
+connect.scope.files_pick = Dateien lesen, die eine Person im Auswahlfenster von Files für diese App gewählt hat (je Datei nur einmal, zehn Minuten lang)
+connect.scope.files_save = Eine Datei dort in Files ablegen, wo eine Person es im Speichern-Fenster von Files gewählt hat (einmal, zehn Minuten lang)

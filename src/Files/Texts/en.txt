@@ -592,3 +592,5 @@ files.link_ready = The link works until {date}. It is shown only now: copy it.
 files.machine_removed = The machine was removed.
 files.machine_remove_q = {name} is removed from Files, with the remembered sign-in. The files on the machine stay as they are.
 files.machine_forget_q = Files forgets the remembered sign-in for {name}. The next opening asks for a user name and a password again.
+connect.scope.files_pick = Read files that a person chose for this app in the pick window of Files (each file once, within ten minutes)
+connect.scope.files_save = Put one file into Files where a person chose in the save window of Files (once, within ten minutes)
