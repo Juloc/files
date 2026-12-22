@@ -32,6 +32,7 @@ public static class PickDoor
     {
         var g = routes.MapGroup(Prefix);
         g.MapPost(RedeemPath, Redeem).ExcludeFromDescription();
+        g.MapPut(SavePath + "/{slot}", Save).ExcludeFromDescription();
         return routes;
     }
 
@@ -61,6 +62,24 @@ public static class PickDoor
         ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
         ctx.Response.ContentLength = file.Length;
         await file.DoneAsync(await FileDoors.Send(ctx, file.Stream, 0, file.Length));
+    }
+
+    private static async Task Save(HttpContext ctx)
+    {
+        if (ConnectedApps.Current(ctx) is not { } connected) { ctx.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
+        ctx.Response.Headers.CacheControl = "no-store";
+        var sub = ctx.Request.Headers.TryGetValue("X-Hub-Subject", out var s) ? s.ToString() : null;
+        if ((sub?.Length ?? 0) > 200) { await Bad(ctx); return; }
+        var app = PickApps.Of(connected);
+        var scope = ctx.RequestServices.GetRequiredService<RequestScope>();
+        scope.Enter();
+        var result = await scope.Run(ctx.RequestServices.GetRequiredService<StoreSave>(),
+            new StoreInput(app.ConnectionId, app.App, ctx.Request.RouteValues["slot"]?.ToString(), string.IsNullOrEmpty(sub) ? null : sub, ctx.Request.Body, ctx.Request.ContentLength), ctx.RequestAborted);
+        if (!result.Ok) { await Refuse(ctx, result.Error!); return; }
+        var saved = result.Value;
+        var link = $"{ctx.Request.Scheme}://{ctx.Request.Host}{FileLinks.Entry(saved.Place, saved.Path)}";
+        ctx.Response.ContentType = "application/json; charset=utf-8";
+        await JsonSerializer.SerializeAsync(ctx.Response.Body, new { place = saved.Place, path = saved.Path, name = saved.Name, link }, Json, ctx.RequestAborted);
     }
 
     private static Task Bad(HttpContext ctx) => Refuse(ctx, Error.Invalid("invalid", "The request is not of the expected shape."));

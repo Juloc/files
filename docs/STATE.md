@@ -13,6 +13,9 @@
 - **SFTP engine fixes of the first review** (13 Dec, branch `files-sftp-fixes`, decision 68 b, g, h, i): one connection per person, place and logon serves overlapping requests in turn, no leak after a cancelled logon, a link at the destination goes as a link, honest comment on secrets in memory, a failed remembered password is not retried, a typed password always logs on afresh, bounded listings; tested against the throwaway OpenSSH container (`check.sh --quick`), not on a real machine.
 - **Own places, transfers and bin fixed after review A3** (13 Dec, branch `files-local-fixes`, decisions 2, 15, 47): delete by count and depth only, operations list up to 10 000, restore under a file answers `restore_parent_file`, empty-the-bin takes all rows, the sweep removes old `.files-*.part`, a move over a mount copies and deletes; tested in `LocalFixesTests`. A3-7 (into itself through a link) not fixed, not verified.
 
+- **Pick and save for other apps built on branch `files-pick-save`, not merged** (22 Dec, decisions 74 to 77, the contract `handover/plaene/dateien-pick-vertrag.md`): scopes `files.pick` and `files.save`, the windows `/pick` and `/save` (framed only by the connected app's origin, popup fallback), tickets and slots (migration 008), the doors `POST /api/files/v1/pick/redeem` and `PUT /api/files/v1/save/{slot}`, history lines "given to"/"saved from"; security and logic tests in `tests/Files.Tests/Pick/`.
+- **Pick and save not verified:** never run against the real consumer (the base's `FilePick` is built elsewhere), no real second site (the cookie-less frame and the popup path are read from the code and tested only as pages), no machine or NAS place picked or saved to, the wake and logon questions of a machine only link to Files.
+
 ## Waiting
 
 - **Phone ⋮ stopgap stays** (decision 63): base's ⋮ part works only for server-drawn pages; the base chief builds one for browser-built pages after v2.0.0, then Files switches and drops its own.
