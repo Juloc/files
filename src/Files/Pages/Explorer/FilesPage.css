@@ -10,8 +10,6 @@
 .fx:not(.fx-on) { overflow: auto; gap: var(--s4); }
 .fx-view { display: flex; flex-direction: column; gap: var(--s2); flex: 1; min-height: 0; }
 .fx .btn .icon, .fx-ptop .btn .icon { width: 18px; height: 18px; }
-.fx-grow { flex: 1; }
-.fx-caret { width: 14px; height: 14px; }
 .fx .btn.icon-only { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; }
 .fx .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 .fx .btn.danger { color: var(--danger); }
@@ -29,27 +27,12 @@
 .fx-tab-x .icon { width: 14px; height: 14px; }
 .fx .fx-tab-add { flex: none; }
 
-/* the command bar */
-.fx-cmd { display: flex; align-items: center; gap: var(--s1); flex: none; min-height: 52px; padding: 0 var(--s2); background: var(--surface); border-radius: var(--r-l); box-shadow: var(--shadow-card); }
-.fx-cmd .btn { flex: none; }
-/* a narrow bar drops the words and keeps the icons (the words stay for screen readers and as titles); it never scrolls sideways */
-.fx-cmd { container: fxcmd / inline-size; overflow: hidden; }
-@container fxcmd (max-width: 960px) {
-  .fx-cmd .btn > span:not(.fx-caret) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .fx-cmd .btn:not(.icon-only) { padding: 0 var(--s2); }
-}
-.fx-cmd-sep { flex: none; width: var(--s2); }
-
 /* the address row: back, forward, up; the path with refresh; the search */
 .fx-addrrow { display: flex; align-items: center; gap: var(--s2); flex: none; }
 .fx-nav { display: flex; align-items: center; gap: var(--s1); }
 .fx-addrbox { flex: 1; min-width: 260px; display: flex; align-items: center; gap: var(--s1); height: 40px; }
-.fx-crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s1); height: 100%; overflow: hidden; cursor: text; }
-.fx-crumb { display: inline-flex; align-items: center; gap: var(--s2); flex: none; max-width: 220px; height: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--r-s); background: transparent; color: var(--text); font: inherit; font-size: var(--text-s); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-button.fx-crumb:hover { background: color-mix(in oklab, var(--text) 8%, transparent); }
-.fx-crumb:last-of-type { font-weight: 600; }
+.fx-crumbs { flex: 1; min-width: 0; cursor: text; }
 .fx-crumb .icon { width: 18px; height: 18px; color: var(--text-2); }
-.fx-sep { width: 12px; height: 12px; flex: none; color: var(--text-3); }
 .fx-addr { height: 28px; width: 100%; background: transparent; }
 .fx-search { flex: 0 1 260px; min-width: 0; }
 .fx-tabchip, .fx-ptop, .fx-pmeta, .fx-fab { display: none; }
@@ -98,22 +81,18 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-b-xls { --b: #217346; }
 .fx-b-vid { --b: #7b1fa2; }
 .fx-b-aud { --b: #e8710a; }
-.fx-name { min-width: 0; display: flex; flex-direction: column; }
 .fx-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-sub { display: none; color: var(--text-3); font-size: var(--text-xs); }
 /* the box that chooses: a square on a computer, a circle on a phone */
 .fx-check { display: grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: var(--r-xs); background: var(--surface-3); color: transparent; }
 .fx-check .icon { width: 14px; height: 14px; }
 .sel > .fx-check, .fx-check.on { background: var(--accent); color: var(--on-accent); }
-.fx-empty { display: grid; justify-items: center; gap: var(--s2); padding: var(--s7) var(--s4); color: var(--text-3); }
 /* nothing to show: one message in the middle of the list, also in tiles (never a tile in the corner) */
 .fx-list { display: flex; flex-direction: column; }
 .fx-list > .fx-tbody { flex: 1 0 auto; }
 .fx-tbody-empty { display: grid; place-items: center; }
-.fx-tbody-empty .fx-empty { padding: var(--s6) var(--s4); text-align: center; }
 /* the hits of a search show their folder in a second line, also on a computer */
 .fx-hits .fx-sub { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fx-empty .icon { width: 32px; height: 32px; }
 .fx-note { padding: var(--s3); font-size: var(--text-xs); color: var(--text-3); }
 
 /* tiles */
@@ -132,33 +111,17 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-tile.sel .fx-check, .fx-tile:hover .fx-check { display: grid; }
 
 /* the details pane */
-.fx-details { flex: none; width: 240px; display: flex; flex-direction: column; padding: var(--s4); background: var(--surface); border-radius: var(--r-l); box-shadow: var(--shadow-card); overflow: auto; overflow-x: hidden; }
-.fx-details[hidden] { display: none; }
-.fx-d-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--s3); }
-.fx-d-h, .fx-d-sec { font-size: var(--text-label); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-3); margin: 0; }
-.fx-d-body { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.fx-details { flex: none; width: 240px; overflow: auto; overflow-x: hidden; }
 .fx-d-thumb { width: 100%; height: 168px; object-fit: cover; border-radius: var(--r-m); background: var(--surface-2); }
 .fx-d-icon { display: grid; place-items: center; height: 168px; border-radius: var(--r-m); background: var(--surface-1); color: var(--text-2); }
 .fx-d-big { width: 56px; height: 56px; }
-.fx-d-name { margin: var(--s3) 0 0; font-size: var(--text-l); font-weight: 600; overflow-wrap: anywhere; }
-.fx-d-sub { margin: var(--s1) 0 var(--s4); font-size: var(--text-s); color: var(--text-2); }
-.fx-d-none { margin: var(--s3) 0 0; font-size: var(--text-s); color: var(--text-3); }
-.fx-props { display: flex; flex-direction: column; margin-top: var(--s2); border-radius: var(--r-s); overflow: hidden; }
-.fx-prop { display: grid; grid-template-columns: 1fr 1.4fr; gap: var(--s3); padding: var(--s2) var(--s3); font-size: var(--text-s); }
-.fx-prop:nth-child(odd) { background: var(--surface-1); }
-.fx-prop > span:first-child { color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fx-prop > span:last-child { font-weight: 600; overflow-wrap: anywhere; text-align: left; }
-.fx-d-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: auto; padding-top: var(--s4); }
+.fx-d-name { margin: 0; overflow-wrap: anywhere; }
 
 /* the start page: drives, favourites, recent */
 .fx-start { flex: 1; min-width: 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--s4); }
 .fx-s-h { margin: 0 0 var(--s2) var(--s1); font-size: var(--text-m); font-weight: 600; }
 /* a drive always has its three rows (bar, free, used), empty ones keep their height, so the answer of a machine moves nothing (SHELL-02) */
 
-.fx-status { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); flex: none; min-height: 36px; padding: 0 var(--s2); font-size: var(--text-xs); color: var(--text-2); }
-.fx-status-l { display: flex; align-items: baseline; gap: var(--s3); }
-.fx-status strong { color: var(--text); font-weight: 600; }
-.fx-status-r { color: var(--text-3); }
 .fx 
 /* the context menu and the dialogs */
 .fx-menu { position: fixed; z-index: 30; min-width: 220px; max-width: 320px; padding: var(--s1); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow-float); }
@@ -180,11 +143,6 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-dlg-label { display: grid; gap: var(--s1); font-size: var(--text-xs); color: var(--text-2); }
 .fx-dlg-error { margin: var(--s2) 0 0; font-size: var(--text-s); color: var(--danger); }
 .fx-dlg-actions { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s4); }
-.fx-segs { display: flex; gap: var(--s1); }
-.fx-seg { flex: 1; min-height: 36px; padding: 0 var(--s2); border: 1px solid var(--surface-2); border-radius: var(--r-s); background: transparent; color: var(--text); font: inherit; font-size: var(--text-s); cursor: pointer; }
-.fx-seg[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; font-weight: 600; }
-.fx-linkrow { display: flex; gap: var(--s2); margin-bottom: var(--s2); }
-.fx-link { flex: 1; min-width: 0; }
 .fx-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--s2) var(--s4); margin: 0; font-size: var(--text-s); }
 .fx-facts dt { color: var(--text-2); }
 .fx-facts dd { margin: 0; overflow-wrap: anywhere; }
@@ -195,7 +153,6 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-toast-act { flex: none; min-height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--r-s); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
 .fx-toast.danger { background: var(--danger-soft); color: var(--on-danger-soft); }
 .fx-toast.warn { background: var(--warn-soft); color: var(--on-warn-soft); }
-
 
 /* the tabs on a phone: a sheet with the list of them */
 .fx-tabsheet-list { display: flex; flex-direction: column; gap: var(--s1); }
@@ -248,8 +205,6 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .fx-start { gap: var(--s4); padding: 0 var(--s2); }
   .fx-pill { position: fixed; z-index: 20; left: var(--s3); right: var(--s3); bottom: calc(var(--s4) + env(safe-area-inset-bottom)); display: flex; align-items: center; justify-content: space-between; gap: var(--s1); padding: var(--s2) var(--s3); border-radius: var(--r-xl); background: var(--surface); box-shadow: var(--shadow-float); }
   .fx-pill[hidden] { display: none; }
-  .fx-pill-n { display: flex; flex-direction: column; align-items: center; min-width: 60px; white-space: nowrap; font-size: var(--text-xs); color: var(--text-2); line-height: 1.1; }
-  .fx-pill-n strong { font-size: var(--text-l); color: var(--text); }
   .fx-pillbtn { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1; min-width: 0; white-space: nowrap; padding: var(--s1) 0; border: 0; border-radius: var(--r-m); background: transparent; color: var(--text); font: inherit; font-size: var(--text-xs); }
   .fx-pillbtn .icon { width: 22px; height: 22px; }
   .fx-pillbtn.danger { color: var(--danger); }
@@ -333,11 +288,8 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .fx-lst .fx-list > .fx-tbody { flex: 1 1 0; min-height: 0; display: flex; flex-flow: column wrap; align-content: flex-start; padding: var(--s3); }   /* the same inner padding as the tiles, so no entry touches the edge of the box */
   .fx-lst .fx-row { flex: none; width: 260px; grid-template-columns: 24px minmax(0, 1fr); display: grid; align-items: center; column-gap: var(--s3); min-height: 34px; padding: 0 var(--s2); border-radius: var(--r-s); font-size: var(--text-s); }
 }
-.fx-pv { align-items: center; text-align: center; }
 .fx-pv-img { max-width: 100%; max-height: 60dvh; object-fit: contain; border-radius: var(--r-m); background: var(--surface-1); }
 .fx-pv-fig { display: grid; place-items: center; width: 100%; min-height: 168px; border-radius: var(--r-m); background: var(--surface-1); color: var(--text-2); }
-.fx-pv .fx-ico.fx-badge { width: 96px; height: 96px; font-size: 24px; }
-.fx-pv .fx-d-actions { margin-top: var(--s4); padding-top: 0; }
 
 /* the details of an item: one small dialog in the kit's dialog look (decision 60) */
 .fx-details-dlg .sheet-body { display: flex; flex-direction: column; gap: var(--s3); }
@@ -347,7 +299,3 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-details-dlg .fx-d-big { width: 48px; height: 48px; }
 .fx-details-dlg .fx-ico.fx-badge { width: 72px; height: 72px; font-size: 18px; }
 .fx-details-dlg .fx-d-name { font-size: var(--text-l); font-weight: 600; overflow-wrap: anywhere; }
-
-/* Since base 2.0.1 the frame lifts the page's action bar (the explorer's actions without script) into the page head and the phone's top bar.
-   With script the explorer draws its own toolbar, so the lifted copy would show "Upload" twice: hide it while the explorer runs. */
-body:has(.fx.fx-on) .page-head.acts-only { display: none; }

@@ -152,12 +152,6 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
-    public void The_picked_duration_of_the_link_dialog_is_accent_filled()
-    {
-        Assert.Contains(".fx-seg[aria-pressed=\"true\"] { background: var(--accent); color: var(--on-accent);", Source("FilesPage.css"));
-    }
-
-    [Fact]
     public void The_explorer_fills_the_window_on_a_computer_and_the_page_does_not_scroll()
     {
         var css = Source("FilesPage.css");
@@ -166,13 +160,11 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
-    public void Below_1100_px_the_details_open_over_the_list_and_the_command_bar_drops_words_instead_of_scrolling()
+    public void Below_1100_px_the_details_open_over_the_list()
     {
         var css = Source("FilesPage.css");
         Assert.Contains("@media (max-width: 1100px) and (min-width: 721px)", css);
         Assert.Contains(".fx-details { position: absolute;", css);
-        Assert.Contains("@container fxcmd (max-width: 960px)", css);
-        Assert.DoesNotContain("overflow-x: auto; }\n.fx-cmd .btn", css);
         // a button without its word keeps its name for screen readers and as a title
         Assert.Contains("title: label, 'aria-label': label, onclick }, icon(ic), el('span', { text: label }), after)", Source("FilesPage.js"));
     }
