@@ -50,10 +50,10 @@
   const sum = (list) => (list.some((e) => e.size < 0) ? -1 : list.reduce((s, e) => s + e.size, 0));
   const bytes = (n) => {
     if (n < 0) return '';
-    if (n < 1024) return `${n} B`;
-    const u = ['KiB', 'MiB', 'GiB', 'TiB'];
-    let v = n / 1024, i = 0;
-    while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
+    if (n < 1000) return `${n} B`;
+    const u = ['kB', 'MB', 'GB', 'TB'];          // steps of 1000, as base writes a size (Html.Bytes)
+    let v = n / 1000, i = 0;
+    while (v >= 1000 && i < u.length - 1) { v /= 1000; i++; }
     return `${v.toLocaleString(lang, { maximumFractionDigits: v < 10 ? 1 : 0 })} ${u[i]}`;
   };
   const dateFmt = new Intl.DateTimeFormat(lang, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -631,7 +631,7 @@
 
   function renderCrumbs() {
     const line = (...items) => crumbs.replaceChildren(el('ol', {}, items.map((c) => el('li', {}, c))));
-    const here = (ic, label) => el('span', { class: 'fx-crumb', 'aria-current': 'page' }, icon(ic), label);
+    const here = (ic, label) => el('span', { class: 'fx-crumb line', 'aria-current': 'page' }, icon(ic), label);
     if (viewNow()) { line(crumb(t('files.fx.tab_start'), '', '', false, 'home'), here(viewNow() === 'trash' ? 'trash' : 'globe', t('files.fx.nav_' + viewNow()))); return; }
     if (atStart()) { line(here('home', t('files.fx.tab_start'))); return; }
     const parts = S.path.split('/').filter(Boolean), labels = partsOf(S.place, S.path);
@@ -1015,7 +1015,7 @@
   function renderStart() {
     const d = S.startData ?? { drives: [], recent: [] };
     const places = S.places.map((p) => placeTile(p, d.drives.find((x) => x.place === p.id)));
-    if (d.driveOffer) places.push(driveTile('external', t('files.drive.title'), '/drive/connect', { line: t('files.fx.tap_connect') }));
+    if (d.driveOffer) places.push(driveTile('external', t('files.drive.title'), '/drive/connect', { rests: true, line: t('files.fx.tap_connect') }));
     const recent = d.recent.slice(0, RECENT_SHOWN).map(recentTile);
     // no counts, no hint texts, and a section with nothing in it is not shown (the owner's calm start page)
     startBox.replaceChildren(...[
@@ -1026,9 +1026,9 @@
   }
   /**
    * One place as a tile (base's card with one row, the whole tile one link). Every tile has the same three lines: the name with its tag, the meter and one line of words. The meter and the line keep their place when nothing is known, so the tiles are
-   * all as high and nothing moves when the answer of a machine arrives (SHELL-02).
+   * all as high and nothing moves when the answer of a machine arrives (SHELL-02). The icon stands on the app's colour; on the pale plate when the place rests and a tap wakes or connects it first (`rests`).
    */
-  function driveTile(ic, name, href, { tag = null, line = '' } = {}) {
+  function driveTile(ic, name, href, { tag = null, line = '', rests = false } = {}) {
     const bar = el('i', { class: 'mfill meter-w-0' });
     const meter = el('div', { class: 'meter-row bare' }, el('span', { class: 'meter' }, bar));
     meter.style.visibility = 'hidden';
@@ -1036,7 +1036,7 @@
     // the tag stands in the name's line, never beside the text column (it would squeeze the meter); a tile without one keeps a hidden one, so the line is as high in every tile
     const mark = tag ?? el('span', { class: 'badge' }, '\u00a0');
     if (!tag) mark.style.visibility = 'hidden';
-    const link = el('a', { class: 'row', href }, el('span', { class: 'dot big' }, icon(ic)), el('div', { class: 'g' }, el('div', { class: 'stack s' }, el('div', { class: 'line between' }, el('span', { class: 'rn grow', text: name }), mark), meter, words)));
+    const link = el('a', { class: 'row', href }, el('span', { class: rests ? 'ico themed' : 'ico' }, icon(ic)), el('div', { class: 'g' }, el('div', { class: 'stack s' }, el('div', { class: 'line between' }, el('span', { class: 'rn grow', text: name }), mark), meter, words)));
     const card = el('section', { class: 'card flush' }, el('ul', { class: 'list' }, el('li', {}, link)));
     Object.assign(card, { link, meter, bar, words });
     return card;
@@ -1046,7 +1046,7 @@
     const machine = !p.local && p.id !== DRIVE;
     if (p.asleep) {
       return driveTile(placeIcon(p.id), placeName(p.id), `/files/wake?place=${encodeURIComponent(p.id)}`,
-        { line: t('files.fx.tap_wake'), tag: el('span', { class: 'badge wait' }, icon('moon'), t('files.fx.asleep')) });
+        { rests: true, line: t('files.fx.tap_wake'), tag: el('span', { class: 'badge wait' }, icon('moon'), t('files.fx.asleep')) });
     }
     const card = driveTile(placeIcon(p.id), placeName(p.id), url(p.id, '/'), { line: p.id === DRIVE ? t('files.fx.drive_readonly') : '' });
     linkTo(card.link, () => go(p.id, '/'), { place: p.id, path: '/' });
