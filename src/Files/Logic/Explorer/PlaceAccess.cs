@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Base.Core;
+using Base.Service;
 using Base.Web;
 using Microsoft.Extensions.Logging;
 using Npgsql;
@@ -42,6 +43,41 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
         if (placeId == FilePlaces.DriveId) return await drive.OpenAsync(userId, ct);          // the connection of the caller and of nobody else
         if (logon is { Password.Length: > 256 } or { Login.Length: > 64 }) throw new PlaceProblem("invalid_request", "The logon is too long.");
         return await hosts.OpenAsync(userId, placeId, logon, acceptHostKey, ct);
+    }
+
+    /// <summary>
+    /// Whether the call came through the tool door (an access token or the hub's statement): the AI, which acts as the person but never as root and never types a logon (decision 73, TOOL-02).
+    /// </summary>
+    public static bool IsAi(Caller caller) => caller.Via is Via.Token or Via.Hub;
+
+    /// <summary>
+    /// THE ONE PLACE of "never as root" (decision 73): a call through the tool door never reaches a root place. Throws <see cref="PlaceProblem"/> <c>root_never_ai</c> BEFORE the place is touched; a browser caller is never refused here.
+    /// A service that does not open a session (the usage of a place, the NAS wake) calls this itself; the ones that open call <see cref="OpenForAsync"/>.
+    /// </summary>
+    public async Task EnsureNotRootForAiAsync(Caller caller, string? placeId, CancellationToken ct)
+    {
+        if (!IsAi(caller) || string.IsNullOrEmpty(placeId) || FilePlaces.IsLocal(placeId)) return;
+        if ((await hosts.PlacesAsync(caller.UserId, ct)).Any(p => p.Root && p.Id == placeId)) throw new PlaceProblem("root_never_ai", "Reading as root is only for the person in the browser.");
+    }
+
+    /// <summary>
+    /// <see cref="OpenAsync"/> for a service the AI may call (decision 73): the AI never reaches a root place (<see cref="EnsureNotRootForAiAsync"/>, and again on the place that was opened, in case it became a root place meanwhile: that session is closed unread)
+    /// and never types a logon or confirms a host key, which is the person's own step in the browser. For a person in the browser it is exactly <see cref="OpenAsync"/>.
+    /// </summary>
+    public async Task<OpenedPlace> OpenForAsync(Caller caller, string? placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
+    {
+        if (IsAi(caller))
+        {
+            if (logon is not null || !string.IsNullOrEmpty(acceptHostKey)) throw new PlaceProblem("invalid_request", "A logon or a host key is only for the person in the browser.");
+            await EnsureNotRootForAiAsync(caller, placeId, ct);
+        }
+        var opened = await OpenAsync(caller.UserId, placeId, logon, acceptHostKey, ct);
+        if (IsAi(caller) && opened.Place.Root)
+        {
+            await opened.Session.DisposeAsync();
+            throw new PlaceProblem("root_never_ai", "Reading as root is only for the person in the browser.");
+        }
+        return opened;
     }
 
     /// <summary>The person is within <paramref name="perMinute"/> requests of this kind in this minute (counted).</summary>

@@ -4,10 +4,10 @@ using Base.Service;
 namespace Files.Explorer;
 
 /// <summary>The state of one of the person's own jobs (copy, move, delete): running, done, failed, cancelled, with the progress. A job of another person is <c>job_not_found</c>.</summary>
-[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+[Tool]
 public sealed class ReadJob(FileJobs jobs) : Service<Guid, JobView>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override ValueTask<Result<JobView>> Run(Call<Guid> c) =>
         ValueTask.FromResult<Result<JobView>>(jobs.Get(c.UserId, c.In) is { } j ? Of(j) : FileErrors.Of("job_not_found"));

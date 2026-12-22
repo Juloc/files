@@ -1,0 +1,42 @@
+# What the AI reads about the tools of Files (TOOL-01): English, for a model. One line per tool; 'tool.argument' describes one argument.
+# Everything here READS. The AI acts as the person who owns the token, with that person's rights, and never as root (decision 73).
+# A place is "mine" (the person's own files), "shared" (the folder everybody may use) or a machine; ask read_places for the ids.
+# A machine that answers unreachable or timeout may be asleep. A sleeping NAS answers an error; the NAS app's tool nas_wake wakes it, then ask again.
+
+read_places = Lists the places of this person: "mine" (their own files), "shared" (the shared folder) and their machines, each with its id, its name and whether it is the family NAS. Also holds the settings that decide what the explorer allows. Use it first: every other tool of Files needs a place id from here. A place flagged root is only for the person in the browser and answers root_never_ai.
+list_folder = Lists one folder of a place: folders first, then files by name, each with name, path, kind (file, directory, link), size, changed time and mode. At most 10000 entries; a long answer is cut, so for a big folder use search_files or a deeper path. Use read_places first to get the place ids. A machine that answers unreachable or timeout may be asleep: a sleeping NAS answers an error, and the NAS app's tool nas_wake wakes it (then ask again).
+list_folder.place = The place id from read_places: "mine", "shared" or a machine id.
+list_folder.path = The absolute path of the folder inside the place; "/" is the top of the place. Leave empty for the start folder of the place.
+list_folder.password = Never fill this in: a logon to a machine is typed by the person in the browser. A call that sets it is refused.
+list_folder.acceptHostKey = Never fill this in: trusting a machine's key is the person's own step in the browser. A call that sets it is refused.
+list_folder.login = Never fill this in: a logon to a machine is typed by the person in the browser. A call that sets it is refused.
+list_folder.remember = Never fill this in; it belongs to the person's own logon step in the browser and does nothing here.
+search_files = Searches below a folder of the person's own places (mine or shared, not a machine) for names that contain a piece of text, ignoring case. At most 200 hits, each with name, path, size and changed time; links are not followed. Use it to find a file when the folder is not known; then read it with read_file_text.
+search_files.place = "mine" or "shared" (machines cannot be searched).
+search_files.path = The folder to search below, absolute; "/" searches the whole place.
+search_files.query = A piece of a file or folder name (not of its content).
+read_file_text = Returns the text of one file (UTF-8, at most 1 MiB; longer text is cut and says so). Only text files: a picture, a PDF or another binary answers not_text. Use list_folder or search_files first to find the path.
+read_file_text.place = The place id from read_places.
+read_file_text.path = The absolute path of the file inside the place.
+read_file_text.ticket = Never fill this in; it is only for a root read, which the AI never does.
+read_entry = Describes one file or folder of a place without reading it: kind, size, changed time, mode and, for a link, whether it points to a file or a folder. Use it to check that a path exists or how big a file is before read_file_text. A path that is not there answers not_found.
+read_entry.place = The place id from read_places.
+read_entry.path = The absolute path inside the place.
+read_recent = Lists the files this person opened most recently in Files (up to 20, newest first), each with its place, path and time. Use it when the person says "the file I had open".
+list_trash = Lists the recycle bin of "mine" or "shared": the deleted items with their old path, size, when they were deleted and when the bin removes them for good (30 days). Reading it changes nothing. A machine has no bin and answers trash_place.
+list_trash.place = "mine" or "shared".
+list_links = Lists the public share links this person made that are still alive: place, path, created, expires and how often each was downloaded. Never the address of a link. Leave place and path empty for all links; give them for the links of one file.
+list_links.place = Only the links of this place; "mine" or "shared".
+list_links.path = Only the links of this file path inside the place; needs place.
+read_usage = Returns the used bytes of "mine" and "shared" and the free and total space of the disk they lie on.
+read_place_usage = Returns the free and total space of one machine place, or null when the machine cannot say or the place is not a machine. For "mine" and "shared" use read_usage.
+read_place_usage.value = The machine's place id from read_places.
+read_pins = Lists the folders this person pinned in the explorer (place and path), in the order they pinned them.
+read_job = Returns the state of one copy, move or delete job that was started in the explorer: running, done or failed, and the progress. Use it only with a job id the person gives you.
+read_job.id = The id of the job.
+read_files_audit = Returns the history of the person's explorer, newest first: what was opened, changed or refused, where, and the result. Use it to answer "what happened to my file".
+read_files_audit.limit = How many lines, 1 to 200.
+read_nas_wake = Returns whether the family NAS is asleep, waking, awake or about to sleep, and how long a wake usually takes. It never wakes it; the NAS app's tool nas_wake does that. Use it when a NAS place answers unreachable or timeout.
+read_nas_wake.value = The id of the NAS place from read_places (the one flagged as the NAS).
+read_machine_mode = Says whether the machines of this person are kept with JulOS (true) or with Files itself (false).
+read_files_settings = Returns the explorer's settings: whether changes on machines are allowed and the size limits for files and previews. For administrators only.

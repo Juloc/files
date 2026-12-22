@@ -70,10 +70,10 @@ public sealed class CreateLink(PlaceAccess access, NpgsqlDataSource db, TimeProv
 /// The live links of the person, newest first: of one file when a path is given (as the link dialog asks), otherwise ALL of the person's links (or those of one place), each with its place, path, expiry and downloads: the list of "my links" (F11). The address is
 /// never in the list (only the hash of the token is stored); another person's file and links are never in it.
 /// </summary>
-[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+[Tool(Main = true)]
 public sealed class ListLinks(NpgsqlDataSource db, TimeProvider clock) : Service<LinkQuery, IReadOnlyList<LinkView>>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override Error? Validate(LinkQuery i)
     {

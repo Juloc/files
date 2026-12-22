@@ -207,6 +207,7 @@ err.files.preview_too_large = Diese Datei ist größer, als die Vorschau erlaubt
 err.files.preview_root_type = Als root werden nur Bilder und PDFs gezeigt. Lade die Datei stattdessen herunter.
 err.files.write_off = Das Ändern von Dateien auf Rechnern ist in den Einstellungen der Dateien ausgeschaltet.
 err.files.root_ticket = Die Bestätigung für dieses Lesen fehlt oder ist verbraucht. Frage erneut.
+err.files.root_never_ai = Als Root liest nur die Person selbst im Browser, nie die KI.
 err.files.audit_failed = Der Verlauf konnte nicht geschrieben werden, deshalb wurde nichts getan.
 err.files.connection_not_found = Diesen Ort gibt es nicht.
 err.files.target_not_allowed = Das Ziel ist dir nicht erlaubt.
