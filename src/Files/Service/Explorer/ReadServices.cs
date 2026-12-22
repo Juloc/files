@@ -17,7 +17,7 @@ public sealed class ReadPlaces(PlaceAccess access, Files.Nas.NasPlaces nas) : Se
 }
 
 /// <summary>
-/// A folder of a place: the entries, folders (and links to folders) first, then by name in natural order. At most 10 000 entries (the place lists in its own order, so a rest is missing at random: generous, and the page says so). A path that is a file is
+/// A folder of a place: the entries, folders (and links to folders) first (before them Drive's "Shared with me"), then by name in natural order. At most 10 000 entries (the place lists in its own order, so a rest is missing at random: generous, and the page says so). A path that is a file is
 /// <c>not_a_directory</c>. Counted per person and minute (240). A failure is written to the history (the old JulOS did); a listing is not.
 /// </summary>
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
@@ -46,7 +46,7 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
                 if (await session.StatAsync(dir, follow: true, c.Ct) is { Kind: not RemoteKind.Directory }) throw new RemoteFileException(RemoteFileError.NotADirectory, "This is not a folder.");
                 throw;
             }
-            var sorted = listing.Entries.OrderBy(e => e.IsOpenable ? 0 : 1).ThenBy(e => e.Name, Comparer<string>.Create(RemotePath.NaturalCompare)).ToList();
+            var sorted = listing.Entries.OrderBy(e => Files.Drive.DriveShared.NameKey(opened.Place.Id, e.Path) is null ? 1 : 0).ThenBy(e => e.IsOpenable ? 0 : 1).ThenBy(e => e.Name, Comparer<string>.Create(RemotePath.NaturalCompare)).ToList();
             var config = await access.Settings.ReadAsync(c.Ct);
             var local = FilePlaces.IsLocal(opened.Place.Id);
             return new FolderView(opened.Place, dir, sorted, listing.Truncated, listing.Hidden, local, local || (config.Write && !FilePlaces.IsReadOnly(opened.Place.Id)), local, config);

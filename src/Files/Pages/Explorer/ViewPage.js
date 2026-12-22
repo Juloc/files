@@ -472,7 +472,9 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   const closeBtn = (dlg) => el('button', { type: 'button', class: 'btn ghost', text: t('files.vw.close'), onclick: () => dlg.close() });
   function infoDialog() {
     const f = facts.get(path);
-    const where = [hasBin ? t('files.vw.place_' + place) : place, ...parent(path).split('/').filter(Boolean)].join(' › ');
+    // Drive's "Shared with me" has a fixed name in a path (DriveShared.cs)
+    const folders = parent(path).split('/').filter(Boolean).map((p, i) => (i === 0 && place === 'drive' && p === '~shared-with-me' ? t('files.drive.shared_with_me') : p));
+    const where = [hasBin ? t('files.vw.place_' + place) : place, ...folders].join(' › ');
     const rows = [[t('files.vw.f_name'), name], [t('files.vw.f_type'), extOf(name).toUpperCase()], [t('files.vw.f_size'), f ? (f.size < 1024 ? fmtBytes(f.size) : `${fmtBytes(f.size)} (${f.size.toLocaleString(lang)} B)`) : ''],
       [t('files.vw.f_modified'), f ? fmtDate(f.modified) : ''], [t('files.vw.f_dims'), img && img.naturalWidth ? `${img.naturalWidth} × ${img.naturalHeight}` : ''], [t('files.vw.f_place'), where]].filter((r) => r[1]);
     modal(t('files.vw.info'), el('div', { class: 'vw-facts' }, rows.map(([a, b]) => el('div', { class: 'vw-fact' }, el('span', { text: a }), el('span', { text: b })))), (dlg) => [closeBtn(dlg)]);

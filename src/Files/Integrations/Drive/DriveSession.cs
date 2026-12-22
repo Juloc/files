@@ -6,7 +6,7 @@ using Files.Explorer;
 namespace Files.Drive;
 
 /// <summary>
-/// One person's Google Drive as a place (decision 78): read only, the top is "My Drive". A path is made of names (<see cref="DriveNames"/>) and is found by listing its parents (<see cref="DriveCache"/>); a file that is asked for is read now by
+/// One person's Google Drive as a place (decision 78): read only, the top is "My Drive" with the folder "Shared with me" first (<see cref="DriveShared"/>). A path is made of names (<see cref="DriveNames"/>) and is found by listing its parents (<see cref="DriveCache"/>); a file that is asked for is read now by
 /// its id, so a change is seen. Every change is refused. The token is the person's own (<see cref="OutsideTokens"/>), asked once and again after a 401; a connection that ended is <see cref="PlaceProblem"/> <c>drive_connect</c>.
 /// </summary>
 public sealed class DriveSession(DriveApi api, DriveCache cache, DriveExports exports, OutsideTokens tokens, Guid person, string account) : IFileSession, IStableIds, IRangedRead
@@ -15,6 +15,8 @@ public sealed class DriveSession(DriveApi api, DriveCache cache, DriveExports ex
     public const int ResolveLimit = 10_000;
 
     private const string Top = "root";
+
+    private static readonly DriveNode Shared = new(DriveShared.Name, new DriveItem(DriveShared.Id, DriveShared.Name, DriveApi.FolderType, -1, DateTimeOffset.UnixEpoch));
 
     private readonly Dictionary<string, DriveNode> _seen = new(StringComparer.Ordinal);
     private string? _token;
@@ -34,8 +36,9 @@ public sealed class DriveSession(DriveApi api, DriveCache cache, DriveExports ex
             id = node.Item.Id;
         }
         var (list, _) = await ChildrenAsync(id, Math.Max(limit, ResolveLimit), fresh: false, ct);
-        var entries = list.Nodes.Take(limit).Select(n => Entry(n, RemotePath.Join(directory, n.Name))).ToList();
-        return new RemoteListing(entries, !list.Complete || list.Nodes.Count > limit, list.Hidden);
+        IReadOnlyList<DriveNode> nodes = directory == "/" ? [Shared, .. list.Nodes] : list.Nodes;
+        var entries = nodes.Take(limit).Select(n => Entry(n, RemotePath.Join(directory, n.Name))).ToList();
+        return new RemoteListing(entries, !list.Complete || nodes.Count > limit, list.Hidden);
     }
 
     public async Task<RemoteEntry?> StatAsync(string path, bool follow, CancellationToken ct)
@@ -120,6 +123,7 @@ public sealed class DriveSession(DriveApi api, DriveCache cache, DriveExports ex
                 if (!node.IsFolder) return (null, parent);
                 parent = node.Item.Id;
             }
+            else if (part == DriveShared.Name) { node = Shared; continue; }
             var (list, kept) = await ChildrenAsync(parent, ResolveLimit, fresh, ct);
             node = list.Nodes.FirstOrDefault(n => n.Name == part);
             if (node is null && kept) node = (await ChildrenAsync(parent, ResolveLimit, fresh: true, ct)).List.Nodes.FirstOrDefault(n => n.Name == part);
@@ -134,7 +138,7 @@ public sealed class DriveSession(DriveApi api, DriveCache cache, DriveExports ex
         DriveItem now;
         try { now = await CallAsync(token => api.GetAsync(token, node.Item.Id, ct), ct); }
         catch (RemoteFileException e) when (e.Error == RemoteFileError.NotFound) { return null; }
-        if (now.Trashed || now.Name != node.Item.Name || now.Type != node.Item.Type || (parent != Top && now.Parents?.Contains(parent) != true)) return null;
+        if (now.Trashed || now.Name != node.Item.Name || now.Type != node.Item.Type || (parent != Top && parent != DriveShared.Id && now.Parents?.Contains(parent) != true)) return null;
         if (!node.Export && now.Size < 0) return null;
         return node with { Item = now };
     }
@@ -154,7 +158,7 @@ public sealed class DriveSession(DriveApi api, DriveCache cache, DriveExports ex
         while (cursor is not null && items.Count < upTo);
         var complete = cursor is null && items.Count <= upTo;
         if (items.Count > upTo) items.RemoveRange(upTo, items.Count - upTo);
-        var (nodes, hidden) = DriveNames.Name(items);
+        var (nodes, hidden) = DriveNames.Name(items, folder == Top ? DriveShared.Name : null);
         var list = new DriveFolderList(nodes, complete, hidden);
         cache.Keep(person, account, folder, list);
         return (list, false);

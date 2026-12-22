@@ -30,10 +30,11 @@ public sealed class EntryPage(ReadEntry read) : Page
         var (place, entry, config) = (_view.Place, _view.Entry, _view.Config);
         var parent = FileLinks.Up(entry.Path);
         var writable = FilePlaces.IsLocal(place.Id) || (config.Write && !FilePlaces.IsReadOnly(place.Id));
-        page.TitleOf(entry.Name).Back(FileLinks.Folder(place.Id, parent));
+        if (Files.Drive.DriveShared.NameKey(place.Id, entry.Path) is { } title) page.Title(title).Back(FileLinks.Folder(place.Id, parent));
+        else page.TitleOf(entry.Name).Back(FileLinks.Folder(place.Id, parent));
         page.Add(FileCrumbs.Of(place, parent));
         var kind = entry.IsOpenable ? "files.kind_folder" : entry.Kind switch { RemoteKind.File => "files.kind_file", RemoteKind.Link => "files.kind_link", _ => "files.kind_other" };
-        var facts = new List<(string, IComponent)> { ("files.fact.kind", new T(kind)), ("files.fact.path", new Mono(entry.Path)) };
+        var facts = new List<(string, IComponent)> { ("files.fact.kind", new T(kind)), ("files.fact.path", new PathText(place.Id, entry.Path)) };
         if (entry.Kind == RemoteKind.File && entry.Size >= 0) facts.Add(("files.fact.size", new BytesText(entry.Size)));
         if (entry.Modified > DateTimeOffset.UnixEpoch) facts.Add(("files.fact.modified", new AtText(entry.Modified)));
         if (entry.Mode.Length > 0) facts.Add(("files.fact.mode", new Mono(entry.Mode)));
@@ -70,6 +71,12 @@ public sealed class EntryPage(ReadEntry read) : Page
     /// <summary>A read: on an ordinary place the link goes straight to the page or the door; on a root place it goes to the question that issues the one-time ticket first (decision 3).</summary>
     private static IComponent Read(FilePlace place, RemoteEntry entry, string action, string direct, string labelKey, string icon, ButtonKind kind) =>
         new LinkButton(place.Root ? FileLinks.At("root", place.Id, entry.Path) + "&do=" + action : direct, labelKey, kind) { IconName = icon };
+}
+
+/// <summary>A path as code, Drive's "Shared with me" in the person's language.</summary>
+internal sealed class PathText(string place, string path) : IComponent
+{
+    public void Write(ref Html h) { h.Open(Tag.Code); Files.Drive.DriveShared.WritePath(ref h, place == FilePlaces.DriveId, path); h.Close(Tag.Code); }
 }
 
 /// <summary>Several buttons side by side on one line (wrapping on a phone).</summary>

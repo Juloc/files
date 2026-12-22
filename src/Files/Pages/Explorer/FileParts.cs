@@ -24,14 +24,16 @@ internal sealed class PlaceBar(IReadOnlyList<FilePlace> places, string current) 
 internal static class FileCrumbs
 {
     /// <summary>The way to a folder or a file: the place, then every folder of the path (each a link), the last one the page the person is on.</summary>
-    public static Breadcrumb Of(FilePlace place, string path)
+    public static Breadcrumb Of(FilePlace place, string path, Func<string, string>? link = null)
     {
-        var steps = new List<Crumb> { new(FileLinks.Folder(place.Id, "/"), FilePlaces.NameKey(place.Id), place.Name) };
+        link ??= folder => FileLinks.Folder(place.Id, folder);
+        var steps = new List<Crumb> { new(link("/"), FilePlaces.NameKey(place.Id), place.Name) };
         var built = "";
         foreach (var part in path.Split('/', StringSplitOptions.RemoveEmptyEntries))
         {
             built += "/" + part;
-            steps.Add(new Crumb(FileLinks.Folder(place.Id, built), null, part));
+            var key = Files.Drive.DriveShared.NameKey(place.Id, built);
+            steps.Add(new Crumb(link(built), key, key is null ? part : null));
         }
         return new Breadcrumb("files.path", [.. steps]);
     }

@@ -12,7 +12,7 @@ public sealed record DriveNode(string Name, DriveItem Item)
 
 /// <summary>
 /// The names of a Drive folder as path parts (decision 78). Drive allows what a path cannot: a "/" becomes "∕" (U+2215); a Google document, sheet or slide is <c>name.pdf</c>; entries with the same name in one folder all get " ~" and the first six
-/// characters of their id (before the extension of a file, so its type stays visible). Not shown (counted): a name with a control character or none at all, and what has no bytes and no export (forms, maps and other Google kinds).
+/// characters of their id (before the extension of a file, so its type stays visible). Not shown (counted): a name with a control character or none at all, and what has no bytes and no export (forms, maps and other Google kinds). A <c>reserved</c> name (at the root: <see cref="DriveShared.Name"/>) is taken already: an entry of that name is marked like a second one.
 /// </summary>
 public static class DriveNames
 {
@@ -23,7 +23,7 @@ public static class DriveNames
     public static readonly IReadOnlySet<string> Exported = new HashSet<string>(StringComparer.Ordinal)
         { GoogleApps + "document", GoogleApps + "spreadsheet", GoogleApps + "presentation" };
 
-    public static (IReadOnlyList<DriveNode> Nodes, int Hidden) Name(IReadOnlyList<DriveItem> items)
+    public static (IReadOnlyList<DriveNode> Nodes, int Hidden) Name(IReadOnlyList<DriveItem> items, string? reserved = null)
     {
         var shown = new List<(DriveItem Item, string Name)>(items.Count);
         var hidden = 0;
@@ -37,6 +37,7 @@ public static class DriveNames
         foreach (var length in new[] { IdPart, int.MaxValue })
         {
             var twice = names.GroupBy(n => n, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.Ordinal);
+            if (reserved is not null && names.Contains(reserved)) twice.Add(reserved);
             if (twice.Count == 0) break;
             for (var i = 0; i < names.Length; i++)
                 if (twice.Contains(names[i])) names[i] = Marked(shown[i].Name, shown[i].Item, length);

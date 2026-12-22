@@ -628,6 +628,7 @@ files.save.go = Hier speichern
 files.save.done = Fertig. Die App legt die Datei jetzt in Files ab. Du kannst dieses Fenster schließen.
 files.save.bad = Die App hat keine Größe für die Datei genannt.
 files.drive.title = Google Drive
+files.drive.shared_with_me = Für mich freigegeben
 files.drive.connect = Google verbinden
 files.drive.done = Google Drive ist verbunden. Du kannst dieses Fenster schließen.
 files.drive.denied = Du hast die Verbindung bei Google abgelehnt.

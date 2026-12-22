@@ -123,7 +123,7 @@ internal sealed class PickRows(string place, IReadOnlyList<RemoteEntry> entries,
             {
                 h.Open(Tag.A); h.Class("row"u8); h.Class("wrap"u8); h.Set(Attr.Href, folderHref(e.Path));
                 PickPicture.Folder(ref h);
-                h.Open(Tag.Div); h.Class("g"u8); h.Open(Tag.Span); h.Class("rn"u8); h.Text(e.Name); h.Close(Tag.Span); h.Close(Tag.Div);
+                h.Open(Tag.Div); h.Class("g"u8); h.Open(Tag.Span); h.Class("rn"u8); Files.Drive.DriveShared.WriteName(ref h, place, e.Path, e.Name); h.Close(Tag.Span); h.Close(Tag.Div);
                 Icon.Write(ref h, Ic.Right);
                 h.Close(Tag.A);
             }
