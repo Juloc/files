@@ -246,6 +246,41 @@ public sealed class ToolBindingTests
     }
 
     [Fact]
+    public async Task A_folder_that_is_swapped_for_a_link_gives_nothing_away()
+    {
+        var (h, token) = await StartAsync();
+        await using var _ = h;
+        await h.ReleaseAsync(h.Admin, "host1", "/", released: false);
+        h.HostFile("host1", "outside/x.txt", "not for the AI");
+        h.HostFile("host1", "in/p/door/x.txt", "for the AI");
+        Directory.CreateDirectory(h.HostPath("host1", "in/q"));
+        Directory.CreateSymbolicLink(h.HostPath("host1", "in/q/door"), h.HostPath("host1", "outside"));
+        await h.ReleaseAsync(h.Admin, "host1", "/in");
+        await h.QuietAsync(h.AdminId, "host1", "/in");
+        await h.FreeAsync(h.AdminId, "rename");
+        var read = new { place = "host1", path = "/in/p/door/x.txt" };
+        Assert.Contains("for the AI", (await h.CallAsync(token, "read_file_text", read)).Text);
+
+        // without a question no folder with a link in it changes its name; one without does
+        Assert.Contains("files.asks_there", (await h.CallAsync(token, "rename", new { place = "host1", path = "/in/q", name = "r" })).Text);
+        Assert.False((await h.CallAsync(token, "rename", new { place = "host1", path = "/in/p", name = "r" })).Error);
+        Assert.False((await h.CallAsync(token, "rename", new { place = "host1", path = "/in/r", name = "p" })).Error);
+
+        // and when the swap happens anyway, between the look and the opening, the opened file is given to nobody
+        h.Hosts.Reading = () =>
+        {
+            h.Hosts.Reading = null;
+            Directory.Move(h.HostPath("host1", "in/p"), h.HostPath("host1", "in/away"));
+            Directory.Move(h.HostPath("host1", "in/q"), h.HostPath("host1", "in/p"));
+            return Task.CompletedTask;
+        };
+        var swapped = await h.CallAsync(token, "read_file_text", read);
+        Assert.True(swapped.Error, swapped.Text);
+        Assert.Contains("files.not_released", swapped.Text);
+        Assert.DoesNotContain("not for the AI", swapped.Text);
+    }
+
+    [Fact]
     public async Task A_text_that_somebody_saves_while_the_new_one_is_written_is_not_replaced()
     {
         var (h, token) = await StartAsync();

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using Files.Drive;
 using Files.Explorer;
+using Files.Tests.Explorer;
 
 namespace Files.Tests.Drive;
 
@@ -17,6 +18,39 @@ public sealed class DriveSessionTests
     {
         await using var stream = await s.OpenReadAsync(path, Ct);
         return await new StreamReader(stream, Encoding.UTF8).ReadToEndAsync(Ct);
+    }
+
+    [Fact]
+    public async Task The_AI_copies_one_google_document_out_of_drive()
+    {
+        await using var w = await DriveWorld.StartAsync();
+        await w.ConnectAsync(w.Host.AdminId, "ann", "token-ann");
+        w.Drive.Add("ann", "DocAAAAAA001", "Plan", FakeDrive.Document, "the plan");
+        await w.Host.WriteOnAsync();
+        foreach (var place in new[] { "drive", "mine", "host1" }) { w.Host.Hosts.Dir("host1"); await w.Host.ReleaseAsync(w.Host.Admin, place, "/"); }
+        var token = await w.Host.TokenAsync(w.Host.AdminId);
+        await w.Host.FreeAsync(w.Host.AdminId, "copy");
+        var name = (await w.Session(w.Host.AdminId, "ann").ListAsync("/", 10, default)).Entries.Single(e => e.Kind == RemoteKind.File).Name;
+
+        async Task EndAsync(Guid id)
+        {
+            var job = w.Get<FileJobs>().Get(w.Host.AdminId, id)!;
+            for (var i = 0; i < 200 && !job.Final; i++) await Task.Delay(50);
+            Assert.True(job.State == "done", job.Error);
+        }
+        var said = await w.Host.CallAsync(token, "copy", new { place = "drive", paths = new[] { "/" + name }, targetDir = "/", targetPlace = "mine" });
+        Assert.False(said.Error, said.Text);
+        await EndAsync(ToolKit.Json(said.Text).GetProperty("job").GetGuid());
+        Assert.Contains("the plan", File.ReadAllText(Path.Combine(w.Host.Mine(w.Host.AdminId), name)));
+
+        // and to a machine, with the person's yes for this one
+        var send = new Files.Tools.SendArgs("drive", ["/" + name], "/", "host1");
+        var asked = await w.Host.AsAiAsync<Files.Tools.CopyOnMachine, Files.Tools.SendArgs, Files.Tools.AiSent>(token, send);
+        Assert.Equal("files.version_needed", asked.Error!.Code);
+        var sent = await w.Host.AsAiAsync<Files.Tools.CopyOnMachine, Files.Tools.SendArgs, Files.Tools.AiSent>(token, send with { Versions = asked.Error.Fields!["versions"].Split(',') });
+        Assert.True(sent.Ok, sent.Error?.Code);
+        await EndAsync(sent.Value.Job);
+        Assert.Contains("the plan", File.ReadAllText(w.Host.HostPath("host1", name)));
     }
 
     [Fact]

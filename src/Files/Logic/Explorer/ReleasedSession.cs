@@ -138,8 +138,28 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
     public async Task<Stream> OpenReadAsync(string path, CancellationToken ct)
     {
         using var renewing = Renewing();
-        return await Inner.OpenReadAsync(await RequireAsync(path, follow: true, ct), ct);
+        var clean = await RequireAsync(path, follow: true, ct);
+        var opened = await Inner.OpenReadAsync(clean, ct);
+        if (!PlaceAccess.IsMachine(placeId) || Releases.Whole(placeId)) return opened;
+        // a machine is only asked by name: looked at once more now that the file is open, so a folder that was swapped for a link in between gives nothing away (decision 111)
+        try { await RequireAsync(clean, follow: true, ct); return opened; }
+        catch { await opened.DisposeAsync(); throw; }
     }
+
+    /// <summary>Whether a link lies anywhere in the folder; also true when not all of it can be seen.</summary>
+    private async Task<bool> HoldsLinkAsync(string folder, int depth, Counter seen, CancellationToken ct)
+    {
+        var limits = FileLimits.Default;
+        if (depth >= limits.MaxDepth) return true;
+        var listing = await Inner.ListForOperationAsync(folder, limits.MaxItems - seen.Entries + 1, ct);
+        seen.Entries += listing.Entries.Count;
+        if (listing.Truncated || listing.Hidden > 0 || seen.Entries > limits.MaxItems) return true;
+        foreach (var e in listing.Entries)
+            if (e.Kind == RemoteKind.Link || (e.Kind == RemoteKind.Directory && await HoldsLinkAsync(e.Path, depth + 1, seen, ct))) return true;
+        return false;
+    }
+
+    private sealed class Counter { public int Entries; }
 
     public async Task<Stream> CreateAsync(string path, CancellationToken ct)
     {
@@ -157,6 +177,9 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
         if (await Inner.StatAsync(a, follow: false, ct) is { Kind: RemoteKind.Link } && !await ReachesAsync(a, follow: true, ct)) throw NotReleased();
         await NeedChangeAsync(a, ct);
         await NeedChangeAsync(b, ct);
+        // unasked, no folder with a link in it changes its name: what is looked at under one name could be another folder's link a moment later (decision 111)
+        if (!asked && PlaceAccess.IsMachine(placeId) && await Inner.StatAsync(a, follow: false, ct) is { Kind: RemoteKind.Directory } && await HoldsLinkAsync(a, 0, new Counter(), ct))
+            throw new PlaceProblem("asks_there", "The AI asks there first.");
         await Inner.RenameAsync(a, b, overwrite, fromIsLink, ct);
     }
 
