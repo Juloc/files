@@ -79,8 +79,10 @@ public sealed partial class DriveApi : IDisposable
         }, ct);
     }
 
-    /// <summary>The bytes of a file as they arrive; the answer is closed with the stream's owner. <c>Length</c> is what Drive announced, null when it did not.</summary>
-    public async Task<(HttpResponseMessage Response, Stream Stream, long? Length)> DownloadAsync(string token, string id, CancellationToken ct)
+    /// <summary>
+    /// The bytes of a file as they arrive (with <paramref name="part"/>: asked for that range only; the answer says whether it gave it, 206); the answer is closed with the stream's owner. <c>Length</c> is what Drive announced, null when it did not.
+    /// </summary>
+    public async Task<(HttpResponseMessage Response, Stream Stream, long? Length)> DownloadAsync(string token, string id, CancellationToken ct, RangeHeaderValue? part = null)
     {
         Check(id);
         HttpResponseMessage? response = null;
@@ -89,6 +91,7 @@ public sealed partial class DriveApi : IDisposable
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(HeadLimit);
             using var request = Get(Api + "/" + id + "?alt=media", token);
+            request.Headers.Range = part;
             response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
             if (!response.IsSuccessStatusCode) throw await RefusedAsync(response, limit.Token);
             var stream = await response.Content.ReadAsStreamAsync(ct);

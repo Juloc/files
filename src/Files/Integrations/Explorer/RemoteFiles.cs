@@ -86,6 +86,16 @@ public interface IStableIds
     string? IdOf(string path);
 }
 
+/// <summary>A place that can read a file from a byte on without sending what stands before it (Google Drive, for a player that asks for a part of a video).</summary>
+public interface IRangedRead
+{
+    /// <summary>
+    /// The bytes <paramref name="start"/> to <paramref name="end"/> (both included) of the file looked at under this path: the stream and how many of its bytes still stand before <paramref name="start"/> (0 when the place sent just the part, <paramref name="start"/>
+    /// when it sent the whole file). Null when this file has no parts (it is made whole when it is read).
+    /// </summary>
+    Task<(Stream Stream, long Before)?> OpenRangeAsync(string path, long start, long end, CancellationToken ct);
+}
+
 /// <summary>Path rules of a place (always "/"): only absolute paths, no "..", no control characters. The rights of the user of the place stay the real limit; this keeps the input clean.</summary>
 public static class RemotePath
 {

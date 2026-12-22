@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Http.Headers;
 using Base.Web;
 using Files.Explorer;
 
@@ -7,7 +9,7 @@ namespace Files.Drive;
 /// One person's Google Drive as a place (decision 78): read only, the top is "My Drive". A path is made of names (<see cref="DriveNames"/>) and is found by listing its parents (<see cref="DriveCache"/>); a file that is asked for is read now by
 /// its id, so a change is seen. Every change is refused. The token is the person's own (<see cref="OutsideTokens"/>), asked once and again after a 401; a connection that ended is <see cref="PlaceProblem"/> <c>drive_connect</c>.
 /// </summary>
-public sealed class DriveSession(DriveApi api, DriveCache cache, OutsideTokens tokens, Guid person, string account) : IFileSession, IStableIds
+public sealed class DriveSession(DriveApi api, DriveCache cache, OutsideTokens tokens, Guid person, string account) : IFileSession, IStableIds, IRangedRead
 {
     /// <summary>The most entries of one folder that are listed; a path is found among these.</summary>
     public const int ResolveLimit = 10_000;
@@ -67,6 +69,21 @@ public sealed class DriveSession(DriveApi api, DriveCache cache, OutsideTokens t
             throw new FileRuleException("changed", "The file changed while it was opened.");
         }
         return new DriveDownload(response, stream, node.Size);
+    }
+
+    public async Task<(Stream Stream, long Before)?> OpenRangeAsync(string path, long start, long end, CancellationToken ct)
+    {
+        // an export is made whole and has no parts
+        if (!_seen.TryGetValue(path, out var node) || node.Export || start < 0 || end < start || end >= node.Size) return null;
+        var (response, stream, length) = await CallAsync(token => api.DownloadAsync(token, node.Item.Id, ct, new RangeHeaderValue(start, end)), ct);
+        var partial = response.StatusCode == HttpStatusCode.PartialContent;
+        var given = response.Content.Headers.ContentRange;
+        if (partial ? given?.From != start || given.To != end || given.Length != node.Size || (length is { } n && n != end - start + 1) : length is { } whole && whole != node.Size)
+        {
+            response.Dispose();
+            throw new FileRuleException("changed", "The file changed while it was opened.");
+        }
+        return partial ? (new DriveDownload(response, stream, end - start + 1), 0) : (new DriveDownload(response, stream, node.Size), start);
     }
 
     public Task<Stream> CreateAsync(string path, CancellationToken ct) => throw ReadOnly();

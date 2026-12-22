@@ -114,6 +114,19 @@ internal static class FileDoors
             return;
         }
         var type = file.Type!;
+        // a part that does not start at the beginning is asked of a place that can give it (Google Drive), before the answer has begun
+        (Stream Stream, long Before)? part = null;
+        if (range.Partial && range.Start > 0 && file.Part is { } ask)
+        {
+            try { part = await ask(range.Start, range.End, ctx.RequestAborted); }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                await file.DoneAsync(FileErrors.Code(e));
+                await HttpErrors.WriteAsync(ctx, FileErrors.Of(e));
+                return;
+            }
+        }
+        await using var own = part?.Stream;
         var h = ctx.Response.Headers;
         ctx.Response.ContentType = type.ContentType;
         h["X-Content-Type-Options"] = "nosniff";
@@ -126,7 +139,7 @@ internal static class FileDoors
         var count = range.End - range.Start + 1;
         if (range.Partial) { ctx.Response.StatusCode = StatusCodes.Status206PartialContent; h.ContentRange = $"bytes {range.Start}-{range.End}/{file.Length}"; }
         ctx.Response.ContentLength = count;
-        await file.DoneAsync(await Send(ctx, file.Stream, range.Start, count, file.Head));
+        await file.DoneAsync(part is { } given ? await Send(ctx, given.Stream, given.Before, count) : await Send(ctx, file.Stream, range.Start, count, file.Head));
     }
 
     // ---- the upload ----

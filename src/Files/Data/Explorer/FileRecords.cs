@@ -41,6 +41,9 @@ public sealed class OpenedFile(Stream stream, long length, string name, IAsyncDi
     public PreviewType? Type { get; } = type;
     public byte[] Head { get; } = head ?? [];
 
+    /// <summary>For a place that can give a part of a file without what stands before it (<see cref="IRangedRead"/>): the bytes from start to end and how many of them still stand before start; null for every other place.</summary>
+    public Func<long, long, CancellationToken, Task<(Stream Stream, long Before)?>>? Part { get; init; }
+
     public async ValueTask DisposeAsync()
     {
         await Stream.DisposeAsync();

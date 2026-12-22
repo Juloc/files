@@ -34,6 +34,9 @@ internal sealed partial class FakeDrive : HttpMessageHandler
     public readonly Dictionary<string, string> Tokens = [];                  // access token -> account
     public readonly List<(string Method, Uri Url, string? Auth)> Seen = [];
     public int PageSize { get; set; } = 1000;
+    /// <summary>The ranges asked for with the bytes; with <see cref="IgnoreRange"/> the whole file is sent anyway (200).</summary>
+    public readonly List<string> Ranges = [];
+    public bool IgnoreRange { get; set; }
     public Func<HttpRequestMessage, HttpResponseMessage?>? Override { get; set; }
 
     public Item Add(string account, string id, string name, string type, string content = "", string parent = "root")
@@ -87,7 +90,14 @@ internal sealed partial class FakeDrive : HttpMessageHandler
         var parts = url.AbsolutePath["/drive/v3/files/".Length..].Split('/');
         if (all.FirstOrDefault(i => i.Id == parts[0]) is not { } item) return Status(HttpStatusCode.NotFound);
         if (parts.Length == 2 && parts[1] == "export") return query["mimeType"] == "application/pdf" ? Bytes(Pdf(item)) : Status(HttpStatusCode.BadRequest);
-        return query["alt"] == "media" ? Bytes(item.Content) : Json(Facts(item));
+        if (query["alt"] != "media") return Json(Facts(item));
+        if (request.Headers.Range?.Ranges.SingleOrDefault() is not { From: { } from, To: { } to }) return Bytes(item.Content);
+        Ranges.Add(request.Headers.Range.ToString());
+        if (IgnoreRange) return Bytes(item.Content);
+        var part = Bytes(item.Content[(int)from..((int)to + 1)]);
+        part.StatusCode = HttpStatusCode.PartialContent;
+        part.Content.Headers.ContentRange = new System.Net.Http.Headers.ContentRangeHeaderValue(from, to, item.Content.Length);
+        return part;
     }
 
     private static HttpResponseMessage Bytes(byte[] data) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(data) };

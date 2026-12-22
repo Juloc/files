@@ -168,6 +168,27 @@ public sealed class DrivePickTests
         Assert.DoesNotContain("other", answer.Body);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_part_of_a_file_is_asked_of_google_as_a_range(bool ignored)
+    {
+        await using var w = await DriveWorld.StartAsync();
+        await w.ConnectAsync(w.Host.MemberId, "ann", "at-ann");
+        w.Drive.Add("ann", "FileAAAAAA01", "a.pdf", "application/pdf", "%PDF-1.7 0123456789");
+        w.Drive.Add("ann", "DocAAAAAA001", "Plan", FakeDrive.Document, "body");
+        w.Drive.IgnoreRange = ignored;
+        Task<ExplorerHost.R> Part(string path, string range) => w.Host.GetAsync("/api/files/preview?place=drive&path=" + path, w.Host.Member, ("Range", range));
+
+        var part = await Part("%2Fa.pdf", "bytes=9-12");
+        Assert.Equal((HttpStatusCode.PartialContent, "0123", "bytes 9-12/19"), (part.Status, part.Body, part.Headers["Content-Range"]));
+        Assert.Equal(["bytes=9-12"], w.Drive.Ranges);
+        // an exported document has no range: it is made whole and cut here
+        var export = await Part("%2FPlan.pdf", "bytes=1-3");
+        Assert.Equal((HttpStatusCode.PartialContent, "PDF"), (export.Status, export.Body));
+        Assert.Single(w.Drive.Ranges);
+    }
+
     [Fact]
     public async Task The_connect_window_starts_finishes_through_bases_doors_and_tells_the_frames()
     {

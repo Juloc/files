@@ -110,7 +110,10 @@ public sealed class OpenPreview(PlaceAccess access, RootTickets tickets) : Servi
                 var session = opened.Session;
                 handed = true;
                 return new OpenedFile(stream, length, RemotePath.NameOf(file), session, root, type, head, release: () => access.Leave(c.UserId, "preview"),
-                    done: failure => failure is null ? (root ? access.AuditAsync(c.UserId, place, "preview", file, "ok", null, 1) : Task.CompletedTask) : access.AuditAsync(c.UserId, place, "preview", file, "failed", failure));
+                    done: failure => failure is null ? (root ? access.AuditAsync(c.UserId, place, "preview", file, "ok", null, 1) : Task.CompletedTask) : access.AuditAsync(c.UserId, place, "preview", file, "failed", failure))
+                {
+                    Part = session is IRangedRead ranged ? (start, end, ct) => ranged.OpenRangeAsync(file, start, end, ct) : null,
+                };
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
