@@ -467,7 +467,9 @@ files.fx.share_file = Send file
 # viewer (phone bar, swipe, share)
 files.vw.share = Share
 files.vw.more = More
-files.vw.info = Info
+files.vw.no_links = No link to this file is live.
+files.vw.swipe_hint = Swipe up for details
+files.vw.details = Details
 files.vw.rename = Rename
 files.vw.delete = Delete
 files.vw.f_name = Name

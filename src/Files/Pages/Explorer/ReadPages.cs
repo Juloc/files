@@ -67,7 +67,8 @@ public sealed class ViewPage(ReadEntry read) : Page
         if (_problem is { } problem) { FileProblems.Show(page, problem, FileLinks.Root); return; }
         var (place, entry, config) = (_view.Place, _view.Entry, _view.Config);
         var parent = FileLinks.Up(entry.Path);
-        page.TitleOf(entry.Name).WithoutHead().TopBarSlot(new VwSlot()).Layout("stack fx-page");
+        // draft 3C (decision 88): no heading on the page; the name stands in the top bar (the script fills the slot), the phone's "⋮" takes the script's lines, the details are base's sheet
+        page.TitleOf(entry.Name).WithoutHead().Back(FileLinks.Folder(place.Id, parent)).TopBarSlot(new VwSlot()).HeadMenuSlot().Layout("stack fx-page");
         var type = FilePreview.ByName(entry.Name);
         var reason = type is null ? "preview_type" : FilePreview.Refuse(entry.Name, entry.Size, place.Root, config.PreviewBytes, config.MaxBytes);
         if (entry.Kind != RemoteKind.File && !(entry.Kind == RemoteKind.Link && entry.Resolved == RemoteKind.File)) reason = "not_a_file";
@@ -79,6 +80,7 @@ public sealed class ViewPage(ReadEntry read) : Page
             : new Muted("files.view_hint");
         page.Add(new VwRoot(place.Id, entry.Path, entry.Name, type.Kind.ToString().ToLowerInvariant(), src, FileLinks.Folder(place.Id, parent), FileLinks.Download(place.Id, entry.Path, _ticket), place.Root,
             new ActionRow(new LinkButton(FileLinks.Folder(place.Id, parent), "files.vw.back", ButtonKind.Quiet) { IconName = Ic.Left }, new LinkButton(src, "files.view_open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }), first));
+        page.Add(new BottomSheet("details", "files.vw.details", new VwDetails()));
     }
 }
 
@@ -93,7 +95,7 @@ internal sealed class VwRoot(string place, string path, string name, string kind
         "files.vw.unpacked", "files.vw.zip_invalid", "files.vw.sheets", "files.vw.sheet_info", "files.vw.sheet_cut", "files.vw.sheet_empty",
         "files.vw.share", "files.vw.more", "files.vw.close", "files.vw.sharing", "files.vw.share_title", "files.vw.share_text", "files.vw.share_days", "files.vw.share_day", "files.vw.share_week", "files.vw.share_month",
         "files.vw.share_create", "files.vw.share_ready", "files.vw.share_copy", "files.vw.share_copied", "files.vw.share_copy_failed",
-        "files.vw.share_file", "files.vw.info", "files.vw.rename", "files.vw.delete", "files.vw.f_name", "files.vw.f_type", "files.vw.f_size", "files.vw.f_modified", "files.vw.f_dims", "files.vw.f_place", "files.vw.place_mine", "files.vw.place_shared", "files.drive.shared_with_me",
+        "files.vw.share_file", "files.vw.details", "files.vw.swipe_hint", "files.vw.no_links", "files.fx.links_until", "files.fx.links_dl_n", "files.fx.links_dl_none", "files.fx.links_end", "files.fx.links_ended", "files.fx.nav_links", "files.vw.rename", "files.vw.delete", "files.vw.f_name", "files.vw.f_type", "files.vw.f_size", "files.vw.f_modified", "files.vw.f_dims", "files.vw.f_place", "files.vw.place_mine", "files.vw.place_shared", "files.drive.shared_with_me",
         "files.vw.name_required", "files.vw.delete_ask", "files.vw.delete_forever", "files.vw.trashed_n", "files.vw.undo", "files.vw.restored_n",
     ];
 
@@ -109,10 +111,16 @@ internal sealed class VwRoot(string place, string path, string name, string kind
     }
 }
 
-/// <summary>The place in the top bar that the viewer's script fills with its phone bar (back, name, share, the menu); empty without script and on a wide screen. A stopgap until the base offers the calm phone bar (owner 2026-12-11, C-14).</summary>
+/// <summary>The viewer's place in base's top bar, empty without script: the script stands its parts beside it (name, position, tools).</summary>
 internal sealed class VwSlot : IComponent
 {
-    public void Write(ref Html h) { h.Open(Tag.Div); h.Set(Attr.Id, "vw-slot"); h.Class("vw-slot"u8); h.Close(Tag.Div); }
+    public void Write(ref Html h) { h.Open(Tag.Div); h.Set(Attr.Id, "vw-slot"); h.Close(Tag.Div); }
+}
+
+/// <summary>The body of the sheet "Details": the script writes the facts and links of the file shown.</summary>
+internal sealed class VwDetails : IComponent
+{
+    public void Write(ref Html h) { h.Open(Tag.Div); h.Set(Attr.Id, "vw-details"); h.Class("stack"u8); h.Close(Tag.Div); }
 }
 
 internal sealed class PreviewImage(string src, string name) : IComponent

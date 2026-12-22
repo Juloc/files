@@ -78,8 +78,8 @@ public sealed partial class ExplorerScriptTests
     public void The_viewer_deletes_to_the_bin_goes_to_the_next_picture_and_offers_the_undo_of_exactly_that_item()
     {
         var script = Source("ViewPage.js");
-        // the four actions: the phone's bottom bar and the same four as icons of the wide bar
-        foreach (var key in new[] { "files.vw.share", "files.vw.info", "files.vw.rename", "files.vw.delete" })
+        // the actions stand twice: for a computer (pill and its "⋮") and for a phone (top bar and its "⋮")
+        foreach (var key in new[] { "files.vw.share", "files.vw.details", "files.vw.rename", "files.vw.delete" })
             Assert.True(Regex.Matches(script, Regex.Escape($"t('{key}')")).Count >= 2, key);
         Assert.Contains("const hasBin = place === 'mine' || place === 'shared';", script);
         Assert.Contains("if (!hasBin && !await confirmAsk(", script);

@@ -1227,7 +1227,19 @@
     if (e.openable) return go(place, e.path);
     await api('/api/files/opened', { place, path: e.path }).catch(() => { /* a missing note changes nothing */ });
     if (downloads(e, place)) { download(e, place); return; }
+    keepScroll(place, parentOf(e.path));
     location.assign(target(e, place));
+  }
+  /** The viewer's and the editor's way back leads to the folder at the same place: how far it was scrolled is noted when a file opens and taken up once when the same folder shows again. */
+  const PLACE_KEPT_MS = 3600000;
+  function keepScroll(place, path) {
+    try { sessionStorage.setItem('files.back', JSON.stringify({ place, path, top: listBox.scrollTop, y: scrollY, at: Date.now() })); } catch { /* the folder opens at its top */ }
+  }
+  function takeScroll() {
+    let kept = null;
+    try { kept = JSON.parse(sessionStorage.getItem('files.back') || 'null'); sessionStorage.removeItem('files.back'); } catch { return; }
+    if (!kept || kept.place !== S.place || kept.path !== S.path || Date.now() - kept.at > PLACE_KEPT_MS) return;
+    listBox.scrollTop = kept.top; scrollTo(0, kept.y);
   }
   /** A folder in a new tab of the explorer, a file in a new browser tab. */
   function openInTab(e) {
@@ -1665,5 +1677,8 @@
       if (gone?.ids?.length && Date.now() - gone.at < 60000) undoNote(gone.ids);
     } catch { /* nothing stored */ }
     listBox.focus({ preventScroll: true });
+    takeScroll();
   })();
+  // a page the browser kept alive and shows again (Back) has its place already
+  addEventListener('pageshow', (ev) => { if (ev.persisted) sessionStorage.removeItem('files.back'); });
 })();

@@ -1,5 +1,6 @@
 // ViewPage.js: the viewer with script (decision 16). An image gets zoom, fit, 1:1, drag to move and the previous and next image of the folder (also by a swipe, decision 30); video and sound play in the browser's own player.
-// On a phone the bar is the app's top bar: back, name, share, download and open in a tab (stopgap until the base lets a page add to its ⋮); sharing hands the file to the phone's share sheet, or makes a link (decision 30).
+// The look is the owner's draft 3C (decision 88): a black stage; name, position and the viewer's tools stand in base's top bar; Share and Download are in base's pill on a computer and in the top bar on a phone, the rest behind base's "⋮";
+// a swipe to the sides goes to the neighbour, a swipe up (or "Details") opens base's sheet with the facts and the links of the file. Sharing hands the file to the phone's share sheet, or makes a link (decision 30).
 // A PDF (pdf.js: pages on canvases, zoom, page by page), a Word file (docx-preview, cleaned, shown in the page) and a spreadsheet or csv (read-excel-file, a table per sheet) are drawn by libraries of someone else (decision 23, base
 // decision 420): copied into Vendor/, loaded here only when such a file is opened, nothing from another server. Every file comes from the preview door, which sends only the fixed types with a strict policy. Module (CODE-06); no markup from text (SEC-05).
 import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, fmtCell, dropTag, keepAttr, cleanCss, cssLengthPx } from './ViewOffice.js';
@@ -34,46 +35,82 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   const downloadUrl = (p) => `/api/files/download?place=${encodeURIComponent(place)}&path=${encodeURIComponent(p)}`;
   const parent = (p) => (p.lastIndexOf('/') <= 0 ? '/' : p.slice(0, p.lastIndexOf('/')));
 
-  // ---------- the parts ----------
+  // ---------- the parts (draft 3C): the stage with the file; name and tools in base's top bar; the actions in base's pill (a computer) and in the bar and its "⋮" (a phone); the details in base's sheet ----------
   const stage = el('div', { class: 'vw-stage', tabindex: '0' });
-  const title = el('span', { class: 'vw-title' });
-  const pos = el('span', { class: 'vw-pos' });
-  const zoomLabel = el('span', { class: 'vw-zoom', 'aria-live': 'polite' });
+  const title = el('span', { class: 'rn' });
+  const pos = el('span', { class: 'rm' });
+  const zoomLabel = el('span', { class: 'rm', 'aria-live': 'polite' });
   const bPrev = btn('left', t('files.vw.prev'), () => go(-1));
   const bNext = btn('right', t('files.vw.next'), () => go(1));
   const bIn = btn('plus', t('files.vw.zoom_in'), () => zoomBy(1.25));
   const bOut = btn('minus', t('files.vw.zoom_out'), () => zoomBy(0.8));
   const bFit = btn('arrows', t('files.vw.fit'), () => fit());
-  const pageLabel = el('span', { class: 'vw-zoom', 'aria-live': 'polite' });
+  const pageLabel = el('span', { class: 'rm', 'aria-live': 'polite' });
   const bPgUp = btn('up', t('files.vw.page_prev'), () => pageBy(-1));
   const bPgDown = btn('down', t('files.vw.page_next'), () => pageBy(1));
-  const pageTools = el('div', { class: 'vw-zoomtools' }, bPgUp, pageLabel, bPgDown);
+  const pageTools = el('div', { class: 'line' }, bPgUp, pageLabel, bPgDown);
   const bActual = el('button', { type: 'button', class: 'btn ghost', title: t('files.vw.actual'), text: '1:1', onclick: () => actual() });
-  const bDownload = el('a', { class: 'btn ghost icon-only', title: t('files.vw.download'), 'aria-label': t('files.vw.download') }, icon('download'));
-  const bTab = el('a', { class: 'btn ghost icon-only', target: '_blank', rel: 'noopener', title: t('files.vw.open_tab'), 'aria-label': t('files.vw.open_tab') }, icon('external'));
-  const bShare = btn('upload', t('files.vw.share'), () => share());
-  const bInfo = btn('info', t('files.vw.info'), () => infoDialog());
-  const bRename = btn('edit', t('files.vw.rename'), () => renameDialog());
-  const bDelete = btn('trash', t('files.vw.delete'), () => remove());
-  // the phone's bottom bar (decision 54): the four things a person does with the picture in front of them, 44 px targets; the wide screen has the same four as icons in the bar above
-  const tabButton = (nm, label, run) => el('button', { type: 'button', class: 'vw-tab4', onclick: run }, icon(nm), el('span', { text: label }));
-  const bottom = el('div', { class: 'vw-bottom' }, tabButton('upload', t('files.vw.share'), () => share()), tabButton('info', t('files.vw.info'), () => infoDialog()), tabButton('edit', t('files.vw.rename'), () => renameDialog()), tabButton('trash', t('files.vw.delete'), () => remove()));
-  const zoomTools = el('div', { class: 'vw-zoomtools' }, bOut, zoomLabel, bIn, bFit, bActual);
-  const bar = el('div', { class: 'vw-bar' }, el('a', { class: 'btn ghost icon-only', href: back, title: t('files.vw.back'), 'aria-label': t('files.vw.back') }, icon('left')),
-    el('div', { class: 'vw-name' }, title, pos), el('div', { class: 'vw-tools' }, bPrev, bNext, pageTools, zoomTools, bShare, bInfo, bRename, bDelete, bDownload, bTab));
-  root.replaceChildren(el('div', { class: 'vw-view' }, bar, stage, bottom));
-  if (isRoot) { bRename.hidden = bDelete.hidden = true; bottom.querySelectorAll('.vw-tab4').forEach((b, i) => { if (i > 1) b.hidden = true; }); }
+  const zoomTools = el('div', { class: 'line' }, bOut, zoomLabel, bIn, bFit, bActual);
+  const wideTools = el('div', { class: 'line' }, bPrev, bNext, pageTools, zoomTools);
+  // Share and Download: in the phone's bar (base's "slot-phone": not drawn from 900 px) and in base's pill (drawn from 900 px)
+  const dLabel = (ic, label) => [icon(ic), el('span', { class: 'act-label', text: label })];
+  const pShare = btn('share', t('files.vw.share'), () => share());
+  const pDown = el('a', { class: 'btn ghost icon-only', title: t('files.vw.download'), 'aria-label': t('files.vw.download') }, icon('download'));
+  const dShare = el('button', { type: 'button', class: 'btn go top-act dock-act top-main', title: t('files.vw.share'), onclick: () => share() }, dLabel('share', t('files.vw.share')));
+  const dDown = el('a', { class: 'btn ghost top-act dock-act', title: t('files.vw.download') }, dLabel('download', t('files.vw.download')));
+  const dDetails = el('a', { class: 'btn ghost top-act dock-act', href: '#details', title: t('files.vw.details') }, dLabel('info', t('files.vw.details')));
+  const hasRest = !isRoot;
+  /** base's menu as a popover at its button (above it when there is no room below); a line closes it first. */
+  function popMenu(id, button, lines) {
+    const menu = el('div', { class: 'menu', id, popover: '', role: 'menu' }, lines.map(([ic, label, run, danger]) => el('button', { type: 'button', class: 'menu-item' + (danger ? ' danger' : ''), role: 'menuitem', onclick: () => { menu.hidePopover(); run(); } }, icon(ic), el('span', { class: 'grow', text: label }))));
+    button.setAttribute('popovertarget', id); button.setAttribute('aria-haspopup', 'menu');
+    menu.addEventListener('toggle', (ev) => {
+      if (ev.newState !== 'open') return;
+      const b = button.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
+      menu.style.right = menu.style.bottom = 'auto';
+      menu.style.left = `${Math.max(8, Math.min(b.right - w, innerWidth - w - 8))}px`;
+      menu.style.top = `${b.bottom + 6 + h > innerHeight - 8 ? Math.max(8, b.top - 6 - h) : b.bottom + 6}px`;
+    });
+    return menu;
+  }
+  const openTab = () => window.open(src, '_blank', 'noopener');
+  const dMore = btn('more', t('files.vw.more'), null);
+  dMore.classList.add('page-more-btn');
+  const moreMenu = popMenu('vw-more', dMore, [...(hasRest ? [['edit', t('files.vw.rename'), () => renameDialog()]] : []), ['external', t('files.vw.open_tab'), openTab], ...(hasRest ? [['trash', t('files.vw.delete'), () => remove(), true]] : [])]);
+  const dock = el('div', { class: 'action-bar float-bar action-pill actions-dock', role: 'region', 'aria-label': t('files.vw.more') }, el('div', { class: 'dock-acts' }, dShare, dDown, dDetails, dMore), moreMenu);
+  // the hint under the file on a phone, which is also the way there without a swipe
+  const pull = el('a', { class: 'vw-tab4', href: '#details' }, icon('up'), el('span', { text: t('files.vw.swipe_hint') }));
+  const narrow = matchMedia('(max-width: 720px)');
+  const toasts = el('div', { class: 'toasts', 'aria-live': 'polite' });
+  root.replaceChildren(el('div', { class: 'vw-view' }, stage, pull), toasts);
+  document.body.append(dock);
   root.classList.add('vw-on');
 
-  // the phone's bar lives in the app's top bar (the page's slot); the wide toolbar above is hidden there and this one on a wide screen (ViewPage.css)
-  const pTitle = el('span', { class: 'vw-ptitle' });
-  // Stopgap (C-14): base will let a page add its items as the first group of the bar's one ⋮ after dev.71; switch then. Meanwhile base's bar owns the only ⋮ (decision 59); Download and Open in a tab are two icon buttons here.
-  const pDown = el('a', { class: 'btn ghost icon-only', title: t('files.vw.download'), 'aria-label': t('files.vw.download') }, icon('download'));
-  const pTab = el('a', { class: 'btn ghost icon-only', target: '_blank', rel: 'noopener', title: t('files.vw.open_tab'), 'aria-label': t('files.vw.open_tab') }, icon('external'));
-  const pBar = el('div', { class: 'vw-pbar' },
-    el('a', { class: 'btn ghost icon-only', href: back, title: t('files.vw.back'), 'aria-label': t('files.vw.back') }, icon('left')), pTitle, pDown, pTab);
-  const slot = document.getElementById('vw-slot');
-  if (slot) slot.append(pBar);
+  // base's top bar: name and "n of m · folder" in the page's slot, the tools of a wide screen beside them, Share and Download of a phone
+  const slot = document.getElementById('vw-slot')?.parentElement;
+  if (slot) slot.append(el('div', { class: 'g' }, title, pos), wideTools, el('div', { class: 'slot-phone line' }, pShare, pDown));
+  const paintWidth = () => { wideTools.hidden = narrow.matches; pull.hidden = !narrow.matches; };
+  narrow.addEventListener('change', paintWidth);
+  paintWidth();
+  // the stage fills the window under whatever base draws above it (bar, head) and over what it keeps free below (the pill): measured, so the page never scrolls
+  const frame = root.closest('.fx-page');
+  function fitFrame() {
+    if (!frame?.parentElement) return;
+    const above = frame.getBoundingClientRect().top + scrollY, below = parseFloat(getComputedStyle(frame.parentElement).paddingBottom) || 0;
+    frame.style.setProperty('--vw-h', `calc(100dvh - ${Math.ceil(above + below)}px)`);
+  }
+  fitFrame();
+  addEventListener('resize', fitFrame);
+
+  // the phone's "⋮" is base's: the lines of this page stand in it
+  const headLines = [
+    { icon: 'info', label: t('files.vw.details'), run: () => openDetails() },
+    ...(hasRest ? [{ icon: 'edit', label: t('files.vw.rename'), run: () => renameDialog() }] : []),
+    { icon: 'external', label: t('files.vw.open_tab'), run: openTab },
+    ...(hasRest ? ['-', { icon: 'trash', label: t('files.vw.delete'), danger: true, run: () => remove() }] : []),
+  ];
+  customElements.whenDefined('b-headlines').then(() => window.baseHeadMenu?.set(headLines.map((l) => (l === '-' ? l : { icon: l.icon, label: l.label, danger: l.danger }))));
+  document.addEventListener('base-head-line', (ev) => headLines[ev.detail?.index]?.run?.());
 
   // ---------- the neighbours: the files of the same kind in the folder, in the explorer's order ----------
   let siblings = [path];
@@ -83,17 +120,20 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
       const r = await fetch(`/api/files/list?place=${encodeURIComponent(place)}&path=${encodeURIComponent(parent(path))}`, { credentials: 'same-origin' });
       if (!r.ok) return;
       const d = await r.json();
-      const mine = group(name);
       for (const e of d.entries) facts.set(e.path, { size: e.size, modified: e.modified });
-      siblings = d.entries.filter((e) => !e.openable && group(e.name) === mine).sort((a, b) => collator.compare(a.name, b.name)).map((e) => e.path);
+      // every file of the folder the viewer can show (pictures, video and sound, documents)
+      siblings = d.entries.filter((e) => !e.openable && group(e.name) !== '').sort((a, b) => collator.compare(a.name, b.name)).map((e) => e.path);
       paintPos();
+      paintDetails();
     } catch { /* no neighbours: one file is shown */ }
   }
   loadSiblings();
   const index = () => siblings.indexOf(path);
+  /** The name of the folder, or of an own place at its top. */
+  const folderName = () => (parent(path) === '/' ? (place === 'mine' || place === 'shared' ? t('files.vw.place_' + place) : '') : parent(path).slice(parent(path).lastIndexOf('/') + 1));
   function paintPos() {
     const i = index();
-    pos.textContent = siblings.length > 1 && i >= 0 ? t('files.vw.n_of', i + 1, siblings.length) : '';
+    pos.textContent = [siblings.length > 1 && i >= 0 ? t('files.vw.n_of', i + 1, siblings.length) : '', folderName()].filter(Boolean).join(' · ');
     bPrev.hidden = bNext.hidden = siblings.length < 2 || isRoot;
   }
   function go(step) {
@@ -192,7 +232,8 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   const clamp = (z) => Math.min(16, Math.max(0.05, z));
   const stepZoom = (z, f) => clamp(Math.round(z * f * 1000) / 1000);
   const message = (text) => stage.replaceChildren(el('p', { class: 'vw-error', text }));
-  const scroller = (cls) => { stage.className = `vw-stage vw-scroll ${cls}`; };
+  const black = () => (root.classList.contains('vw-dark') ? ' vw-black' : '');
+  const scroller = (cls) => { stage.className = `vw-stage vw-scroll ${cls}${black()}`; };
 
   async function fetchBytes(url, signal) {
     let r;
@@ -337,17 +378,17 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     if (stale()) return;
     const lang = document.documentElement.lang || 'en';
     let drawn = 0, current = -1;
-    const tabs = el('div', { class: 'vw-tabs', role: 'tablist', 'aria-label': t('files.vw.sheets') });
-    const tabEls = sheets.map((s, i) => el('button', { type: 'button', class: 'vw-tab', role: 'tab', 'aria-selected': 'false', title: s.name, onclick: () => select(i) }, s.name || '1'));
+    const tabs = el('div', { class: 'chips swipe', role: 'tablist', 'aria-label': t('files.vw.sheets') });
+    const tabEls = sheets.map((s, i) => el('button', { type: 'button', class: 'chip', role: 'tab', 'aria-selected': 'false', 'aria-pressed': 'false', title: s.name, onclick: () => select(i) }, s.name || '1'));
     tabs.append(...tabEls);
     const info = el('p', { class: 'vw-note', role: 'status' });
     const wrap = el('div', { class: 'vw-tablewrap' });
     scroller('vw-sheet');
-    stage.replaceChildren(...(sheets.length > 1 ? [tabs] : []), info, wrap);
+    stage.replaceChildren(...(sheets.length > 1 ? [el('div', { class: 'vw-note' }, tabs)] : []), info, wrap);
     function select(i) {
       if (i === current) return;
       current = i; const my = ++drawn, sh = sheets[i];
-      tabEls.forEach((e, j) => { e.setAttribute('aria-selected', String(j === i)); e.classList.toggle('on', j === i); });
+      tabEls.forEach((e, j) => { e.setAttribute('aria-selected', String(j === i)); e.setAttribute('aria-pressed', String(j === i)); });
       const cols = Math.min(sh.totalCols, LIMITS.cols);
       info.textContent = sh.cut ? t('files.vw.sheet_cut', sh.rows.length, sh.totalRows, cols, sh.totalCols) : t('files.vw.sheet_info', sh.totalRows, sh.totalCols);
       wrap.scrollTo(0, 0);
@@ -375,7 +416,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
 
   async function showDocument(ext) {
     const my = seq, stale = () => my !== seq;
-    stage.className = 'vw-stage';
+    stage.className = 'vw-stage' + black();
     message(t('files.vw.loading'));
     ctl = new AbortController();
     try {
@@ -387,7 +428,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
       if (!stale()) stage.focus({ preventScroll: true });
     } catch (e) {
       if (stale() || (e && e.name === 'AbortError')) return;
-      stage.className = 'vw-stage';
+      stage.className = 'vw-stage' + black();
       message(t(e && e.key ? e.key : 'files.vw.broken'));
     }
   }
@@ -396,33 +437,38 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   function show() {
     release();
     img = null;
-    title.textContent = name; pTitle.textContent = name;
+    title.textContent = name; title.title = name;
     document.title = name;
-    bDownload.href = pDown.href = download; bTab.href = pTab.href = src;
+    pDown.href = dDown.href = download;
     const g = group(name);
     zoomTools.hidden = g === 'media' || g === '' || ['xlsx', 'csv'].includes(extOf(name));
     bActual.hidden = g !== 'image';
     pageTools.hidden = extOf(name) !== 'pdf';
     paintPos();
     stage.removeEventListener('wheel', onWheel);
-    const dark = IMAGE.has(extOf(name)) || ['mp4', 'webm'].includes(extOf(name));
+    // the stage is black in both themes (draft 3C); a table keeps its light room, its cells are written for it
+    const dark = IMAGE.has(extOf(name)) || MEDIA.has(extOf(name)) || ['pdf', 'docx'].includes(extOf(name));
     stage.className = dark ? 'vw-stage vw-black' : 'vw-stage';
     root.classList.toggle('vw-dark', dark);
     zoomLabel.textContent = '';
     const ext = extOf(name);
     if (IMAGE.has(ext)) { noteOpened(); showImage(); }
-    else if (['mp4', 'webm'].includes(ext)) stage.replaceChildren(el('video', { class: 'vw-media', src, controls: true, preload: 'metadata', 'aria-label': t('files.vw.video_label') }));
-    else if (['mp3', 'ogg', 'wav', 'flac', 'm4a'].includes(ext)) stage.replaceChildren(el('audio', { class: 'vw-audio', src, controls: true, preload: 'metadata', 'aria-label': t('files.vw.audio_label') }));
+    // base's player (MediaPlayer's markup; its classes), the browser's own controls; "vw-media" holds a tall video inside the stage, which base's class does not
+    else if (['mp4', 'webm'].includes(ext)) stage.replaceChildren(el('video', { class: 'media-video vw-media', src, controls: true, playsinline: true, preload: 'metadata', 'aria-label': t('files.vw.video_label') }));
+    else if (MEDIA.has(ext)) stage.replaceChildren(el('audio', { class: 'media-audio', src, controls: true, preload: 'metadata', 'aria-label': t('files.vw.audio_label') }));
     else if (DOC.has(ext)) showDocument(ext);
     else stage.replaceChildren(el('p', { class: 'vw-error', text: t('files.vw.broken') }));
+    paintDetails();
   }
 
-  // ---------- the neighbours by a swipe: one finger, left for the next file, right for the previous; not while zoomed in or when the finger moves something that scrolls ----------
+  // ---------- a swipe with one finger: left for the next file, right for the previous, up for the details; not while zoomed in or when the finger moves something that scrolls ----------
   const swipe = { x: 0, y: 0, at: 0, live: false };
   const scrollsSideways = (n) => { for (; n && n !== stage.parentNode; n = n.parentNode) { if (n.nodeType === 1 && n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true; } return false; };
   const zoomedIn = () => (img ? scale > fitScale * 1.02 : false);
   stage.addEventListener('touchstart', (ev) => {
-    swipe.live = ev.touches.length === 1 && !zoomedIn() && !ev.target.closest('video, audio, input, button, a') && !scrollsSideways(ev.target);
+    // the lowest part of a video holds the player's controls, which keep the finger
+    const video = ev.target.closest('video');
+    swipe.live = ev.touches.length === 1 && !zoomedIn() && !ev.target.closest('audio, input, button, a') && !(video && ev.touches[0].clientY > video.getBoundingClientRect().bottom - 64) && !scrollsSideways(ev.target);
     if (swipe.live) { swipe.x = ev.touches[0].clientX; swipe.y = ev.touches[0].clientY; swipe.at = Date.now(); }
   }, { passive: true });
   stage.addEventListener('touchmove', (ev) => { if (ev.touches.length > 1) swipe.live = false; }, { passive: true });
@@ -431,21 +477,24 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     if (!swipe.live || ev.touches.length) return;
     swipe.live = false;
     const c = ev.changedTouches[0], dx = c.clientX - swipe.x, dy = c.clientY - swipe.y;
-    if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.5 && Date.now() - swipe.at < 800) go(dx < 0 ? 1 : -1);
+    if (Date.now() - swipe.at >= 800) return;
+    if (Math.abs(dx) >= 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
+    else if (dy <= -60 && -dy > Math.abs(dx) * 1.5 && !stage.classList.contains('vw-scroll')) openDetails();      // a document scrolls up and down: its details open by "Details"
   }, { passive: true });
 
   // ---------- small things: a note at the bottom, the doors ----------
+  /** base's note; an action is its text link. */
   function toast(text, kind = '', ms = 4500, action = null) {
-    const n = el('div', { class: `vw-toast ${kind}`.trim(), text: action ? null : text, role: kind === 'danger' ? 'alert' : 'status' },
-      action ? [el('span', { class: 'vw-toast-t', text }), el('button', { type: 'button', class: 'vw-toast-act', text: action.label, onclick: () => { n.remove(); action.run(); } })] : null);
-    root.append(n);
+    const n = el('div', { class: `toast ${kind}`.trim(), role: kind === 'danger' ? 'alert' : 'status' }, el('span', { class: 'toast-text', text }),
+      action ? el('button', { type: 'button', class: 'btn toast-action', text: action.label, onclick: () => { n.remove(); action.run(); } }) : null);
+    toasts.append(n);
     if (ms) setTimeout(() => n.remove(), ms);
     return n;
   }
   const errText = (e) => TEXTS['err-' + String(e.code || 'files.failed').replace(/[._]/g, '-')] ?? TEXTS['err-files-failed'] ?? e.code;
-  async function api(door, body) {
+  async function api(door, body, method = 'POST') {
     let r;
-    try { r = await fetch(door, { method: 'POST', credentials: 'same-origin', headers: { 'X-Base': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch { throw { code: 'files.connection_lost' }; }
+    try { r = await fetch(door, { method, credentials: 'same-origin', headers: body === undefined ? { 'X-Base': '1' } : { 'X-Base': '1', 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); } catch { throw { code: 'files.connection_lost' }; }
     let data = null;
     try { data = await r.json(); } catch { /* an answer without JSON body */ }
     if (!r.ok) {
@@ -455,30 +504,59 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     return data;
   }
 
-  // ---------- info, rename, delete (decision 54) ----------
+  // ---------- details, rename, delete (decisions 54 and 88) ----------
   const hasBin = place === 'mine' || place === 'shared';          // the own places have a recycle bin, a machine has none
   const lang = document.documentElement.lang || 'en';
   const fmtBytes = (n) => { if (n < 0) return ''; if (n < 1000) return `${n} B`; const u = ['kB', 'MB', 'GB', 'TB']; let v = n / 1000, i = 0; while (v >= 1000 && i < u.length - 1) { v /= 1000; i++; } return `${v.toLocaleString(lang, { maximumFractionDigits: v < 10 ? 1 : 0 })} ${u[i]}`; };
   const fmtDate = (iso) => { const d = new Date(iso); return isNaN(d) || d.getFullYear() < 1980 ? '' : new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(d); };
-  /** A small modal: a sheet at the bottom of a phone, a dialog on a computer. */
+  /** base's dialog (a sheet on a phone): title and close, body, the buttons at the foot. */
   function modal(titleText, body, actions) {
-    const dlg = el('dialog', { class: 'vw-dialog vw-sheet', 'aria-labelledby': 'vw-dlg-title' });
-    dlg.append(el('h2', { id: 'vw-dlg-title', text: titleText }), body, el('div', { class: 'vw-dlg-actions' }, actions(dlg)));
+    const dlg = el('dialog', { class: 'sheet blocking size-s', 'aria-labelledby': 'vw-dlg-title' });
+    const x = btn('x', t('files.vw.close'), () => dlg.close());
+    dlg.append(el('div', { class: 'sheet-head' }, el('h2', { class: 'sheet-title', id: 'vw-dlg-title', text: titleText }), x), el('div', { class: 'sheet-body stack' }, body),
+      el('div', { class: 'sheet-foot' }, el('div', { class: 'sheet-foot-end' }, actions(dlg))));
     dlg.addEventListener('close', () => dlg.remove());
     dlg.addEventListener('click', (ev) => { if (ev.target === dlg) dlg.close(); });
     root.append(dlg); dlg.showModal();
     return dlg;
   }
-  const closeBtn = (dlg) => el('button', { type: 'button', class: 'btn ghost', text: t('files.vw.close'), onclick: () => dlg.close() });
-  function infoDialog() {
+  const closeBtn = (dlg) => el('button', { type: 'button', class: 'btn', text: t('files.vw.close'), onclick: () => dlg.close() });
+
+  // ---------- the details of the file, in base's sheet the server wrote: its facts and the links to it ----------
+  const sheetBody = document.getElementById('vw-details');
+  const linkBox = el('section', { class: 'stack' });
+  function openDetails() { (narrow.matches ? pull : dDetails).click(); }
+  function paintDetails() {
+    if (!sheetBody) return;
     const f = facts.get(path);
     // Drive's "Shared with me" has a fixed name in a path (DriveShared.cs)
     const folders = parent(path).split('/').filter(Boolean).map((p, i) => (i === 0 && place === 'drive' && p === '~shared-with-me' ? t('files.drive.shared_with_me') : p));
     const where = [hasBin ? t('files.vw.place_' + place) : place, ...folders].join(' › ');
     const rows = [[t('files.vw.f_name'), name], [t('files.vw.f_type'), extOf(name).toUpperCase()], [t('files.vw.f_size'), f ? (f.size < 1024 ? fmtBytes(f.size) : `${fmtBytes(f.size)} (${f.size.toLocaleString(lang)} B)`) : ''],
       [t('files.vw.f_modified'), f ? fmtDate(f.modified) : ''], [t('files.vw.f_dims'), img && img.naturalWidth ? `${img.naturalWidth} × ${img.naturalHeight}` : ''], [t('files.vw.f_place'), where]].filter((r) => r[1]);
-    modal(t('files.vw.info'), el('div', { class: 'vw-facts' }, rows.map(([a, b]) => el('div', { class: 'vw-fact' }, el('span', { text: a }), el('span', { text: b })))), (dlg) => [closeBtn(dlg)]);
+    linkBox.replaceChildren();
+    sheetBody.replaceChildren(el('div', { class: 'block vals' }, rows.map(([a, b]) => el('div', { class: 'kv' }, el('span', { class: 'k', text: a }), el('span', { class: 'v', text: b })))), linkBox);
+    if (location.hash === '#details') loadLinks();
   }
+  const linkUrlOf = (id) => { try { return JSON.parse(sessionStorage.getItem('files.linkurls') || '{}')[id] || ''; } catch { return ''; } };
+  const dayFmt = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'numeric' });
+  /** The live links of this file (the links door belongs to the own places), each with its "⋮": copy where this tab still knows the address, and end. */
+  async function loadLinks() {
+    if (!hasBin || isRoot) return;
+    const want = path;
+    let list;
+    try { list = (await api(`/api/files/links?place=${encodeURIComponent(place)}`, undefined, 'GET')).filter((l) => l.path === want); } catch { return; }
+    if (want !== path) return;
+    const rows = list.map((l, i) => {
+      const href = linkUrlOf(l.id), more = btn('more', t('files.vw.more'), null);
+      const menu = popMenu(`vw-link-${i}`, more, [...(href ? [['copy', t('files.vw.share_copy'), () => navigator.clipboard.writeText(href).then(() => toast(t('files.vw.share_copied')), () => toast(href, '', 8000))]] : []),
+        ['x', t('files.fx.links_end'), async () => { try { await api(`/api/files/links/${encodeURIComponent(l.id)}`, undefined, 'DELETE'); toast(t('files.fx.links_ended', 1)); } catch (e) { toast(errText(e), 'danger', 7000); } loadLinks(); }, true]]);
+      return el('li', {}, el('div', { class: 'row' }, el('span', { class: 'ico' }, icon('globe')), el('div', { class: 'g' }, el('span', { class: 'rn', text: t('files.fx.links_until', dayFmt.format(new Date(l.expires))) }),
+        el('span', { class: 'rm', text: l.downloads ? t('files.fx.links_dl_n', l.downloads) : t('files.fx.links_dl_none') })), el('div', { class: 'row-end' }, more, menu)));
+    });
+    linkBox.replaceChildren(el('h3', { class: 'ct', text: t('files.fx.nav_links') }), rows.length ? el('ul', { class: 'list' }, rows) : el('p', { class: 'rm', text: t('files.vw.no_links') }));
+  }
+  addEventListener('hashchange', () => { if (location.hash === '#details') paintDetails(); });
   async function renameTo(newName) {
     await api('/api/files/rename', { place, path, name: newName, overwrite: false });
     const from = path, to = parent(path) === '/' ? '/' + newName : parent(path) + '/' + newName;
@@ -487,9 +565,9 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     setPath(to);
   }
   function renameDialog() {
-    const input = el('input', { class: 'input', type: 'text', value: name, 'aria-label': t('files.vw.f_name'), autocomplete: 'off', spellcheck: 'false', maxlength: '255' });
-    const msg = el('p', { class: 'vw-dlg-error', role: 'alert', hidden: true });
-    const form = el('form', { method: 'dialog' }, el('label', { class: 'vw-dlg-label', text: t('files.vw.f_name') }, input), msg);
+    const input = el('input', { class: 'input', id: 'vw-new-name', type: 'text', value: name, autocomplete: 'off', spellcheck: 'false', maxlength: '255' });
+    const msg = el('p', { class: 'line-error', role: 'alert', hidden: true });
+    const form = el('form', { method: 'dialog', class: 'stack' }, el('div', { class: 'field' }, el('label', { for: 'vw-new-name', text: t('files.vw.f_name') }), input), msg);
     const dlg = modal(t('files.vw.rename'), form, (d) => [closeBtn(d), el('button', { type: 'submit', class: 'btn go', text: t('files.vw.rename'), onclick: () => form.requestSubmit() })]);
     form.addEventListener('submit', async (ev) => {
       ev.preventDefault();
@@ -536,7 +614,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   }
   function confirmAsk(text, okLabel) {
     return new Promise((resolve) => {
-      const dlg = modal(t('files.vw.delete'), el('p', { class: 'vw-dlg-text', text }), (d) => [closeBtn(d), el('button', { type: 'button', class: 'btn dgo', text: okLabel || t('files.vw.delete'), onclick: () => { d.dataset.ok = '1'; d.close(); } })]);
+      const dlg = modal(t('files.vw.delete'), el('p', { text }), (d) => [closeBtn(d), el('button', { type: 'button', class: 'btn dgo', text: okLabel || t('files.vw.delete'), onclick: () => { d.dataset.ok = '1'; d.close(); } })]);
       dlg.addEventListener('close', () => resolve(dlg.dataset.ok === '1'));
     });
   }
@@ -551,9 +629,8 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   function share() {
     if (sharing) return;
     if (!canShareFiles()) { linkDialog(); return; }
-    modal(t('files.vw.share'), el('div', { class: 'vw-pick' },
-      el('button', { type: 'button', class: 'vw-mi vw-pickbtn', onclick: (ev) => { ev.currentTarget.closest('dialog').close(); shareFile(); } }, icon('upload'), el('span', { text: t('files.vw.share_file') })),
-      el('button', { type: 'button', class: 'vw-mi vw-pickbtn', onclick: (ev) => { ev.currentTarget.closest('dialog').close(); linkDialog(); } }, icon('globe'), el('span', { text: t('files.vw.share_create') }))), (dlg) => [closeBtn(dlg)]);
+    const pick = (ic, label, run) => el('button', { type: 'button', class: 'menu-item', onclick: (ev) => { ev.currentTarget.closest('dialog').close(); run(); } }, icon(ic), el('span', { class: 'grow', text: label }));
+    modal(t('files.vw.share'), el('div', {}, pick('share', t('files.vw.share_file'), shareFile), pick('globe', t('files.vw.share_create'), linkDialog)), (dlg) => [closeBtn(dlg)]);
   }
   async function shareFile() {
     {
@@ -575,7 +652,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   function linkDialog() { location.assign(`/files/link?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}`); }
 
   document.addEventListener('keydown', (ev) => {
-    if (ev.ctrlKey || ev.metaKey || ev.altKey || document.querySelector('dialog[open]')) return;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || document.querySelector('dialog[open], .menu:popover-open') || location.hash === '#details') return;
     if (ev.key === 'ArrowLeft') go(-1);
     else if (ev.key === 'ArrowRight') go(1);
     else if (ev.key === '+' || ev.key === '=') zoomBy(1.25);

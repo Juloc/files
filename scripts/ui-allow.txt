@@ -14,7 +14,6 @@ class	src/Files/Pages/Explorer/MachinePages.cs	form-actions
 class	src/Files/Pages/Explorer/ReadPages.cs	file-image
 class	src/Files/Pages/Explorer/ReadPages.cs	file-text
 class	src/Files/Pages/Explorer/ReadPages.cs	vw
-class	src/Files/Pages/Explorer/ReadPages.cs	vw-slot
 class	src/Files/Pages/Links/SharePage.cs	share-pic
 css	src/Files/Assets/app.css	.share-pic img
 css	src/Files/Pages/Explorer/EditorPage.css	.ed
