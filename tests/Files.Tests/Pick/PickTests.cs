@@ -104,6 +104,13 @@ public sealed class PickTests
         Assert.Equal(0, await h.CountAsync("select count(*) from files_pick_tickets where encode(token_hash, 'escape') like '%' || $1 || '%'", ticket));
     }
 
+    private static Task<ExplorerHost.R> Anonymous(ExplorerHost h, string url, string dest)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Add("Sec-Fetch-Dest", dest);
+        return h.SendAsync(request);
+    }
+
     [Fact]
     public async Task Without_a_session_a_window_of_its_own_goes_to_the_sign_in_and_back_and_a_frame_stays_and_asks()
     {
@@ -111,16 +118,16 @@ public sealed class PickTests
         await ConnectAsync(h, "Mail", PickScopes.Pick, PickScopes.Save);
         foreach (var url in new[] { "/pick?app=mail&multiple=1", "/save?app=mail&name=a.pdf&size=5&from=Mail" })
         {
-            var window = await h.GetAsync(url, null, ("Sec-Fetch-Dest", "document"));
+            var window = await Anonymous(h, url, "document");
             Assert.Equal(HttpStatusCode.SeeOther, window.Status);
             Assert.Equal("/sign-in?next=" + Uri.EscapeDataString(url), window.Location);
-            var frame = await h.GetAsync(url, null, ("Sec-Fetch-Dest", "iframe"));
+            var frame = await Anonymous(h, url, "iframe");
             Assert.Equal(HttpStatusCode.OK, frame.Status);
             Assert.Contains("data-signed=\"0\"", frame.Body);
             Assert.Contains("data-signed=\"1\"", (await h.GetAsync(url, h.Member, ("Sec-Fetch-Dest", "document"))).Body);
         }
         // an app that is not connected leads nobody to the sign-in
-        Assert.Equal(HttpStatusCode.OK, (await h.GetAsync("/pick?app=other", null, ("Sec-Fetch-Dest", "document"))).Status);
+        Assert.Equal(HttpStatusCode.OK, (await Anonymous(h, "/pick?app=other", "document")).Status);
     }
 
     [Fact]
