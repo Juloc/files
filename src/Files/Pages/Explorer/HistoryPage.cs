@@ -9,7 +9,8 @@ namespace Files.Explorer;
 /// "started" is written before a step runs and cannot be missing when the step was done (the history is fail-closed).
 /// </summary>
 [Page(FileLinks.Root + "/history", Permissions.Session, MaxBody = 4096)]
-[Budget(Calls = 3, Trips = 3, Kb = 100)]
+// 100 entries of six columns, each with its phone lines beside the cells: about 1 kB an entry
+[Budget(Calls = 3, Trips = 3, Kb = 110)]
 public sealed class HistoryPage(ReadFilesAudit read) : Page
 {
     private static readonly HashSet<string> Actions = ["list", "mkdir", "rename", "delete", "copy", "move", "upload", "download", "text", "preview", "save", "link", "unlink", "restore", "purge", "conn_add", "conn_change", "conn_remove", "give", "keep", "ai_release", "ai_end", "ai_noask_on", "ai_noask_off"];
@@ -32,7 +33,7 @@ public sealed class HistoryPage(ReadFilesAudit read) : Page
             new("files.audit.col.at", static (ref Html h, FileAuditEntry e) => h.At(e.At)) { Width = ColumnWidth.Medium },
             new("files.audit.col.action", static (ref Html h, FileAuditEntry e) => { if (Actions.Contains(e.Action)) h.T("files.audit.action." + e.Action); else h.Text(e.Action); }) { Width = ColumnWidth.Medium },
             new("files.audit.col.place", static (ref Html h, FileAuditEntry e) => h.Text(e.Place)) { From = ColumnFrom.M, Width = ColumnWidth.Narrow },
-            new("files.audit.col.path", static (ref Html h, FileAuditEntry e) => Files.Drive.DriveShared.WritePath(ref h, e.Place == Files.Drive.DrivePlace.Place.Name, e.Path ?? "")) { Wrap = true, From = ColumnFrom.M, OwnLine = true },
+            new("files.audit.col.path", static (ref Html h, FileAuditEntry e) => Files.Drive.DriveShared.WritePath(ref h, e.Place == Files.Drive.DrivePlace.Place.Name, e.Path ?? "")) { Wrap = true, From = ColumnFrom.M, OwnLine = true, PhoneOrder = 9 },
             new("files.audit.col.result", static (ref Html h, FileAuditEntry e) =>
                 StateTag.Write(ref h, e.Result switch { "ok" => "ok", "started" => "waiting", "cancelled" => "hidden", "denied" => "blocked", _ => "warn" }, Results.Contains(e.Result) ? "files.audit.result." + e.Result : "files.audit.result.failed", null, null, true)) { State = true },
             new("files.audit.col.detail", static (ref Html h, FileAuditEntry e) => h.Text(e.Detail ?? "")) { Wrap = true, PhoneHide = true },
@@ -46,7 +47,8 @@ public sealed class HistoryPage(ReadFilesAudit read) : Page
 /// A dangerous step (AUTH-15): the proof first, and the post runs again after it. The role administrator alone; a line goes to the history of the accounts.
 /// </summary>
 [Page(FileLinks.Root + "/settings", FilesPermissions.Admin, MaxBody = 8192)]
-[Budget(Calls = 3, Trips = 3, Kb = 100)]
+// 100 entries of six columns, each with its phone lines beside the cells: about 1 kB an entry
+[Budget(Calls = 3, Trips = 3, Kb = 110)]
 public sealed class FilesSettingsPage(ReadFilesSettings read, SetFilesSettings set) : Page
 {
     private FilesConfig _config = new(false, FilesSettings.DefaultMaxMb, FilesSettings.DefaultPreviewMb);
