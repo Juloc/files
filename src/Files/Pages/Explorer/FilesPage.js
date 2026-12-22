@@ -43,7 +43,10 @@
   const parentOf = (p) => (p.lastIndexOf('/') <= 0 ? '/' : p.slice(0, p.lastIndexOf('/')));
   const join = (dir, name) => (dir === '/' ? '' : dir) + '/' + name;
   const extOf = (n) => { const i = n.lastIndexOf('.'); return i > 0 && i < n.length - 1 ? n.slice(i + 1).toLowerCase() : ''; };
+  // a size of -1 is not known before the file is opened (a Google document): nothing is shown for it, also not in a sum
+  const sum = (list) => (list.some((e) => e.size < 0) ? -1 : list.reduce((s, e) => s + e.size, 0));
   const bytes = (n) => {
+    if (n < 0) return '';
     if (n < 1024) return `${n} B`;
     const u = ['KiB', 'MiB', 'GiB', 'TiB'];
     let v = n / 1024, i = 0;
@@ -810,7 +813,7 @@
     ptop.classList.toggle('fx-picking', n > 0);
     headBox.querySelector('.fx-c-chk .fx-check').classList.toggle('on', n > 0 && n === S.rows.length);
     const files = sel.filter((e) => !e.openable);
-    const total = files.reduce((s, e) => s + e.size, 0);
+    const total = sum(files);
     const size = files.length ? bytes(total) : '';
     // the command bar knows what the selection allows
     const w = canWrite();
@@ -891,7 +894,7 @@
         S.linkMap.get(e.path)?.length ? linksRow(S.linkMap.get(e.path)) : null,
         el('div', { class: 'fx-d-actions' }, tbtn(e.openable ? 'folder' : 'eye', t('files.fx.open'), () => open(e), 'go'), e.openable ? null : tbtn('download', t('files.fx.download'), () => download(e), 'ghost'), !e.openable && hasBin(S.place) ? tbtn('upload', t('files.fx.share'), () => share(e), 'ghost') : null)];
     } else if (sel.length > 1) {
-      const total = sel.filter((e) => !e.openable).reduce((s, e) => s + e.size, 0);
+      const total = sum(sel.filter((e) => !e.openable));
       body = [el('div', { class: 'fx-d-icon' }, icon('file', 'fx-d-big')), el('h3', { class: 'fx-d-name', text: t('files.fx.n_selected', sel.length) }), el('p', { class: 'fx-d-sub', text: t('files.fx.details_sum', bytes(total)) }),
         el('h4', { class: 'fx-d-sec', text: t('files.fx.details_selection') }),
         el('div', { class: 'fx-props' }, sel.slice(0, 8).map((e) => el('div', { class: 'fx-prop' }, el('span', { text: e.name }), el('span', { text: e.openable ? '' : bytes(e.size) })))),
@@ -1384,7 +1387,7 @@
       }
       foot = main(e.openable || !downloads(e, S.place) ? t('files.fx.open') : t('files.fx.download'), () => open(e));
     } else if (sel.length > 1) {
-      const total = sel.filter((e) => !e.openable).reduce((s, e) => s + e.size, 0);
+      const total = sum(sel.filter((e) => !e.openable));
       body = [el('div', { class: 'fx-dd-head' }, el('div', { class: 'fx-d-icon' }, icon('file', 'fx-d-big')), el('div', { class: 'fx-d-name', text: t('files.fx.n_selected', sel.length) })),
         facts([[t('files.fx.size'), bytes(total)]])];
     } else {

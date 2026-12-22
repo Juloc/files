@@ -37,9 +37,17 @@ public sealed class RedeemPick(PlaceAccess access, NpgsqlDataSource db, TimeProv
                 if (c.In.MaxBytes is { } max && entry.Size > max) return FileErrors.Of("too_large");
                 if (await access.StartedAsync(t.UserId, place, "give", t.Path, 1, t.App) is { } stopped) return stopped;
                 var stream = await opened.Session.OpenReadAsync(t.Path, c.Ct);
+                // a Google document says its size only when it is opened (the export, decision 78): that length is announced, and the consumer's limit holds for it
+                var length = entry.Size >= 0 ? entry.Size : stream.Length;
+                if (c.In.MaxBytes is { } most && length > most)
+                {
+                    await stream.DisposeAsync();
+                    await access.AuditAsync(t.UserId, place, "give", t.Path, "failed", "too_large");
+                    return FileErrors.Of("too_large");
+                }
                 var session = opened.Session;
                 handed = true;
-                return new OpenedFile(stream, entry.Size, RemotePath.NameOf(t.Path), session, root: false, release: () => access.Leave(t.UserId, "transfer"),
+                return new OpenedFile(stream, length, RemotePath.NameOf(t.Path), session, root: false, release: () => access.Leave(t.UserId, "transfer"),
                     done: failure => access.AuditAsync(t.UserId, place, "give", t.Path, failure is null ? "ok" : "failed", failure ?? t.App, 1));
             }
             catch (Exception e) when (e is not OperationCanceledException)

@@ -458,7 +458,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   // ---------- info, rename, delete (decision 54) ----------
   const hasBin = place === 'mine' || place === 'shared';          // the own places have a recycle bin, a machine has none
   const lang = document.documentElement.lang || 'en';
-  const fmtBytes = (n) => { if (n < 1024) return `${n} B`; const u = ['KiB', 'MiB', 'GiB', 'TiB']; let v = n / 1024, i = 0; while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; } return `${v.toLocaleString(lang, { maximumFractionDigits: v < 10 ? 1 : 0 })} ${u[i]}`; };
+  const fmtBytes = (n) => { if (n < 0) return ''; if (n < 1024) return `${n} B`; const u = ['KiB', 'MiB', 'GiB', 'TiB']; let v = n / 1024, i = 0; while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; } return `${v.toLocaleString(lang, { maximumFractionDigits: v < 10 ? 1 : 0 })} ${u[i]}`; };
   const fmtDate = (iso) => { const d = new Date(iso); return isNaN(d) || d.getFullYear() < 1980 ? '' : new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(d); };
   /** A small modal: a sheet at the bottom of a phone, a dialog on a computer. */
   function modal(titleText, body, actions) {

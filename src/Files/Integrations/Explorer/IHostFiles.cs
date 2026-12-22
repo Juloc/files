@@ -19,7 +19,7 @@ public sealed record PlaceLogon(string? Login, string? Password, bool Remember)
 /// <summary>
 /// Why a place cannot be opened or used, as a short code the page has a text for: <c>login_required</c> (no remembered logon and no login known: the page asks for user name, password and "remember"), <c>password_required</c> (the login is known, the password is missing or no longer works),
 /// <c>host_key_changed</c> (a different key than the saved one; a first key is trusted on first use, decision 70, and <c>host_key_new</c> is no longer raised), <c>logon_failed</c>, <c>unreachable</c>, <c>timeout</c>, <c>sftp_unavailable</c>,
-/// <c>too_many_sessions</c>, <c>root_off</c>, <c>root_not_permitted</c>, <c>root_offline</c>, <c>root_outdated</c>, <c>root_paused</c>, <c>root_helper</c>, <c>target_not_allowed</c>, <c>connection_not_found</c>. Never a password or a path in the message.
+/// <c>too_many_sessions</c>, <c>drive_connect</c> (Google Drive is not connected or the grant ended, decision 78), <c>root_off</c>, <c>root_not_permitted</c>, <c>root_offline</c>, <c>root_outdated</c>, <c>root_paused</c>, <c>root_helper</c>, <c>target_not_allowed</c>, <c>connection_not_found</c>. Never a password or a path in the message.
 /// </summary>
 public sealed class PlaceProblem(string code, string message, IReadOnlyDictionary<string, string>? detail = null) : Exception(message)
 {

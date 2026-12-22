@@ -152,7 +152,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
         var columns = new Column<RemoteEntry>[]
         {
             new("files.col.name", (ref Html h, RemoteEntry e) => EntryName(ref h, e)) { Wrap = true, Link = (ref Html h, RemoteEntry e) => h.Set(Attr.Href, e.IsOpenable ? FileLinks.Folder(place, e.Path) : FileLinks.Entry(place, e.Path)) },
-            new("files.col.size", static (ref Html h, RemoteEntry e) => { if (e.Kind == RemoteKind.File) h.Bytes(e.Size); }) { End = true, From = ColumnFrom.M },
+            new("files.col.size", static (ref Html h, RemoteEntry e) => { if (e.Kind == RemoteKind.File && e.Size >= 0) h.Bytes(e.Size); }) { End = true, From = ColumnFrom.M },
             new("files.col.modified", static (ref Html h, RemoteEntry e) => h.At(e.Modified)) { From = ColumnFrom.M },
         };
         var table = new Table<RemoteEntry>(rows, columns, "files.empty_folder") { Explorer = true, LabelKey = "files.title", Empty = new EmptyState("folder", "files.empty_folder", "files.empty_folder_text") };
@@ -189,7 +189,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
         {
             new("files.col.name", (ref Html h, RemoteEntry e) => EntryName(ref h, e)) { Wrap = true, Link = (ref Html h, RemoteEntry e) => h.Set(Attr.Href, e.IsDirectory ? FileLinks.Folder(place, e.Path) : FileLinks.Entry(place, e.Path)) },
             new("files.col.where", (ref Html h, RemoteEntry e) => h.Text(FileLinks.Up(e.Path))) { From = ColumnFrom.M },
-            new("files.col.size", static (ref Html h, RemoteEntry e) => { if (e.Kind == RemoteKind.File) h.Bytes(e.Size); }) { End = true, From = ColumnFrom.M },
+            new("files.col.size", static (ref Html h, RemoteEntry e) => { if (e.Kind == RemoteKind.File && e.Size >= 0) h.Bytes(e.Size); }) { End = true, From = ColumnFrom.M },
         };
         page.Add(new Table<RemoteEntry>(found.Results, columns, "files.search_none") { Explorer = true, LabelKey = "files.search_results", Empty = new EmptyState("search", "files.search_none", "files.search_none_text") });
         if (found.Truncated) page.Add(new Notice("warn", new T("files.search_truncated")));

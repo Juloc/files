@@ -34,7 +34,7 @@ public sealed class EntryPage(ReadEntry read) : Page
         page.Add(FileCrumbs.Of(place, parent));
         var kind = entry.IsOpenable ? "files.kind_folder" : entry.Kind switch { RemoteKind.File => "files.kind_file", RemoteKind.Link => "files.kind_link", _ => "files.kind_other" };
         var facts = new List<(string, IComponent)> { ("files.fact.kind", new T(kind)), ("files.fact.path", new Mono(entry.Path)) };
-        if (entry.Kind == RemoteKind.File) facts.Add(("files.fact.size", new BytesText(entry.Size)));
+        if (entry.Kind == RemoteKind.File && entry.Size >= 0) facts.Add(("files.fact.size", new BytesText(entry.Size)));
         if (entry.Modified > DateTimeOffset.UnixEpoch) facts.Add(("files.fact.modified", new AtText(entry.Modified)));
         if (entry.Mode.Length > 0) facts.Add(("files.fact.mode", new Mono(entry.Mode)));
         page.Add(new Card("files.entry_title", new Facts([.. facts])));
@@ -45,7 +45,7 @@ public sealed class EntryPage(ReadEntry read) : Page
         if (entry.Kind == RemoteKind.File || (entry.Kind == RemoteKind.Link && entry.Resolved == RemoteKind.File))
         {
             actions.Add(Read(place, entry, "download", FileLinks.Download(place.Id, entry.Path), "files.download", "download", ButtonKind.Primary));
-            if (entry.Size <= TextLimit && !(entry.Size > config.MaxBytes))
+            if (entry.Size is >= 0 and <= TextLimit && !(entry.Size > config.MaxBytes))
                 actions.Add(Read(place, entry, "text", FileLinks.At("text", place.Id, entry.Path), "files.view_text", Ic.Eye, ButtonKind.Outline));
             if (FilePreview.ByName(entry.Name) is { Kind: PreviewKind.Image or PreviewKind.Pdf or PreviewKind.Video or PreviewKind.Audio })
                 actions.Add(Read(place, entry, "preview", FileLinks.At("view", place.Id, entry.Path), "files.view", Ic.Eye, ButtonKind.Outline));

@@ -38,9 +38,12 @@ public sealed class OpenDownload(PlaceAccess access, RootTickets tickets) : Serv
                     if (await access.StartedAsync(c.UserId, place, "download", file, 1, "root") is { } stopped) return stopped;
                 }
                 var stream = await opened.Session.OpenReadAsync(file, c.Ct);
+                // a file that does not say its size before it is opened (a Google document, decision 78): the stream knows it, and the limit holds for it too
+                var length = entry.Size >= 0 ? entry.Size : stream.Length;
+                if (length > config.MaxBytes) { await stream.DisposeAsync(); return FileErrors.Of("too_large"); }
                 var session = opened.Session;
                 handed = true;
-                return new OpenedFile(stream, entry.Size, RemotePath.NameOf(file), session, place.Root, release: () => access.Leave(c.UserId, "transfer"),
+                return new OpenedFile(stream, length, RemotePath.NameOf(file), session, place.Root, release: () => access.Leave(c.UserId, "transfer"),
                     done: failure => failure is null ? (place.Root ? access.AuditAsync(c.UserId, place, "download", file, "ok", null, 1) : Task.CompletedTask) : access.AuditAsync(c.UserId, place, "download", file, "failed", failure));
             }
             catch (Exception e) when (e is not OperationCanceledException)
@@ -96,14 +99,17 @@ public sealed class OpenPreview(PlaceAccess access, RootTickets tickets) : Servi
                     if (await access.StartedAsync(c.UserId, place, "preview", file, 1, "root") is { } stopped) return stopped;
                 }
                 var stream = await opened.Session.OpenReadAsync(file, c.Ct);
+                // the size of a Google document is known only now (decision 78)
+                var length = entry.Size >= 0 ? entry.Size : stream.Length;
+                if (FilePreview.Refuse(RemotePath.NameOf(file), length, root, config.PreviewBytes, config.MaxBytes) is { } big) { await stream.DisposeAsync(); return await Refuse(big); }
                 string? bad;
                 byte[] head;
-                try { (bad, head) = await FilePreview.ReadHeadAsync(stream, type, entry.Size, c.Ct); }
+                try { (bad, head) = await FilePreview.ReadHeadAsync(stream, type, length, c.Ct); }
                 catch { await stream.DisposeAsync(); throw; }       // reading the head failed: the stream does not stay open (A4-6)
                 if (bad is not null) { await stream.DisposeAsync(); return await Refuse(bad); }
                 var session = opened.Session;
                 handed = true;
-                return new OpenedFile(stream, entry.Size, RemotePath.NameOf(file), session, root, type, head, release: () => access.Leave(c.UserId, "preview"),
+                return new OpenedFile(stream, length, RemotePath.NameOf(file), session, root, type, head, release: () => access.Leave(c.UserId, "preview"),
                     done: failure => failure is null ? (root ? access.AuditAsync(c.UserId, place, "preview", file, "ok", null, 1) : Task.CompletedTask) : access.AuditAsync(c.UserId, place, "preview", file, "failed", failure));
             }
             catch (Exception e) when (e is not OperationCanceledException)

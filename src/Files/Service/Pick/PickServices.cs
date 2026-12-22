@@ -57,28 +57,31 @@ public sealed class GivePick(PlaceAccess access, PickApps apps, HubPeople hub, N
         {
             var files = new List<(string Place, string Path, long Size, DateTimeOffset Modified)>();
             var types = new List<string>();
+            var sizes = new List<long>();
             foreach (var path in paths)
             {
                 var entry = await session.StatAsync(path, follow: false, c.Ct);
                 if (entry is null) return FileErrors.Of("not_found");
                 if (entry.Kind != RemoteKind.File) return FileErrors.Of("not_a_file");
-                var type = await SniffAsync(session, path, entry.Size, c.Ct);
+                var (type, size) = await SniffAsync(session, path, entry.Size, c.Ct);
                 if (!PickAccept.Allows(accept, entry.Name, type)) return FileErrors.Of("pick_not_accepted");
                 files.Add((opened.Place.Id, path, entry.Size, entry.Modified));
                 types.Add(type);
+                sizes.Add(size);
             }
             var tokens = await PickStore.AddTicketsAsync(db, c.UserId, await hub.SubOfAsync(c.UserId, c.Ct), app, files, clock.GetUtcNow(), c.Ct);
             if (tokens is null) return FileErrors.Of("busy");
-            return files.Select((f, i) => new PickedFile(tokens[i], RemotePath.NameOf(f.Path), f.Size, types[i])).ToList();
+            return files.Select((f, i) => new PickedFile(tokens[i], RemotePath.NameOf(f.Path), sizes[i], types[i])).ToList();
         }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
     }
 
-    /// <summary>The type the first bytes say (FILE-02); an empty file is the binary type.</summary>
-    internal static async Task<string> SniffAsync(IFileSession session, string path, long size, CancellationToken ct)
+    /// <summary>The type the first bytes say (FILE-02) and the size the consumer is told; an empty file is the binary type. A Google document (size -1) is exported here, so the consumer hears its real size (decision 78).</summary>
+    internal static async Task<(string Type, long Size)> SniffAsync(IFileSession session, string path, long size, CancellationToken ct)
     {
-        if (size == 0) return FileKinds.Binary;
+        if (size == 0) return (FileKinds.Binary, 0);
         await using var stream = await session.OpenReadAsync(path, ct);
+        if (size < 0) size = stream.Length;
         var head = new byte[FileKinds.HeadBytes];
         var n = 0;
         while (n < head.Length)
@@ -87,6 +90,6 @@ public sealed class GivePick(PlaceAccess access, PickApps apps, HubPeople hub, N
             if (read == 0) break;
             n += read;
         }
-        return FileKinds.Sniff(head.AsSpan(0, n));
+        return (FileKinds.Sniff(head.AsSpan(0, n)), size);
     }
 }

@@ -110,7 +110,7 @@ internal sealed class PickRows(string place, IReadOnlyList<RemoteEntry> entries,
                 PickPicture.File(ref h, e.Name, place, e.Path);
                 h.Open(Tag.Div); h.Class("g"u8);
                 h.Open(Tag.Span); h.Class("rn"u8); h.Text(e.Name); h.Close(Tag.Span);
-                h.Open(Tag.Span); h.Class("rm"u8); h.Bytes(e.Size); h.Text(" · "); h.At(e.Modified); h.Close(Tag.Span);
+                h.Open(Tag.Span); h.Class("rm"u8); if (e.Size >= 0) { h.Bytes(e.Size); h.Text(" · "); } h.At(e.Modified); h.Close(Tag.Span);
                 h.Close(Tag.Div);
                 h.Open(Tag.Input); h.Class("t-check"u8); h.Set(Attr.Type, "checkbox"); h.Set(Attr.NameOf, "p"); h.Set(Attr.Value, e.Path);
                 h.Close(Tag.Label);

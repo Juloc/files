@@ -31,6 +31,8 @@ public static class FileErrors
         ["nas_not_connected"] = ErrorKind.Unavailable, ["nas_unreachable"] = ErrorKind.BadGateway, ["nas_no_right"] = ErrorKind.Forbidden, ["nas_denied"] = ErrorKind.Unavailable, ["nas_not_confirmed"] = ErrorKind.Forbidden,
         ["nas_wake_not_allowed"] = ErrorKind.Forbidden, ["nas_quiet_hours"] = ErrorKind.Forbidden, ["nas_paused"] = ErrorKind.Conflict, ["nas_too_soon"] = ErrorKind.TooMany, ["nas_daily_cap"] = ErrorKind.TooMany,
         ["nas_agent_offline"] = ErrorKind.Unavailable, ["nas_lease_lost"] = ErrorKind.NotFound, ["nas_not_place"] = ErrorKind.NotFound, ["nas_not_ready"] = ErrorKind.GatewayTimeout, ["nas_failed"] = ErrorKind.BadGateway,
+        // Google Drive (decision 78): the connection ended; a place that can only be read
+        ["drive_connect"] = ErrorKind.Conflict, ["read_only"] = ErrorKind.Forbidden,
         // the pick and save windows for other apps (decision 74)
         ["pick_not_connected"] = ErrorKind.NotFound, ["pick_none"] = ErrorKind.Invalid, ["pick_too_many"] = ErrorKind.Invalid, ["pick_root"] = ErrorKind.Forbidden, ["pick_not_accepted"] = ErrorKind.Invalid, ["save_place"] = ErrorKind.Invalid,
         ["vault_missing"] = ErrorKind.NotFound, ["vault_conflict"] = ErrorKind.Conflict, ["vault_full"] = ErrorKind.TooLarge, ["vault_too_large"] = ErrorKind.TooLarge,

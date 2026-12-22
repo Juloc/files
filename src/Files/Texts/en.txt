@@ -634,3 +634,5 @@ files.drive.denied = You declined the connection at Google.
 files.drive.failed = Google Drive could not be connected.
 files.drive.no_client = Google Drive is not set up yet.
 files.drive.to_settings = Go to the settings
+err.files.drive_connect = Google Drive is not connected, or the connection has ended. Connect Google again.
+err.files.read_only = This place can only be read.
