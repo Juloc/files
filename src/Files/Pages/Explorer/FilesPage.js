@@ -1062,9 +1062,9 @@
     // the tag stands in the name's line, never beside the text column (it would squeeze the meter); a tile without one keeps a hidden one, so the line is as high in every tile
     const mark = tag ?? el('span', { class: 'badge' }, '\u00a0');
     if (!tag) mark.style.visibility = 'hidden';
-    // the name's line holds the icon, the name (it wraps, never cut) and the tag; the meter and the words stand under it over the whole width of the tile
-    const title = el('div', { class: 'line between' }, el('span', { class: rests ? 'ico themed' : 'ico' }, icon(ic)), el('span', { class: 'rn grow', text: name }), mark);
-    const link = el('a', { class: 'row wrap', href }, el('div', { class: 'g' }, el('div', { class: 'stack s' }, title, meter, words)));
+    // the icon's line holds the tag at its end; the name stands below over the whole width (it wraps between words, never cut beside a tag), then the meter and the words
+    const top = el('div', { class: 'line between' }, el('span', { class: rests ? 'ico themed' : 'ico' }, icon(ic)), mark);
+    const link = el('a', { class: 'row wrap', href }, el('div', { class: 'g' }, el('div', { class: 'stack s' }, top, el('span', { class: 'rn', text: name }), meter, words)));
     const card = el('section', { class: 'card flush' }, el('ul', { class: 'list' }, el('li', {}, link)));
     Object.assign(card, { link, meter, bar, words });
     return card;
