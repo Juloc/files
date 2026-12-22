@@ -5,3 +5,6 @@ public sealed record AiRelease(string Place, string Path, string? Account = null
 
 /// <summary>What the person presses: release this folder of this place for the AI, or end that release.</summary>
 public sealed record AiReleaseInput(string? Place, string? Path, bool Released);
+
+/// <summary>What the person presses on their list: "without asking" on or off for one release of a machine or the NAS.</summary>
+public sealed record AiNoAskInput(string? Place, string? Path, bool NoAsk);

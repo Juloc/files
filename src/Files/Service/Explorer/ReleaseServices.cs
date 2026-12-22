@@ -63,3 +63,23 @@ public sealed class SetAiRelease(PlaceAccess access, AiReleases releases, Files.
         return new None();
     }
 }
+
+/// <summary>
+/// "Without asking" for one release of a machine or the NAS (decision 105): the AI then makes, renames, copies and moves there without the person's yes. Only the person switches it, in the browser; it stands in the history.
+/// </summary>
+[NoTool("an AI never frees itself from asking")]
+public sealed class SetAiNoAsk(PlaceAccess access, AiReleases releases) : Service<AiNoAskInput, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { Danger = Danger.Dangerous };          // it hands out a right (SVC-02)
+
+    protected override async ValueTask<Result<None>> Run(Call<AiNoAskInput> c)
+    {
+        if (c.Caller.Via != Via.Browser) return FileErrors.Of("ai_person_only");
+        if (!access.Within(c.UserId, "write", 120)) return FileErrors.Of("rate_limited");
+        if (!PlaceAccess.IsMachine(c.In.Place) || c.In.Place!.Length > 64 || RemotePath.Normalize(c.In.Path, null) is not { } path) return FileErrors.Of("invalid_request");
+        if (!await releases.SetNoAskAsync(c.UserId, c.In.Place, path, c.In.NoAsk, c.Ct)) return FileErrors.Of("not_found");
+        var place = (await access.PlacesAsync(c.UserId, c.Ct)).FirstOrDefault(p => p.Id == c.In.Place) ?? new FilePlace(c.In.Place, c.In.Place);
+        await access.AuditAsync(c.UserId, place, c.In.NoAsk ? "ai_noask_on" : "ai_noask_off", path, "ok");
+        return new None();
+    }
+}

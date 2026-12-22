@@ -63,6 +63,10 @@ public sealed class AiReleases(NpgsqlDataSource db, TimeProvider clock, ILogger<
     public async Task<bool> RemoveAsync(Guid person, string placeId, string path, CancellationToken ct) =>
         await db.ExecAsync("delete from files_ai_releases where user_id = $1 and place_id = $2 and path = $3", ct, person, placeId, path) > 0;
 
+    /// <summary>"Without asking" of exactly that release of this person; false when there is none.</summary>
+    public async Task<bool> SetNoAskAsync(Guid person, string placeId, string path, bool noAsk, CancellationToken ct) =>
+        await db.ExecAsync("update files_ai_releases set no_ask = $4 where user_id = $1 and place_id = $2 and path = $3", ct, person, placeId, path, noAsk) > 0;
+
     /// <summary>Everything a person released of one place: the machine is removed, Google Drive disconnected.</summary>
     public Task EndPlaceAsync(Guid person, string placeId, CancellationToken ct) => db.ExecAsync("delete from files_ai_releases where user_id = $1 and place_id = $2", ct, person, placeId);
 

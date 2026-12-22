@@ -5,3 +5,8 @@
 
 /* the picture on the public page of a share link (decision 32): as wide as the card, never wider */
 .share-pic img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: calc(14px * var(--r-k)); }
+
+/* /files/ai (decision 105): a switch that is off means "asks first", not "this release is off", so its row stays as readable as the others (the base greys a row whose switch is off), and the column has room for its words */
+.table.rich tr.t-row.off:has(form[action^="/files/ai?k="]) > td:not(.c-active):not(.c-sel) > * { opacity: 1; }
+.t-explorer .table.rich tr.t-row.off:has(form[action^="/files/ai?k="]) > td { color: inherit; }
+@media (min-width: 600px) { .t-explorer .table.rich:has(form[action^="/files/ai?k="]) :is(th, td).c-active { width: 10rem; } }

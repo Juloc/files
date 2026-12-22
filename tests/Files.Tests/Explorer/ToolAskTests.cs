@@ -155,4 +155,39 @@ public sealed class ToolAskTests
         Assert.Equal("files.on_local", (await h.AsAiAsync<CopyOnMachine, CopyArgs, AiSent>(token, new CopyArgs("host1", ["/open/c.txt"], "/box/dst", "mine"))).Error!.Code);
         Assert.Equal("files.not_released", (await h.AsAiAsync<MakeFolderOnMachine, FolderArgs, AiMade>(token, new FolderArgs("host2", "/open", "x"))).Error!.Code);
     }
+
+    [Fact]
+    public async Task Without_asking_is_switched_only_by_the_person_in_the_browser_on_their_list()
+    {
+        var (h, token) = await StartAsync();
+        await using var _ = h;
+        Task<long> QuietAsync() => h.CountAsync("select count(*) from files_ai_releases where no_ask and path = '/open'");
+
+        // the page offers the switch for releases of machines only, with its sentence
+        var page = await h.GetAsync("/files/ai", h.Admin);
+        var keys = System.Text.RegularExpressions.Regex.Matches(page.Body, "/files/ai\\?k=([0-9a-f]{24})").Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal(2, keys.Count);          // host1 /open and /quiet; not the release of My files
+        Assert.Contains("Without asking", page.Body);
+        Assert.Contains("it always asks", page.Body);
+
+        // the row of /open is the one whose switch is off
+        var off = System.Text.RegularExpressions.Regex.Match(page.Body, "/files/ai\\?k=([0-9a-f]{24})\"[^>]*>(?:(?!</form>).)*aria-checked=\"false\"", System.Text.RegularExpressions.RegexOptions.Singleline);
+        Assert.True(off.Success, page.Body);
+        var pressed = await h.PostFormAsync("/files/ai?k=" + off.Groups[1].Value, h.Admin, null, ("active", "1"), ("next", "/files/ai"));
+        // PostFormAsync reads the form token from the address it posts to
+        Assert.True(pressed.Status == System.Net.HttpStatusCode.SeeOther, (int)pressed.Status + " " + pressed.Body);
+        Assert.Equal(1L, await QuietAsync());
+        Assert.Equal(1L, await h.CountAsync("select count(*) from files_audit where action = 'ai_noask_on' and path = '/open'"));
+        await h.PostFormAsync("/files/ai?k=" + off.Groups[1].Value, h.Admin, null, ("active", "0"), ("next", "/files/ai"));
+        Assert.Equal(0L, await QuietAsync());
+
+        // no other caller: not a token, not the hub, not a rule, and no tool of it
+        foreach (var via in Enum.GetValues<Via>().Where(v => v != Via.Browser))
+            Assert.Equal("files.ai_person_only", (await h.AsAiAsync<SetAiNoAsk, AiNoAskInput, None>(token, new AiNoAskInput("host1", "/open", true), via)).Error!.Code);
+        var tools = (await h.RpcAsync(token, "tools/list", new { all = true })).GetProperty("result").GetProperty("tools").EnumerateArray().Select(t => t.GetProperty("name").GetString()).ToList();
+        Assert.DoesNotContain("set_ai_no_ask", tools);
+        Assert.Equal(0L, await QuietAsync());
+        // and none for an own place
+        Assert.Equal("files.invalid_request", (await h.AsAiAsync<SetAiNoAsk, AiNoAskInput, None>(token, new AiNoAskInput("mine", "/box", true), Via.Browser)).Error!.Code);
+    }
 }
