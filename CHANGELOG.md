@@ -4,6 +4,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- **The colour of Files is the light yellow of its folder icon**, and the folder for everyone is called "Geteilt" in German.
+- **A calmer folder view:** the list looks like the lists of the other apps, New, Upload and Share float at the bottom, and the details pane on the right comes only with its button. A click now opens a file or folder; tick its box to choose it.
+- Tiles show their pictures and names again.
 - **A calmer start page:** every place is a tile of the same size with its name, how full it is and one line. A sleeping NAS says so and a tap asks to wake it; Google Drive can be connected from its tile. Below stand the files you opened last and your favourites. The recycle bin and the shared links are in the menu ("⋮" on a phone).
 - The pick and save windows other apps open are built from the shared parts of the app family now; they work as before.
 - **Other apps can take files from Files and save into it:** an app connected to Files (settings, "Another app", rights `files.pick` and `files.save`) can open a small window of Files in which you choose files (never root places) or a folder and a name, and receives exactly those files, once, within ten minutes. Every hand-over appears in the history. You need an account that is connected with JulOS for this.
