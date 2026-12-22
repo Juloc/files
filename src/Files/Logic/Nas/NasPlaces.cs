@@ -19,7 +19,7 @@ public sealed class NasPlaces(INasLink link, INasDoors doors, IFileConnections c
     /// <summary>Marks the places of the NAS. Nothing is asked when there is no machine place.</summary>
     public async Task<IReadOnlyList<FilePlace>> MarkAsync(Guid userId, IReadOnlyList<FilePlace> places, CancellationToken ct)
     {
-        if (places.Count == 0 || places.All(p => FilePlaces.IsLocal(p.Id))) return places;
+        if (places.Count == 0 || places.All(p => FilePlaces.IsLocal(p.Id) || p.Id == FilePlaces.DriveId)) return places;
         if (await CachedStatusAsync(ct) is not { Address: { } address }) return places;
         var ids = await NasPlaceIdsAsync(userId, address, ct);
         return ids.Count == 0 ? places : [.. places.Select(p => ids.Contains(p.Id) ? p with { Nas = true } : p)];

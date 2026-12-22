@@ -92,7 +92,7 @@ public sealed class ReadPlaceUsage(IHostFiles hosts, PlaceAccess access, UsageCa
     protected override async ValueTask<Result<UsageView?>> Run(Call<string> c)
     {
         var place = c.In;
-        if (string.IsNullOrEmpty(place) || place.Length > 64 || FilePlaces.IsLocal(place)) return (UsageView?)null;
+        if (string.IsNullOrEmpty(place) || place.Length > 64 || FilePlaces.IsLocal(place) || place == FilePlaces.DriveId) return (UsageView?)null;
         if (cache.TryGet(c.UserId, place, out var kept)) return kept;
         if (!access.Within(c.UserId, "usage", 120)) return (UsageView?)null;
         UsageView? view = null;

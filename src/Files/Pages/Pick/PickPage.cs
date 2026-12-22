@@ -53,7 +53,7 @@ public sealed class PickPage(FindPickApp find, ReadPlaces places, ListFolder lis
     {
         var all = await c.Run(places, default);
         if (!all.Ok) { _error = all.Error; return; }
-        _places = [.. all.Value.Places.Where(p => !p.Root)];
+        _places = [.. all.Value.Places.Where(p => !p.Root && p.Id != FilePlaces.DriveId)];
         var wanted = c.Query("place") ?? "";
         _place = _places.Any(p => p.Id == wanted) ? wanted : _places.FirstOrDefault()?.Id ?? "";
         _path = c.Query("path") is { Length: > 0 } p ? p : "/";

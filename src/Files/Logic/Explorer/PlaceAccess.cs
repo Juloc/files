@@ -10,7 +10,7 @@ namespace Files.Explorer;
 /// What every service of the explorer shares: the places of a person ("My files", the shared folder and what <see cref="IHostFiles"/> offers), opening one, the rate limits per person and minute, the streams that may be open at once, and the history in its two forms
 /// (the line "started" before a change, fail-closed; the result after). The services decide WHAT may happen; this only gives them the places and writes the lines.
 /// </summary>
-public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSettings settings, FileAudit audit, RateLimit limits, Links.LinkEnder links, ILogger<PlaceAccess> log)
+public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSettings settings, FileAudit audit, RateLimit limits, Links.LinkEnder links, Files.Drive.DrivePlace drive, ILogger<PlaceAccess> log)
 {
     public const string MineName = "My files", SharedName = "Shared";
     public const int MaxStreams = 3;
@@ -23,10 +23,11 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     /// <summary>The own places only (My files, Shared): no machine is asked.</summary>
     public static IReadOnlyList<FilePlace> OwnPlaces { get; } = [MinePlace, SharedPlace];
 
-    /// <summary>The places of this person: their own files, the shared folder, then the machines.</summary>
+    /// <summary>The places of this person: their own files, the shared folder, their Google Drive once connected (decision 78), then the machines.</summary>
     public async Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct)
     {
         var list = new List<FilePlace> { MinePlace, SharedPlace };
+        if (await drive.HasAsync(userId, ct)) list.Add(Files.Drive.DrivePlace.Place);
         list.AddRange(await hosts.PlacesAsync(userId, ct));
         return list;
     }
@@ -38,6 +39,7 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
         // the folder of "mine" comes from the caller's id and nothing else (decision 15)
         if (placeId == FilePlaces.MineId) return new OpenedPlace(MinePlace, new LocalFiles(roots.Mine(userId), links, FilePlaces.MineId, userId));
         if (placeId == FilePlaces.SharedId) return new OpenedPlace(SharedPlace, new LocalFiles(roots.Shared, links, FilePlaces.SharedId));
+        if (placeId == FilePlaces.DriveId) return await drive.OpenAsync(userId, ct);          // the connection of the caller and of nobody else
         if (logon is { Password.Length: > 256 } or { Login.Length: > 64 }) throw new PlaceProblem("invalid_request", "The logon is too long.");
         return await hosts.OpenAsync(userId, placeId, logon, acceptHostKey, ct);
     }
@@ -85,10 +87,15 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     }
 
     /// <summary>
-    /// The gate of every change: the app's own places are always open (the step-up and the history still apply); a machine needs the switch "Write files" on (<c>write_off</c>, decision 15). A refusal because of the switch is written to the history (as in the old JulOS). Returns the error or null.
+    /// The gate of every change: Google Drive is read only (<c>read_only</c>, decision 78); the app's own places are always open (the step-up and the history still apply); a machine needs the switch "Write files" on (<c>write_off</c>, decision 15). A refusal because of the switch is written to the history (as in the old JulOS). Returns the error or null.
     /// </summary>
     public async Task<Error?> WriteGateAsync(Guid userId, FilePlace place, FilesConfig config, string action, string? path)
     {
+        if (FilePlaces.IsReadOnly(place.Id))
+        {
+            await AuditAsync(userId, place, action, path, "denied", "read_only");
+            return FileErrors.Of("read_only");
+        }
         if (FilePlaces.IsLocal(place.Id) || config.Write) return null;
         await AuditAsync(userId, place, action, path, "denied", "write_off");
         return FileErrors.Of("write_off");

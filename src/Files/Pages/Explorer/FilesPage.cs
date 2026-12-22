@@ -139,7 +139,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
         var place = view.Place.Id;
         if (view.Place.Root) page.Add(new Notice("warn", new T("files.root_notice")));
         if (view.Place.Id == FilePlaces.SharedId) page.Add(new Notice("info", new T("files.shared_notice")));
-        else if (!view.Writable) page.Add(new Notice("info", new T("files.write_off_notice")));
+        else if (!view.Writable) page.Add(new Notice("info", new T(FilePlaces.IsReadOnly(place) ? "err.files.read_only" : "files.write_off_notice")));
         var folder = view.Path;
         page.Add(FileCrumbs.Of(view.Place, folder));
         if (view.Writable)

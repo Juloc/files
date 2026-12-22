@@ -21,6 +21,7 @@ public sealed class OpenThumb(PlaceAccess access, ThumbCache cache) : Service<Th
         if (!access.Within(c.UserId, "thumb", 600)) return FileErrors.Of("rate_limited");
         var file = RemotePath.Normalize(c.In.Path, null);
         if (file is null || file == "/") return FileErrors.Of("not_found");
+        if (c.In.Place == FilePlaces.DriveId) return FileErrors.Of("not_found");          // no thumbnails of Drive (decision 78)
         OpenedPlace opened;
         try { opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of("not_found"); }

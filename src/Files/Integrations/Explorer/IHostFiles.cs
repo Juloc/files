@@ -76,6 +76,12 @@ public static class FilePlaces
     /// <summary>The id of a person's own folder: whoever asks gets THEIR folder, derived from their id on the server (decision 15).</summary>
     public const string MineId = "mine";
 
+    /// <summary>A person's Google Drive (decision 78): there once they connected, read only.</summary>
+    public const string DriveId = "drive";
+
+    /// <summary>A place nothing is ever written to, whatever the switch "Write files" says.</summary>
+    public static bool IsReadOnly(string? id) => id == DriveId;
+
     /// <summary>The app's own places (not a machine): writable without the switch "Write files", searchable, one class behind them (<see cref="LocalFiles"/>).</summary>
     public static bool IsLocal(string? id) => id is MineId or SharedId;
 

@@ -49,7 +49,7 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
             var sorted = listing.Entries.OrderBy(e => e.IsOpenable ? 0 : 1).ThenBy(e => e.Name, Comparer<string>.Create(RemotePath.NaturalCompare)).ToList();
             var config = await access.Settings.ReadAsync(c.Ct);
             var local = FilePlaces.IsLocal(opened.Place.Id);
-            return new FolderView(opened.Place, dir, sorted, listing.Truncated, listing.Hidden, local, local || config.Write, local, config);
+            return new FolderView(opened.Place, dir, sorted, listing.Truncated, listing.Hidden, local, local || (config.Write && !FilePlaces.IsReadOnly(opened.Place.Id)), local, config);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {

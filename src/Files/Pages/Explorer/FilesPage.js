@@ -39,6 +39,7 @@
   const btn = (iconName, label, onclick, extra = '') => el('button', { type: 'button', class: `btn ghost icon-only ${extra}`.trim(), title: label, 'aria-label': label, onclick }, icon(iconName));
   const pref = (k, d) => { try { return localStorage.getItem('files.' + k) ?? d; } catch { return d; } };
   const setPref = (k, v) => { try { localStorage.setItem('files.' + k, v); } catch { /* storage may be off: the choice then lasts until reload */ } };
+  const DRIVE = 'drive';      // a person's Google Drive: a place of its own that can only be read, no machine (decision 78)
   const nameOf = (p) => p.slice(p.lastIndexOf('/') + 1);
   const parentOf = (p) => (p.lastIndexOf('/') <= 0 ? '/' : p.slice(0, p.lastIndexOf('/')));
   const join = (dir, name) => (dir === '/' ? '' : dir) + '/' + name;
@@ -627,12 +628,12 @@
     out.push(foldHead('star', t('files.fx.nav_favorites')));
     if (S.favOpen) for (const p of S.pins) out.push(node(p.place, p.path, nameOf(p.path) || placeName(p.place), 1, false, 'folder'));
     out.push(el('div', { class: 'fx-tree-h', text: t('files.fx.nav_places') }));
-    for (const pl of S.places.filter((x) => x.local)) walk(out, pl.id, '/', 0, placeName(pl.id));
+    for (const pl of S.places.filter((x) => x.local || x.id === DRIVE)) walk(out, pl.id, '/', 0, placeName(pl.id));
     out.push(el('div', { class: 'fx-tree-gap', 'aria-hidden': 'true' }));
     out.push(item('globe', t('files.fx.nav_links'), () => go(LINKS, ''), viewNow() === 'links'));
     out.push(item('trash', t('files.fx.nav_trash'), () => go(BIN, ''), viewNow() === 'trash'));
     out.push(el('div', { class: 'fx-tree-h', text: t('files.fx.nav_machines') }));
-    const machines = S.places.filter((x) => !x.local);
+    const machines = S.places.filter((x) => !x.local && x.id !== DRIVE);
     for (const pl of machines) walk(out, pl.id, '/', 0, placeName(pl.id));
     if (!machines.length && S.julos) out.push(el('div', { class: 'fx-tree-none' }, icon('monitor'), t('files.fx.nav_no_machines')));
     if (!S.julos) out.push(item('plus', t('files.fx.machine_add'), () => location.assign(ADD_MACHINE), false));
@@ -678,7 +679,7 @@
     const pinned = S.pins.some((p) => p.place === place && p.path === path);
     const items = [{ label: t('files.fx.open'), icon: 'folder', run: () => go(place, path) }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place, path }) }];
     if (path !== '/' || pinned) items.push({ label: pinned ? t('files.fx.unpin') : t('files.fx.pin'), icon: 'star', run: () => pin(place, path, !pinned) });
-    if (path === '/' && !FilesIsLocal(place)) items.push(machineItem(place));
+    if (path === '/' && !FilesIsLocal(place) && place !== DRIVE) items.push(machineItem(place));
     return items;
   }
   const FilesIsLocal = (place) => !!S.places.find((x) => x.id === place)?.local;
@@ -973,8 +974,8 @@
    * decision 65); a machine is asked once afterwards (askUsage) and fills its card; a machine that cannot tell says it needs a first logon.
    */
   function driveCard(p, u) {
-    const machine = !p.local;
-    const sub = p.id === 'mine' ? t('files.fx.drive_mine') : p.id === 'shared' ? t('files.fx.drive_shared') : p.sub ? t(p.sub, p.subArg ?? '') : t('files.fx.drive_machine');
+    const machine = !p.local && p.id !== DRIVE;
+    const sub = p.id === 'mine' ? t('files.fx.drive_mine') : p.id === 'shared' ? t('files.fx.drive_shared') : p.sub ? t(p.sub, p.subArg ?? '') : machine ? t('files.fx.drive_machine') : '';
     const track = el('span', { class: 'fx-bar-track', role: 'img' }, el('span', { class: 'fx-bar-fill' }));
     const free = el('span', { class: 'fx-drive-free' }), line = el('span', { class: 'fx-drive-line' });
     const card = el('button', { type: 'button', class: 'fx-drive', 'data-place': p.id },
@@ -1006,7 +1007,7 @@
   }
   /** Asks every machine for its space ONCE after the start page shows (one door call each, the server keeps the answer a minute); the answer fills the card that is already there. */
   function askUsage() {
-    for (const p of S.places.filter((x) => !x.local && !S.usage.has(x.id) && !S.asking.has(x.id))) {
+    for (const p of S.places.filter((x) => !x.local && x.id !== DRIVE && !S.usage.has(x.id) && !S.asking.has(x.id))) {
       S.asking.add(p.id);
       api(`/api/files/usage?place=${encodeURIComponent(p.id)}`).then((v) => v ?? null, () => null).then((v) => {
         S.usage.set(p.id, v);

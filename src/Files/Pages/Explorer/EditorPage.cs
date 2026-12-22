@@ -72,7 +72,7 @@ internal sealed class EdRoot(string place, string path, long size, bool crlf, st
         h.Open(Tag.Div); h.Set(Attr.Id, "ed"); h.Class("ed"u8); h.Set(Attr.Data("ed"), "1"); h.Set(Attr.Data("icons"), h.Icons.File);
         h.Set(Attr.Data("place"), place); h.Set(Attr.Data("path"), path); h.Set(Attr.Data("size"), size.ToString(System.Globalization.CultureInfo.InvariantCulture)); h.Set(Attr.Data("eol"), crlf ? "crlf" : "lf");
         h.Set(Attr.Data("entry"), entry); h.Set(Attr.Data("back"), back);
-        FxTexts.Write(ref h, Keys.Concat(["err.files.changed", "err.files.not_found", "err.files.too_large", "err.files.write_off", "err.files.denied", "err.files.failed", "err.files.connection_lost", "err.files.rate_limited", "err.files.not_a_file", "err.files.busy"]));
+        FxTexts.Write(ref h, Keys.Concat(["err.files.changed", "err.files.not_found", "err.files.too_large", "err.files.write_off", "err.files.read_only", "err.files.denied", "err.files.failed", "err.files.connection_lost", "err.files.rate_limited", "err.files.not_a_file", "err.files.busy"]));
         first.Write(ref h);
         h.Close(Tag.Div);
     }
