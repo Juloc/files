@@ -29,6 +29,8 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin, FileJobs jo
                 "create" => await FileAsync(c, data),
                 "save" => await TextAsync(c, data),
                 "rename" => await RenameAsync(c, data),
+                "pin" => await PinAsync(c, data),
+                "restore" => await BinAsync(c, data),
                 "copy" => await CopyAsync(c, data),
                 "move" => await MoveAsync(c, data),
                 _ => FileErrors.Of("nothing_to_undo"),
@@ -177,6 +179,34 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin, FileJobs jo
             if (!started.Ok) return started.Error!;
         }
         return true;
+    }
+
+    private async Task<Result<bool>> PinAsync(Call<Guid> c, UndoData data)
+    {
+        var item = data.Items![0];
+        if (await access.ReleaseRefusalAsync(c.Caller, c.Ct, (data.Place, item.Path)) is { } closed) return closed;
+        if (await Files.Explorer.SetPin.ApplyAsync(c.Tx, c.UserId, data.Place!, item.Path, data.Before == true, c.Ct) is { } refused) return refused;
+        return true;
+    }
+
+    /// <summary>What was brought back goes into the bin again, when it is still what came back.</summary>
+    private async Task<Result<bool>> BinAsync(Call<Guid> c, UndoData data)
+    {
+        var moved = 0;
+        foreach (var group in data.Items!.GroupBy(i => i.Place))
+        {
+            var open = await OpenAsync(c, group.Key, "delete", group.First().Path);
+            if (!open.Ok) return open.Error!;
+            await using var session = open.Value.Session;
+            foreach (var item in group)
+            {
+                if (await session.StatAsync(item.Path, follow: false, c.Ct) is not { } now) continue;
+                if (!Same(now, item, time: false)) return FileErrors.Of("changed");
+                if (await RemoveAsync(c, session, open.Value.Place, now, item.Path) is { Ok: false } failed) return failed.Error!;
+                moved++;
+            }
+        }
+        return moved > 0 ? true : FileErrors.Of("unchanged");
     }
 
     private static async Task<bool> StillAsync(IFileSession session, RemoteEntry entry, UndoItem item, CancellationToken ct) =>

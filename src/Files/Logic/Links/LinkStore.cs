@@ -43,6 +43,13 @@ public static class LinkStore
         return made.Count == 1;
     }
 
+    /// <summary>Place and path of a link of the person; null when the person has no such link.</summary>
+    public static async Task<(string Place, string Path)?> FindOwnAsync(NpgsqlDataSource db, Guid person, Guid id, CancellationToken ct)
+    {
+        var rows = await db.QueryAsync("select place_id, path from files_links where id = $1 and user_id = $2", static r => (r.GetString(0), r.GetString(1)), ct, id, person);
+        return rows.Count == 1 ? rows[0] : null;
+    }
+
     /// <summary>Takes a link of the person back; its place and path, null when the person has no such link.</summary>
     public static async Task<(string Place, string Path)?> DeleteAsync(NpgsqlDataSource db, Guid person, Guid id, CancellationToken ct)
     {

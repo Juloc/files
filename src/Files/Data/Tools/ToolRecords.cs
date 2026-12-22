@@ -25,6 +25,14 @@ public sealed record CopyArgs(string Place, string[] Paths, string TargetDir, st
 /// <summary>A copy or move that was started: <see cref="Job"/> is followed with read_job, <see cref="Id"/> is what the undo takes, <see cref="Paths"/> are the new places of the entries.</summary>
 public sealed record AiJob(Guid Id, Guid Job, string Place, IReadOnlyList<string> Paths);
 
+public sealed record PinArgs(string Place, string Path, bool Pinned);
+
+/// <summary>The ids of items of the recycle bin, as list_trash gives them; up to 50.</summary>
+public sealed record TrashArgs(Guid[] Ids);
+
+/// <summary>What came back from the recycle bin; <see cref="Id"/> is what the undo takes.</summary>
+public sealed record AiRestored(Guid Id, IReadOnlyList<RestoredItem> Restored, int Missing, string? Error);
+
 /// <summary>An answer that names what was made or changed; <see cref="Id"/> is what the undo takes.</summary>
 public sealed record AiDone(Guid Id, string Place, string Path);
 
@@ -36,7 +44,7 @@ public sealed record AiPreview(string What, string Place, IReadOnlyList<AiPrevie
 public sealed record AiPreviewItem(string Name, string Path, string Kind, long Size);
 
 /// <summary>One thing of an undo: the path as it is now (<see cref="Path"/>), where it was (<see cref="From"/>), how it looked, the short hash of a content, the id of a kept text in the recycle bin.</summary>
-public sealed record UndoItem(string Path, string? From = null, bool IsDir = false, long Size = 0, DateTimeOffset? Modified = null, string? Hash = null, Guid? TrashId = null);
+public sealed record UndoItem(string Path, string? From = null, bool IsDir = false, long Size = 0, DateTimeOffset? Modified = null, string? Hash = null, Guid? TrashId = null, string? Place = null);
 
 /// <summary>What one undo needs, kept as JSON: the place (and the other one of a move or copy), the things, the job that did it, and for the settings and pins how it was before and after.</summary>
 public sealed record UndoData(string? Place = null, string? TargetPlace = null, IReadOnlyList<UndoItem>? Items = null, Guid? Job = null, bool? Before = null, FilesSettingsInput? Old = null, FilesSettingsInput? New = null);

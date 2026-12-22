@@ -99,7 +99,7 @@ public sealed class ListLinks(NpgsqlDataSource db, TimeProvider clock, PlaceAcce
 }
 
 /// <summary>Takes a link of the person back: it stops opening at once, and the history says so (the file, never the token). Another person's link, and one that is not there, are the same <c>not_found</c>.</summary>
-[NoTool("taking a link back is the person's own step")]
+[NoTool("the AI's tool is Files.Tools.EndLink (decision 92)")]
 public sealed class DeleteLink(PlaceAccess access, NpgsqlDataSource db) : Service<string, None>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
@@ -111,12 +111,22 @@ public sealed class DeleteLink(PlaceAccess access, NpgsqlDataSource db) : Servic
         return v.Error;
     }
 
-    protected override async ValueTask<Result<None>> Run(Call<string> c)
+    protected override async ValueTask<Result<None>> Run(Call<string> c) => await ForAsync(c.Caller, c.In, c.Ct);
+
+    /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>.</summary>
+    internal async Task<Result<None>> ForAsync(Caller caller, string i, CancellationToken ct)
     {
-        if (!access.Within(c.UserId, "write", 120)) return FileErrors.Of("rate_limited");
-        if (await LinkStore.DeleteAsync(db, c.UserId, Guid.Parse(c.In), c.Ct) is not { } gone) return FileErrors.Of("not_found");
+        var user = caller.UserId;
+        if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
+        if (await access.ReleasedAsync(caller, ct) is { } released)          // decision 93: only a link of a released file
+        {
+            if (!released.Any) return FileErrors.Of("not_released");
+            if (await LinkStore.FindOwnAsync(db, user, Guid.Parse(i), ct) is not { } link) return FileErrors.Of("not_found");
+            if (!released.Covers(link.Place, link.Path)) return FileErrors.Of("not_released");
+        }
+        if (await LinkStore.DeleteAsync(db, user, Guid.Parse(i), ct) is not { } gone) return FileErrors.Of("not_found");
         var place = new FilePlace(gone.Place, gone.Place == FilePlaces.MineId ? PlaceAccess.MineName : PlaceAccess.SharedName);
-        await access.AuditAsync(c.UserId, place, "unlink", gone.Path, "ok", null, 1);
+        await access.AuditAsync(user, place, "unlink", gone.Path, "ok", null, 1);
         return new None();
     }
 }

@@ -1,4 +1,5 @@
 using Base.Core;
+using Base.Data;
 using Base.Service;
 
 namespace Files.Explorer;
@@ -19,7 +20,7 @@ public sealed class ReadPins(PlaceAccess access) : Service<None, IReadOnlyList<P
 }
 
 /// <summary>Pins or unpins one folder. A pin is a bookmark, not a right: opening the folder checks the place and the path again, so a pin never gives access to anything. At most 200 pins per person.</summary>
-[NoTool("pins are the person's own view of the explorer (decision 9)")]
+[NoTool("the AI's tool is Files.Tools.SetPin, which takes only released folders and can be undone (decision 92)")]
 public sealed class SetPin : Service<PinInput, None>
 {
     public const int MaxPins = 200;
@@ -34,17 +35,20 @@ public sealed class SetPin : Service<PinInput, None>
         return v.Error;
     }
 
-    protected override async ValueTask<Result<None>> Run(Call<PinInput> c)
+    protected override async ValueTask<Result<None>> Run(Call<PinInput> c) =>
+        await ApplyAsync(c.Tx, c.UserId, c.In.Place!, RemotePath.Normalize(c.In.Path, null)!, c.In.Pinned, c.Ct) is { } refused ? refused : new None();
+
+    /// <summary>Pins or unpins, for the browser and for the AI's tool (<c>Files.Tools.SetPin</c>). Null when done.</summary>
+    internal static async Task<Error?> ApplyAsync(SqlTx tx, Guid user, string place, string path, bool pinned, CancellationToken ct)
     {
-        var path = RemotePath.Normalize(c.In.Path, null)!;
-        if (!c.In.Pinned)
+        if (!pinned)
         {
-            await c.Tx.ExecAsync("delete from files_pins where user_id = $1 and place_id = $2 and path = $3", c.Ct, c.UserId, c.In.Place, path);
-            return new None();
+            await tx.ExecAsync("delete from files_pins where user_id = $1 and place_id = $2 and path = $3", ct, user, place, path);
+            return null;
         }
-        var count = (await c.Tx.QueryAsync("select count(*) from files_pins where user_id = $1", static r => r.GetInt64(0), c.Ct, c.UserId))[0];
+        var count = (await tx.QueryAsync("select count(*) from files_pins where user_id = $1", static r => r.GetInt64(0), ct, user))[0];
         if (count >= MaxPins) return FileErrors.Of("too_many_pins");
-        await c.Tx.ExecAsync("insert into files_pins (user_id, place_id, path) values ($1, $2, $3) on conflict do nothing", c.Ct, c.UserId, c.In.Place, path);
-        return new None();
+        await tx.ExecAsync("insert into files_pins (user_id, place_id, path) values ($1, $2, $3) on conflict do nothing", ct, user, place, path);
+        return null;
     }
 }

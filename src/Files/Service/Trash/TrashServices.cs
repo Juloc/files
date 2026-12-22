@@ -46,42 +46,49 @@ public sealed class ListTrash(PlaceAccess access, TrashBin bin) : Service<TrashQ
 /// person's bin counts as not there. Items that cannot come back are counted in <c>Missing</c>, and when some came back and one failed the answer carries the code of the first failure in <c>Error</c> (what was restored is never hidden by it); when none can, the answer is the error of the first (<c>invalid_path</c> for a forged row, <c>trash_lost</c> when the bytes are gone, <c>not_found</c> for ids nobody has).
 /// A restore needs no new proof: it only gives back what the person had.
 /// </summary>
-[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+[NoTool("the AI's tool is Files.Tools.RestoreTrash, which can be undone (decision 92)")]
 public sealed class RestoreTrash(PlaceAccess access, TrashBin bin) : Service<TrashIds, RestoreResult>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override Error? Validate(TrashIds i) => TrashPlaces.IdsError(i.Ids);
 
-    protected override async ValueTask<Result<RestoreResult>> Run(Call<TrashIds> c)
+    protected override async ValueTask<Result<RestoreResult>> Run(Call<TrashIds> c) => await ForAsync(c.Caller, c.In, c.Ct);
+
+    /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>.</summary>
+    internal async Task<Result<RestoreResult>> ForAsync(Caller caller, TrashIds i, CancellationToken ct)
     {
-        if (!access.Within(c.UserId, "write", 120)) return FileErrors.Of("rate_limited");
-        var rows = await bin.FindAsync(c.UserId, c.In.Ids!, c.Ct);
+        var user = caller.UserId;
+        if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
+        var released = await access.ReleasedAsync(caller, ct);
+        if (released is { Any: false }) return FileErrors.Of("not_released");
+        var rows = await bin.FindAsync(user, i.Ids!, ct);
         if (rows.Count == 0) return FileErrors.Of("not_found");
+        if (released is not null && !rows.All(r => released.Covers(r.PlaceId, r.Path))) return FileErrors.Of("not_released");          // decision 93
         var done = new List<RestoredItem>();
         Error? first = null;
         foreach (var row in rows)
         {
             OpenedPlace opened;
-            try { opened = await access.OpenAsync(c.UserId, row.PlaceId, null, null, c.Ct); }
+            try { opened = await access.OpenForAsync(caller, row.PlaceId, null, null, ct); }
             catch (Exception e) when (e is not OperationCanceledException) { first ??= FileErrors.Of(e); continue; }
             await using var session = opened.Session;
             var place = opened.Place;
-            if (await access.StartedAsync(c.UserId, place, "restore", row.Path, 1) is { } stopped) return stopped;
+            if (await access.StartedAsync(user, place, "restore", row.Path, 1) is { } stopped) return stopped;
             try
             {
-                var path = await bin.RestoreAsync((ILocalFiles)session, c.UserId, row, c.Ct);
-                await access.AuditAsync(c.UserId, place, "restore", path, "ok", null, 1);
+                var path = await bin.RestoreAsync((ILocalFiles)session, user, row, ct);
+                await access.AuditAsync(user, place, "restore", path, "ok", null, 1);
                 done.Add(new RestoredItem(row.Id, row.PlaceId, path));
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                await access.AuditAsync(c.UserId, place, "restore", row.Path, "failed", FileErrors.Code(e));
+                await access.AuditAsync(user, place, "restore", row.Path, "failed", FileErrors.Code(e));
                 first ??= FileErrors.Of(e);
             }
         }
         if (done.Count == 0) return first ?? FileErrors.Of("not_found");
-        return new RestoreResult(done, c.In.Ids!.Distinct().Count() - done.Count, first?.Code);
+        return new RestoreResult(done, i.Ids!.Distinct().Count() - done.Count, first?.Code);
     }
 }
 
