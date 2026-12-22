@@ -27,14 +27,24 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
         if (inner is ILocalFiles local) return Resolves(local, path, follow);
         if (_drive || releases.Whole(placeId)) return true;          // no links on Drive; a whole machine holds whatever its links lead to
         if (path.Contains('\\')) return false;                       // a Windows server takes "\" for a step, and ".." behind it would leave the folder
+        return await WalkAsync(path, follow, ct);
+    }
+
+    /// <summary>
+    /// A machine: every part from the released folder itself down to the path is looked at. A part that is a link is not followed, and a part that cannot be seen (another writing of its name, a listing cut at its limit, a folder that cannot be listed) is not
+    /// trusted. Only the last part may be unseen, and only when following it finds nothing either: that is a new name.
+    /// </summary>
+    private async ValueTask<bool> WalkAsync(string path, bool follow, CancellationToken ct)
+    {
         var at = releases.RootOf(placeId, path)!;
-        foreach (var part in path[at.Length..].Split('/', StringSplitOptions.RemoveEmptyEntries))
+        var parts = path[at.Length..].Split('/', StringSplitOptions.RemoveEmptyEntries);
+        for (var i = 0; ; i++)
         {
-            at = RemotePath.Join(at, part);
-            if (await inner.StatAsync(at, follow: false, ct) is not { } entry) break;
+            if (await inner.StatAsync(at, follow: false, ct) is not { } entry) return at == path && await inner.StatAsync(at, follow: true, ct) is null;
             if (entry.Kind == RemoteKind.Link && (at != path || follow)) return false;
+            if (i == parts.Length) return true;
+            at = RemotePath.Join(at, parts[i]);
         }
-        return true;
     }
 
     /// <summary>The same for an own place, where the place itself says where a path really lies.</summary>
