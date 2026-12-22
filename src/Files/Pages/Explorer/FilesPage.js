@@ -177,7 +177,7 @@
   };
   const vList = viewKey('details', 'list', t('files.fx.view_as_details')), vTiles = viewKey('tiles', 'grid', t('files.fx.view_as_tiles'));
   const viewSwitch = el('div', { class: 'mini', role: 'radiogroup', 'aria-label': t('files.fx.view_menu') }, el('span', { class: 'thumb', 'aria-hidden': 'true' }), vList.node, vTiles.node);
-  const bPane = btn('sidebar', t('files.fx.details'), () => { setPane(detailsOn() ? 'none' : 'details'); detailsKey = ''; paintChrome(); paintDetails(); });
+  const bPane = btn('sidebar', t('files.fx.pane_details'), () => { setPane(detailsOn() ? 'none' : 'details'); detailsKey = ''; paintChrome(); paintDetails(); });
   // between the phone and base's pill (900 px) there is no pill: "New" stands in the path row there
   const bAdd = btn('plus', t('files.fx.new'), (ev) => menuAt(ev, newItems()), 'go');
   const wide = matchMedia('(min-width: 900px)');
