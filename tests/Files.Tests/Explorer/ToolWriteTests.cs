@@ -179,7 +179,7 @@ public sealed class ToolWriteTests
                                      "restore_trash", "end_link", "delete", "delete_forever", "create_link", "remove_machine", "read_files_settings", "set_settings", "undo_file_change", "undo_settings" })
             Assert.True(said[tool].Error, tool + ": " + said[tool].Text);
         foreach (var empty in new[] { "read_recent", "read_pins", "list_trash", "list_links" }) Assert.Equal("[]", said[empty].Text);
-        Assert.Equal("[]", JsonDocument.Parse(said["search_files"].Text).RootElement.GetProperty("results").GetRawText().Replace("a-box", "").Contains("a-secret") ? "a-secret found" : "[]");
+        Assert.Equal("[]", ToolKit.Json(said["search_files"].Text).GetProperty("results").GetRawText());
         Assert.Equal(before, await StateAsync(h, h.AdminId));
         Assert.True(Directory.Exists(Path.Combine(h.Mine(h.AdminId), "a-by-ai")));
     }
