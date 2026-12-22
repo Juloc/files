@@ -10,7 +10,7 @@ namespace Files.Explorer;
 [Tool]
 public sealed class ReadUsage(LocalRoots roots, FolderSize sizes) : Service<None, IReadOnlyList<UsageView>>
 {
-    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
     protected override async ValueTask<Result<IReadOnlyList<UsageView>>> Run(Call<None> c)
     {
@@ -87,10 +87,11 @@ public sealed class NoteOpened : Service<NoteOpenedInput, None>
 [Tool]
 public sealed class ReadPlaceUsage(IHostFiles hosts, PlaceAccess access, UsageCache cache) : Service<string, UsageView?>
 {
-    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
     protected override async ValueTask<Result<UsageView?>> Run(Call<string> c)
     {
+        using var person = PlaceAccess.PersonWrites(c.Caller);
         var place = c.In;
         if (string.IsNullOrEmpty(place) || place.Length > 64 || FilePlaces.IsLocal(place) || place == FilePlaces.DriveId) return (UsageView?)null;
         try { await access.EnsureNotRootForAiAsync(c.Caller, place, c.Ct); }          // decision 73: never as root through the tool door

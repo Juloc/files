@@ -42,7 +42,7 @@ internal static class NasPlaceFind
 [Tool]
 public sealed class ReadNasWake(PlaceAccess access, NasPlaces nas, NasWakes wakes) : Service<string, WakeView>
 {
-    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
     protected override async ValueTask<Result<WakeView>> Run(Call<string> c)
     {

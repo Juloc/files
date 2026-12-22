@@ -10,7 +10,7 @@ namespace Files.Connections;
 [Tool]
 public sealed class ReadMachineMode(IJulosLink link) : Service<None, MachineMode>
 {
-    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
     protected override async ValueTask<Result<MachineMode>> Run(Call<None> c) => new MachineMode((await link.OpenAsync(c.UserId, JulosScopes.Hosts, c.Ct)).Ok);
 }

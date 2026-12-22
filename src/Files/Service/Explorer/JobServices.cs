@@ -7,7 +7,7 @@ namespace Files.Explorer;
 [Tool]
 public sealed class ReadJob(FileJobs jobs) : Service<Guid, JobView>
 {
-    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
     protected override ValueTask<Result<JobView>> Run(Call<Guid> c) =>
         ValueTask.FromResult<Result<JobView>>(jobs.Get(c.UserId, c.In) is { } j ? Of(j) : FileErrors.Of("job_not_found"));

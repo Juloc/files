@@ -26,7 +26,7 @@ internal static class TrashPlaces
 [Tool(Main = true)]
 public sealed class ListTrash(PlaceAccess access, TrashBin bin) : Service<TrashQuery, IReadOnlyList<TrashView>>
 {
-    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
     protected override async ValueTask<Result<IReadOnlyList<TrashView>>> Run(Call<TrashQuery> c)
     {

@@ -10,7 +10,7 @@ namespace Files.Explorer;
 [Tool(Main = true)]
 public sealed class ReadPlaces(PlaceAccess access, Files.Nas.NasPlaces nas) : Service<None, PlacesView>
 {
-    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
     protected override async ValueTask<Result<PlacesView>> Run(Call<None> c) =>
         new PlacesView(await nas.MarkAsync(c.UserId, await access.PlacesAsync(c.UserId, c.Ct), c.Ct), await access.Settings.ReadAsync(c.Ct));
@@ -25,10 +25,11 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
 {
     private const int ListLimit = 10_000;
 
-    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
     protected override async ValueTask<Result<FolderView>> Run(Call<ListInput> c)
     {
+        using var person = PlaceAccess.PersonWrites(c.Caller);
         if (!access.Within(c.UserId, "list", 240)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
         try { opened = await access.OpenForAsync(c.Caller, c.In.Place, LogonOf(c.In), c.In.AcceptHostKey, c.Ct); }
@@ -69,10 +70,11 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
 [Tool(Main = true)]
 public sealed class ReadEntry(PlaceAccess access) : Service<FileInput, EntryView>
 {
-    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
     protected override async ValueTask<Result<EntryView>> Run(Call<FileInput> c)
     {
+        using var person = PlaceAccess.PersonWrites(c.Caller);
         if (!access.Within(c.UserId, "list", 240)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
         try { opened = await access.OpenForAsync(c.Caller, c.In.Place, null, null, c.Ct); }
@@ -95,7 +97,7 @@ public sealed class ReadEntry(PlaceAccess access) : Service<FileInput, EntryView
 [Tool(Main = true)]
 public sealed class SearchFiles(PlaceAccess access) : Service<SearchInput, SearchView>
 {
-    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
     protected override async ValueTask<Result<SearchView>> Run(Call<SearchInput> c)
     {
@@ -122,10 +124,11 @@ public sealed class SearchFiles(PlaceAccess access) : Service<SearchInput, Searc
 [Tool(Main = true)]
 public sealed class ReadFileText(PlaceAccess access, RootTickets tickets) : Service<FileInput, TextView>
 {
-    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
     protected override async ValueTask<Result<TextView>> Run(Call<FileInput> c)
     {
+        using var person = PlaceAccess.PersonWrites(c.Caller);
         if (!access.Within(c.UserId, "text", 120)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
         try { opened = await access.OpenForAsync(c.Caller, c.In.Place, null, null, c.Ct); }

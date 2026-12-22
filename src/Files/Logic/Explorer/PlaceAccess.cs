@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Base.Core;
+using Base.Data;
 using Base.Service;
 using Base.Web;
 using Microsoft.Extensions.Logging;
@@ -49,6 +50,12 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     /// Whether the call came through the tool door (an access token or the hub's statement): the AI, which acts as the person but never as root and never types a logon (decision 73, TOOL-02).
     /// </summary>
     public static bool IsAi(Caller caller) => caller.Via is Via.Token or Via.Hub;
+
+    /// <summary>
+    /// For a service marked <c>ReadsOnly</c> (the AI's reads) that the browser uses too: a person in the browser may write on the way (their logon and a remembered password, the key of a machine seen for the first time, the renewal of Google's token),
+    /// so their writes are let through; a call through the tool door is held to reading and writes only its history line. Null for the AI.
+    /// </summary>
+    public static IDisposable? PersonWrites(Caller caller) => IsAi(caller) ? null : RequestDb.Audit();
 
     /// <summary>
     /// THE ONE PLACE of "never as root" (decision 73): a call through the tool door never reaches a root place. Throws <see cref="PlaceProblem"/> <c>root_never_ai</c> BEFORE the place is touched; a browser caller is never refused here.
@@ -104,7 +111,11 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     /// <summary>A line of the history; a failure to write it is logged and never stops what was already done.</summary>
     public async Task AuditAsync(Guid userId, FilePlace place, string action, string? path, string result, string? detail = null, int? items = null, string? placeName = null)
     {
-        try { await audit.AddAsync(userId, place.Id, placeName ?? place.Name, action, path, result, detail, items, CancellationToken.None); }
+        try
+        {
+            using var own = RequestDb.Audit();          // the history line of a ReadsOnly service is the one thing it writes
+            await audit.AddAsync(userId, place.Id, placeName ?? place.Name, action, path, result, detail, items, CancellationToken.None);
+        }
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException) { log.LogError("The history of the files could not be written ({Type}), action {Action}", e.GetType().Name, action); }
     }
 
@@ -114,7 +125,12 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     /// </summary>
     public async Task<Error?> StartedAsync(Guid userId, FilePlace place, string action, string? path, int? items = null, string? level = null, string? placeName = null)
     {
-        try { await audit.AddAsync(userId, place.Id, placeName ?? place.Name, action, path, "started", level, items, CancellationToken.None); return null; }
+        try
+        {
+            using var own = RequestDb.Audit();
+            await audit.AddAsync(userId, place.Id, placeName ?? place.Name, action, path, "started", level, items, CancellationToken.None);
+            return null;
+        }
         catch (Exception e) when (e is NpgsqlException or InvalidOperationException)
         {
             log.LogError("The history of the files was not written ({Type}): action {Action} was not done", e.GetType().Name, action);
