@@ -28,6 +28,20 @@
     return true;
   }
 
+  // The sign-in runs in a window of its own (never in a frame): when that window comes back signed in, it says so to the frames of this app in the same browser; a frame that waited loads again, answers, and the window closes itself.
+  // A frame on another site hears nothing (the browser keeps the channel apart) and gets no cookie: then nobody answers, and the person chooses in the window.
+  const signed = root.dataset.signed === '1';
+  if ('BroadcastChannel' in window) {
+    const channel = new BroadcastChannel('files-pick');
+    if (framed) {
+      channel.addEventListener('message', (e) => { if (e.data !== 'signed-in') return; if (signed) channel.postMessage('goes-on'); else location.reload(); });
+      if (signed) channel.postMessage('goes-on');
+    } else if (signed && !root.dataset.result) {
+      channel.addEventListener('message', (e) => { if (e.data === 'goes-on') window.close(); });
+      channel.postMessage('signed-in');
+    }
+  }
+
   // the answer of the main button: the server rendered it into the page
   if (root.dataset.result) {
     try {

@@ -44,6 +44,7 @@ public static class FilesHost
         TagAdminAreas = true,
         // JulOS is the hub: its one connection carries the sign-in, the AI and these two rights (decisions 64 and 416): the list of machines and the vault that holds the secrets of the connections
         HubScopes = JulosScopes.All,
+        OpenerPaths = [Pick.PickLinks.PickRoute, Pick.PickLinks.SaveRoute],          // the window of the sign-in of a pick or save frame keeps its opener on the way (decision 75)
         // the three instance settings of the explorer (decision 4, OPS-03)
         Settings = [FilesSettings.WriteRule, FilesSettings.MaxRule, FilesSettings.PreviewRule],
         // the explorer's doors for the bytes of a file (SEC-03, SEC-07): the base's ONE list, compared by a test with what the host maps

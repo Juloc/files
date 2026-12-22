@@ -43,6 +43,7 @@ public sealed class PickPage(FindPickApp find, ReadPlaces places, ListFolder lis
     public override async ValueTask Load(PageContext c)
     {
         await Prepare(c);
+        if (_app is not null && PickSignIn.Needed(c)) { c.Redirect(PickSignIn.Address(c)); return; }
         if (_app is null || _cancelled || !_signedIn) return;
         await Browse(c);
     }
@@ -83,7 +84,7 @@ public sealed class PickPage(FindPickApp find, ReadPlaces places, ListFolder lis
         if (_cancelled) { page.Add(new PickFrame("pick", _app.Origin, null, Body(Notice.Info("files.pick.cancelled")))); return; }
         if (!_signedIn)
         {
-            page.Add(new PickFrame("pick", _app.Origin, null, Body(Notice.Info("files.pick.popup_text"), new PickPopupLink(_here))));
+            page.Add(new PickFrame("pick", _app.Origin, null, Body(Notice.Info("files.pick.popup_text"), new PickPopupLink(_here))) { SignedIn = false });
             return;
         }
         if (_given is { } files)
@@ -99,7 +100,7 @@ public sealed class PickPage(FindPickApp find, ReadPlaces places, ListFolder lis
         if (_folder is { } folder)
         {
             inside.Add(Crumbs(folder));
-            inside.Add(new PickRows(folder.Entries, path => Link(folder.Place.Id, path), PickAccept.Parse(_accept), "files.pick.empty"));
+            inside.Add(new PickRows(folder.Place.Id, folder.Entries, path => Link(folder.Place.Id, path), PickAccept.Parse(_accept), "files.pick.empty"));
             if (folder.Truncated) inside.Add(Notice.Warn("files.truncated"));
         }
         var cancel = new LinkButton(PickLinks.Of(PickLinks.PickRoute, [("app", _appName), ("cancel", "1")]), "files.pick.cancel", ButtonKind.Quiet) { IconName = Ic.X };

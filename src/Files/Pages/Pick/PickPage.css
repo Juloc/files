@@ -7,3 +7,7 @@
 .pick-foot .btn { flex: 0 1 auto; min-width: 0; }
 .pick-frame .row.wrap { flex-wrap: nowrap; }
 .pick-frame .row .g { flex: 1 1 0; min-width: 0; }
+/* the base's tile picture (ft-pic) at the size of a row */
+.pick-frame .ft-pic { flex: none; width: 38px; border-radius: 10px; }
+.pick-frame .ft-pic .icon { width: 20px; height: 20px; }
+.pick-frame .ft-pic > b { font-size: 10px; }

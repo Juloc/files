@@ -105,6 +105,25 @@ public sealed class PickTests
     }
 
     [Fact]
+    public async Task Without_a_session_a_window_of_its_own_goes_to_the_sign_in_and_back_and_a_frame_stays_and_asks()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        await ConnectAsync(h, "Mail", PickScopes.Pick, PickScopes.Save);
+        foreach (var url in new[] { "/pick?app=mail&multiple=1", "/save?app=mail&name=a.pdf&size=5&from=Mail" })
+        {
+            var window = await h.GetAsync(url, null, ("Sec-Fetch-Dest", "document"));
+            Assert.Equal(HttpStatusCode.SeeOther, window.Status);
+            Assert.Equal("/sign-in?next=" + Uri.EscapeDataString(url), window.Location);
+            var frame = await h.GetAsync(url, null, ("Sec-Fetch-Dest", "iframe"));
+            Assert.Equal(HttpStatusCode.OK, frame.Status);
+            Assert.Contains("data-signed=\"0\"", frame.Body);
+            Assert.Contains("data-signed=\"1\"", (await h.GetAsync(url, h.Member, ("Sec-Fetch-Dest", "document"))).Body);
+        }
+        // an app that is not connected leads nobody to the sign-in
+        Assert.Equal(HttpStatusCode.OK, (await h.GetAsync("/pick?app=other", null, ("Sec-Fetch-Dest", "document"))).Status);
+    }
+
+    [Fact]
     public async Task The_app_is_known_by_the_id_it_told_at_connect_and_not_by_the_name_people_see()
     {
         await using var h = await ExplorerHost.StartAsync();

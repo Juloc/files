@@ -32,9 +32,16 @@ internal static class PickLinks
         route + "?" + string.Join('&', pairs.Where(p => !string.IsNullOrEmpty(p.Value)).Select(p => p.Name + "=" + Uri.EscapeDataString(p.Value!)));
 }
 
+/// <summary>A window of its own without a session goes to the sign-in and comes back; a frame stays and asks (the browser says which it is, <c>Sec-Fetch-Dest</c>).</summary>
+internal static class PickSignIn
+{
+    public static bool Needed(PageContext c) => c.Caller is null && c.Request.Headers["Sec-Fetch-Dest"].ToString() == "document";
+    public static string Address(PageContext c) => "/sign-in?next=" + Uri.EscapeDataString(c.Here);
+}
+
 internal static class PickAttrs
 {
-    public static readonly Attr Kind = Attr.Data("pick"), Origin = Attr.Data("origin"), Result = Attr.Data("result");
+    public static readonly Attr Kind = Attr.Data("pick"), Origin = Attr.Data("origin"), Result = Attr.Data("result"), Signed = Attr.Data("signed"), Loading = Attr.Of("loading");
 }
 
 /// <summary>
@@ -43,18 +50,25 @@ internal static class PickAttrs
 /// </summary>
 internal sealed class PickFrame(string kind, string? origin, string? result, params IComponent[] inside) : IComponent
 {
+    /// <summary>False for the page that asks to sign in: the script then waits for the window of the sign-in and loads the frame again.</summary>
+    public bool SignedIn { get; init; } = true;
+
     public void Write(ref Html h)
     {
         h.Use("p/PickPage.js"); h.Use("p/PickPage.css");
         h.Open(Tag.Div); h.Class("pick-frame"u8); h.Set(PickAttrs.Kind, kind);
         if (origin is not null) h.Set(PickAttrs.Origin, origin);
         if (result is not null) h.Set(PickAttrs.Result, result);
+        h.Set(PickAttrs.Signed, SignedIn ? "1" : "0");
         foreach (var part in inside) part.Write(ref h);
         h.Close(Tag.Div);
     }
 }
 
-/// <summary>"Sign in in a new window": the cookie of the session is <c>SameSite=Strict</c>, so a frame on another site has none. The link opens this same address as a window of its own (the opener stays, the script then sends its message to it).</summary>
+/// <summary>
+/// "Anmelden": the sign-in never runs in a frame, so the link opens this same address as a window of its own; there it leads to the sign-in and back (<see cref="PickSignIn"/>), tells the frame that it may go on, and closes itself. On another site the frame gets no
+/// cookie (<c>SameSite=Strict</c>) and does not go on; the window then stays, the person chooses in it, and the script hands the answer to this frame (the opener is kept, <c>OpenerPaths</c>).
+/// </summary>
 internal sealed class PickPopupLink(string href) : IComponent
 {
     public void Write(ref Html h)
@@ -70,7 +84,7 @@ internal sealed class PickPopupLink(string href) : IComponent
 /// The rows of a folder, as the explorer's own list does it: a folder opens (a link), a file has a check box that belongs to the form of the window. Only regular files can be chosen (a link, a socket and the like are not shown); a name whose extension says it does not
 /// match <c>accept</c> is not shown either. A name is data and is written as text (SEC-05).
 /// </summary>
-internal sealed class PickRows(IReadOnlyList<RemoteEntry> entries, Func<string, string> folderHref, IReadOnlyList<string> accept, string emptyKey) : IComponent
+internal sealed class PickRows(string place, IReadOnlyList<RemoteEntry> entries, Func<string, string> folderHref, IReadOnlyList<string> accept, string emptyKey) : IComponent
 {
     public const int MaxRows = 300;
 
@@ -78,14 +92,14 @@ internal sealed class PickRows(IReadOnlyList<RemoteEntry> entries, Func<string, 
     {
         var shown = entries.Where(e => e.IsOpenable || (e.Kind == RemoteKind.File && PickAccept.Offers(accept, e.Name))).Take(MaxRows).ToList();
         if (shown.Count == 0) { h.Open(Tag.P); h.Class("muted"u8); h.T(emptyKey); h.Close(Tag.P); return; }
-        h.Open(Tag.Ul); h.Class("list"u8);
+        h.Open(Tag.Ul); h.Class("list"u8); h.Class("v-rows"u8);
         foreach (var e in shown)
         {
             h.Open(Tag.Li);
             if (e.IsOpenable)
             {
                 h.Open(Tag.A); h.Class("row"u8); h.Class("wrap"u8); h.Set(Attr.Href, folderHref(e.Path));
-                h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, Ic.Folder); h.Close(Tag.Span);
+                PickPicture.Folder(ref h);
                 h.Open(Tag.Div); h.Class("g"u8); h.Open(Tag.Span); h.Class("rn"u8); h.Text(e.Name); h.Close(Tag.Span); h.Close(Tag.Div);
                 Icon.Write(ref h, Ic.Right);
                 h.Close(Tag.A);
@@ -93,7 +107,7 @@ internal sealed class PickRows(IReadOnlyList<RemoteEntry> entries, Func<string, 
             else
             {
                 h.Open(Tag.Label); h.Class("row"u8); h.Class("wrap"u8);
-                h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, "file"); h.Close(Tag.Span);
+                PickPicture.File(ref h, e.Name, place, e.Path);
                 h.Open(Tag.Div); h.Class("g"u8);
                 h.Open(Tag.Span); h.Class("rn"u8); h.Text(e.Name); h.Close(Tag.Span);
                 h.Open(Tag.Span); h.Class("rm"u8); h.Bytes(e.Size); h.Text(" · "); h.At(e.Modified); h.Close(Tag.Span);
@@ -105,5 +119,30 @@ internal sealed class PickRows(IReadOnlyList<RemoteEntry> entries, Func<string, 
         }
         h.Close(Tag.Ul);
         if (entries.Count > shown.Count && shown.Count == MaxRows) { h.Open(Tag.P); h.Class("muted"u8); h.T("files.pick.more"); h.Close(Tag.P); }
+    }
+}
+
+/// <summary>The small picture at the start of a row, in the look of the base's file tile (<c>ft-pic</c>): a folder, the thumbnail of a picture (<c>GET /api/files/thumb</c>), or the ending of the name on the colour of its kind.</summary>
+internal static class PickPicture
+{
+    private static readonly HashSet<string> Thumbs = new(["JPG", "JPEG", "PNG", "GIF", "WEBP"], StringComparer.Ordinal);
+
+    public static void Folder(ref Html h) { h.Open(Tag.Span); h.Class("ft-pic"u8); h.Class("folder"u8); Icon.Write(ref h, Ic.Folder); h.Close(Tag.Span); }
+
+    /// <summary>With no place there is no thumbnail (the file is not in Files yet).</summary>
+    public static void File(ref Html h, string name, string? place, string? path)
+    {
+        var ending = FileTile.EndingOf(name);
+        h.Open(Tag.Span); h.Class("ft-pic"u8); h.Class("file"u8);
+        if (place is not null && path is not null && Thumbs.Contains(ending))
+        {
+            h.Open(Tag.Img); h.Set(Attr.Src, ExplorerPaths.Thumb + "?place=" + Uri.EscapeDataString(place) + "&path=" + Uri.EscapeDataString(path)); h.Set(Attr.Alt, ""); h.Set(PickAttrs.Loading, "lazy"); h.Close(Tag.Img);
+        }
+        else
+        {
+            h.Class(ending switch { "PDF" => "cat-8", "DOC" or "DOCX" or "ODT" => "cat-5", "XLS" or "XLSX" or "CSV" => "cat-2", "MP4" or "MOV" or "MKV" or "MP3" => "cat-1", _ => "cat-4" });
+            if (ending.Length > 0) { h.Open(Tag.B); h.Text(ending); h.Close(Tag.B); } else Icon.Write(ref h, "file");
+        }
+        h.Close(Tag.Span);
     }
 }

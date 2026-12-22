@@ -9,7 +9,7 @@ internal sealed class SaveFileRow(string name, string from, long size) : ICompon
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("row"u8); h.Class("wrap"u8);
-        h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, "file"); h.Close(Tag.Span);
+        PickPicture.File(ref h, name, null, null);
         h.Open(Tag.Div); h.Class("g"u8);
         h.Open(Tag.Span); h.Class("rn"u8); h.Text(name); h.Close(Tag.Span);
         h.Open(Tag.Span); h.Class("rm"u8);
@@ -36,14 +36,14 @@ internal sealed class SaveFolders(FolderView folder, string from, Func<string, s
         h.Open(Tag.Div); h.Class("field"u8);
         h.Open(Tag.Span); h.Class("field-label"u8); h.T("files.save.folder"); h.Close(Tag.Span);
         if (top) { h.Open(Tag.Input); h.Set(Attr.Type, "hidden"); h.Set(Attr.NameOf, "suggest"); h.AttrT(Attr.Value, "files.save.folder_from", ("from", from)); }
-        h.Open(Tag.Ul); h.Class("list"u8);
+        h.Open(Tag.Ul); h.Class("list"u8); h.Class("v-rows"u8);
         if (top) { h.Open(Tag.Li); Row(ref h, "suggest", pick == "suggest", Ic.Inbox, "files.save.folder_from", from, "files.save.suggested", null); h.Close(Tag.Li); }
-        h.Open(Tag.Li); Row(ref h, "here", pick == "here", Ic.Folder, "files.save.here", null, null, folder.Path == "/" ? folder.Place.Name : folder.Path); h.Close(Tag.Li);
+        h.Open(Tag.Li); Row(ref h, "here", pick == "here", Ic.Folder, "files.save.here", null, folder.Path == "/" ? FilePlaces.NameKey(folder.Place.Id) : null, folder.Path == "/" ? folder.Place.Name : folder.Path); h.Close(Tag.Li);
         foreach (var e in folder.Entries.Where(e => e.IsOpenable).Take(PickRows.MaxRows))
         {
             h.Open(Tag.Li);
             h.Open(Tag.A); h.Class("row"u8); h.Class("wrap"u8); h.Set(Attr.Href, folderHref(e.Path));
-            h.Open(Tag.Span); h.Class("dot"u8); Icon.Write(ref h, Ic.Folder); h.Close(Tag.Span);
+            PickPicture.Folder(ref h);
             h.Open(Tag.Div); h.Class("g"u8); h.Open(Tag.Span); h.Class("rn"u8); h.Text(e.Name); h.Close(Tag.Span); h.Close(Tag.Div);
             Icon.Write(ref h, Ic.Right);
             h.Close(Tag.A);

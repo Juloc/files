@@ -43,6 +43,7 @@ public sealed class SavePage(FindPickApp find, ReadPlaces places, ListFolder lis
     public override async ValueTask Load(PageContext c)
     {
         await Prepare(c);
+        if (_app is not null && PickSignIn.Needed(c)) { c.Redirect(PickSignIn.Address(c)); return; }
         if (_app is null || _cancelled || !_signedIn || _bad) return;
         await Browse(c);
     }
@@ -81,7 +82,7 @@ public sealed class SavePage(FindPickApp find, ReadPlaces places, ListFolder lis
         if (_app is null) { page.Add(new PickFrame("save", null, null, new El(Tag.Div, Notice.Danger("files.pick.not_connected"), new Muted("files.pick.not_connected_text")).Class("pick-body").Class("stack"))); return; }
         if (_cancelled) { page.Add(new PickFrame("save", _app.Origin, null, Body(Notice.Info("files.pick.cancelled")))); return; }
         if (_bad) { page.Add(new PickFrame("save", _app.Origin, null, Body(Notice.Danger("files.save.bad")))); return; }
-        if (!_signedIn) { page.Add(new PickFrame("save", _app.Origin, null, Body(Notice.Info("files.pick.popup_text"), new PickPopupLink(_here)))); return; }
+        if (!_signedIn) { page.Add(new PickFrame("save", _app.Origin, null, Body(Notice.Info("files.pick.popup_text"), new PickPopupLink(_here))) { SignedIn = false }); return; }
         if (_slot is { } token)
         {
             page.Add(new PickFrame("save", _app.Origin, JsonSerializer.Serialize(new { slot = token }), Body(Notice.Ok("files.save.done"))));
@@ -103,7 +104,7 @@ public sealed class SavePage(FindPickApp find, ReadPlaces places, ListFolder lis
             else inside.Add(Notice.Info("files.write_off_notice"));
         }
         var cancel = new LinkButton(PickLinks.Of(PickLinks.SaveRoute, [("app", _appName), ("cancel", "1")]), "files.pick.cancel", ButtonKind.Quiet) { IconName = Ic.X };
-        var foot = new El(Tag.Div, canSave ? new IComponent[] { cancel, new Button("files.save.go", ButtonKind.Primary) { IconName = Ic.Down } } : new IComponent[] { cancel }).Class("pick-foot");
+        var foot = new El(Tag.Div, canSave ? new IComponent[] { cancel, new Button("files.save.go", ButtonKind.Primary) { IconName = "download" } } : new IComponent[] { cancel }).Class("pick-foot");
         var body = new El(Tag.Div, [.. inside]).Class("pick-body").Class("stack");
         page.Add(new PickFrame("save", _app.Origin, null, new Form(Link(_place, _path), body, foot) { Layout = "pick-form" }));
     }
