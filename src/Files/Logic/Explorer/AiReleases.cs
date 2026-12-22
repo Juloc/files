@@ -45,14 +45,15 @@ public sealed class AiReleases(NpgsqlDataSource db, TimeProvider clock, ILogger<
 
     /// <summary>Nothing for a person who is not active: a blocked person's releases count for nothing, also for a job that is running (decision 97).</summary>
     public Task<List<AiRelease>> ListAsync(Guid person, CancellationToken ct) =>
-        db.QueryAsync("select place_id, path, account from files_ai_releases r join users u on u.id = r.user_id and u.state = 'active' where r.user_id = $1 order by place_id, path", static r => new AiRelease(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2)), ct, person);
+        db.QueryAsync("select place_id, path, account, folder_id from files_ai_releases r join users u on u.id = r.user_id and u.state = 'active' where r.user_id = $1 order by place_id, path",
+            static r => new AiRelease(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3)), ct, person);
 
     /// <summary>False when the person has the most releases there may be.</summary>
-    public async Task<bool> AddAsync(Guid person, string placeId, string path, string? account, CancellationToken ct)
+    public async Task<bool> AddAsync(Guid person, string placeId, string path, string? account, string? folder, CancellationToken ct)
     {
         if (await db.ScalarAsync<long>("select count(*) from files_ai_releases where user_id = $1", ct, person) >= MaxPerPerson) return false;
-        await db.ExecAsync("insert into files_ai_releases (user_id, place_id, path, account, created_at) values ($1, $2, $3, $4, $5) on conflict (user_id, place_id, path) do update set account = $4", ct,
-            person, placeId, path, account, clock.GetUtcNow());
+        await db.ExecAsync("insert into files_ai_releases (user_id, place_id, path, account, created_at, folder_id) values ($1, $2, $3, $4, $5, $6) on conflict (user_id, place_id, path) do update set account = $4, folder_id = $6", ct,
+            person, placeId, path, account, clock.GetUtcNow(), folder);
         return true;
     }
 
@@ -80,10 +81,10 @@ public sealed class AiReleases(NpgsqlDataSource db, TimeProvider clock, ILogger<
             await db.ExecAsync("""
                 with moved as (
                     delete from files_ai_releases where place_id = $1 and (path = $2 or path like $3 escape '\') and ($4::uuid is null or user_id = $4)
-                    returning user_id, path, account, created_at)
-                insert into files_ai_releases (user_id, place_id, path, account, created_at)
-                select user_id, $1, $5 || substr(path, length($2) + 1), account, created_at from moved
-                on conflict (user_id, place_id, path) do nothing
+                    returning user_id, path, account, created_at, folder_id)
+                insert into files_ai_releases (user_id, place_id, path, account, created_at, folder_id)
+                select user_id, $1, $5 || substr(path, length($2) + 1), account, created_at, folder_id from moved
+                on conflict (user_id, place_id, path) do update set account = excluded.account, folder_id = excluded.folder_id
                 """, CancellationToken.None, placeId, from, Below(from), owner, to);
         }
         catch (NpgsqlException e) { log.LogError("The releases for the AI did not follow a rename ({Type})", e.GetType().Name); }

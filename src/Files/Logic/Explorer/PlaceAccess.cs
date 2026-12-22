@@ -91,6 +91,7 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     {
         if (!IsAi(caller)) return null;
         var rows = await releases.ListAsync(caller.UserId, ct);
+        DropReplaced(caller.UserId, rows);
         if (rows.Any(r => r.Place == FilePlaces.DriveId))
         {
             var account = await drive.AccountAsync(caller.UserId, ct);
@@ -103,6 +104,16 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
         }
         return new ReleaseSet(rows);
     }
+
+    /// <summary>
+    /// Which folder on disk stands at a path of an own place (<see cref="FileBrowser.Identity"/>); null for a whole place, a machine or Drive, where a release is bound to the path alone, and when nothing is there.
+    /// </summary>
+    public string? FolderOf(Guid person, string placeId, string path) =>
+        FilePlaces.IsLocal(placeId) && path != "/" ? (placeId == FilePlaces.MineId ? roots.Mine(person) : roots.Shared).Identity(path.TrimStart('/'), follow: true) : null;
+
+    /// <summary>A release in an own place counts only while the folder it was given for stands at its path (decision 104): deleted and made again outside Files, it does not come back.</summary>
+    public void DropReplaced(Guid person, List<AiRelease> rows) =>
+        rows.RemoveAll(r => FilePlaces.IsLocal(r.Place) && r.Path != "/" && (r.Folder is null || r.Folder != FolderOf(person, r.Place, r.Path)));
 
     /// <summary>For a step that does not go through a session: null when the person is asking or every path is released, else <c>not_released</c>.</summary>
     public async Task<Error?> ReleaseRefusalAsync(Caller caller, CancellationToken ct, params (string? Place, string? Path)[] paths) =>

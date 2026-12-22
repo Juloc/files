@@ -264,7 +264,8 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, AiReleases re
             foreach (var r in carried)
             {
                 var moved = paths.First(p => RemotePath.IsInside(p, r.Path));
-                await releases.AddAsync(user, target.Place.Id, RemotePath.Join(dir, RemotePath.NameOf(moved)) + r.Path[moved.Length..], null, CancellationToken.None);
+                var arrived = RemotePath.Join(dir, RemotePath.NameOf(moved)) + r.Path[moved.Length..];
+                await releases.AddAsync(user, target.Place.Id, arrived, null, access.FolderOf(user, target.Place.Id, arrived), CancellationToken.None);
             }
         }, j => DeleteEntries.AuditJob(access, j, src.Place, action, label, overwrite ? "overwrite" : null, place),
             [.. paths.Select(p => (src.Place.Id, p)), (target.Place.Id, dir)]);

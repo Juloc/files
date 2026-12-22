@@ -7,7 +7,7 @@ namespace Files.Explorer;
 
 /// <summary>The person's own releases, for the menu of a folder and the list in the settings. A release of Google Drive made for another account than the connected one is not listed (it counts for nothing).</summary>
 [NoTool("what is released for the AI is the person's own decision")]
-public sealed class ReadAiReleases(AiReleases releases, Files.Drive.DrivePlace drive) : Service<None, IReadOnlyList<AiRelease>>
+public sealed class ReadAiReleases(AiReleases releases, Files.Drive.DrivePlace drive, PlaceAccess access) : Service<None, IReadOnlyList<AiRelease>>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
@@ -15,6 +15,7 @@ public sealed class ReadAiReleases(AiReleases releases, Files.Drive.DrivePlace d
     {
         if (c.Caller.Via != Via.Browser) return FileErrors.Of("ai_person_only");
         var rows = await releases.ListAsync(c.UserId, c.Ct);
+        access.DropReplaced(c.UserId, rows);
         if (rows.Any(r => r.Place == FilePlaces.DriveId))
         {
             var account = await drive.AccountAsync(c.UserId, c.Ct);
@@ -54,7 +55,10 @@ public sealed class SetAiRelease(PlaceAccess access, AiReleases releases, Files.
         if (place is null) return FileErrors.Of("connection_not_found");
         if (place.Root) return FileErrors.Of("root_never_ai");
         var account = place.Id == FilePlaces.DriveId ? await drive.AccountAsync(c.UserId, c.Ct) : null;
-        if (!await releases.AddAsync(c.UserId, place.Id, path, account, c.Ct)) return FileErrors.Of("too_many_releases");
+        // a folder of an own place is bound to the folder that is there now, so there has to be one
+        var folder = access.FolderOf(c.UserId, place.Id, path);
+        if (folder is null && FilePlaces.IsLocal(place.Id) && path != "/") return FileErrors.Of("not_found");
+        if (!await releases.AddAsync(c.UserId, place.Id, path, account, folder, c.Ct)) return FileErrors.Of("too_many_releases");
         await access.AuditAsync(c.UserId, place, "ai_release", path, "ok");
         return new None();
     }
