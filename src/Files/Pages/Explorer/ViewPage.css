@@ -1,24 +1,16 @@
-/* ViewPage.css: the viewer (decision 16). Kit tokens only; the stage is the room under a bar, and fills the page. */
-/* the stage fills the room under the top bar exactly, so the page never scrolls: bar (min height plus its padding), the main's top padding, its bottom padding (measured at 375, 820 and 1440 px) */
+/* ViewPage.css: the viewer (decisions 16 and 88). Kit tokens only; the top bar, the pill, the sheet, the dialogs, notes, menus, player and buttons are base's. What stays here is the stage and what is drawn on it,
+ * which base has no part for yet. */
+/* the room of the first state, under the top bar; with script ViewPage.js measures the room the stage really has */
 .fx-page { --vw-h: calc(100dvh - var(--head-h) - var(--s1) * 2 - 4px - var(--s5) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 @media (min-width: 900px) { .fx-page { --vw-h: calc(100dvh - var(--head-h) - var(--s2) * 2 - var(--s4) - var(--s5) - env(safe-area-inset-bottom)); } }
 .vw { height: var(--vw-h); min-height: 320px; display: flex; flex-direction: column; gap: var(--s3); }
 /* the first state has the room of the script state, so nothing moves when the script takes over; a longer first state scrolls inside */
 .vw:not(.vw-on) { overflow: auto; }
 .vw-view { display: flex; flex-direction: column; gap: var(--s2); flex: 1; min-height: 0; }
-.vw-bar { display: flex; align-items: center; gap: var(--s2); }
-.vw .vw-bar .btn.icon-only { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; }
-.vw-name { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--s3); }
-.vw-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vw-pos, .vw-zoom { font-size: var(--text-xs); color: var(--text-2); white-space: nowrap; }
-.vw-tools, .vw-zoomtools { display: flex; align-items: center; gap: var(--s1); }
-.vw-zoomtools[hidden], .vw-tools [hidden] { display: none; }
-.vw-zoom { min-width: 40px; text-align: center; }
 .vw-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; display: grid; place-items: center; border-radius: var(--r-l); background: var(--surface-1); touch-action: none; outline: none; }
 .vw-img { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; user-select: none; cursor: grab; }
 .vw-stage:active .vw-img { cursor: grabbing; }
 .vw-media { max-width: 100%; max-height: 100%; border-radius: var(--r-m); }
-.vw-audio { width: min(480px, 90%); }
 /* a PDF, a Word file, a sheet: the stage scrolls (decision 23) */
 .vw-stage.vw-scroll { display: block; overflow: auto; touch-action: auto; }
 .vw-pages { display: flex; flex-direction: column; align-items: center; gap: var(--s3); padding: var(--s3) var(--s2); width: max-content; min-width: 100%; box-sizing: border-box; }
@@ -30,9 +22,6 @@
 .vw-word .docx-wrapper { align-items: flex-start; min-width: 100%; width: max-content; box-sizing: border-box; }
 .vw-word .docx-wrapper > section.docx { margin-left: auto; margin-right: auto; flex: none; }
 .vw-stage.vw-sheet { display: flex; flex-direction: column; align-items: stretch; overflow: hidden; }
-.vw-tabs { flex: none; display: flex; gap: var(--s1); padding: var(--s2) var(--s2) 0; overflow-x: auto; }
-.vw-tab { flex: none; max-width: 200px; padding: var(--s1) var(--s3); border: 0; border-radius: var(--r-s); background: transparent; color: var(--text-2); font: inherit; font-size: var(--text-s); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.vw-tab.on { background: var(--accent-soft); color: var(--accent-ink); }
 .vw-note { flex: none; margin: 0; padding: var(--s2) var(--s3); font-size: var(--text-xs); color: var(--text-2); }
 .vw-tablewrap { flex: 1; min-height: 0; overflow: auto; }
 .vw-table { border-collapse: separate; border-spacing: 0; font-size: var(--text-s); }
@@ -42,64 +31,16 @@
 .vw-table .vw-rowno { position: sticky; left: 0; background: var(--surface-2); color: var(--text-2); text-align: right; font-weight: 400; }
 .vw-table .vw-corner { left: 0; z-index: 1; }
 .vw-error { margin: 0; font-size: var(--text-s); color: var(--text-2); }
-@media (max-width: 720px) {
-  .vw-zoomtools .btn:not(.btn-1) { width: 32px; }
-  .vw-bar { flex-wrap: wrap; }
-  .vw-name { flex: 1 1 60%; }
-}
 
-/* the share and the menu and the notes (decision 30) */
-.vw-toast { position: fixed; z-index: 40; left: 50%; bottom: calc(var(--s4) + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: min(420px, calc(100vw - var(--s5))); padding: var(--s3) var(--s4); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow-float); font-size: var(--text-s); }
-.vw-toast.danger { background: var(--danger-soft); color: var(--on-danger-soft); }
-.vw-dialog { width: min(440px, calc(100vw - var(--s5))); padding: var(--s5); border: 0; border-radius: var(--r-xl); background: var(--surface); color: var(--text); box-shadow: var(--shadow-float); }
-.vw-dialog::backdrop { background: oklch(0 0 0 / 0.35); }
-.vw-dialog h2 { margin: 0 0 var(--s3); font-size: var(--text-l); font-weight: 600; }
-.vw-dlg-text { margin: 0 0 var(--s3); color: var(--text-2); font-size: var(--text-s); }
-.vw-dlg-label { display: block; margin-bottom: var(--s1); font-size: var(--text-xs); color: var(--text-2); }
-.vw-dlg-error { margin: var(--s2) 0 0; font-size: var(--text-s); color: var(--danger); }
-.vw-dlg-actions { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s4); }
-.vw-segs { display: flex; gap: var(--s1); }
-.vw-seg { flex: 1; min-height: 36px; padding: 0 var(--s2); border: 1px solid var(--surface-2); border-radius: var(--r-s); background: transparent; color: var(--text); font: inherit; font-size: var(--text-s); cursor: pointer; }
-.vw-seg[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); border-color: transparent; }
-.vw-linkrow { display: flex; gap: var(--s2); margin-bottom: var(--s2); }
-.vw-link { flex: 1; min-width: 0; }
-/* the viewer's bar in the app's top bar: only on a phone, the wide screen keeps the toolbar of the page */
-.vw-pbar { display: none; }
-@media (max-width: 720px) {
-  /* stopgap until the base offers the calm phone bar (owner 2026-12-11, C-14): the top bar holds the viewer's own bar and nothing else */
-  .shell-head:has(.vw-slot) { padding-left: var(--s2); }
-  .shell-head:has(.vw-slot) > :is(.head-brand, .shell-title, .head-bell, .top-gear, .person-button, .btn:first-child, .grow) { display: none; }
-  .shell-head:has(.vw-slot) > .top-slot { display: flex; flex: 1 1 auto; min-width: 0; overflow: visible; }
-  .vw-slot, .vw-pbar { display: flex; flex: 1 1 auto; align-items: center; gap: var(--s1); min-width: 0; }
-  .vw-ptitle { flex: 1 1 auto; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* the old toolbar row, the count, the zoom buttons (pinch and double tap stay) */
-  .vw-bar { display: none; }
-}
-
-/* the black stage and the phone's bottom bar (decision 54): a picture and a video are looked at on black in both themes */
+/* the black stage in both themes (decisions 54 and 88) */
 .vw-stage.vw-black { background: oklch(0 0 0); }
 .vw-stage.vw-black .vw-error { color: oklch(0.85 0 0); }
-.vw-bottom { display: none; }
-.vw-toast:has(.vw-toast-act) { display: flex; align-items: center; gap: var(--s3); background: var(--text); color: var(--surface); }
-.vw-toast-t { flex: 1; min-width: 0; }
-.vw-toast-act { flex: none; min-height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--r-s); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
-.vw-facts { display: grid; gap: var(--s2); margin: 0; }
-.vw-fact { display: grid; grid-template-columns: minmax(80px, 30%) minmax(0, 1fr); gap: var(--s3); font-size: var(--text-s); }
-.vw-fact span:first-child { color: var(--text-2); }
-.vw-fact span:last-child { overflow-wrap: anywhere; }
 @media (max-width: 720px) {
-  /* the four actions under the picture; on a picture and a video the bar is black like the stage */
-  .vw-bottom { display: grid; grid-template-columns: repeat(4, 1fr); flex: none; }
-  .vw-tab4 { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; min-width: 44px; padding: var(--s1) 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--text-xs); cursor: pointer; }
+  /* the way to the details under the file; on a black stage it stands on black like the stage */
+  .vw-tab4 { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; min-width: 44px; padding: var(--s1) 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--text-xs); text-decoration: none; cursor: pointer; }
   .vw-tab4 .icon { width: 22px; height: 22px; }
   .vw-tab4[hidden] { display: none; }
   .vw-dark .vw-view { background: oklch(0 0 0); border-radius: var(--r-l); overflow: hidden; }
   .vw-dark .vw-tab4 { color: oklch(0.96 0 0); }
   .vw-dark .vw-stage.vw-black { border-radius: 0; }
-  .vw-toast { bottom: calc(var(--s4) + 64px + env(safe-area-inset-bottom)); }
-  /* the info and the question are a sheet at the bottom of the screen */
-  .vw-dialog.vw-sheet { width: 100%; max-width: none; margin: auto 0 0; border-radius: var(--r-xl) var(--r-xl) 0 0; padding-bottom: calc(var(--s5) + env(safe-area-inset-bottom)); }
-  .vw-dialog .btn { min-height: 44px; }
 }
-.vw-pick { display: grid; gap: var(--s1); }
-.vw-pickbtn { width: 100%; border: 0; background: transparent; font: inherit; cursor: pointer; text-align: left; }

@@ -291,62 +291,24 @@ css	src/Files/Pages/Explorer/FilesPage.css	button.fx-fold
 css	src/Files/Pages/Explorer/FilesPage.css	button.fx-fold:hover
 css	src/Files/Pages/Explorer/ViewPage.css	.fx-page
 css	src/Files/Pages/Explorer/ViewPage.css	.fx-page
-css	src/Files/Pages/Explorer/ViewPage.css	.shell-head:has(.vw-slot)
-css	src/Files/Pages/Explorer/ViewPage.css	.shell-head:has(.vw-slot) > .top-slot
-css	src/Files/Pages/Explorer/ViewPage.css	.shell-head:has(.vw-slot) > :is(.head-brand, .shell-title, .head-bell, .top-gear, .person-button, .btn:first-child, .grow)
 css	src/Files/Pages/Explorer/ViewPage.css	.vw
-css	src/Files/Pages/Explorer/ViewPage.css	.vw .vw-bar .btn.icon-only
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-audio
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-bar
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-bar
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-bar
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-bottom
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-bottom
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-canvas
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-dark .vw-stage.vw-black
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-dark .vw-tab4
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-dark .vw-view
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-dialog
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-dialog .btn
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-dialog h2
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-dialog.vw-sheet
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-dialog::backdrop
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-dlg-actions
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-dlg-error
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-dlg-label
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-dlg-text
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-error
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-fact
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-fact span:first-child
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-fact span:last-child
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-facts
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-img
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-link
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-linkrow
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-media
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-name
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-name
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-note
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-page
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-page.vw-bad
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-pages
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-pbar
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-pick
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-pickbtn
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-pos, .vw-zoom
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-ptitle
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-seg
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-seg[aria-pressed="true"]
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-segs
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-slot, .vw-pbar
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-stage
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-stage.vw-black
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-stage.vw-black .vw-error
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-stage.vw-scroll
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-stage.vw-sheet
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-stage:active .vw-img
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-tab
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-tab.on
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-tab4
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-tab4 .icon
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-tab4[hidden]
@@ -357,24 +319,10 @@ css	src/Files/Pages/Explorer/ViewPage.css	.vw-table td.num
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-table th, .vw-table td
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-table thead th
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-tablewrap
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-tabs
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-title
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-toast
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-toast
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-toast-act
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-toast-t
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-toast.danger
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-toast:has(.vw-toast-act)
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-tools, .vw-zoomtools
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-view
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-word
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-word .docx-wrapper
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-word .docx-wrapper > section.docx
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-zoom
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-zoomtools .btn:not(.btn-1)
-css	src/Files/Pages/Explorer/ViewPage.css	.vw-zoomtools[hidden], .vw-tools [hidden]
 css	src/Files/Pages/Explorer/ViewPage.css	.vw:not(.vw-on)
-css	src/Files/Pages/Explorer/ViewPage.css	@media (max-width: 720px)
-css	src/Files/Pages/Explorer/ViewPage.css	@media (max-width: 720px)
 css	src/Files/Pages/Explorer/ViewPage.css	@media (max-width: 720px)
 css	src/Files/Pages/Explorer/ViewPage.css	@media (min-width: 900px)
