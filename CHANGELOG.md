@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- **The AI can read your files:** through the tool door it can list your places and folders, search by name, read text files, and look at the bin, share links, recent files and history, with your rights and never as root. Nothing is changed by it yet.
+
 ## 0.2.0-dev.1 (2026-12-15, pre-release)
 
 - **Machines:** open a NAS or another PC by SFTP from Files: with JulOS its machines appear by themselves, without JulOS add one by its address (another port after a colon, `nas.local:2222`). The first opening asks once for the user name and the password, "Remember the sign-in" keeps it. A machine that suddenly shows another identity is not opened without asking. Every drive shows its free space.

@@ -13,6 +13,9 @@
 - **SFTP engine fixes of the first review** (13 Dec, branch `files-sftp-fixes`, decision 68 b, g, h, i): one connection per person, place and logon serves overlapping requests in turn, no leak after a cancelled logon, a link at the destination goes as a link, honest comment on secrets in memory, a failed remembered password is not retried, a typed password always logs on afresh, bounded listings; tested against the throwaway OpenSSH container (`check.sh --quick`), not on a real machine.
 - **Own places, transfers and bin fixed after review A3** (13 Dec, branch `files-local-fixes`, decisions 2, 15, 47): delete by count and depth only, operations list up to 10 000, restore under a file answers `restore_parent_file`, empty-the-bin takes all rows, the sweep removes old `.files-*.part`, a move over a mount copies and deletes; tested in `LocalFixesTests`. A3-7 (into itself through a link) not fixed, not verified.
 
+- **The AI reads Files (22 Dec, branch `files-mcp-read`, decision 73 replaces 9):** 16 read services are tools (the 8 main: read_places, list_folder, search_files, read_file_text, read_entry, read_recent, list_trash, list_links), never as root (`root_never_ai`), as the person of the token; tested in `ToolReadTests`. No write tool yet (next steps: writes, with a tap for delete, share links and removing a machine).
+- **Not verified for the AI reads:** no real model or client connected; a root place only through the test fake; a folder over about 32 000 characters of answer is cut by the door (no paging yet).
+
 ## Waiting
 
 - **Phone ⋮ stopgap stays** (decision 63): base's ⋮ part works only for server-drawn pages; the base chief builds one for browser-built pages after v2.0.0, then Files switches and drops its own.
