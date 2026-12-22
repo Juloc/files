@@ -42,6 +42,8 @@
   const setPref = (k, v) => { try { localStorage.setItem('files.' + k, v); } catch { /* storage may be off: the choice then lasts until reload */ } };
   const DRIVE = 'drive';      // a person's Google Drive: a place of its own that can only be read, no machine (decision 78)
   const MANAGE = '/drive/connect?manage=1';
+  // Google is never shown in a frame, and this page often stands in one (a window of the JulOS desk): connecting and managing always run in a window of their own (decision 108), which says on the channel when something changed
+  const driveWindow = () => { S.drivePending = true; window.open(MANAGE, '_blank'); };
   const nameOf = (p) => p.slice(p.lastIndexOf('/') + 1);
   const parentOf = (p) => (p.lastIndexOf('/') <= 0 ? '/' : p.slice(0, p.lastIndexOf('/')));
   const join = (dir, name) => (dir === '/' ? '' : dir) + '/' + name;
@@ -427,7 +429,7 @@
     if (ms) setTimeout(() => n.remove(), ms);
     return n;
   }
-  const fail = (e) => toast(errText(e), 'danger', 7000, e.code === 'files.drive_connect' ? { label: t('files.drive.connect'), run: () => location.assign(MANAGE) } : null);
+  const fail = (e) => toast(errText(e), 'danger', 7000, e.code === 'files.drive_connect' ? { label: t('files.drive.connect'), run: driveWindow } : null);
 
   /** A modal question. Resolves with the typed value (input), true (a plain question) or null (cancelled). */
   function ask({ title, text, label, value = '', ok, danger = false, select, check }) {
@@ -745,7 +747,7 @@
   }
   const ADD_MACHINE = '/files/machines/add';
   /** The one line of Google Drive's menu (decision 80): the page where the connection is seen, made new or ended. */
-  function manageItem() { return { label: t('files.fx.drive_manage'), icon: 'sliders', run: () => location.assign(MANAGE) }; }
+  function manageItem() { return { label: t('files.fx.drive_manage'), icon: 'sliders', run: driveWindow }; }
   /** "Remove machine" of a machine's menu (decision 69): an own machine is removed from Files, a JulOS machine only forgets its saved logon; both ask first. */
   function machineItem(place) {
     const julos = place.startsWith('h-');
@@ -1059,7 +1061,12 @@
   function renderStart() {
     const d = S.startData ?? { drives: [], recent: [] };
     const places = S.places.map((p) => placeTile(p, d.drives.find((x) => x.place === p.id)));
-    if (d.driveOffer) places.push(driveTile('external', t('files.drive.title'), '/drive/connect', { rests: true, act: ['plug', t('files.fx.tap_connect')] }));
+    if (d.driveOffer) {
+      const offer = driveTile('external', t('files.drive.title'), '/drive/connect', { rests: true, act: ['plug', t('files.fx.tap_connect')] });
+      Object.assign(offer.link, { target: '_blank', rel: 'opener' });
+      offer.link.addEventListener('click', () => { S.drivePending = true; });
+      places.push(offer);
+    }
     const recent = d.recent.slice(0, wide.matches ? Math.max(RECENT_SHOWN, Math.floor(startBox.clientWidth / RECENT_WIDTH)) : RECENT_SHOWN).map(recentTile);
     // no counts, no hint texts, and a section with nothing in it is not shown (the owner's calm start page)
     startBox.replaceChildren(...[
@@ -1706,6 +1713,17 @@
   }
   addEventListener('resize', () => { detailsKey = ''; paintChrome(); paintDetails(); });
   wide.addEventListener('change', () => paintChrome());
+  // the window of Google Drive says that it was connected or ended: the places are asked again, never the whole page (an upload may run); the page that opened the window goes to the new place
+  if ('BroadcastChannel' in window) new BroadcastChannel('files-pick').addEventListener('message', async (e) => {
+    if (e.data !== 'drive-connected' && e.data !== 'drive-gone') return;
+    const mine = S.drivePending;
+    S.drivePending = false;
+    try { S.places = (await api('/api/files/places')).places; } catch (err) { fail(err); return; }
+    if (e.data === 'drive-gone' && S.place === DRIVE) await go('', '/');
+    else if (e.data === 'drive-connected' && (S.place === DRIVE || (mine && atStart()))) await go(DRIVE, S.place === DRIVE ? S.path : '/');
+    else if (atStart()) await go('', '/', { push: false });
+    else render();
+  });
   (async () => {
     try {
       // the mode is asked with the places, so the card "add a machine" is there from the first paint (SHELL-02); when it cannot be told, nothing is offered

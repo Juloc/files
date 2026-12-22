@@ -6,6 +6,19 @@ namespace Files.Tests.Explorer;
 public sealed partial class ExplorerScriptTests
 {
     [Fact]
+    public void Google_is_never_opened_in_the_page_itself_only_in_a_window_of_its_own()
+    {
+        var script = Source("FilesPage.js");
+        // the page may stand in a frame of the desk, and Google refuses a frame (decision 108)
+        Assert.DoesNotContain("location.assign(MANAGE)", script);
+        Assert.DoesNotContain("location.assign('/drive/connect", script);
+        Assert.Contains("window.open(MANAGE, '_blank')", script);
+        Assert.Contains("Object.assign(offer.link, { target: '_blank', rel: 'opener' });", script);
+        // what the window says is heard, and the page is not loaded again for it
+        Assert.Contains("e.data !== 'drive-connected' && e.data !== 'drive-gone'", script);
+    }
+
+    [Fact]
     public void Delete_in_an_own_place_asks_nothing_and_the_undo_gives_back_exactly_the_ids_the_door_returned()
     {
         var script = Source("FilesPage.js");

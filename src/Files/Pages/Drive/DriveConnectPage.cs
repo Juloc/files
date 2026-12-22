@@ -77,7 +77,7 @@ public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect f
             case Step.Manage: parts.Add(Notice.Warn("files.drive.ended")); break;
             case Step.Denied: parts.Add(Notice.Warn("files.drive.denied")); break;
             case Step.Failed: parts.Add(Notice.Danger("files.drive.failed")); break;
-            case Step.Gone: parts.Add(Notice.Ok("files.drive.gone")); break;
+            case Step.Gone: parts.Add(new DriveDone(Notice.Ok("files.drive.gone"), close: false, gone: true)); break;
             default:
                 parts.Add(Notice.Info("files.drive.no_client"));
                 if (_state?.CanSetUp == true) parts.Add(new LinkButton("/settings/outside", "files.drive.to_settings", ButtonKind.Outline) { IconName = Ic.Key });
@@ -96,15 +96,15 @@ public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect f
     }
 }
 
-/// <summary>The line that says Google is connected; its script (<c>DriveConnectPage.js</c>) tells the frames that wait and, after a finished connect, closes the window.</summary>
-internal sealed class DriveDone(IComponent line, bool close) : IComponent
+/// <summary>The line that says Google is connected (or ended); its script (<c>DriveConnectPage.js</c>) tells the frames that wait and, after a finished connect, closes the window.</summary>
+internal sealed class DriveDone(IComponent line, bool close, bool gone = false) : IComponent
 {
     private static readonly Attr Done = Attr.Data("drive-done");
 
     public void Write(ref Html h)
     {
         h.Use("p/DriveConnectPage.js");
-        h.Open(Tag.Div); h.Set(Done, close ? "close" : "stay");
+        h.Open(Tag.Div); h.Set(Done, gone ? "gone" : close ? "close" : "stay");
         line.Write(ref h);
         h.Close(Tag.Div);
     }

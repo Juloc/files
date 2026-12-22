@@ -57,7 +57,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-main { flex: 1; min-width: 0; display: flex; overflow: hidden; }
 .fx-at-start .fx-list, .fx:not(.fx-at-start) .fx-start { display: none; }
 .fx-at-start .fx-main { background: transparent; box-shadow: none; overflow: visible; }
-.fx-list { flex: 1; min-width: 0; overflow: auto; outline: none; position: relative; --bar-h: calc(0px - var(--s4)); }
+.fx-list { flex: 1; min-width: 0; overflow: auto; outline: none; position: relative; --sticky-top: 0px; }
 
 .fx-row { cursor: pointer; user-select: none; }
 .fx-row.cut, .fx-tile.cut { opacity: 0.5; }
