@@ -4,16 +4,16 @@ namespace Files.Explorer;
 
 /// <summary>A place and, inside it, a path (a folder to list). <see cref="Login"/> and <see cref="Password"/> are typed for this opening and never logged (<see cref="Remember"/>: keep them, decision 69); <see cref="AcceptHostKey"/> is the id of the key the person confirmed after a change.
 /// (Login and Remember stand after AcceptHostKey so the positional callers keep their meaning.)</summary>
-public sealed record ListInput(string? Place, string? Path, string? Password = null, string? AcceptHostKey = null, string? Login = null, bool Remember = false);
+public sealed record ListInput(string? Place, string? Path, string? Password = null, string? AcceptHostKey = null, string? Login = null, bool Remember = false, int From = 0);
 
 public sealed record PlacesView(IReadOnlyList<FilePlace> Places, FilesConfig Config);
 
 /// <summary>A folder as the page shows it: the place, the absolute path, the entries (folders first, natural order), whether the list was cut and how many names were hidden.</summary>
-public sealed record FolderView(FilePlace Place, string Path, IReadOnlyList<RemoteEntry> Entries, bool Truncated, int Hidden, bool Shared, bool Writable, bool Searchable, FilesConfig Config);
+public sealed record FolderView(FilePlace Place, string Path, IReadOnlyList<RemoteEntry> Entries, bool Truncated, int Hidden, bool Shared, bool Writable, bool Searchable, FilesConfig Config, int? Next = null);
 
-public sealed record SearchInput(string? Place, string? Path, string? Query);
+public sealed record SearchInput(string? Place, string? Path, string? Query, int From = 0);
 
-public sealed record SearchView(FilePlace Place, string Path, string Query, IReadOnlyList<RemoteEntry> Results, bool Truncated);
+public sealed record SearchView(FilePlace Place, string Path, string Query, IReadOnlyList<RemoteEntry> Results, bool Truncated, int? Next = null);
 
 /// <summary>A file to read. <see cref="Ticket"/> is only for a root place (<see cref="RootTickets"/>).</summary>
 public sealed record FileInput(string? Place, string? Path, string? Ticket = null);
@@ -21,7 +21,8 @@ public sealed record FileInput(string? Place, string? Path, string? Ticket = nul
 /// <summary>One entry of a place as the entry page shows it, with the settings that decide what is offered for it.</summary>
 public sealed record EntryView(FilePlace Place, RemoteEntry Entry, FilesConfig Config);
 
-public sealed record TextView(FilePlace Place, string Path, string Text, bool Truncated, long Size);
+/// <summary><see cref="Version"/> stands for the content as read (null when the text was cut): what <c>save_text</c> asks back.</summary>
+public sealed record TextView(FilePlace Place, string Path, string Text, bool Truncated, long Size, string? Version = null);
 
 /// <summary>An open file for the door to send: the stream, how long it is, its name, and (for a preview) the type and the start that was read. The session goes back when this is disposed.</summary>
 public sealed class OpenedFile(Stream stream, long length, string name, IAsyncDisposable lease, bool root, PreviewType? type = null, byte[]? head = null, Action? release = null, Func<string?, Task>? done = null) : IAsyncDisposable
@@ -87,7 +88,7 @@ public sealed record NoteOpenedInput(string? Place, string? Path);
 /// <summary>A place as a drive on the start page: the free and total bytes of its storage and one line, each only when known (<see cref="PlaceUsage"/>); <c>UsedBytes</c> is what the own place's folder itself uses (decision 65), null for a machine or a folder too big to walk.</summary>
 public sealed record UsageView(string Place, long? FreeBytes, long? TotalBytes, string? Line, long? UsedBytes = null);
 
-public sealed record AuditInput(int Limit);
+public sealed record AuditInput(int Limit = 50, int From = 0);
 
 public sealed record FilesSettingsInput(bool Write, int? MaxMb, int? PreviewMb);
 

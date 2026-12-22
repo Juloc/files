@@ -10,7 +10,8 @@ public sealed class ReadPins : Service<None, IReadOnlyList<PinView>>
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override async ValueTask<Result<IReadOnlyList<PinView>>> Run(Call<None> c) =>
-        await c.Sql.QueryAsync("select place_id, path from files_pins where user_id = $1 order by added_at, path", static r => new PinView(r.GetString(0), r.GetString(1)), c.Ct, c.UserId);
+        await c.Sql.QueryAsync("select place_id, path from files_pins where user_id = $1 and place_id <> $2 order by added_at, path", static r => new PinView(r.GetString(0), r.GetString(1)), c.Ct,
+            c.UserId, PlaceAccess.IsAi(c.Caller) ? FilePlaces.DriveId : "");          // the AI is not told of Google Drive (decision 92)
 }
 
 /// <summary>Pins or unpins one folder. A pin is a bookmark, not a right: opening the folder checks the place and the path again, so a pin never gives access to anything. At most 200 pins per person.</summary>

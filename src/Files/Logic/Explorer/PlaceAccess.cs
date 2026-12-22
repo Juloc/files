@@ -12,7 +12,7 @@ namespace Files.Explorer;
 /// What every service of the explorer shares: the places of a person ("My files", the shared folder and what <see cref="IHostFiles"/> offers), opening one, the rate limits per person and minute, the streams that may be open at once, and the history in its two forms
 /// (the line "started" before a change, fail-closed; the result after). The services decide WHAT may happen; this only gives them the places and writes the lines.
 /// </summary>
-public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSettings settings, FileAudit audit, RateLimit limits, Links.LinkEnder links, Files.Drive.DrivePlace drive, ILogger<PlaceAccess> log)
+public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSettings settings, FileAudit audit, RateLimit limits, Links.LinkEnder links, Files.Drive.DrivePlace drive, Files.Nas.NasPlaces nas, ILogger<PlaceAccess> log)
 {
     public const string MineName = "My files", SharedName = "Shared";
     public const int MaxStreams = 3;
@@ -68,7 +68,21 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     }
 
     /// <summary>
-    /// <see cref="OpenAsync"/> for a service the AI may call (decision 73): the AI never reaches a root place (<see cref="EnsureNotRootForAiAsync"/>, and again on the place that was opened, in case it became a root place meanwhile: that session is closed unread)
+    /// A sleeping NAS is not touched by the AI (decision 92): connecting to it could wake it, and waking is the NAS app's own tool with its own limit. Asked fresh, so a NAS woken a moment ago is not held asleep by the cache; without the NAS app nothing is known and nothing is refused.
+    /// Throws <see cref="PlaceProblem"/> <c>nas_asleep</c>.
+    /// </summary>
+    public async Task EnsureAwakeForAiAsync(Caller caller, string? placeId, CancellationToken ct)
+    {
+        if (!IsAi(caller) || string.IsNullOrEmpty(placeId) || FilePlaces.IsLocal(placeId) || placeId == FilePlaces.DriveId) return;
+        var marked = await nas.MarkAsync(caller.UserId, await hosts.PlacesAsync(caller.UserId, ct), ct);
+        if (marked.FirstOrDefault(p => p.Id == placeId) is not { Nas: true } place) return;
+        var now = await nas.FreshAsync(caller.UserId, place, ct);
+        if (now.Ok && now.Value.Status.State == Files.Nas.NasState.Asleep)
+            throw new PlaceProblem("nas_asleep", "The NAS is asleep.", new Dictionary<string, string> { ["state"] = "asleep" });
+    }
+
+    /// <summary>
+    /// <see cref="OpenAsync"/> for a service the AI may call (decision 73): the AI never reaches Google Drive or a sleeping NAS (decision 92), never a root place (<see cref="EnsureNotRootForAiAsync"/>, and again on the place that was opened, in case it became a root place meanwhile: that session is closed unread)
     /// and never types a logon or confirms a host key, which is the person's own step in the browser. For a person in the browser it is exactly <see cref="OpenAsync"/>.
     /// </summary>
     public async Task<OpenedPlace> OpenForAsync(Caller caller, string? placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
@@ -76,7 +90,10 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
         if (IsAi(caller))
         {
             if (logon is not null || !string.IsNullOrEmpty(acceptHostKey)) throw new PlaceProblem("invalid_request", "A logon or a host key is only for the person in the browser.");
+            // Google Drive is not offered to the AI: the owner has not decided yet whether it may read it (decision 92)
+            if (placeId == FilePlaces.DriveId) throw new PlaceProblem("connection_not_found", "No such place.");
             await EnsureNotRootForAiAsync(caller, placeId, ct);
+            await EnsureAwakeForAiAsync(caller, placeId, ct);
         }
         var opened = await OpenAsync(caller.UserId, placeId, logon, acceptHostKey, ct);
         if (IsAi(caller) && opened.Place.Root)

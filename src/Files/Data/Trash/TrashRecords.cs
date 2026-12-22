@@ -4,7 +4,7 @@ namespace Files.Trash;
 public sealed record TrashRow(Guid Id, Guid UserId, string PlaceId, string Path, string Name, bool IsDir, long Size, DateTimeOffset DeletedAt);
 
 /// <summary>The recycle bin of one local place ("mine" or "shared").</summary>
-public sealed record TrashQuery(string? Place);
+public sealed record TrashQuery(string? Place, int From = 0);
 
 /// <summary>Items to bring back.</summary>
 public sealed record TrashIds(Guid[]? Ids);

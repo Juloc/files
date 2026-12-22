@@ -4,7 +4,7 @@ namespace Files.Links;
 public sealed record LinkInput(string? Place, string? Path, int Days);
 
 /// <summary>The links of one file of the person; without a path (and a place) the list is all of the person's live links, or those of one place.</summary>
-public sealed record LinkQuery(string? Place, string? Path);
+public sealed record LinkQuery(string? Place, string? Path, int From = 0);
 
 /// <summary>The answer of a new link: its id, the address path with the token (shown ONCE, never stored) and when it expires.</summary>
 public sealed record NewLink(Guid Id, string Url, DateTimeOffset Expires);

@@ -32,7 +32,7 @@ public sealed class ReadUsage(LocalRoots roots, FolderSize sizes) : Service<None
 /// for the at most <see cref="Shown"/> rows. A machine is not asked (a call over the network per row is not cheap); opening such a row checks again.
 /// </summary>
 [Tool(Main = true)]
-public sealed class ReadRecent(LocalRoots roots) : Service<None, IReadOnlyList<RecentView>>
+public sealed class ReadRecent(LocalRoots roots, PlaceAccess access) : Service<None, IReadOnlyList<RecentView>>
 {
     public const int Shown = 20;
 
@@ -42,7 +42,10 @@ public sealed class ReadRecent(LocalRoots roots) : Service<None, IReadOnlyList<R
     {
         var rows = await c.Sql.QueryAsync("select place_id, path, opened_at from files_recent where user_id = $1 order by opened_at desc limit $2",
             static r => new RecentView(r.GetString(0), r.GetString(1), r.GetFieldValue<DateTimeOffset>(2)), c.Ct, c.UserId, Shown);
-        return rows.Where(r => Here(r, c.UserId)).ToList();
+        if (!PlaceAccess.IsAi(c.Caller)) return rows.Where(r => Here(r, c.UserId)).ToList();
+        // the AI is told neither of Google Drive (decision 92) nor of what stands on a root place (decision 73)
+        var root = (await access.PlacesAsync(c.UserId, c.Ct)).Where(p => p.Root).Select(p => p.Id).ToHashSet();
+        return rows.Where(r => r.Place != FilePlaces.DriveId && !root.Contains(r.Place) && Here(r, c.UserId)).ToList();
     }
 
     private bool Here(RecentView r, Guid userId)
@@ -94,7 +97,11 @@ public sealed class ReadPlaceUsage(IHostFiles hosts, PlaceAccess access, UsageCa
         using var person = PlaceAccess.PersonWrites(c.Caller);
         var place = c.In;
         if (string.IsNullOrEmpty(place) || place.Length > 64 || FilePlaces.IsLocal(place) || place == FilePlaces.DriveId) return (UsageView?)null;
-        try { await access.EnsureNotRootForAiAsync(c.Caller, place, c.Ct); }          // decision 73: never as root through the tool door
+        try
+        {
+            await access.EnsureNotRootForAiAsync(c.Caller, place, c.Ct);          // decision 73: never as root through the tool door
+            await access.EnsureAwakeForAiAsync(c.Caller, place, c.Ct);            // decision 92: a sleeping NAS is not touched
+        }
         catch (PlaceProblem e) { return FileErrors.Of(e); }
         if (cache.TryGet(c.UserId, place, out var kept)) return kept;
         if (!access.Within(c.UserId, "usage", 120)) return (UsageView?)null;

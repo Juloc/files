@@ -87,10 +87,13 @@ public sealed class ListLinks(NpgsqlDataSource db, TimeProvider clock) : Service
         return v.Error;
     }
 
-    protected override async ValueTask<Result<IReadOnlyList<LinkView>>> Run(Call<LinkQuery> c) =>
-        string.IsNullOrEmpty(c.In.Path)
+    protected override async ValueTask<Result<IReadOnlyList<LinkView>>> Run(Call<LinkQuery> c)
+    {
+        var links = string.IsNullOrEmpty(c.In.Path)
             ? await LinkStore.ListAllAsync(db, c.UserId, string.IsNullOrEmpty(c.In.Place) ? null : c.In.Place, clock.GetUtcNow(), c.Ct)
             : await LinkStore.ListAsync(db, c.UserId, c.In.Place!, RemotePath.Normalize(c.In.Path, null)!, clock.GetUtcNow(), c.Ct);
+        return PlaceAccess.IsAi(c.Caller) ? Files.Tools.AiAnswer.Page(links, c.In.From).Items.ToList() : links;
+    }
 }
 
 /// <summary>Takes a link of the person back: it stops opening at once, and the history says so (the file, never the token). Another person's link, and one that is not there, are the same <c>not_found</c>.</summary>

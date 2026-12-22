@@ -18,7 +18,7 @@ public static class FileErrors
         ["root_off"] = ErrorKind.Forbidden, ["root_not_permitted"] = ErrorKind.Forbidden, ["root_offline"] = ErrorKind.Conflict, ["root_outdated"] = ErrorKind.Conflict, ["root_paused"] = ErrorKind.Forbidden, ["root_helper"] = ErrorKind.BadGateway,
         ["invalid_name"] = ErrorKind.Invalid, ["invalid_path"] = ErrorKind.Invalid, ["invalid_request"] = ErrorKind.Invalid,
         ["not_text"] = ErrorKind.Invalid, ["preview_type"] = ErrorKind.Invalid, ["preview_content"] = ErrorKind.Invalid, ["preview_too_large"] = ErrorKind.TooLarge, ["preview_root_type"] = ErrorKind.Invalid,
-        ["write_off"] = ErrorKind.Forbidden, ["root_ticket"] = ErrorKind.Forbidden, ["root_never_ai"] = ErrorKind.Forbidden, ["audit_failed"] = ErrorKind.Failed,
+        ["write_off"] = ErrorKind.Forbidden, ["root_ticket"] = ErrorKind.Forbidden, ["root_never_ai"] = ErrorKind.Forbidden, ["nas_asleep"] = ErrorKind.Conflict, ["audit_failed"] = ErrorKind.Failed,
         ["connection_not_found"] = ErrorKind.NotFound, ["target_not_allowed"] = ErrorKind.Forbidden, ["password_required"] = ErrorKind.Conflict, ["login_required"] = ErrorKind.Conflict, ["julos_mode"] = ErrorKind.Conflict, ["password_unreadable"] = ErrorKind.Conflict,
         ["logon_failed"] = ErrorKind.Invalid, ["unreachable"] = ErrorKind.BadGateway, ["timeout"] = ErrorKind.GatewayTimeout, ["sftp_unavailable"] = ErrorKind.BadGateway,
         ["host_key_changed"] = ErrorKind.Conflict, ["too_many_sessions"] = ErrorKind.TooMany,
@@ -44,8 +44,15 @@ public static class FileErrors
     public static Error Of(string code)
     {
         if (!Kinds.TryGetValue(code, out var kind)) (code, kind) = ("failed", ErrorKind.BadGateway);
-        return new Error(kind, "files." + code, code == "root_never_ai" ? "Reading as root is only for the person in the browser." : "The file operation was refused: " + code + ".");
+        return new Error(kind, "files." + code, Messages.GetValueOrDefault(code) ?? "The file operation was refused: " + code + ".");
     }
+
+    /// <summary>The codes a model meets that need more than their name to act on (the message of an <see cref="Error"/> is for programs and models, never shown to a person).</summary>
+    private static readonly Dictionary<string, string> Messages = new()
+    {
+        ["root_never_ai"] = "Reading as root is only for the person in the browser.",
+        ["nas_asleep"] = "The NAS is asleep; nothing was asked of it. Wake it with the NAS app's tool nas_wake, then ask again.",
+    };
 
     /// <summary>The error of an exception; a problem with a host key carries what the page shows for the confirmation in the fields (<c>key</c>, <c>fingerprint</c>, <c>algorithm</c>, <c>known</c>).</summary>
     public static Error Of(Exception e) => e is PlaceProblem { Detail: { } detail } p ? Of(Code(e)) with { Fields = detail } : Of(Code(e));

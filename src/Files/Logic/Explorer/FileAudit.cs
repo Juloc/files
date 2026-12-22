@@ -34,7 +34,7 @@ public sealed class FileAudit(NpgsqlDataSource db, TimeProvider time)
         return p.Length <= MaxPath ? p : "…" + p[^(MaxPath - 1)..];
     }
 
-    public const string ListSql = "select id, at, place_name, action, path, result, detail, items from files_audit where user_id = $1 order by id desc limit $2";
+    public const string ListSql = "select id, at, place_name, action, path, result, detail, items from files_audit where user_id = $1 and place_id <> $4 order by id desc limit $2 offset $3";
 
     public static FileAuditEntry Read(NpgsqlDataReader r) =>
         new(r.GetInt64(0), r.GetFieldValue<DateTimeOffset>(1), r.GetString(2), r.GetString(3), r.TextOrNull(4), r.GetString(5), r.TextOrNull(6), r.IsDBNull(7) ? null : r.GetInt32(7));

@@ -12,8 +12,12 @@ public sealed class ReadPlaces(PlaceAccess access, Files.Nas.NasPlaces nas) : Se
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
-    protected override async ValueTask<Result<PlacesView>> Run(Call<None> c) =>
-        new PlacesView(await nas.MarkAsync(c.UserId, await access.PlacesAsync(c.UserId, c.Ct), c.Ct), await access.Settings.ReadAsync(c.Ct));
+    protected override async ValueTask<Result<PlacesView>> Run(Call<None> c)
+    {
+        var places = await nas.MarkAsync(c.UserId, await access.PlacesAsync(c.UserId, c.Ct), c.Ct);
+        if (PlaceAccess.IsAi(c.Caller)) places = [.. places.Where(p => p.Id != FilePlaces.DriveId)];          // decision 92: Drive is not offered to the AI
+        return new PlacesView(places, await access.Settings.ReadAsync(c.Ct));
+    }
 }
 
 /// <summary>
@@ -50,7 +54,8 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
             var sorted = listing.Entries.OrderBy(e => Files.Drive.DriveShared.NameKey(opened.Place.Id, e.Path) is null ? 1 : 0).ThenBy(e => e.IsOpenable ? 0 : 1).ThenBy(e => e.Name, Comparer<string>.Create(RemotePath.NaturalCompare)).ToList();
             var config = await access.Settings.ReadAsync(c.Ct);
             var local = FilePlaces.IsLocal(opened.Place.Id);
-            return new FolderView(opened.Place, dir, sorted, listing.Truncated, listing.Hidden, local, local || (config.Write && !FilePlaces.IsReadOnly(opened.Place.Id)), local, config);
+            var (page, next) = PlaceAccess.IsAi(c.Caller) ? Files.Tools.AiAnswer.Page(sorted, c.In.From) : (sorted, null);
+            return new FolderView(opened.Place, dir, page, listing.Truncated, listing.Hidden, local, local || (config.Write && !FilePlaces.IsReadOnly(opened.Place.Id)), local, config, next);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -111,7 +116,8 @@ public sealed class SearchFiles(PlaceAccess access) : Service<SearchInput, Searc
             var found = ((LocalFiles)opened.Session).Search(dir, c.In.Query, c.Ct);
             if (found is null) return FileErrors.Of("invalid_request");           // an empty or too long text, or a folder that is not there
             var results = found.Results.Select(i => new RemoteEntry(i.Name, "/" + i.Path, i.IsDirectory ? RemoteKind.Directory : RemoteKind.File, i.Size ?? 0, i.Modified, "")).ToList();
-            return new SearchView(opened.Place, dir, (c.In.Query ?? "").Trim(), results, found.Truncated);
+            var (page, next) = PlaceAccess.IsAi(c.Caller) ? Files.Tools.AiAnswer.Page(results, c.In.From) : (results, null);
+            return new SearchView(opened.Place, dir, (c.In.Query ?? "").Trim(), page, found.Truncated, next);
         }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
     }
@@ -148,7 +154,10 @@ public sealed class ReadFileText(PlaceAccess access, RootTickets tickets) : Serv
             }
             var preview = await FileTransfer.ReadTextAsync(session, file, FileLimits.Default, c.Ct);
             if (place.Root) await access.AuditAsync(c.UserId, place, "text", file, "ok", null, 1);
-            return new TextView(place, file, preview.Text, preview.Truncated, preview.Size);
+            // the version stands for the whole content: none for a text that was cut, so nothing is saved over what was not read
+            var version = preview.Truncated ? null : Files.Tools.AiAnswer.VersionOf(System.Text.Encoding.UTF8.GetBytes(preview.Text));
+            var (text, cut) = PlaceAccess.IsAi(c.Caller) ? Files.Tools.AiAnswer.Fit(preview.Text) : (preview.Text, false);
+            return new TextView(place, file, text, preview.Truncated || cut, preview.Size, cut ? null : version);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -164,6 +173,10 @@ public sealed class ReadFilesAudit : Service<AuditInput, IReadOnlyList<FileAudit
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
-    protected override async ValueTask<Result<IReadOnlyList<FileAuditEntry>>> Run(Call<AuditInput> c) =>
-        await c.Sql.QueryAsync(FileAudit.ListSql, FileAudit.Read, c.Ct, c.UserId, Math.Clamp(c.In.Limit, 1, 200));
+    protected override async ValueTask<Result<IReadOnlyList<FileAuditEntry>>> Run(Call<AuditInput> c)
+    {
+        var ai = PlaceAccess.IsAi(c.Caller);          // the AI is not told of Google Drive (decision 92)
+        var lines = await c.Sql.QueryAsync(FileAudit.ListSql, FileAudit.Read, c.Ct, c.UserId, Math.Clamp(c.In.Limit, 1, 200), Math.Max(0, c.In.From), ai ? FilePlaces.DriveId : "");
+        return ai ? Files.Tools.AiAnswer.Page(lines, 0).Items.ToList() : lines;
+    }
 }

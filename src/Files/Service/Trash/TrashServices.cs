@@ -33,7 +33,8 @@ public sealed class ListTrash(PlaceAccess access, TrashBin bin) : Service<TrashQ
         if (!access.Within(c.UserId, "list", 240)) return FileErrors.Of("rate_limited");
         if (TrashPlaces.Bad(c.In.Place)) return FileErrors.Of("trash_place");
         var rows = await bin.ListAsync(c.UserId, c.In.Place!, c.Ct);
-        return rows.Select(r => new TrashView(r.Id, r.Name, r.Path, r.IsDir, r.Size, r.DeletedAt, r.DeletedAt + TrashBin.Keep)).ToList();
+        var views = rows.Select(r => new TrashView(r.Id, r.Name, r.Path, r.IsDir, r.Size, r.DeletedAt, r.DeletedAt + TrashBin.Keep)).ToList();
+        return PlaceAccess.IsAi(c.Caller) ? Files.Tools.AiAnswer.Page(views, c.In.From).Items.ToList() : views;
     }
 }
 
