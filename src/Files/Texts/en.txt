@@ -207,6 +207,7 @@ err.files.preview_too_large = This file is larger than the preview allows. Downl
 err.files.preview_root_type = As root only images and PDFs are shown. Download the file instead.
 err.files.write_off = Changing files on machines is switched off in the settings of the files.
 err.files.root_ticket = The confirmation for this read is missing or used up. Ask again.
+err.files.root_never_ai = Reading as root is only for the person in the browser, never for the AI.
 err.files.audit_failed = The history could not be written, so nothing was done.
 err.files.connection_not_found = There is no such place.
 err.files.target_not_allowed = The target is not allowed for you.
