@@ -712,7 +712,7 @@
       icon(ic), el('span', { class: 'fx-node-name', text: label }));
     row.addEventListener('click', () => go(place, path));
     row.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); newTab({ place, path }); } });
-    row.addEventListener('contextmenu', (ev) => { ev.preventDefault(); openMenu(nodeItems(place, path), ev.clientX, ev.clientY, row); });
+    holdable(row, (x, y) => openMenu(nodeItems(place, path), x, y, row));
     dropTarget(row, () => ({ place, path }));
     return row;
   }
@@ -827,10 +827,13 @@
   }
   function wireEntry(r, e, i) {
     const pick = () => { if (!S.sel.has(e.path)) { S.sel = new Set([e.path]); S.anchor = S.cursor = i; paintSel(); } };
-    r.addEventListener('contextmenu', (ev) => {
-      ev.preventDefault();
-      pick();
-      openMenu(entryItems(), ev.clientX, ev.clientY, r);
+    // a finger held down opens the menu (the owner, 22 Dec) and starts nothing by itself: its first line "Choose" starts the selection; a right click is the menu of the mouse, as before
+    holdable(r, (x, y, held) => {
+      if (!held) { pick(); openMenu(entryItems(), x, y, r); return; }
+      const picking = S.sel.size > 0;
+      if (picking) { if (!S.sel.has(e.path)) toggle(e, i); } else { S.sel = new Set([e.path]); S.anchor = S.cursor = i; }      // the lines of the menu are about this entry; nothing is painted until "Choose"
+      openMenu([{ label: t('files.fx.select'), icon: 'check', keep: true, run: () => paintSel() }, { sep: true }, ...entryItems()], x, y, r, false,
+        picking ? null : () => { S.sel.clear(); S.anchor = -1; });
     });
     r.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); openInTab(e); } });
     r.addEventListener('dragstart', (ev) => {
@@ -839,26 +842,49 @@
       ev.dataTransfer.effectAllowed = 'copyMove';
     });
     if (e.openable) dropTarget(r, () => ({ place: S.place, path: e.path }));
-    // a long press on a touch screen starts a selection; in a selection a tap chooses and unchooses
-    let timer = null, longPressed = false;
-    r.addEventListener('touchstart', () => { longPressed = false; timer = setTimeout(() => { longPressed = true; toggle(e, i); navigator.vibrate?.(10); }, 480); }, { passive: true });
-    for (const n of ['touchend', 'touchmove', 'touchcancel']) r.addEventListener(n, () => clearTimeout(timer), { passive: true });
-    // a click opens (the owner, 22 Dec); choosing is the box, Ctrl or Shift with a click, the keys, or a long press
+    // a click opens (the owner, 22 Dec); choosing is the box, Ctrl or Shift with a click as in Windows, the keys, or "Choose" in the menu of a long press; in a selection a tap chooses and unchooses
     r.addEventListener('click', (ev) => {
-      if (longPressed) { longPressed = false; if (ev.target.closest('.t-check')) paintSel(); return; }
       if (ev.target.closest('.t-check, .fx-check')) { toggle(e, i); return; }
       const more = ev.target.closest('.t-more');
       if (more) { pick(); const at = more.getBoundingClientRect(); openMenu(entryItems(), at.right, at.bottom + 4, more.firstChild); return; }
-      if (ev.shiftKey && S.anchor >= 0) range(i);
+      if (ev.shiftKey) { if (S.anchor < 0) S.anchor = Math.max(S.cursor, 0); range(i, ev.ctrlKey || ev.metaKey); }
       else if (ev.ctrlKey || ev.metaKey || (S.touch && S.sel.size)) toggle(e, i);
       else { if (ev.detail < 2) open(e); return; }      // the second click of a double click must not open what moved under the pointer
       paintSel();
     });
   }
+  /**
+   * The menu of a thing: a long press of a finger or a right click calls `menu(x, y, held)` (`held`: by a finger). The tap that ends a long press does nothing, the browser marks no text and shows no menu of its own, and a finger never drags
+   * (the browser's own drag would cancel the press); a mouse drags as before.
+   */
+  function holdable(node, menu) {
+    const drag = node.draggable;
+    let timer = null, held = false, at = null;
+    const stop = () => { clearTimeout(timer); timer = null; };
+    const fire = () => { stop(); if (held || !at) return; held = true; navigator.vibrate?.(10); menu(at.x, at.y, true); };
+    node.style.userSelect = node.style.webkitUserSelect = 'none';
+    node.style.webkitTouchCallout = 'none';
+    node.addEventListener('pointerdown', (ev) => { node.draggable = drag && ev.pointerType !== 'touch'; if (ev.pointerType !== 'touch') held = false; });
+    node.addEventListener('touchstart', (ev) => {
+      stop(); held = false; at = null;
+      if (ev.touches.length !== 1) return;
+      at = { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
+      timer = setTimeout(fire, 480);
+    }, { passive: true });
+    node.addEventListener('touchmove', (ev) => { if (at && Math.hypot(ev.touches[0].clientX - at.x, ev.touches[0].clientY - at.y) > 10) stop(); }, { passive: true });
+    node.addEventListener('touchcancel', stop, { passive: true });
+    node.addEventListener('touchend', (ev) => { stop(); if (held && ev.cancelable) ev.preventDefault(); });
+    node.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault(); ev.stopPropagation();
+      if (S.touch) fire(); else menu(ev.clientX, ev.clientY, false);
+    });
+    node.addEventListener('click', (ev) => { if (held) { held = false; ev.preventDefault(); ev.stopImmediatePropagation(); } }, true);
+  }
   function toggle(e, i) { if (S.sel.has(e.path)) S.sel.delete(e.path); else S.sel.add(e.path); S.anchor = S.cursor = i; paintSel(); }
-  function range(i) {
+  function range(i, add = false) {
     const [a, b] = [Math.min(S.anchor, i), Math.max(S.anchor, i)];
-    S.sel = new Set(S.rows.slice(a, b + 1).map((x) => x.path));
+    const span = S.rows.slice(a, b + 1).map((x) => x.path);
+    S.sel = new Set(add ? [...S.sel, ...span] : span);
     S.cursor = i;
   }
   const chosen = () => S.rows.filter((e) => S.sel.has(e.path));
@@ -1009,7 +1035,7 @@
   function favChip(p) {
     const name = titleOf(p.place, p.path) || placeName(p.place);
     const a = el('a', { class: 'chip', href: url(p.place, p.path), title: `${placeName(p.place)} · ${name}` }, icon('star'), name);
-    a.addEventListener('contextmenu', (ev) => { ev.preventDefault(); openMenu(nodeItems(p.place, p.path), ev.clientX, ev.clientY, a); });
+    holdable(a, (x, y) => openMenu(nodeItems(p.place, p.path), x, y, a));
     return linkTo(a, () => go(p.place, p.path), { place: p.place, path: p.path });
   }
   function renderStart() {
@@ -1047,14 +1073,16 @@
   function placeTile(p, u) {
     const machine = !p.local && p.id !== DRIVE;
     if (p.asleep) {
-      return driveTile(placeIcon(p.id), placeName(p.id), `/files/wake?place=${encodeURIComponent(p.id)}`,
-        { rests: true, line: t('files.fx.tap_wake'), tag: el('span', { class: 'badge wait' }, icon('moon'), t('files.fx.asleep')) });
+      const href = `/files/wake?place=${encodeURIComponent(p.id)}`;
+      const asleep = driveTile(placeIcon(p.id), placeName(p.id), href, { rests: true, line: t('files.fx.tap_wake'), tag: el('span', { class: 'badge wait' }, icon('moon'), t('files.fx.asleep')) });
+      holdable(asleep.link, (x, y) => openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => location.assign(href) }], x, y, asleep.link));
+      return asleep;
     }
     const card = driveTile(placeIcon(p.id), placeName(p.id), url(p.id, '/'), { line: p.id === DRIVE ? t('files.fx.drive_readonly') : '' });
     linkTo(card.link, () => go(p.id, '/'), { place: p.id, path: '/' });
     card.dataset.place = p.id;
     const own = machine ? () => machineItem(p.id) : p.id === DRIVE ? manageItem : null;
-    if (own) card.link.addEventListener('contextmenu', (ev) => { ev.preventDefault(); openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => go(p.id, '/') }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place: p.id, path: '/' }) }, own()], ev.clientX, ev.clientY, card.link); });
+    holdable(card.link, (x, y) => openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => go(p.id, '/') }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place: p.id, path: '/' }) }, ...(own ? [own()] : [])], x, y, card.link));
     card.fill = (v, asked) => {
       if (p.id === DRIVE) return;
       const known = v?.totalBytes > 0 && v.freeBytes != null;
@@ -1534,16 +1562,17 @@
   dropTarget(listBox, () => ({ place: S.place, path: S.path }));
 
   // ---------- the context menu ----------
-  let menu = null, menuFrom = null, menuScrim = null;
-  function closeMenu() { if (menu) { menu.remove(); menuScrim?.remove(); menuScrim = null; menu = null; menuFrom?.focus?.({ preventScroll: true }); menuFrom = null; } }
-  function openMenu(items, x, y, from, above = false) {
+  let menu = null, menuFrom = null, menuScrim = null, menuDone = null;
+  function closeMenu() { if (menu) { menu.remove(); menuScrim?.remove(); menuScrim = null; menu = null; menuFrom?.focus?.({ preventScroll: true }); menuFrom = null; const done = menuDone; menuDone = null; done?.(); } }
+  /** `done` runs once when the menu goes: after the chosen line's work, or when it is closed without one; a line marked `keep` skips it. */
+  function openMenu(items, x, y, from, above = false, done = null) {
     closeMenu();
-    menuFrom = from;
+    menuFrom = from; menuDone = done;
     menu = el('div', { class: 'fx-menu', role: 'menu' });
     for (const it of items) {
       if (it.sep) { menu.append(el('div', { class: 'fx-sep-h', role: 'separator' })); continue; }
       if (it.head) { menu.append(el('div', { class: 'fx-menu-h', role: 'presentation', text: it.head })); continue; }
-      menu.append(el('button', { type: 'button', role: it.checked != null ? 'menuitemradio' : 'menuitem', 'aria-checked': it.checked != null ? String(it.checked) : false, class: 'fx-mi' + (it.danger ? ' danger' : ''), disabled: it.disabled, onclick: () => { closeMenu(); it.run(); } },
+      menu.append(el('button', { type: 'button', role: it.checked != null ? 'menuitemradio' : 'menuitem', 'aria-checked': it.checked != null ? String(it.checked) : false, class: 'fx-mi' + (it.danger ? ' danger' : ''), disabled: it.disabled, onclick: () => { const after = it.keep ? null : menuDone; menuDone = null; closeMenu(); it.run(); after?.(); } },
         it.icon ? icon(it.icon) : icon('check', 'fx-mi-check' + (it.checked ? ' on' : '')), el('span', { class: 'grow', text: it.label }), it.key ? el('kbd', { text: it.key }) : null));
     }
     if (phone()) {      // a sheet from below with a scrim (decision 61); the position of the click does not matter

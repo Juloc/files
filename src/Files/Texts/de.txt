@@ -428,6 +428,7 @@ files.fx.sort_asc = Aufsteigend
 files.fx.sort_desc = Absteigend
 files.fx.view_as_list = Liste
 files.fx.view_as_tiles = Kacheln
+files.fx.select = Auswählen
 files.fx.select_all = Alle auswählen
 files.fx.nav_start = Start
 files.fx.nav_favorites = Favoriten
