@@ -4,7 +4,9 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Base.Accounts;
 using Base.Data;
+using Base.Web;
 using Files.Explorer;
+using Microsoft.Extensions.DependencyInjection;
 using Files.Pick;
 using Files.Tests.Explorer;
 
@@ -388,6 +390,38 @@ public sealed class PickTests
         Assert.Contains("frame-ancestors " + mailOrigin, anonymous.Headers["Content-Security-Policy"]);
         Assert.Contains("target=\"_blank\"", anonymous.Body);
         Assert.Contains("data-origin=\"" + mailOrigin + "\"", anonymous.Body);
+    }
+
+    /// <summary>The sources of <c>frame-ancestors</c> of an answer.</summary>
+    private static string[] Ancestors(ExplorerHost.R r) =>
+        r.Headers["Content-Security-Policy"].Split(';').Select(p => p.Trim()).Single(p => p.StartsWith("frame-ancestors ", StringComparison.Ordinal))["frame-ancestors ".Length..].Split(' ');
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task Framing_is_the_app_and_what_base_allows_for_files_and_nobody_for_an_unknown_app(bool hub, bool platform)
+    {
+        await using var h = await (await ExplorerHost.StartAsync(configure: b => { if (platform) b.Configuration["MAT_FRAME_ANCESTORS"] = "https://platform.example.com"; })).LinkAsync();
+        var (_, _, app) = await ConnectAsync(h, "Mail", PickScopes.Pick, PickScopes.Save);
+        if (hub) await h.Kit.App.Services.GetRequiredService<HubSettingsStore>().SaveAsync("https://hub.example.com", "client-made-up", "secret-made-up", enabled: true);
+        var wanted = new List<string> { app };
+        if (hub) wanted.Add("https://hub.example.com");
+        if (platform) wanted.InsertRange(0, ["'self'", "https://platform.example.com"]);          // base writes 'self' with the platform's list
+        foreach (var url in new[] { "/pick?app=mail", "/pick?app=mail&source=drive", "/save?app=mail&size=1" })
+        {
+            Assert.Equal(wanted, Ancestors(await h.GetAsync(url, h.Member)));
+            Assert.Equal(wanted, Ancestors(await h.AnonymousGetAsync(url)));
+        }
+        // a form that is shown again (the page is loaded after its post) says the same, once each
+        Assert.Equal(wanted, Ancestors(await h.PostFormAsync("/save?app=mail&size=1&place=mine&path=%2F", h.Member, null, ("name", ""), ("dest", "here"))));
+        foreach (var url in new[] { "/pick?app=nobody", "/save?app=nobody&size=1" })
+        {
+            var refused = await h.GetAsync(url, h.Member);
+            Assert.Equal(["'none'"], Ancestors(refused));
+            Assert.Equal("DENY", refused.Headers["X-Frame-Options"]);
+        }
     }
 
     [Fact]

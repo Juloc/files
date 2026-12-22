@@ -7,15 +7,24 @@ using Microsoft.AspNetCore.Http;
 namespace Files.Pick;
 
 /// <summary>
-/// What the pick and save windows say about who may frame them (decision 74, SEC-01): only the origin of the connected app the page is for, else nobody. The base's middleware allows the hub; here that is replaced for this answer, the platform's list too, so the policy
-/// names exactly one origin or <c>'none'</c>. The opener is kept (<c>Cross-Origin-Opener-Policy: unsafe-none</c>), so the popup the person gets when the cookie does not reach the frame can still send its message to the window that opened it. No cache: a page holds tickets.
+/// What the pick and save windows say about who may frame them (decision 74, SEC-01): the origin of the connected app the page is for, and besides it what base allows for this Files app anyway, because the browser checks EVERY ancestor (an app shown inside a window of JulOS):
+/// the connected hub and the origins of the hosting platform. For a page of no connected app nobody (<c>'none'</c>). The opener is kept (<c>Cross-Origin-Opener-Policy: unsafe-none</c>), so the popup the person gets when the cookie does not reach the frame can still send its message to the window that opened it. No cache: a page holds tickets.
 /// </summary>
 internal static class PickFraming
 {
     public static void Set(HttpContext ctx, string? origin)
     {
-        ctx.Items.Remove(SecurityHeaders.PlatformFrameKey);
-        if (origin is null) ctx.Items.Remove(SecurityHeaders.FrameKey); else ctx.Items[SecurityHeaders.FrameKey] = origin;
+        if (origin is null)
+        {
+            ctx.Items.Remove(SecurityHeaders.FrameKey);
+            ctx.Items.Remove(SecurityHeaders.PlatformFrameKey);
+        }
+        else
+        {
+            // what the middleware keeps there is the connected hub's origin (only while it is connected and the app embeddable): it stays, the app's origin goes before it; the platform's list is left as it is
+            var hub = ctx.Items.TryGetValue(SecurityHeaders.FrameKey, out var kept) && kept is string value ? value.Split(' ', StringSplitOptions.RemoveEmptyEntries) : [];
+            ctx.Items[SecurityHeaders.FrameKey] = string.Join(' ', hub.Prepend(origin).Distinct(StringComparer.Ordinal));
+        }
         ctx.Response.Headers.Remove("X-Frame-Options");
         SecurityHeaders.Apply(ctx);
         SecurityHeaders.KeepOpener(ctx);
