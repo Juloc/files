@@ -709,5 +709,7 @@ aitool.create_link.title = Make a public link
 aitool.create_link.text = Makes a public link to one file for 1, 7 or 30 days.
 aitool.remove_machine.title = Remove a machine
 aitool.remove_machine.text = Removes a machine and its remembered sign-in.
+aitool.set_settings.title = File settings
+aitool.set_settings.text = Changes whether machines may be written and the largest file and preview.
 aitool.cancel_job.title = Stop a job
 aitool.cancel_job.text = Stops a running copy, move or delete.

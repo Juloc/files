@@ -44,6 +44,11 @@ public sealed record LinkArgs(string Place, string Path, int Days);
 /// <summary>The place id of a machine, as read_places gives it.</summary>
 public sealed record MachineArgs(string Id);
 
+/// <summary>The three settings of Files; a number left out takes the default.</summary>
+public sealed record SettingsArgs(bool Write, int? MaxMb = null, int? PreviewMb = null);
+
+public sealed record AiSettings(Guid Id, bool Write, int? MaxMb, int? PreviewMb);
+
 /// <summary>An answer that names what was made or changed; <see cref="Id"/> is what the undo takes.</summary>
 public sealed record AiDone(Guid Id, string Place, string Path);
 

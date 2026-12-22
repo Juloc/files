@@ -709,5 +709,7 @@ aitool.create_link.title = Öffentlichen Link erstellen
 aitool.create_link.text = Erstellt einen öffentlichen Link auf eine Datei für 1, 7 oder 30 Tage.
 aitool.remove_machine.title = Rechner entfernen
 aitool.remove_machine.text = Entfernt einen Rechner und seine gemerkte Anmeldung.
+aitool.set_settings.title = Datei-Einstellungen
+aitool.set_settings.text = Ändert, ob auf Rechnern geschrieben werden darf, sowie die größte Datei und Vorschau.
 aitool.cancel_job.title = Auftrag abbrechen
 aitool.cancel_job.text = Bricht ein laufendes Kopieren, Verschieben oder Löschen ab.
