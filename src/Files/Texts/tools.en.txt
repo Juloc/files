@@ -1,5 +1,6 @@
 # What the AI reads about the tools of Files (TOOL-01): English, for a model. One line per tool; 'tool.argument' describes one argument.
-# Everything here READS. The AI acts as the person who owns the token, with that person's rights, and never as root (decision 73).
+# The AI acts as the person who owns the token, with that person's rights, and never as root (decision 73); Google Drive is not offered to it (decision 92).
+# A tool that changes something waits for the person's yes unless they freed it; the dangerous ones always ask.
 # A place is "mine" (the person's own files), "shared" (the folder everybody may use) or a machine; ask read_places for the ids.
 # A machine that answers unreachable or timeout may be asleep. A sleeping NAS answers an error; the NAS app's tool nas_wake wakes it, then ask again.
 
@@ -17,7 +18,7 @@ search_files.place = "mine" or "shared" (machines cannot be searched).
 search_files.path = The folder to search below, absolute; "/" searches the whole place.
 search_files.query = A piece of a file or folder name (not of its content).
 search_files.from = Where the page starts: the "next" of the answer before.
-read_file_text = Returns the text of one file (UTF-8, at most 1 MiB; longer text is cut and says so). Only text files: a picture, a PDF or another binary answers not_text. Use list_folder or search_files first to find the path.
+read_file_text = Returns the text of one file (UTF-8, at most 1 MiB; a text too long for one answer is cut, says so in "truncated" and has no "version"), with a "version" to give back to save_text. Only text files: a picture, a PDF or another binary answers not_text. Use list_folder or search_files first to find the path.
 read_file_text.place = The place id from read_places.
 read_file_text.path = The absolute path of the file inside the place.
 read_file_text.ticket = Never fill this in; it is only for a root read, which the AI never does.
@@ -45,3 +46,26 @@ read_nas_wake = Returns whether the family NAS is asleep, waking, awake or about
 read_nas_wake.value = The id of the NAS place from read_places (the one flagged as the NAS).
 read_machine_mode = Says whether the machines of this person are kept with JulOS (true) or with Files itself (false).
 read_files_settings = Returns the explorer's settings: whether changes on machines are allowed and the size limits for files and previews. For administrators only.
+
+# ---- what changes (decision 92) ----
+make_folder = Makes a new folder. Can be undone while the folder is empty. This changes data.
+make_folder.place = The place id from read_places: "mine", "shared" or a machine id.
+make_folder.dir = The absolute path of the folder the new one is made in.
+make_folder.name = The name of the new folder.
+create_text = Creates a new text file with the given text (at most 1 MiB); it never replaces a file. Can be undone while the file is unchanged. This changes data.
+create_text.place = The place id from read_places.
+create_text.dir = The absolute path of the folder the file is made in.
+create_text.name = The file name, with its ending.
+create_text.text = The whole text of the file.
+save_text = Replaces the text of a text file in "mine" or "shared". The former text goes to the recycle bin first and can be brought back with one press. Read the file first: it is refused when the file changed since, or when the text was cut. This changes data.
+save_text.place = "mine" or "shared".
+save_text.path = The absolute path of the file.
+save_text.text = The whole new text.
+save_text.version = The "version" read_file_text answered for this file.
+save_text_on_machine = Replaces the text of a text file on a machine or the NAS. There is no recycle bin there: the former text is gone for good, so the person is asked every time. This changes data.
+save_text_on_machine.place = The machine id from read_places.
+save_text_on_machine.path = The absolute path of the file.
+save_text_on_machine.text = The whole new text.
+save_text_on_machine.version = The "version" read_file_text answered for this file.
+undo_file_change = Takes back one change of files an AI made, by the "id" that change answered with. Refused when what it made was changed since. This changes data.
+undo_file_change.id = The "id" of the change.

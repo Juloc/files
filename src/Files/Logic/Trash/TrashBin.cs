@@ -32,6 +32,15 @@ public sealed class TrashBin(LocalRoots roots, NpgsqlDataSource db, TimeProvider
     public Task<List<TrashRow>> FindAsync(Guid user, IEnumerable<Guid> ids, CancellationToken ct) =>
         db.QueryAsync($"select {Columns} from files_trash where id = any($1) and (place_id = 'shared' or (place_id = 'mine' and user_id = $2)) order by deleted_at, id", Read, ct, ids.Distinct().ToArray(), user);
 
+    /// <summary>Where the bytes of an item lie, for a caller that compares them; null when they are gone or the row does not hold a clean name.</summary>
+    public string? BytesOf(TrashRow row)
+    {
+        if (!RemotePath.SafeSegment(row.Name)) return null;
+        var dir = Folder(row.PlaceId, row.Id);
+        var item = Path.Combine(dir, row.Name);
+        return Inside(dir) && File.Exists(item) && new FileInfo(item).LinkTarget is null ? item : null;
+    }
+
     /// <summary>Moves one entry of a place to the bin and writes its row; the id of the item. The row is written first and goes again when the move fails, so no byte is ever in the bin without a row.</summary>
     public async Task<Guid> TrashAsync(LocalFiles files, Guid user, string placeId, string path, RemoteEntry entry, CancellationToken ct)
     {

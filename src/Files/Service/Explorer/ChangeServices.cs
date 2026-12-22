@@ -18,36 +18,40 @@ internal static class Changes
 }
 
 /// <summary>Makes a folder named <see cref="MakeFolderInput.Name"/> in <see cref="MakeFolderInput.Dir"/>; answers with its path.</summary>
-[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+[NoTool("the AI's tool is Files.Tools.MakeFolder, which records an undo (decision 92)")]
 public sealed class MakeFolder(PlaceAccess access) : Service<MakeFolderInput, string>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
-    protected override async ValueTask<Result<string>> Run(Call<MakeFolderInput> c)
+    protected override async ValueTask<Result<string>> Run(Call<MakeFolderInput> c) => await ForAsync(c.Caller, c.In, c.Ct);
+
+    /// <summary>The same step for the browser and for the AI's tool (<c>Files.Tools.MakeFolder</c>).</summary>
+    internal async Task<Result<string>> ForAsync(Caller caller, MakeFolderInput i, CancellationToken ct)
     {
-        if (!access.Within(c.UserId, "write", 120)) return FileErrors.Of("rate_limited");
+        var user = caller.UserId;
+        if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
-        try { opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct); }
+        try { opened = await access.OpenForAsync(caller, i.Place, null, null, ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         await using var session = opened.Session;
         var place = opened.Place;
-        var config = await access.Settings.ReadAsync(c.Ct);
-        if (await access.WriteGateAsync(c.UserId, place, config, "mkdir", c.In.Dir) is { } denied) return denied;
-        if (!RemotePath.ValidName(c.In.Name)) return FileErrors.Of("invalid_name");
+        var config = await access.Settings.ReadAsync(ct);
+        if (await access.WriteGateAsync(user, place, config, "mkdir", i.Dir) is { } denied) return denied;
+        if (!RemotePath.ValidName(i.Name)) return FileErrors.Of("invalid_name");
         string? target = null;
         try
         {
-            var folder = RemotePath.Normalize(c.In.Dir, session.HomeDirectory);
+            var folder = RemotePath.Normalize(i.Dir, session.HomeDirectory);
             if (folder is null) return FileErrors.Of("invalid_path");
-            target = RemotePath.Join(folder, c.In.Name!);
-            if (await access.StartedAsync(c.UserId, place, "mkdir", target, 1, Changes.Level(place)) is { } stopped) return stopped;
-            await session.CreateDirectoryAsync(target, c.Ct);
-            await access.AuditAsync(c.UserId, place, "mkdir", target, "ok", null, 1);
+            target = RemotePath.Join(folder, i.Name!);
+            if (await access.StartedAsync(user, place, "mkdir", target, 1, Changes.Level(place)) is { } stopped) return stopped;
+            await session.CreateDirectoryAsync(target, ct);
+            await access.AuditAsync(user, place, "mkdir", target, "ok", null, 1);
             return target;
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            await access.AuditAsync(c.UserId, place, "mkdir", target ?? c.In.Dir, "failed", FileErrors.Code(e));
+            await access.AuditAsync(user, place, "mkdir", target ?? i.Dir, "failed", FileErrors.Code(e));
             return FileErrors.Of(e);
         }
     }
@@ -281,7 +285,7 @@ public sealed class UploadFile(PlaceAccess access) : Service<UploadInput, Upload
 /// Saves the text of the editor over an EXISTING file (never creates one: a new file is an upload of nothing). At most 1 MiB (what the editor can read), also for the file that is there: an existing file over 1 MiB is <c>too_large</c>; a file that is no regular file, or that has a size other than the one the editor read, is not overwritten
 /// (<c>changed</c>: somebody changed it meanwhile). The bytes go under a temporary name and are renamed when all arrived, as an upload does, so a failure never leaves half a file.
 /// </summary>
-[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+[NoTool("the AI's tools are Files.Tools.SaveText and SaveTextOnMachine, which ask for the version that was read (decision 92)")]
 public sealed class SaveText(PlaceAccess access) : Service<SaveTextInput, UploadedView>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
