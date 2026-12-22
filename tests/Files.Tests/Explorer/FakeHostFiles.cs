@@ -35,6 +35,9 @@ internal sealed class FakeHostFiles(string baseDir) : IHostFiles
     /// <summary>Runs before a file is read: a test holds a job in the middle here.</summary>
     public Func<Task>? Reading { get; set; }
 
+    /// <summary>Runs before each change on a machine ("create", "rename", "delete", "rmdir") with the path: a test changes something in the middle of a step here.</summary>
+    public Action<string, string>? Changing { get; set; }
+
     /// <summary>Runs before each opening of a place: a test changes something between two steps here.</summary>
     public Action? Opening { get; set; }
 
@@ -45,12 +48,12 @@ internal sealed class FakeHostFiles(string baseDir) : IHostFiles
         if (placeId == "locked" && logon?.Password != Password) throw new PlaceProblem(logon?.Password is null ? "password_required" : "logon_failed", "Password.");
         if (placeId == "keyed" && acceptHostKey != KeyId)
             throw new PlaceProblem("host_key_changed", "Key.", new Dictionary<string, string> { ["key"] = KeyId, ["fingerprint"] = "SHA256:made-up-fingerprint", ["algorithm"] = "ssh-ed25519" });
-        return Task.FromResult(new OpenedPlace(new FilePlace(placeId, "Machine " + placeId, placeId == "rootbox"), new LocalSession(Dir(placeId), () => Reading?.Invoke() ?? Task.CompletedTask)));
+        return Task.FromResult(new OpenedPlace(new FilePlace(placeId, "Machine " + placeId, placeId == "rootbox"), new LocalSession(Dir(placeId), () => Reading?.Invoke() ?? Task.CompletedTask, (step, path) => Changing?.Invoke(step, path))));
     }
 }
 
 /// <summary>A place on the local disk below <c>root</c> (the fake of <see cref="IFileSession"/>): what a real session answers for a plain folder, errors included.</summary>
-internal sealed class LocalSession(string root, Func<Task>? reading = null) : IFileSession
+internal sealed class LocalSession(string root, Func<Task>? reading = null, Action<string, string>? changing = null) : IFileSession
 {
     public string HomeDirectory => "/";
 
@@ -98,6 +101,7 @@ internal sealed class LocalSession(string root, Func<Task>? reading = null) : IF
 
     public Task<Stream> CreateAsync(string path, CancellationToken ct)
     {
+        changing?.Invoke("create", path);
         var real = Real(path);
         if (File.Exists(real) || Directory.Exists(real)) throw new RemoteFileException(RemoteFileError.Exists, "exists");
         return Task.FromResult<Stream>(new FileStream(real, FileMode.CreateNew, FileAccess.Write));
@@ -105,6 +109,7 @@ internal sealed class LocalSession(string root, Func<Task>? reading = null) : IF
 
     public Task RenameAsync(string from, string to, bool overwrite, bool fromIsLink, CancellationToken ct)
     {
+        changing?.Invoke("rename", from);
         var (a, b) = (Real(from), Real(to));
         if (!overwrite && (File.Exists(b) || Directory.Exists(b))) throw new RemoteFileException(RemoteFileError.Exists, "exists");
         if (Directory.Exists(a) && !new FileInfo(a).Attributes.HasFlag(FileAttributes.ReparsePoint)) Directory.Move(a, b); else File.Move(a, b, overwrite);
@@ -113,6 +118,7 @@ internal sealed class LocalSession(string root, Func<Task>? reading = null) : IF
 
     public Task DeleteFileAsync(string path, bool isLink, CancellationToken ct)
     {
+        changing?.Invoke("delete", path);
         var real = Real(path);
         if (!File.Exists(real) && new FileInfo(real).LinkTarget is null) throw new RemoteFileException(RemoteFileError.NotFound, "no file");
         File.Delete(real);
@@ -121,6 +127,7 @@ internal sealed class LocalSession(string root, Func<Task>? reading = null) : IF
 
     public Task DeleteDirectoryAsync(string path, CancellationToken ct)
     {
+        changing?.Invoke("rmdir", path);
         var real = Real(path);
         if (Directory.EnumerateFileSystemEntries(real).Any()) throw new RemoteFileException(RemoteFileError.NotEmpty, "not empty");
         Directory.Delete(real);

@@ -23,6 +23,12 @@ public sealed class ReleaseSet(IReadOnlyList<AiRelease> rows)
     /// <summary>The path lies in a release with "without asking" (decision 105).</summary>
     public bool Unasked(string? placeId, string? path) => RemotePath.Normalize(path, null) is { } clean && rows.Any(r => r.Place == placeId && r.NoAsk && RemotePath.IsInside(r.Path, clean));
 
+    /// <summary>The highest folder at or above <paramref name="path"/> (cleaned) that is released with "without asking"; null when none is.</summary>
+    public string? UnaskedRootOf(string placeId, string path) => rows.Where(r => r.Place == placeId && r.NoAsk && RemotePath.IsInside(r.Path, path)).Select(r => r.Path).OrderBy(p => p.Length).FirstOrDefault();
+
+    /// <summary>The releases written at or below <paramref name="path"/>: where nothing stands, they are of a folder that is gone.</summary>
+    public IReadOnlyList<AiRelease> At(string placeId, string path) => rows.Where(r => r.Place == placeId && RemotePath.IsInside(path, r.Path)).ToList();
+
     public bool Covers(string? placeId, string? path) => RemotePath.Normalize(path, null) is { } clean && rows.Any(r => r.Place == placeId && RemotePath.IsInside(r.Path, clean));
 
     public IReadOnlyList<string> Folders(string placeId) => rows.Where(r => r.Place == placeId).Select(r => r.Path).Order(StringComparer.Ordinal).ToList();

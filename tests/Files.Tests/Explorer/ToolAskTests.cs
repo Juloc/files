@@ -136,11 +136,25 @@ public sealed class ToolAskTests
         // past the gate, as the hub runs them after the person's yes
         Assert.True((await h.AsAiAsync<MakeFolderOnMachine, FolderArgs, AiMade>(token, new FolderArgs("host1", "/open", "new"))).Ok);
         Assert.True((await h.AsAiAsync<CreateTextOnMachine, NewTextArgs, AiMade>(token, new NewTextArgs("host1", "/open", "new.txt", "x"))).Ok);
-        Assert.True((await h.AsAiAsync<RenameOnMachine, RenameArgs, AiMade>(token, new RenameArgs("host1", "/open/a.txt", "c.txt"))).Ok);
+        // a call without the versions does nothing and names them; with them it runs (decision 110)
+        async Task<string[]> NeededAsync<TService, TIn, TOut>(TIn input) where TService : Service<TIn, TOut>
+        {
+            var state = Machine(h);
+            var refused = await h.AsAiAsync<TService, TIn, TOut>(token, input);
+            Assert.Equal("files.version_needed", refused.Error!.Code);
+            Assert.Equal(state, Machine(h));
+            return refused.Error.Fields!["versions"].Split(',');
+        }
+        var rename = new RenameOnMachineArgs("host1", "/open/a.txt", "c.txt");
+        Assert.True((await h.AsAiAsync<RenameOnMachine, RenameOnMachineArgs, AiMade>(token, rename with { Version = (await NeededAsync<RenameOnMachine, RenameOnMachineArgs, AiMade>(rename))[0] })).Ok);
+        var copy = new SendArgs("mine", ["/box/mine.txt"], "/open", "host1");
+        var move = new SendArgs("host1", ["/open/b.txt"], "/open/dst");
+        copy = copy with { Versions = await NeededAsync<CopyOnMachine, SendArgs, AiSent>(copy) };
+        move = move with { Versions = await NeededAsync<MoveOnMachine, SendArgs, AiSent>(move) };
         foreach (var sent in new[]
         {
-            await h.AsAiAsync<CopyOnMachine, CopyArgs, AiSent>(token, new CopyArgs("mine", ["/box/mine.txt"], "/open", "host1")),
-            await h.AsAiAsync<MoveOnMachine, CopyArgs, AiSent>(token, new CopyArgs("host1", ["/open/b.txt"], "/open/dst")),
+            await h.AsAiAsync<CopyOnMachine, SendArgs, AiSent>(token, copy),
+            await h.AsAiAsync<MoveOnMachine, SendArgs, AiSent>(token, move),
         })
         {
             Assert.True(sent.Ok, sent.Error?.Code);
@@ -152,7 +166,7 @@ public sealed class ToolAskTests
 
         // the twins change machines only, and only released ones
         Assert.Equal("files.on_local", (await h.AsAiAsync<MakeFolderOnMachine, FolderArgs, AiMade>(token, new FolderArgs("mine", "/box", "x"))).Error!.Code);
-        Assert.Equal("files.on_local", (await h.AsAiAsync<CopyOnMachine, CopyArgs, AiSent>(token, new CopyArgs("host1", ["/open/c.txt"], "/box/dst", "mine"))).Error!.Code);
+        Assert.Equal("files.on_local", (await h.AsAiAsync<CopyOnMachine, SendArgs, AiSent>(token, new SendArgs("host1", ["/open/c.txt"], "/box/dst", "mine"))).Error!.Code);
         Assert.Equal("files.not_released", (await h.AsAiAsync<MakeFolderOnMachine, FolderArgs, AiMade>(token, new FolderArgs("host2", "/open", "x"))).Error!.Code);
     }
 

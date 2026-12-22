@@ -22,6 +22,12 @@ public sealed record RenameArgs(string Place, string Path, string Name);
 /// <summary>What a copy or a move takes: up to 50 entries of one place and the folder they go into, in the same place or another.</summary>
 public sealed record CopyArgs(string Place, string[] Paths, string TargetDir, string? TargetPlace = null);
 
+/// <summary>A rename on a machine; <see cref="Version"/> as the preview gave it: the entry gets the name only while it is still that one (decision 110).</summary>
+public sealed record RenameOnMachineArgs(string Place, string Path, string Name, string? Version = null);
+
+/// <summary>An asked copy or move; <see cref="Versions"/>: one per path, in the same order, as the preview gave them: each entry goes only while it is still that one (decision 110).</summary>
+public sealed record SendArgs(string Place, string[] Paths, string TargetDir, string? TargetPlace = null, string[]? Versions = null);
+
 /// <summary>A copy or move that was started: <see cref="Job"/> is followed with read_job, <see cref="Id"/> is what the undo takes, <see cref="Paths"/> are the new places of the entries.</summary>
 public sealed record AiJob(Guid Id, Guid Job, string Place, IReadOnlyList<string> Paths);
 

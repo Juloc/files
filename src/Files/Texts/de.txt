@@ -120,6 +120,7 @@ files.job.bytes = Daten
 files.job.of_bytes = {done} von {total}
 files.job.skipped = Übersprungen (Links, Sonderdateien)
 files.job.skipped_existing = Übersprungen (schon vorhanden)
+files.job.left = Liegen geblieben (seit deinem Ja neu oder geändert)
 files.job.result = Ergebnis
 files.job.result_text = {files} Dateien und {folders} Ordner
 files.job.progress = Fortschritt

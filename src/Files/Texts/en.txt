@@ -120,6 +120,7 @@ files.job.bytes = Data
 files.job.of_bytes = {done} of {total}
 files.job.skipped = Skipped (links, special files)
 files.job.skipped_existing = Skipped (already there)
+files.job.left = Left there (new or changed since you said yes)
 files.job.result = Result
 files.job.result_text = {files} files and {folders} folders
 files.job.progress = Progress

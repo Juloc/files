@@ -9,12 +9,32 @@ namespace Files.Tools;
 /// </summary>
 public static class AiVersion
 {
-    public static async Task<string> OfAsync(IFileSession session, string path, RemoteEntry entry, bool follow, CancellationToken ct)
+    public static async Task<string> OfAsync(IFileSession session, string path, RemoteEntry entry, bool follow, CancellationToken ct) => (await LookAsync(session, path, entry, follow, sent: false, ct)).Version;
+
+    /// <summary>
+    /// The mark together with what it was made from (decision 110), so that a step can hold every single entry to it. <paramref name="sent"/>: the content leaves its place (a copy, a move), so for a link the file it leads to counts too.
+    /// </summary>
+    public static async Task<Approved> LookAsync(IFileSession session, string path, RemoteEntry entry, bool follow, bool sent, CancellationToken ct)
     {
-        var text = new StringBuilder().Append(entry.Kind).Append('|').Append((session as ILocalFiles)?.IdentityOf(path, follow)).Append('\n');
-        if (entry.Kind != RemoteKind.Directory) text.Append(entry.Size).Append('|').Append(entry.Modified.UtcTicks);
-        else foreach (var line in await TreeAsync(session, path, ct)) text.Append(line).Append('\n');
-        return AiAnswer.VersionOf(Encoding.UTF8.GetBytes(text.ToString()));
+        var local = session as ILocalFiles;
+        var text = new StringBuilder().Append(entry.Kind).Append('|').Append(local?.IdentityOf(path, follow)).Append('\n');
+        IReadOnlyList<string> tree = [];
+        RemoteEntry? target = null;
+        if (entry.Kind != RemoteKind.Directory)
+        {
+            text.Append(entry.Size).Append('|').Append(entry.Modified.UtcTicks);
+            if (sent && entry.Kind == RemoteKind.Link && (target = await session.StatAsync(path, follow: true, ct)) is not null)
+                text.Append('\n').Append(target.Kind).Append('|').Append(local?.IdentityOf(path, follow: true)).Append('|').Append(target.Size).Append('|').Append(target.Modified.UtcTicks);
+        }
+        else foreach (var line in tree = await TreeAsync(session, path, ct)) text.Append(line).Append('\n');
+        return new Approved(AiAnswer.VersionOf(Encoding.UTF8.GetBytes(text.ToString())), entry, target, tree.ToHashSet(StringComparer.Ordinal));
+    }
+
+    /// <summary>The look at an entry that must still be the one the person approved (<paramref name="versions"/> by cleaned path), else <c>changed</c>.</summary>
+    public static async Task<Approved> ApproveAsync(IFileSession session, RemoteEntry entry, IReadOnlyDictionary<string, string> versions, bool sent, CancellationToken ct)
+    {
+        var look = await LookAsync(session, entry.Path, entry, follow: false, sent, ct);
+        return versions.GetValueOrDefault(entry.Path) == look.Version ? look : throw Approved.Changed();
     }
 
     /// <summary>The mark of what stands at a path now (<see cref="OfAsync"/>, a link as a link), null when there is nothing or it cannot be told.</summary>
@@ -59,7 +79,7 @@ public static class AiVersion
                 if (++count > limits.MaxItems) throw new FileRuleException("too_many_items", "Too many entries.");
                 var name = below + "/" + e.Name;
                 if (!shape || e.Kind is RemoteKind.File or RemoteKind.Directory)
-                    lines.Add(e.Kind != RemoteKind.File ? $"{name}|{e.Kind}" : shape ? $"{name}|{e.Kind}|{e.Size}" : $"{name}|{e.Kind}|{e.Size}|{e.Modified.UtcTicks}");
+                    lines.Add(shape && e.Kind == RemoteKind.File ? $"{name}|{e.Kind}|{e.Size}" : Approved.LineOf(name, e));
                 if (e.Kind == RemoteKind.Directory && RemotePath.SafeSegment(e.Name)) await Walk(e.Path, name, depth + 1);
             }
         }

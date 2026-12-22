@@ -12,7 +12,7 @@ public sealed record FileLimits(int MaxEntries = 2000, int MaxDepth = 20, int Ma
 public sealed class TransferProgress
 {
     private long _bytes, _bytesTotal;
-    private int _items, _itemsTotal, _skipped, _skippedExisting;
+    private int _items, _itemsTotal, _skipped, _skippedExisting, _left;
     private volatile string? _current;
 
     public long BytesDone => Interlocked.Read(ref _bytes);
@@ -23,6 +23,8 @@ public sealed class TransferProgress
     public int Skipped => Volatile.Read(ref _skipped);
     /// <summary>Files that already existed at the target and were not touched without "overwrite".</summary>
     public int SkippedExisting => Volatile.Read(ref _skippedExisting);
+    /// <summary>What an approved delete or move did not touch because it was not there, or was another one, when the person said yes (decision 110).</summary>
+    public int Left => Volatile.Read(ref _left);
     /// <summary>The name (not the path) of what is being worked on.</summary>
     public string? Current { get => _current; set => _current = value; }
 
@@ -31,6 +33,7 @@ public sealed class TransferProgress
     public void ItemDone() => Interlocked.Increment(ref _items);
     public void Skip() => Interlocked.Increment(ref _skipped);
     public void SkipExisting() => Interlocked.Increment(ref _skippedExisting);
+    public void Leave() => Interlocked.Increment(ref _left);
 }
 
 /// <summary>What a tree holds (without following a link): files, folders, links and special files, the sum of the file sizes.</summary>
@@ -103,13 +106,16 @@ public static class FileTransfer
 
     /// <summary>
     /// Writes <paramref name="source"/> to <paramref name="finalPath"/>: first under a temporary name in the same folder (new, never overwritten), then a rename. When the target exists and <paramref name="overwrite"/> is false it is
-    /// <see cref="RemoteFileError.Exists"/> (before the first byte). More than <paramref name="maxBytes"/> aborts and cleans up. Returns the bytes written.
+    /// <see cref="RemoteFileError.Exists"/> (before the first byte). More than <paramref name="maxBytes"/> aborts and cleans up. Returns the bytes written. <paramref name="last"/> is the last look, with the bytes written, right before the file gets its
+    /// name: when it throws, the target stays as it is.
     /// </summary>
-    public static Task<long> WriteAtomicAsync(IFileSession dst, string finalPath, Stream source, bool overwrite, long maxBytes, int bufferSize, Action<long>? onBytes, CancellationToken ct) =>
-        WriteAtomicAsync(dst, finalPath, source, overwrite, maxBytes, bufferSize, onBytes, existingKnown: false, existing: null, ct);
+    public static Task<long> WriteAtomicAsync(IFileSession dst, string finalPath, Stream source, bool overwrite, long maxBytes, int bufferSize, Action<long>? onBytes, CancellationToken ct,
+        Func<long, Task>? last = null) =>
+        WriteAtomicAsync(dst, finalPath, source, overwrite, maxBytes, bufferSize, onBytes, existingKnown: false, existing: null, ct, last);
 
     /// <summary>As above; with <paramref name="existingKnown"/> the caller already knows whether the target exists (<paramref name="existing"/>, from a folder list) and it is not looked up again.</summary>
-    internal static async Task<long> WriteAtomicAsync(IFileSession dst, string finalPath, Stream source, bool overwrite, long maxBytes, int bufferSize, Action<long>? onBytes, bool existingKnown, RemoteEntry? existing, CancellationToken ct)
+    internal static async Task<long> WriteAtomicAsync(IFileSession dst, string finalPath, Stream source, bool overwrite, long maxBytes, int bufferSize, Action<long>? onBytes, bool existingKnown, RemoteEntry? existing, CancellationToken ct,
+        Func<long, Task>? last = null)
     {
         if (!existingKnown) existing = await dst.StatAsync(finalPath, follow: false, ct);
         if (existing is not null)
@@ -137,6 +143,7 @@ public static class FileTransfer
             }
             // Did everything arrive? A place that silently writes less must not replace the file
             if ((await dst.StatAsync(temp, follow: false, ct))?.Size != written) throw new RemoteFileException(RemoteFileError.Failed, "The file arrived incomplete.");
+            if (last is not null) await last(written);
             await dst.RenameAsync(temp, finalPath, overwrite, fromIsLink: false, ct);
             return written;
         }
@@ -157,16 +164,18 @@ public static class FileTransfer
     // ---------- copy and move ----------
 
     /// <summary>What happened while copying, for the move after it: the source files that arrived safely and the source folders that were visited.</summary>
-    private sealed class Tracker { public readonly List<(string Path, bool IsLink)> Files = []; public readonly List<string> Directories = []; public int Skipped; }
+    private sealed class Tracker { public readonly List<(string Path, bool IsLink)> Files = []; public readonly List<string> Directories = []; public int Skipped; public Approved? Seen; }
 
     /// <summary>
     /// Copies <paramref name="sources"/> into the folder <paramref name="dstDir"/> (on <paramref name="dst"/>, which can be another place). Folders are merged, links and special files skipped (a link to a file at the top level is copied as that file),
     /// existing files never touched without <paramref name="overwrite"/> (top level: an error, deeper: skipped and counted). Same source and target (<paramref name="sameHost"/>): a folder into itself is refused.
+    /// <paramref name="approve"/> (decision 110): the last look at each source, right before it; it throws when it is not what the person approved, and then only what it saw is copied: anything else is <c>changed</c> and ends the copy.
     /// </summary>
-    public static Task<TransferResult> CopyAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, CancellationToken ct) =>
-        RunCopyAsync(src, dst, sources, dstDir, sameHost, overwrite, limits, progress, null, ct);
+    public static Task<TransferResult> CopyAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, CancellationToken ct,
+        Func<RemoteEntry, Task<Approved>>? approve = null) =>
+        RunCopyAsync(src, dst, sources, dstDir, sameHost, overwrite, limits, progress, null, approve, ct);
 
-    private static async Task<TransferResult> RunCopyAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, Tracker? track, CancellationToken ct)
+    private static async Task<TransferResult> RunCopyAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, Tracker? track, Func<RemoteEntry, Task<Approved>>? approve, CancellationToken ct)
     {
         var target = await dst.StatAsync(dstDir, follow: true, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "The target folder does not exist.");
         if (target.Kind != RemoteKind.Directory) throw new RemoteFileException(RemoteFileError.NotADirectory, "The target is not a folder.");
@@ -182,6 +191,7 @@ public static class FileTransfer
         progress.SetTotals(count.Items, count.Bytes);
 
         var files = 0; var dirs = 0;
+        Approved? seen = null;          // of the source that is being copied
         async Task Copy(RemoteEntry e, string dest, int depth, bool top, Dictionary<string, RemoteEntry>? parentNames = null)
         {
             ct.ThrowIfCancellationRequested();
@@ -197,20 +207,30 @@ public static class FileTransfer
                     else names = Safe(await dst.ListForOperationAsync(dest, limits.MaxItems, ct), out _).GroupBy(x => x.Name).ToDictionary(g => g.Key, g => g.First());        // once per folder, not per file
                     dirs++; progress.ItemDone(); track?.Directories.Add(e.Path);
                     var children = Safe(await src.ListForOperationAsync(e.Path, limits.MaxItems, ct), out var odd);
-                    foreach (var c in children) await Copy(c, RemotePath.Join(dest, c.Name), depth + 1, false, names);
+                    foreach (var c in children)
+                    {
+                        if (seen is not null && c.Kind is RemoteKind.File or RemoteKind.Directory && !seen.Holds(c)) throw Approved.Changed();
+                        await Copy(c, RemotePath.Join(dest, c.Name), depth + 1, false, names);
+                    }
                     for (var i = 0; i < odd; i++) { progress.Skip(); progress.ItemDone(); if (track is not null) track.Skipped++; }
                     break;
                 case RemoteKind.File:
                 case RemoteKind.Link when top && e.Resolved == RemoteKind.File:
                     var existing = parentNames is null ? await dst.StatAsync(dest, follow: false, ct) : parentNames.GetValueOrDefault(e.Name);
                     if (!top && !overwrite && existing is not null) { progress.SkipExisting(); progress.ItemDone(); if (track is not null) track.Skipped++; break; }
+                    // looked at before the file is opened and once more when all of it was read: another file under this name in between never gets its name at the target
+                    var held = seen;
+                    if (held is not null && !await held.StillAsync(src, e.Path, ct)) throw Approved.Changed();
                     await using (var r = await src.OpenReadAsync(e.Path, ct))
                         await WriteAtomicAsync(dst, dest, r, overwrite, limits.MaxBytes, limits.BufferSize, n =>
                         {
                             progress.AddBytes(n);
                             // The sum of the announced sizes was checked before; a place that announces less than it delivers must still not break the limit
                             if (progress.BytesDone > limits.MaxBytes) throw new FileRuleException("too_large", "The operation is too large.");
-                        }, existingKnown: true, existing, ct);
+                        }, existingKnown: true, existing, ct, held is null ? null : async written =>
+                        {
+                            if (!held.Fits(e, written) || !await held.StillAsync(src, e.Path, ct)) throw Approved.Changed();
+                        });
                     files++; progress.ItemDone(); track?.Files.Add((e.Path, e.Kind == RemoteKind.Link));
                     break;
                 default:
@@ -218,15 +238,26 @@ public static class FileTransfer
                     break;
             }
         }
-        foreach (var e in entries) await Copy(e, RemotePath.Join(dstDir, e.Name), 0, true);
+        foreach (var e in entries)
+        {
+            var now = e;
+            if (approve is not null)
+            {
+                now = await src.StatAsync(e.Path, follow: false, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
+                seen = await approve(now);
+                if (track is not null) track.Seen = seen;
+            }
+            await Copy(now, RemotePath.Join(dstDir, now.Name), 0, true);
+        }
         return new TransferResult(files, dirs, progress.Skipped, progress.SkippedExisting);
     }
 
     /// <summary>
     /// Moves. In the same place it is a rename while the target is free (or a file may be replaced); otherwise, and across places, it copies and then deletes, and only what arrived safely: a link that the copy skipped stays where it was
-    /// (its folder too).
+    /// (its folder too). <paramref name="approve"/> as for a copy, looked right before the rename too; a source that changed after it was copied stays where it is and is counted as left.
     /// </summary>
-    public static async Task<TransferResult> MoveAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, CancellationToken ct)
+    public static async Task<TransferResult> MoveAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, CancellationToken ct,
+        Func<RemoteEntry, Task<Approved>>? approve = null)
     {
         var target = await dst.StatAsync(dstDir, follow: true, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "The target folder does not exist.");
         if (target.Kind != RemoteKind.Directory) throw new RemoteFileException(RemoteFileError.NotADirectory, "The target is not a folder.");
@@ -248,14 +279,24 @@ public static class FileTransfer
                 if (there is not null && !overwrite) throw new RemoteFileException(RemoteFileError.Exists, "This path exists.");
                 if (renamable)
                 {
+                    if (approve is not null)
+                    {
+                        e = await src.StatAsync(p, follow: false, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
+                        await approve(e);
+                    }
                     try { await src.RenameAsync(p, dest, overwrite && there is not null, e.Kind == RemoteKind.Link, ct); if (e.Kind == RemoteKind.Directory) dirs++; else files++; progress.ItemDone(); continue; }
                     catch (RemoteFileException x) when (x.Error is RemoteFileError.Failed or RemoteFileError.OtherDevice) { /* for example another file system (a mount inside the place): copy, then delete the source after it arrived */ }
                 }
             }
             var track = new Tracker();
-            var r = await RunCopyAsync(src, dst, [p], dstDir, sameHost, overwrite, limits, progress, track, ct);
+            var r = await RunCopyAsync(src, dst, [p], dstDir, sameHost, overwrite, limits, progress, track, approve, ct);
             files += r.Files; dirs += r.Directories;
-            foreach (var f in track.Files) { ct.ThrowIfCancellationRequested(); await src.DeleteFileAsync(f.Path, f.IsLink, ct); }
+            foreach (var f in track.Files)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (track.Seen is { } was && !await was.StillAsync(src, f.Path, ct)) { progress.Leave(); continue; }
+                await src.DeleteFileAsync(f.Path, f.IsLink, ct);
+            }
             for (var i = track.Directories.Count - 1; i >= 0; i--)                  // the deepest first; a folder with something skipped stays (not empty)
             {
                 try { await src.DeleteDirectoryAsync(track.Directories[i], ct); }
@@ -270,32 +311,45 @@ public static class FileTransfer
 
     /// <summary>
     /// Deletes. A file or a link is removed (a link never takes its target), a folder only when empty, or with <paramref name="recursive"/> with its content (links inside go as links, never followed). Counted first: over the limit nothing happens.
-    /// The path "/" is always refused.
+    /// The path "/" is always refused. <paramref name="approve"/> (decision 110): the last look at each entry, right before it goes; it throws when that is not what the person approved. Then only what it saw goes, each file looked at once more: what came
+    /// or changed since stays, with the folders it lies in, and is counted as left.
     /// </summary>
     public static async Task<TransferResult> DeleteAsync(IFileSession s, IReadOnlyList<string> paths, bool recursive, FileLimits limits, TransferProgress progress, CancellationToken ct,
-        Func<RemoteEntry, Task>? before = null)
+        Func<RemoteEntry, Task<Approved>>? approve = null)
     {
         if (paths.Any(p => p == "/")) throw new FileRuleException("root_forbidden", "The root folder is never deleted.");
         var count = recursive ? await CountAsync(s, paths, limits, ct, checkBytes: false) : new TreeCount(paths.Count, 0, 0, 0);
         progress.SetTotals(count.Items, 0);
         int files = 0, dirs = 0;
-        async Task Delete(RemoteEntry e, int depth)
+        Approved? seen = null;
+        bool Leave() { progress.Leave(); return false; }
+        async Task<bool> Delete(RemoteEntry e, int depth)          // false: something of it stays, so its folder does too
         {
             ct.ThrowIfCancellationRequested();
             progress.Current = e.Name;
-            if (e.Kind != RemoteKind.Directory) { await s.DeleteFileAsync(e.Path, e.Kind == RemoteKind.Link, ct); files++; progress.ItemDone(); return; }
+            if (e.Kind != RemoteKind.Directory)
+            {
+                if (seen is not null && !await seen.StillAsync(s, e.Path, ct)) return Leave();
+                await s.DeleteFileAsync(e.Path, e.Kind == RemoteKind.Link, ct); files++; progress.ItemDone();
+                return true;
+            }
+            if (seen is not null && !seen.Holds(e)) return Leave();                  // a folder that came since: nothing in it is looked at
+            var all = true;
             if (recursive)
             {
                 if (depth > limits.MaxDepth) throw new FileRuleException("too_deep", "The folder is nested too deep.");
-                foreach (var c in Safe(await s.ListForOperationAsync(e.Path, limits.MaxItems, ct), out _)) await Delete(c, depth + 1);      // a forged name stays: the folder is then "not empty"
+                foreach (var c in Safe(await s.ListForOperationAsync(e.Path, limits.MaxItems, ct), out _)) all &= await Delete(c, depth + 1);      // a forged name stays: the folder is then "not empty"
             }
-            await s.DeleteDirectoryAsync(e.Path, ct);                                // not empty and not recursive: NotEmpty
+            if (!all) return false;
+            try { await s.DeleteDirectoryAsync(e.Path, ct); }                        // not empty and not recursive: NotEmpty
+            catch (RemoteFileException x) when (seen is not null && x.Error == RemoteFileError.NotEmpty) { return Leave(); }          // something came after the listing
             dirs++; progress.ItemDone();
+            return true;
         }
         foreach (var p in paths)
         {
             var entry = await s.StatAsync(p, follow: false, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
-            if (before is not null) await before(entry);          // the last look, right before the entry goes
+            if (approve is not null) seen = await approve(entry);          // the last look, right before the entry goes
             await Delete(entry, 0);
         }
         return new TransferResult(files, dirs, 0, 0);

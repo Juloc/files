@@ -66,8 +66,8 @@ public sealed class RenameEntry(PlaceAccess access) : Service<RenameInput, strin
 
     protected override async ValueTask<Result<string>> Run(Call<RenameInput> c) => await ForAsync(c.Caller, c.In, c.Ct);
 
-    /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>.</summary>
-    internal async Task<Result<string>> ForAsync(Caller caller, RenameInput i, CancellationToken ct, bool asked = false)
+    /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>. <paramref name="version"/>: what the person approved for the entry, compared right before it gets its new name (decision 110).</summary>
+    internal async Task<Result<string>> ForAsync(Caller caller, RenameInput i, CancellationToken ct, bool asked = false, string? version = null)
     {
         var user = caller.UserId;
         if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
@@ -95,6 +95,11 @@ public sealed class RenameEntry(PlaceAccess access) : Service<RenameInput, strin
             if (await access.AsksThereAsync(caller, asked, ct, (place.Id, from), (place.Id, to)) is { } ask) return ask;
             var label = $"{from} → {i.Name}";
             if (await access.StartedAsync(user, place, "rename", label, 1, Changes.Level(place)) is { } stopped) return stopped;
+            if (version is not null)
+            {
+                source = await session.StatAsync(from, follow: false, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
+                await Files.Tools.AiVersion.ApproveAsync(session, source, new Dictionary<string, string> { [from] = version }, sent: false, ct);
+            }
             await session.RenameAsync(from, to, i.Overwrite, source.Kind == RemoteKind.Link, ct);
             await access.AuditAsync(user, place, "rename", label, "ok", there is not null ? "overwrite" : null, 1);
             return to;
@@ -120,7 +125,8 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
     protected override async ValueTask<Result<DeleteStarted>> Run(Call<DeleteInput> c) => await ForAsync(c.Caller, c.In, c.Ct);
 
     /// <summary>
-    /// The same step for the browser and for the AI's tool in <c>Files.Tools</c>. <paramref name="versions"/>: per cleaned path what the person approved (<see cref="Files.Tools.AiVersion"/>), compared right before each entry goes.
+    /// The same step for the browser and for the AI's tool in <c>Files.Tools</c>. <paramref name="versions"/>: per cleaned path what the person approved (<see cref="Files.Tools.AiVersion"/>), compared right before each entry goes; on a machine nothing goes that was
+    /// not in it (decision 110).
     /// </summary>
     internal async Task<Result<DeleteStarted>> ForAsync(Caller caller, DeleteInput i, CancellationToken ct, IReadOnlyDictionary<string, string>? versions = null, bool asked = false)
     {
@@ -144,7 +150,7 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
         var job = jobs.Start(user, "delete", place.Name, async (j, ct) =>
         {
             await using (opened.Session) j.Result = await FileTransfer.DeleteAsync(opened.Session, paths, recursive, limits, j.Progress, ct,
-                versions is null ? null : e => SameAsync(opened.Session, e.Path, e, versions, ct));
+                versions is null ? null : e => Files.Tools.AiVersion.ApproveAsync(opened.Session, e, versions, sent: false, ct));
         }, j => AuditJob(access, j, place, "delete", describe, recursive ? "recursive" : null), Touched(place.Id, paths));
         if (job is null) { await access.AuditAsync(user, place, "delete", describe, "failed", "busy"); await opened.Session.DisposeAsync(); return FileErrors.Of("busy"); }
         return new DeleteStarted(job.Id, []);
@@ -173,7 +179,7 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
                 if (p == "/") throw new FileRuleException("root_forbidden", "The root folder is never deleted.");
                 var entry = await local.StatAsync(p, follow: false, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
                 if (entry.Kind == RemoteKind.Directory && !recursive && (await local.ListAsync(p, 1, ct)).Entries.Count > 0) throw new RemoteFileException(RemoteFileError.NotEmpty, "The folder is not empty.");
-                if (versions is not null) await SameAsync(local, p, entry, versions, ct);
+                if (versions is not null) await Files.Tools.AiVersion.ApproveAsync(local, entry, versions, sent: false, ct);
                 ids.Add(await bin.TrashAsync(local, user, place.Id, p, entry, ct));
                 if (entry.Kind == RemoteKind.Directory) dirs++; else files++;
                 job.Progress.ItemDone();
@@ -191,18 +197,13 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
         return new DeleteStarted(job.Id, ids);
     }
 
-    private static async Task SameAsync(IFileSession session, string path, RemoteEntry entry, IReadOnlyDictionary<string, string> versions, CancellationToken ct)
-    {
-        if (versions.GetValueOrDefault(path) != await Files.Tools.AiVersion.OfAsync(session, path, entry, follow: false, ct)) throw new FileRuleException("changed", "It changed.");
-    }
-
     private static List<(string, string)> Touched(string placeId, string[] paths) => paths.Select(p => (placeId, p)).ToList();
 
     internal static Task AuditJob(PlaceAccess access, FileJob j, FilePlace place, string action, string path, string? detail, string? placeName = null)
     {
         var result = j.Outcome switch { "done" => "ok", "cancelled" => "cancelled", _ => "failed" };
         var items = j.Result is { } r ? r.Files + r.Directories : j.Progress.ItemsDone;
-        return access.AuditAsync(j.UserId, place, action, path, result, j.Outcome == "failed" ? j.Error : detail, items, placeName);
+        return access.AuditAsync(j.UserId, place, action, path, result, j.Outcome == "failed" ? j.Error : j.Progress.Left > 0 ? $"left {j.Progress.Left}" : detail, items, placeName);
     }
 }
 
@@ -217,8 +218,9 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, AiReleases re
 
     protected override async ValueTask<Result<Guid>> Run(Call<CopyInput> c) => await ForAsync(c.Caller, c.In, c.Ct);
 
-    /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>. <paramref name="marked"/>: the job keeps what arrived, for the undo (decision 98).</summary>
-    internal async Task<Result<Guid>> ForAsync(Caller caller, CopyInput i, CancellationToken ct, bool marked = false, bool asked = false)
+    /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>. <paramref name="marked"/>: the job keeps what arrived, for the undo (decision 98). <paramref name="versions"/>: per cleaned path what the person
+    /// approved (<see cref="Files.Tools.AiVersion"/>), compared in the job right before each entry (decision 110).</summary>
+    internal async Task<Result<Guid>> ForAsync(Caller caller, CopyInput i, CancellationToken ct, bool marked = false, bool asked = false, IReadOnlyDictionary<string, string>? versions = null)
     {
         var user = caller.UserId;
         if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
@@ -247,6 +249,12 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, AiReleases re
         // what changes: what arrives, and for a move what goes (decision 105)
         var ends = paths.Select(p => ((string?)target.Place.Id, (string?)RemotePath.Join(dir, RemotePath.NameOf(p)))).Concat(i.Move ? paths.Select(p => ((string?)src.Place.Id, (string?)p)) : []).ToArray();
         if (await access.AsksThereAsync(caller, asked, ct, ends) is { } ask) return await Fail(ask);
+        try
+        {
+            foreach (var (at, path) in ends)
+                if ((at == target.Place.Id ? target : src).Session is ReleasedSession guard && !await guard.MayChangeAsync(path!, ct)) return await Fail(FileErrors.Of("asks_there"));
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { return await Fail(FileErrors.Of(e)); }
         var place = src.Place.Name + (same ? "" : " → " + target.Place.Name);
         var label = $"{PlaceAccess.Describe(paths)} → {dir}";
         // the line "started" says "root" when the source or the target works as root (a copy TO a root place counts as root)
@@ -261,9 +269,10 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, AiReleases re
         {
             await using (src.Session) await using (same ? null : dst!.Session)
             {
+                Func<RemoteEntry, Task<Approved>>? approve = versions is null ? null : e => Files.Tools.AiVersion.ApproveAsync(src.Session, e, versions, sent: true, ct);
                 var shapes = marked ? await Files.Tools.AiMarks.ShapesAsync(src.Session, paths, dir, ct) : null;
-                j.Result = move ? await FileTransfer.MoveAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, j.Progress, ct)
-                                : await FileTransfer.CopyAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, j.Progress, ct);
+                j.Result = move ? await FileTransfer.MoveAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, j.Progress, ct, approve)
+                                : await FileTransfer.CopyAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, j.Progress, ct, approve);
                 if (shapes is not null) await marks.KeepAsync(user, j.Id, target.Session, shapes, ct);
             }
             foreach (var r in carried)

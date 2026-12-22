@@ -125,9 +125,9 @@ public sealed class ToolWriteTests
         await Past<SetSettings, SettingsArgs, AiSettings>("set_settings", new SettingsArgs(true));
         await Past<MakeFolderOnMachine, FolderArgs, AiMade>("make_folder_on_machine", new FolderArgs(x.Machine, "/", "new"));
         await Past<CreateTextOnMachine, NewTextArgs, AiMade>("create_text_on_machine", new NewTextArgs(x.Machine, "/", "new.txt", "x"));
-        await Past<RenameOnMachine, RenameArgs, AiMade>("rename_on_machine", new RenameArgs(x.Machine, "/a-secret.txt", "gone.txt"));
-        await Past<CopyOnMachine, CopyArgs, AiSent>("copy_on_machine", new CopyArgs("mine", ["/a-secret.txt"], "/", x.Machine));
-        await Past<MoveOnMachine, CopyArgs, AiSent>("move_on_machine", new CopyArgs("mine", ["/a-secret.txt"], "/", x.Machine));
+        await Past<RenameOnMachine, RenameOnMachineArgs, AiMade>("rename_on_machine", new RenameOnMachineArgs(x.Machine, "/a-secret.txt", "gone.txt"));
+        await Past<CopyOnMachine, SendArgs, AiSent>("copy_on_machine", new SendArgs("mine", ["/a-secret.txt"], "/", x.Machine));
+        await Past<MoveOnMachine, SendArgs, AiSent>("move_on_machine", new SendArgs("mine", ["/a-secret.txt"], "/", x.Machine));
         await Door("undo_file_change", new { id = x.Undo });
         Assert.All(said, s => Assert.DoesNotContain("approval_needed", s.Value.Item2));          // every tool really ran
         return said;

@@ -189,7 +189,11 @@ public sealed class SaveTextOnMachine(PlaceAccess access) : Service<SaveOnMachin
             target = path;
             if (await access.StartedAsync(c.UserId, place, "save", path, 1, Changes.Level(place)) is { } stopped) return stopped;
             await using var body = new MemoryStream(bytes);
-            var written = await FileTransfer.WriteAtomicAsync(session, path, body, overwrite: true, FileLimits.Default.MaxPreview, FileLimits.Default.BufferSize, null, c.Ct);
+            var written = await FileTransfer.WriteAtomicAsync(session, path, body, overwrite: true, FileLimits.Default.MaxPreview, FileLimits.Default.BufferSize, null, c.Ct, async _ =>
+            {
+                // the new text is there under its other name; the former one goes only while it is still what was read (decision 110)
+                if (!(await SaveSteps.CheckAsync(session, (path, c.In.Text), c.In.Version, c.Ct)).Ok) throw Approved.Changed();
+            });
             await access.AuditAsync(c.UserId, place, "save", path, "ok", null, 1);
             AiUndo.Note(c, "update", "file", path, new JsonObject { ["place"] = place.Id, ["path"] = path, ["bytes"] = entry.Size }, new JsonObject { ["place"] = place.Id, ["path"] = path, ["bytes"] = written });
             return new AiSaved(place.Id, path, written);

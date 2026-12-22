@@ -67,8 +67,8 @@ public sealed record DeleteInput(string? Place, string[]? Paths, bool Recursive,
 
 public sealed record CopyInput(string? Place, string[]? Paths, string? TargetPlace, string? TargetDir, bool Move, bool Overwrite);
 
-/// <summary>The state of a job for the progress page.</summary>
-public sealed record JobView(Guid Id, string Kind, string State, string? Error, int Done, int Total, long Bytes, long BytesTotal, int Skipped, int SkippedExisting, string? Current, int ResultFiles, int ResultDirectories, string Place);
+/// <summary>The state of a job for the progress page. <see cref="Left"/>: what an approved delete or move did not touch, because it came or changed after the person said yes (decision 110).</summary>
+public sealed record JobView(Guid Id, string Kind, string State, string? Error, int Done, int Total, long Bytes, long BytesTotal, int Skipped, int SkippedExisting, string? Current, int ResultFiles, int ResultDirectories, string Place, int Left = 0);
 
 public sealed record RootReadInput(string? Place, string? Path, string? Action);
 

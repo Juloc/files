@@ -47,6 +47,7 @@ public sealed class JobPage(ReadJob read, CancelJob cancel) : Page
         if (job.BytesTotal > 0) facts.Add(("files.job.bytes", new Say("files.job.of_bytes", ("done", Size(job.Bytes)), ("total", Size(job.BytesTotal)))));
         if (job.Skipped > 0) facts.Add(("files.job.skipped", new Text(job.Skipped.ToString(System.Globalization.CultureInfo.InvariantCulture))));
         if (job.SkippedExisting > 0) facts.Add(("files.job.skipped_existing", new Text(job.SkippedExisting.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        if (job.Left > 0) facts.Add(("files.job.left", new Text(job.Left.ToString(System.Globalization.CultureInfo.InvariantCulture))));
         if (!running && job.State == "done") facts.Add(("files.job.result", new Say("files.job.result_text", ("files", job.ResultFiles.ToString(System.Globalization.CultureInfo.InvariantCulture)), ("folders", job.ResultDirectories.ToString(System.Globalization.CultureInfo.InvariantCulture)))));
         var card = new List<IComponent> { new Facts([.. facts]) };
         if (running && job.Total > 0) card.Add(new Meter(Math.Min(job.Done, job.Total), job.Total) { LabelKey = "files.job.progress" });

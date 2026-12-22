@@ -31,10 +31,20 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
     /// <summary>Google renews its token on the way (a write of base, not of the person's data), which a read of the AI would otherwise be stopped from doing; Drive itself is read only.</summary>
     private IDisposable? Renewing() => _drive ? RequestDb.Audit() : null;
 
-    /// <summary>On a machine nothing is changed unasked outside a release with "without asking" (decision 105), so no tool can forget it either.</summary>
-    private void MayChange(string path)
+    /// <summary>
+    /// On a machine nothing is changed unasked outside a release with "without asking" (decision 105), so no tool can forget it either. The words of the path are not enough (decision 110): from that folder down every part is looked at, and a link on the way or
+    /// at the end, a "\" (a step for a Windows server) or a part that cannot be seen leads who knows where, so the AI asks. This holds when the whole machine is released too, where the guard follows links.
+    /// </summary>
+    public async ValueTask<bool> MayChangeAsync(string path, CancellationToken ct)
     {
-        if (!asked && PlaceAccess.IsMachine(placeId) && !Releases.Unasked(placeId, path)) throw new PlaceProblem("asks_there", "The AI asks there first.");
+        if (asked || !PlaceAccess.IsMachine(placeId)) return true;
+        await FreshAsync(ct);
+        return RemotePath.Normalize(path, null) is { } clean && Releases.UnaskedRootOf(placeId, clean) is { } root && !clean.Contains('\\') && await WalkAsync(root, clean, follow: true, ct);
+    }
+
+    private async ValueTask NeedChangeAsync(string path, CancellationToken ct)
+    {
+        if (!await MayChangeAsync(path, ct)) throw new PlaceProblem("asks_there", "The AI asks there first.");
     }
 
     private static PlaceProblem NotReleased() => new("not_released", "Not released for the AI.");
@@ -51,16 +61,16 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
         if (Inner is ILocalFiles local) return Resolves(local, path, follow);
         if (_drive || Releases.Whole(placeId)) return true;          // no links on Drive; a whole machine holds whatever its links lead to
         if (path.Contains('\\')) return false;                       // a Windows server takes "\" for a step, and ".." behind it would leave the folder
-        return await WalkAsync(path, follow, ct);
+        return await WalkAsync(Releases.RootOf(placeId, path)!, path, follow, ct);
     }
 
     /// <summary>
     /// A machine: every part from the released folder itself down to the path is looked at. A part that is a link is not followed, and a part that cannot be seen (another writing of its name, a listing cut at its limit, a folder that cannot be listed) is not
     /// trusted. Only the last part may be unseen, and only when following it finds nothing either: that is a new name.
     /// </summary>
-    private async ValueTask<bool> WalkAsync(string path, bool follow, CancellationToken ct)
+    private async ValueTask<bool> WalkAsync(string root, string path, bool follow, CancellationToken ct)
     {
-        var at = Releases.RootOf(placeId, path)!;
+        var at = root;
         var parts = path[at.Length..].Split('/', StringSplitOptions.RemoveEmptyEntries);
         for (var i = 0; ; i++)
         {
@@ -134,7 +144,7 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
     public async Task<Stream> CreateAsync(string path, CancellationToken ct)
     {
         var clean = await RequireAsync(path, follow: false, ct);
-        MayChange(clean);
+        await NeedChangeAsync(clean, ct);
         var made = await Inner.CreateAsync(clean, ct);
         if (FileBrowser.IsTempName(RemotePath.NameOf(clean))) _temps.Add(clean);
         return made;
@@ -145,8 +155,8 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
         var (a, b) = (await RequireAsync(from, follow: false, ct), await RequireAsync(to, follow: false, ct));
         // a link is moved or renamed only when what it leads to is released too (decision 101)
         if (await Inner.StatAsync(a, follow: false, ct) is { Kind: RemoteKind.Link } && !await ReachesAsync(a, follow: true, ct)) throw NotReleased();
-        MayChange(a);
-        MayChange(b);
+        await NeedChangeAsync(a, ct);
+        await NeedChangeAsync(b, ct);
         await Inner.RenameAsync(a, b, overwrite, fromIsLink, ct);
     }
 
@@ -156,7 +166,7 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
         else
         {
             var clean = await RequireAsync(path, follow: false, ct);
-            MayChange(clean);
+            await NeedChangeAsync(clean, ct);
             await Inner.DeleteFileAsync(clean, isLink, ct);
         }
     }
@@ -164,14 +174,14 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
     public async Task DeleteDirectoryAsync(string path, CancellationToken ct)
     {
         var clean = await RequireAsync(path, follow: false, ct);
-        MayChange(clean);
+        await NeedChangeAsync(clean, ct);
         await Inner.DeleteDirectoryAsync(clean, ct);
     }
 
     public async Task CreateDirectoryAsync(string path, CancellationToken ct)
     {
         var clean = await RequireAsync(path, follow: false, ct);
-        MayChange(clean);
+        await NeedChangeAsync(clean, ct);
         await Inner.CreateDirectoryAsync(clean, ct);
     }
 }
@@ -242,6 +252,9 @@ public sealed class FollowingSession(IFileSession inner, string placeId, AiRelea
     public async Task RenameAsync(string from, string to, bool overwrite, bool fromIsLink, CancellationToken ct)
     {
         await inner.RenameAsync(from, to, overwrite, fromIsLink, ct);
+        // nothing stood at the new name, or a file that is replaced: a release that is still written there is of a folder that went without Files, and does not come back for this one (decision 110)
+        await releases.EndUnderAsync(placeId, to, person);
+        if (FileBrowser.IsTempName(RemotePath.NameOf(from))) return;          // a file that was just written: nothing was released of it
         if (carry) await releases.FollowAsync(placeId, from, to, person);
         else await releases.EndUnderAsync(placeId, from, person);
     }
@@ -258,5 +271,9 @@ public sealed class FollowingSession(IFileSession inner, string placeId, AiRelea
         await releases.EndUnderAsync(placeId, path, person);
     }
 
-    public Task CreateDirectoryAsync(string path, CancellationToken ct) => inner.CreateDirectoryAsync(path, ct);
+    public async Task CreateDirectoryAsync(string path, CancellationToken ct)
+    {
+        await inner.CreateDirectoryAsync(path, ct);
+        await releases.EndUnderAsync(placeId, path, person);
+    }
 }

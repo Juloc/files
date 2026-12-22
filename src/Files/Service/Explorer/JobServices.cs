@@ -16,7 +16,7 @@ public sealed class ReadJob(FileJobs jobs, PlaceAccess access) : Service<Guid, J
     }
 
     internal static JobView Of(FileJob j) => new(j.Id, j.Kind, j.State, j.Error, j.Progress.ItemsDone, j.Progress.ItemsTotal, j.Progress.BytesDone, j.Progress.BytesTotal, j.Progress.Skipped, j.Progress.SkippedExisting, j.Progress.Current,
-        j.Result?.Files ?? 0, j.Result?.Directories ?? 0, j.Place);
+        j.Result?.Files ?? 0, j.Result?.Directories ?? 0, j.Place, j.Progress.Left);
 }
 
 /// <summary>The job of this person that the caller may see: the AI only one whose paths are all released (decision 93).</summary>
