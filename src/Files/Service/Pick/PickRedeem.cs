@@ -1,3 +1,4 @@
+using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Files.Explorer;
@@ -13,13 +14,15 @@ public sealed record RedeemInput(Guid Connection, string App, string? Ticket, st
 /// wrong is the same <c>not_found</c>. The file is then read FRESH as the person who chose it: a file whose size or time is not the one at the choosing is <c>changed</c> (409), one larger than the consumer's <c>X-Max-Bytes</c> is <c>too_large</c> (413), a root place is never read.
 /// The history gets "started" before a byte leaves (fail-closed; without a line nothing is given) and the result after, both with the app's name in the detail ("given to {app}"). At most 3 transfers at once per person; the ticket is gone then, the person chooses again.
 /// </summary>
-public sealed class RedeemPick(PlaceAccess access, NpgsqlDataSource db, TimeProvider clock) : Service<RedeemInput, OpenedFile>
+public sealed class RedeemPick(PlaceAccess access, HubPeople hub, NpgsqlDataSource db, TimeProvider clock) : Service<RedeemInput, OpenedFile>
 {
     public override ServiceInfo Info => ServiceInfo.Door(Op.Execute);
 
     protected override async ValueTask<Result<OpenedFile>> Run(Call<RedeemInput> c)
     {
         if (await PickStore.TakeTicketAsync(db, c.In.Ticket, c.In.Connection, c.In.App, c.In.Sub, clock.GetUtcNow(), c.Ct) is not { } t) return FileErrors.Of("not_found");
+        // the person who chose must still be there and active, with the same subject, when the bytes move (a block or a removal after the choosing ends it)
+        if (await hub.SubOfAsync(t.UserId, c.Ct) != t.Sub) return FileErrors.Of("not_found");
         if (!access.Enter(t.UserId, "transfer", PlaceAccess.MaxStreams)) return FileErrors.Of("busy");
         var handed = false;
         OpenedPlace? opened = null;

@@ -297,6 +297,25 @@ public sealed class PickTests
         Assert.Equal(0, await h.CountAsync("select count(*) from files_save_slots"));
     }
 
+    [Theory]
+    [InlineData("update users set state = 'blocked' where id = $1")]
+    [InlineData("delete from users where id = $1")]
+    public async Task A_person_who_is_blocked_or_removed_after_choosing_gives_and_takes_nothing(string gone)
+    {
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
+        var (key, _, _) = await ConnectAsync(h, "Mail", PickScopes.Pick, PickScopes.Save);
+        h.MineFile(h.MemberId, "g.txt", "gone");
+        var ticket = (await PickAsync(h, "mail", "mine", h.Member, "/g.txt"))[0];
+        var slot = await SlotAsync(h, "mail", "k.txt", 1, h.Member);
+        await h.Kit.Data.ExecAsync(gone, CancellationToken.None, h.MemberId);
+
+        var redeemed = await Redeem(h, key, ticket);
+        Assert.Equal(HttpStatusCode.NotFound, redeemed.Status);
+        Assert.DoesNotContain("gone", redeemed.Body);
+        Assert.Equal(HttpStatusCode.NotFound, (await Put(h, key, slot, Bytes("k"))).Status);
+        Assert.False(File.Exists(Path.Combine(h.Mine(h.MemberId), "k.txt")));
+    }
+
     [Fact]
     public async Task A_key_without_the_scope_or_without_a_key_or_revoked_opens_nothing()
     {

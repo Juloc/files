@@ -1,3 +1,4 @@
+using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Files.Explorer;
@@ -18,7 +19,7 @@ public sealed record SavedView(string Place, string Path, string Name);
 /// suggested "Aus {app}" or the person's new folder; its parent must be there), a machine only when "Write files" is on. A name that exists gets " (2)", " (3)" ... before its extension and nothing is overwritten. The bytes go under a temporary name and are renamed when all arrived,
 /// as an upload does. The history gets "started" before and the result after, with the app's name ("saved from {app}"). A root place is never written.
 /// </summary>
-public sealed class StoreSave(PlaceAccess access, NpgsqlDataSource db, TimeProvider clock) : Service<StoreInput, SavedView>
+public sealed class StoreSave(PlaceAccess access, HubPeople hub, NpgsqlDataSource db, TimeProvider clock) : Service<StoreInput, SavedView>
 {
     public const int MaxTries = 99;
 
@@ -34,6 +35,8 @@ public sealed class StoreSave(PlaceAccess access, NpgsqlDataSource db, TimeProvi
     protected override async ValueTask<Result<SavedView>> Run(Call<StoreInput> c)
     {
         if (await PickStore.TakeSlotAsync(db, c.In.Slot, c.In.Connection, c.In.App, c.In.Sub, clock.GetUtcNow(), c.Ct) is not { } slot) return FileErrors.Of("not_found");
+        // the person who chose the folder must still be there and active when the bytes move
+        if (await hub.SubOfAsync(slot.UserId, c.Ct) != slot.Sub) return FileErrors.Of("not_found");
         if (c.In.Length is { } announced && announced > slot.MaxBytes) return FileErrors.Of("too_large");
         if (!access.Enter(slot.UserId, "transfer", PlaceAccess.MaxStreams)) return FileErrors.Of("busy");
         string? target = null;
