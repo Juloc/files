@@ -77,7 +77,9 @@ public static class PickDoor
             new StoreInput(app.ConnectionId, app.App, ctx.Request.RouteValues["slot"]?.ToString(), string.IsNullOrEmpty(sub) ? null : sub, ctx.Request.Body, ctx.Request.ContentLength), ctx.RequestAborted);
         if (!result.Ok) { await Refuse(ctx, result.Error!); return; }
         var saved = result.Value;
-        var link = $"{ctx.Request.Scheme}://{ctx.Request.Host}{FileLinks.Entry(saved.Place, saved.Path)}";
+        // the app's own address (the setting site.address, as base uses it: never what the Host header says); without one the address the request came to
+        var own = ctx.RequestServices.GetRequiredService<PasskeySite>().Where?.Origin ?? $"{ctx.Request.Scheme}://{ctx.Request.Host}";
+        var link = own + FileLinks.Entry(saved.Place, saved.Path);
         ctx.Response.ContentType = "application/json; charset=utf-8";
         await JsonSerializer.SerializeAsync(ctx.Response.Body, new { place = saved.Place, path = saved.Path, name = saved.Name, link }, Json, ctx.RequestAborted);
     }
