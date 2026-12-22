@@ -500,6 +500,34 @@ public sealed class PickTests
     }
 
     [Fact]
+    public async Task The_link_of_a_saved_file_is_at_the_address_of_files_when_one_is_set()
+    {
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
+        var (key, _, _) = await ConnectAsync(h, "Mail", PickScopes.Save);
+        h.Kit.App.Services.GetRequiredService<PasskeySite>().Apply("\"https://files.example.com\"");
+        var saved = await Put(h, key, await SlotAsync(h, "mail", "l.txt", 1, h.Member), Bytes("l"));
+        Assert.StartsWith("https://files.example.com/files/entry?place=mine&path=", J(saved).GetProperty("link").GetString());
+    }
+
+    [Fact]
+    public async Task Of_two_at_the_same_moment_one_redeem_and_one_save_wins()
+    {
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
+        var (key, _, _) = await ConnectAsync(h, "Mail", PickScopes.Pick, PickScopes.Save);
+        h.MineFile(h.MemberId, "once.txt", "once");
+        for (var round = 0; round < 5; round++)
+        {
+            var ticket = (await PickAsync(h, "mail", "mine", h.Member, "/once.txt"))[0];
+            var redeemed = await Task.WhenAll(Task.Run(() => Redeem(h, key, ticket)), Task.Run(() => Redeem(h, key, ticket)));
+            Assert.Equal([HttpStatusCode.OK, HttpStatusCode.NotFound], redeemed.Select(r => r.Status).Order());
+            var slot = await SlotAsync(h, "mail", $"r{round}.txt", 1, h.Member);
+            var saved = await Task.WhenAll(Task.Run(() => Put(h, key, slot, Bytes("1"))), Task.Run(() => Put(h, key, slot, Bytes("2"))));
+            Assert.Equal([HttpStatusCode.OK, HttpStatusCode.NotFound], saved.Select(r => r.Status).Order());
+        }
+        Assert.Equal(6, Directory.GetFiles(h.Mine(h.MemberId)).Length);          // once.txt and one file a round, never two of one slot
+    }
+
+    [Fact]
     public async Task The_suggested_and_the_new_folder_are_made_when_the_file_arrives_not_before()
     {
         await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
