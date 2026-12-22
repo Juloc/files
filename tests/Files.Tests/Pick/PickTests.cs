@@ -565,6 +565,50 @@ public sealed class PickTests
     }
 
     [Fact]
+    public async Task The_type_comes_from_the_bytes_and_the_ending_counts_only_when_they_say_nothing()
+    {
+        await using var h = await (await ExplorerHost.StartAsync()).LinkAsync();
+        await ConnectAsync(h, "Mail", PickScopes.Pick);
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13 };
+        File.WriteAllBytes(h.MineFile(h.MemberId, "picture.pdf", ""), png);
+        h.MineFile(h.MemberId, "scan", "%PDF-1.7 made up");
+        h.MineFile(h.MemberId, "notes.txt", "just words");
+        async Task<bool> Given(string accept, string path) =>
+            (await h.PostFormAsync("/pick?app=mail&place=mine&accept=" + Uri.EscapeDataString(accept), h.Member, null, ("p", path))).Body.Contains("data-result", StringComparison.Ordinal);
+
+        foreach (var pdf in new[] { "application/pdf", ".pdf" })
+        {
+            Assert.False(await Given(pdf, "/picture.pdf"), "a renamed picture passed for " + pdf);
+            Assert.True(await Given(pdf, "/scan"), "a PDF without an ending did not pass for " + pdf);
+            Assert.False(await Given(pdf, "/notes.txt"));
+        }
+        Assert.True(await Given("image/*", "/picture.pdf"));
+        Assert.True(await Given(".txt", "/notes.txt"));
+        Assert.True(await Given("text/plain", "/notes.txt"));
+    }
+
+    [Theory]
+    // bytes of a picture or a PDF decide alone
+    [InlineData(".pdf", "a.pdf", "image/png", false)]
+    [InlineData(".png", "a.png", "application/pdf", false)]
+    [InlineData("application/pdf", "a", "application/pdf", true)]
+    // containers: the ending names the kind inside a ZIP or a text, never another one
+    [InlineData(".docx", "a.docx", "application/zip", true)]
+    [InlineData(".csv", "a.csv", "text/plain", true)]
+    [InlineData("text/csv", "a.csv", "text/plain", true)]
+    [InlineData(".ics", "a.ics", "text/plain", true)]
+    [InlineData(".pdf", "a.pdf", "text/plain", false)]
+    [InlineData(".docx", "a.docx", "text/plain", false)]
+    [InlineData(".csv", "a.csv", "application/zip", false)]
+    // the bytes say nothing: the ending counts, but not for a type the bytes would have told
+    [InlineData(".doc", "a.doc", "application/octet-stream", true)]
+    [InlineData("image/*", "a.heic", "application/octet-stream", true)]
+    [InlineData(".pdf", "a.pdf", "application/octet-stream", false)]
+    [InlineData("image/png", "a.png", "application/octet-stream", false)]
+    [InlineData(".txt", "a.txt", "application/octet-stream", false)]
+    public void What_passes_the_accept_list(string accept, string name, string sniffed, bool passes) => Assert.Equal(passes, PickAccept.Allows(PickAccept.Parse(accept), name, sniffed));
+
+    [Fact]
     public void The_accept_list_is_read_strictly()
     {
         var accept = PickAccept.Parse("image/*, application/pdf,bad,text/,*/x, IMAGE/PNG");
