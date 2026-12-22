@@ -9,7 +9,7 @@ namespace Files.Drive;
 /// One person's Google Drive as a place (decision 78): read only, the top is "My Drive". A path is made of names (<see cref="DriveNames"/>) and is found by listing its parents (<see cref="DriveCache"/>); a file that is asked for is read now by
 /// its id, so a change is seen. Every change is refused. The token is the person's own (<see cref="OutsideTokens"/>), asked once and again after a 401; a connection that ended is <see cref="PlaceProblem"/> <c>drive_connect</c>.
 /// </summary>
-public sealed class DriveSession(DriveApi api, DriveCache cache, OutsideTokens tokens, Guid person, string account) : IFileSession, IStableIds, IRangedRead
+public sealed class DriveSession(DriveApi api, DriveCache cache, DriveExports exports, OutsideTokens tokens, Guid person, string account) : IFileSession, IStableIds, IRangedRead
 {
     /// <summary>The most entries of one folder that are listed; a path is found among these.</summary>
     public const int ResolveLimit = 10_000;
@@ -61,7 +61,12 @@ public sealed class DriveSession(DriveApi api, DriveCache cache, OutsideTokens t
             if (!_seen.TryGetValue(path, out node)) throw new RemoteFileException(RemoteFileError.Failed, "This is not a file.");
         }
         var id = node.Item.Id;
-        if (node.Export) return await CallAsync(token => api.ExportPdfAsync(token, id, ct), ct);
+        if (node.Export)
+        {
+            if (!exports.Enter(person)) throw new FileRuleException("busy", "Two documents are being exported already.");
+            try { return await CallAsync(token => api.ExportPdfAsync(token, id, ct), ct); }
+            finally { exports.Leave(person); }
+        }
         var (response, stream, length) = await CallAsync(token => api.DownloadAsync(token, id, ct), ct);
         if (length is { } announced && announced != node.Size)
         {

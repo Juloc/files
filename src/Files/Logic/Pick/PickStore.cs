@@ -41,19 +41,29 @@ public static class PickStore
         return tokens;
     }
 
+    /// <summary>What a ticket is bound to, and the one condition under which it may be had: the connected app (<c>$2</c>, <c>$3</c>), the hub subject (<c>$4</c>), unused and alive (<c>$5</c>).</summary>
+    private const string Bound = "token_hash = $1 and connection_id = $2 and app = $3 and used_at is null and expires_at > $5 and hub_sub = $4";
+    private const string Columns = "user_id, hub_sub, app, connection_id, place_id, path, size, modified_at, file_id";
+
+    private static PickTicket Read(NpgsqlDataReader r) =>
+        new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetGuid(3), r.GetString(4), r.GetString(5), r.GetInt64(6), r.GetFieldValue<DateTimeOffset>(7), r.IsDBNull(8) ? null : r.GetString(8));
+
+    /// <summary>Looks at a ticket without using anything up: what <see cref="TakeTicketAsync"/> would give now, so the file can be opened first.</summary>
+    public static async Task<PickTicket?> FindTicketAsync(NpgsqlDataSource db, string? token, Guid connection, string app, string? sub, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!FileRules.TokenShape(token) || string.IsNullOrEmpty(sub)) return null;
+        var rows = await db.QueryAsync($"select {Columns} from files_pick_tickets where {Bound}", Read, ct, FileRules.HashOf(token!), connection, app, sub, now);
+        return rows.Count == 1 ? rows[0] : null;
+    }
+
     /// <summary>
     /// Redeems a ticket: it is used up and its binding returned, only for the connected app (<paramref name="connection"/> and its key name <paramref name="app"/>) it was made for, while it lives, and with the hub subject it was made with (none never agrees).
-    /// Null for anything else; the caller cannot tell which, and says only 404.
+    /// One statement, so of two at the same moment one gets it. Null for anything else; the caller cannot tell which, and says only 404.
     /// </summary>
     public static async Task<PickTicket?> TakeTicketAsync(NpgsqlDataSource db, string? token, Guid connection, string app, string? sub, DateTimeOffset now, CancellationToken ct)
     {
         if (!FileRules.TokenShape(token) || string.IsNullOrEmpty(sub)) return null;
-        var rows = await db.QueryAsync("""
-            update files_pick_tickets set used_at = $5
-            where token_hash = $1 and connection_id = $2 and app = $3 and used_at is null and expires_at > $5 and hub_sub = $4
-            returning user_id, hub_sub, app, connection_id, place_id, path, size, modified_at, file_id
-            """, static r => new PickTicket(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetGuid(3), r.GetString(4), r.GetString(5), r.GetInt64(6), r.GetFieldValue<DateTimeOffset>(7), r.IsDBNull(8) ? null : r.GetString(8)),
-            ct, FileRules.HashOf(token!), connection, app, sub, now);
+        var rows = await db.QueryAsync($"update files_pick_tickets set used_at = $5 where {Bound} returning {Columns}", Read, ct, FileRules.HashOf(token!), connection, app, sub, now);
         return rows.Count == 1 ? rows[0] : null;
     }
 

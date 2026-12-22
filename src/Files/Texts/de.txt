@@ -646,3 +646,4 @@ files.drive.disconnect_note = Trennen ändert nichts in deinem Google Drive.
 files.drive.gone = Google Drive ist getrennt.
 files.drive.manage = Verbindung verwalten
 files.fx.drive_manage = Verbindung verwalten
+err.files.pick_too_many_documents = Höchstens 10 Google-Dokumente auf einmal. Wähle weniger aus.

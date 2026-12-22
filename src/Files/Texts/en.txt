@@ -646,3 +646,4 @@ files.drive.disconnect_note = Disconnecting changes nothing in your Google Drive
 files.drive.gone = Google Drive is disconnected.
 files.drive.manage = Manage connection
 files.fx.drive_manage = Manage connection
+err.files.pick_too_many_documents = At most 10 Google documents at once. Choose fewer.

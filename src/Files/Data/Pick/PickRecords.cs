@@ -20,3 +20,10 @@ public sealed record SaveSlot(Guid UserId, string Sub, string App, Guid Connecti
 
 /// <summary>One file the pick page gives to the consumer: its ticket, name, size and the type the first bytes say.</summary>
 public sealed record PickedFile(string Ticket, string Name, long Size, string Type);
+
+/// <summary>How long a redeem may take to open the file (or export a Google document) before it gives up and leaves the ticket unused: shorter than the 30 s the asking app waits (decision 81).</summary>
+public sealed class PickLimits
+{
+    public TimeSpan Open { get; init; } = TimeSpan.FromSeconds(25);
+}
+

@@ -7,6 +7,7 @@ using Base.Data;
 using Files.Drive;
 using Files.Pick;
 using Files.Tests.Explorer;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Files.Tests.Drive;
 
@@ -187,6 +188,54 @@ public sealed class DrivePickTests
         var export = await Part("%2FPlan.pdf", "bytes=1-3");
         Assert.Equal((HttpStatusCode.PartialContent, "PDF"), (export.Status, export.Body));
         Assert.Single(w.Drive.Ranges);
+    }
+
+    [Fact]
+    public async Task A_slow_export_leaves_the_ticket_usable_and_of_two_at_once_one_wins()
+    {
+        await using var w = await DriveWorld.StartAsync(s => s.AddSingleton(new PickLimits { Open = TimeSpan.FromSeconds(1) }));
+        var key = await ConnectAppAsync(w);
+        await w.ConnectAsync(w.Host.MemberId, "ann", "at-ann");
+        var doc = w.Drive.Add("ann", "DocAAAAAA001", "Plan", FakeDrive.Document, "body");
+        var picked = (await PickAsync(w, Pick, "/Plan.pdf"))[0];
+
+        w.Drive.ExportDelay = TimeSpan.FromSeconds(30);
+        var slow = await Redeem(w, key, picked);
+        Assert.Equal(HttpStatusCode.GatewayTimeout, slow.Status);
+        Assert.Contains("\"timeout\"", slow.Body);
+        Assert.Equal(0, await w.Host.CountAsync("select count(*) from files_pick_tickets where used_at is not null"));
+        Assert.Equal(0, await w.Host.CountAsync("select count(*) from files_audit where action = 'give' and result = 'started'"));
+
+        w.Drive.ExportDelay = TimeSpan.FromMilliseconds(100);          // both are exporting when the first takes the ticket
+        var both = await Task.WhenAll(Task.Run(() => Redeem(w, key, picked)), Task.Run(() => Redeem(w, key, picked)));
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.NotFound], both.Select(r => r.Status).Order());
+        Assert.Equal(FakeDrive.Pdf(doc), both.Single(r => r.Status == HttpStatusCode.OK).Bytes);
+        Assert.DoesNotContain("%PDF", both.Single(r => r.Status == HttpStatusCode.NotFound).Body);
+    }
+
+    [Fact]
+    public async Task At_most_ten_google_documents_at_once_and_two_exports_of_a_person_at_the_same_time()
+    {
+        await using var w = await DriveWorld.StartAsync();
+        await ConnectAppAsync(w);
+        await w.ConnectAsync(w.Host.MemberId, "ann", "at-ann");
+        for (var i = 0; i < 11; i++) w.Drive.Add("ann", $"DocAAAAAA{i:000}", $"D{i}", FakeDrive.Document, "x");
+        var paths = Enumerable.Range(0, 11).Select(i => ("p", $"/D{i}.pdf")).ToArray();
+        var tooMany = await w.Host.PostFormAsync(Pick, w.Host.Member, null, paths);
+        Assert.DoesNotContain("data-result", tooMany.Body);
+        Assert.Contains("At most 10 Google documents at once.", tooMany.Body);
+        Assert.DoesNotContain(w.Drive.Seen, r => r.Url.AbsolutePath.EndsWith("/export", StringComparison.Ordinal));
+        Assert.Contains("data-result", (await w.Host.PostFormAsync(Pick, w.Host.Member, null, paths[..10])).Body);
+
+        w.Drive.ExportDelay = TimeSpan.FromSeconds(1);
+        var sessions = Enumerable.Range(0, 3).Select(_ => w.Session(w.Host.MemberId, "ann")).ToArray();
+        foreach (var s in sessions) Assert.NotNull(await s.StatAsync("/D0.pdf", false, CancellationToken.None));
+        var first = sessions[0].OpenReadAsync("/D0.pdf", CancellationToken.None);
+        var second = sessions[1].OpenReadAsync("/D0.pdf", CancellationToken.None);
+        await Task.Delay(200);
+        Assert.Equal("busy", (await Assert.ThrowsAsync<Files.Explorer.FileRuleException>(() => sessions[2].OpenReadAsync("/D0.pdf", CancellationToken.None))).Code);
+        await using (await first) await using (await second) { }
+        await using var after = await sessions[2].OpenReadAsync("/D0.pdf", CancellationToken.None);
     }
 
     [Fact]

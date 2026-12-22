@@ -37,6 +37,8 @@ internal sealed partial class FakeDrive : HttpMessageHandler
     /// <summary>The ranges asked for with the bytes; with <see cref="IgnoreRange"/> the whole file is sent anyway (200).</summary>
     public readonly List<string> Ranges = [];
     public bool IgnoreRange { get; set; }
+    /// <summary>How long an export takes (the caller's own limit ends the wait).</summary>
+    public TimeSpan ExportDelay { get; set; }
     public Func<HttpRequestMessage, HttpResponseMessage?>? Override { get; set; }
 
     public Item Add(string account, string id, string name, string type, string content = "", string parent = "root")
@@ -61,13 +63,14 @@ internal sealed partial class FakeDrive : HttpMessageHandler
         return facts;
     }
 
-    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
+        var url = request.RequestUri!;
+        if (url.AbsolutePath.EndsWith("/export", StringComparison.Ordinal) && ExportDelay > TimeSpan.Zero) await Task.Delay(ExportDelay, ct);
         lock (Seen)
         {
-            var url = request.RequestUri!;
             Seen.Add((request.Method.Method, url, request.Headers.Authorization?.ToString()));
-            return Task.FromResult(Override?.Invoke(request) ?? Answer(request, url));
+            return Override?.Invoke(request) ?? Answer(request, url);
         }
     }
 
@@ -148,7 +151,7 @@ internal sealed class DriveWorld : IAsyncDisposable
     public required FakeGoogleTokens Google { get; init; }
     public required LogLines Logs { get; init; }
 
-    public static async Task<DriveWorld> StartAsync()
+    public static async Task<DriveWorld> StartAsync(Action<IServiceCollection>? more = null)
     {
         var drive = new FakeDrive();
         var google = new FakeGoogleTokens();
@@ -158,6 +161,7 @@ internal sealed class DriveWorld : IAsyncDisposable
             s.AddSingleton(new DriveApi(drive));
             s.AddSingleton(new OutsideHttp(new HttpClient(google)));
             s.AddSingleton<ILoggerProvider>(logs);
+            more?.Invoke(s);
         });
         await host.LinkAsync();
         return new DriveWorld { Host = host, Drive = drive, Google = google, Logs = logs };
@@ -176,7 +180,7 @@ internal sealed class DriveWorld : IAsyncDisposable
         Assert.True(await Get<OutsideStore>().SaveAsync(person, DriveGoogle.Provider, account, "refresh-" + token, token, DateTimeOffset.UtcNow.AddHours(1), DriveGoogle.Scope, CancellationToken.None));
     }
 
-    public DriveSession Session(Guid person, string account) => new(Get<DriveApi>(), Get<DriveCache>(), Get<OutsideTokens>(), person, account);
+    public DriveSession Session(Guid person, string account) => new(Get<DriveApi>(), Get<DriveCache>(), Get<DriveExports>(), Get<OutsideTokens>(), person, account);
 
     public ValueTask DisposeAsync() => Host.DisposeAsync();
 }

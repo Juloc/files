@@ -8,7 +8,7 @@ namespace Files.Drive;
 /// The place "Google Drive" of one person (decision 78): there for a person who has connected (also when the grant has ended; opening it then says <c>drive_connect</c>), never for anybody else. The connection is always the one of the person
 /// who asks, so nobody opens another person's Drive.
 /// </summary>
-public sealed class DrivePlace(DriveApi api, DriveCache cache, OutsideTokens tokens, OutsideStore store)
+public sealed class DrivePlace(DriveApi api, DriveCache cache, DriveExports exports, OutsideTokens tokens, OutsideStore store)
 {
     public static readonly FilePlace Place = new(FilePlaces.DriveId, "Google Drive");
 
@@ -18,6 +18,6 @@ public sealed class DrivePlace(DriveApi api, DriveCache cache, OutsideTokens tok
     {
         var account = await store.ViewAsync(person, DriveGoogle.Provider, ct);
         if (!account.Connected || account.State != OutsideState.Connected) throw DriveSession.Ended();
-        return new OpenedPlace(Place, new DriveSession(api, cache, tokens, person, account.Label!));
+        return new OpenedPlace(Place, new DriveSession(api, cache, exports, tokens, person, account.Label!));
     }
 }
