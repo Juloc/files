@@ -41,7 +41,7 @@ internal static class PickSignIn
 
 internal static class PickAttrs
 {
-    public static readonly Attr Kind = Attr.Data("pick"), Origin = Attr.Data("origin"), Result = Attr.Data("result"), Signed = Attr.Data("signed"), Loading = Attr.Of("loading");
+    public static readonly Attr Kind = Attr.Data("pick"), Drive = Attr.Data("drive"), Origin = Attr.Data("origin"), Result = Attr.Data("result"), Signed = Attr.Data("signed"), Loading = Attr.Of("loading");
 }
 
 /// <summary>
@@ -53,6 +53,9 @@ internal sealed class PickFrame(string kind, string? origin, string? result, par
     /// <summary>False for the page that asks to sign in: the script then waits for the window of the sign-in and loads the frame again.</summary>
     public bool SignedIn { get; init; } = true;
 
+    /// <summary>True for the page that offers "Google verbinden": the script then loads it again once the window of the connect says it is done (decision 79).</summary>
+    public bool AwaitsDrive { get; init; }
+
     public void Write(ref Html h)
     {
         h.Use("p/PickPage.js"); h.Use("p/PickPage.css");
@@ -60,6 +63,7 @@ internal sealed class PickFrame(string kind, string? origin, string? result, par
         if (origin is not null) h.Set(PickAttrs.Origin, origin);
         if (result is not null) h.Set(PickAttrs.Result, result);
         h.Set(PickAttrs.Signed, SignedIn ? "1" : "0");
+        if (AwaitsDrive) h.Set(PickAttrs.Drive, "connect");
         foreach (var part in inside) part.Write(ref h);
         h.Close(Tag.Div);
     }
@@ -69,13 +73,13 @@ internal sealed class PickFrame(string kind, string? origin, string? result, par
 /// "Anmelden": the sign-in never runs in a frame, so the link opens this same address as a window of its own; there it leads to the sign-in and back (<see cref="PickSignIn"/>), tells the frame that it may go on, and closes itself. On another site the frame gets no
 /// cookie (<c>SameSite=Strict</c>) and does not go on; the window then stays, the person chooses in it, and the script hands the answer to this frame (the opener is kept, <c>OpenerPaths</c>).
 /// </summary>
-internal sealed class PickPopupLink(string href) : IComponent
+internal sealed class PickPopupLink(string href, string textKey = "files.pick.popup_go") : IComponent
 {
     public void Write(ref Html h)
     {
         h.Open(Tag.A); h.Class("btn"u8); h.Class("go"u8); h.Set(Attr.Href, href); h.Set(Attr.Target, "_blank"); h.Set(Attr.Rel, "opener"); h.Set(PickAttrs.Kind, "popup");
         Icon.Write(ref h, Ic.External);
-        h.T("files.pick.popup_go");
+        h.T(textKey);
         h.Close(Tag.A);
     }
 }
@@ -107,7 +111,7 @@ internal sealed class PickRows(string place, IReadOnlyList<RemoteEntry> entries,
             else
             {
                 h.Open(Tag.Label); h.Class("row"u8); h.Class("wrap"u8);
-                PickPicture.File(ref h, e.Name, place, e.Path);
+                PickPicture.File(ref h, e.Name, place == FilePlaces.DriveId ? null : place, e.Path);          // no thumbnails of Drive
                 h.Open(Tag.Div); h.Class("g"u8);
                 h.Open(Tag.Span); h.Class("rn"u8); h.Text(e.Name); h.Close(Tag.Span);
                 h.Open(Tag.Span); h.Class("rm"u8); if (e.Size >= 0) { h.Bytes(e.Size); h.Text(" · "); } h.At(e.Modified); h.Close(Tag.Span);

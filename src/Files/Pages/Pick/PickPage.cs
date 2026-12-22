@@ -2,6 +2,7 @@ using System.Text.Json;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
+using Files.Drive;
 using Files.Explorer;
 
 namespace Files.Pick;
@@ -11,15 +12,18 @@ namespace Files.Pick;
 /// the page may be framed only by the origin of that connected app (<see cref="PickFraming"/>), any other <c>app</c> gets a plain "not connected" page that nobody may frame. It is a page without script (links and a form), and the script <c>PickPage.js</c> only sends the answer
 /// to the window that holds it, to the exact origin of the app. Public, because the cookie of a session is <c>SameSite=Strict</c> and does not reach a frame on another site: such a visit says so and offers the same address as a window of its own. Never a root place:
 /// not in the list of places, not as a place of the address, not in a ticket. Pressing "Anhängen" makes the tickets (<see cref="GivePick"/>); the files are read later, when the app redeems them.
+/// With <c>source=drive</c> (decision 79) the window is the person's Google Drive alone, in one of three states: no Google client yet; not connected ("Google verbinden" opens <c>/drive/connect</c> in a window of its own, then this frame goes on by itself);
+/// folders and files. Without <c>source</c> the place <c>drive</c> is left out, so nothing stands twice.
 /// </summary>
 [Page(PickLinks.PickRoute, PageAttribute.Public, MaxBody = 16384)]
 [Budget(Calls = 3, Trips = 8, Kb = 100)]
-public sealed class PickPage(FindPickApp find, ReadPlaces places, ListFolder list, GivePick give) : Page
+public sealed class PickPage(FindPickApp find, ReadPlaces places, ListFolder list, GivePick give, ReadDriveState drive) : Page
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     private PickApp? _app;
-    private bool _signedIn, _cancelled, _multiple;
+    private bool _signedIn, _cancelled, _multiple, _fromDrive;
+    private DriveState? _drive;
     private string _accept = "", _place = "", _path = "/", _appName = "";
     private IReadOnlyList<FilePlace> _places = [];
     private FolderView? _folder;
@@ -31,6 +35,7 @@ public sealed class PickPage(FindPickApp find, ReadPlaces places, ListFolder lis
     {
         _appName = c.Query("app") ?? "";
         _multiple = c.Query("multiple") == "1";
+        _fromDrive = c.Query("source") == FilePlaces.DriveId;
         _accept = c.Query("accept") is { Length: <= 1000 } a ? a : "";
         _cancelled = c.Query("cancel") == "1";
         _here = c.Here;
@@ -51,6 +56,7 @@ public sealed class PickPage(FindPickApp find, ReadPlaces places, ListFolder lis
     /// <summary>The places of the person without a root place, the one that is open and its folder; a refusal of the place is shown on the page.</summary>
     private async Task Browse(PageContext c)
     {
+        if (_fromDrive) { await BrowseDrive(c); return; }
         var all = await c.Run(places, default);
         if (!all.Ok) { _error = all.Error; return; }
         _places = [.. all.Value.Places.Where(p => !p.Root && p.Id != FilePlaces.DriveId)];
@@ -63,11 +69,26 @@ public sealed class PickPage(FindPickApp find, ReadPlaces places, ListFolder lis
         else _error = result.Ok ? FileErrors.Of("pick_root") : result.Error;
     }
 
+    /// <summary>The Drive window: its state first, the folder only for a person who is connected. A connection that ends while the folder is asked is the "not connected" state.</summary>
+    private async Task BrowseDrive(PageContext c)
+    {
+        var state = await c.Run(drive, default);
+        if (!state.Ok) { _error = state.Error; return; }
+        _drive = state.Value;
+        if (!_drive.HasClient || !_drive.Connected) return;
+        _place = FilePlaces.DriveId;
+        _path = c.Query("path") is { Length: > 0 } p ? p : "/";
+        var result = await c.Run(list, new ListInput(_place, _path));
+        if (result.Ok) _folder = result.Value;
+        else if (result.Error!.Code == "files.drive_connect") _drive = _drive with { Connected = false };
+        else _error = result.Error;
+    }
+
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         await Prepare(c);
         if (_app is null || !_signedIn) return PageResult.Render();
-        var given = await c.Run(give, new GiveInput(_appName, c.Query("place"), [.. form.GetAll("p")], _accept, _multiple));
+        var given = await c.Run(give, new GiveInput(_appName, _fromDrive ? FilePlaces.DriveId : c.Query("place"), [.. form.GetAll("p")], _accept, _multiple));
         if (given.Ok) _given = given.Value;
         else _error = given.Error;
         if (_given is null) await Browse(c);
@@ -75,7 +96,7 @@ public sealed class PickPage(FindPickApp find, ReadPlaces places, ListFolder lis
     }
 
     private string Link(string? place, string? path) =>
-        PickLinks.Of(PickLinks.PickRoute, [("app", _appName), ("multiple", _multiple ? "1" : null), ("accept", _accept), ("place", place), ("path", path)]);
+        PickLinks.Of(PickLinks.PickRoute, [("app", _appName), ("multiple", _multiple ? "1" : null), ("accept", _accept), ("source", _fromDrive ? FilePlaces.DriveId : null), ("place", place), ("path", path)]);
 
     public override void Define(PageBody page)
     {
@@ -91,6 +112,12 @@ public sealed class PickPage(FindPickApp find, ReadPlaces places, ListFolder lis
         {
             var json = JsonSerializer.Serialize(new { files = files.Select(f => new { ticket = f.Ticket, name = f.Name, size = f.Size, type = f.Type }) }, Web);
             page.Add(new PickFrame("pick", _app.Origin, json, Body(Notice.Ok("files.pick.done"))));
+            return;
+        }
+        if (_drive is { } state && !(state.HasClient && state.Connected))
+        {
+            if (!state.HasClient) page.Add(new PickFrame("pick", _app.Origin, null, Body(Notice.Info("files.drive.no_client"), state.CanSetUp ? new El(Tag.P, new NewWindowLink("/settings/outside", "files.drive.to_settings")) : new Nothing())));
+            else page.Add(new PickFrame("pick", _app.Origin, null, Body(new PickPopupLink(DriveGoogle.ConnectRoute, "files.drive.connect"))) { AwaitsDrive = true });
             return;
         }
         var inside = new List<IComponent>();

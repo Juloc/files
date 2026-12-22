@@ -96,20 +96,24 @@ internal sealed partial class FakeDrive : HttpMessageHandler
     public static byte[] Pdf(Item item) => Encoding.UTF8.GetBytes("%PDF-1.7\n" + item.Id + " " + Encoding.UTF8.GetString(item.Content));
 }
 
-/// <summary>Google's token door behind a fake handler: every refresh answers the next token in <see cref="Next"/> (null: the grant has ended).</summary>
+/// <summary>Google's token door behind a fake handler: every exchange or refresh answers the next token in <see cref="Next"/> (null: the grant has ended).</summary>
 internal sealed class FakeGoogleTokens : HttpMessageHandler
 {
     public readonly Queue<string?> Next = new();
     public int Refreshes;
+    public string Account = "account-made-up";
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
+        // the base asks which account a fresh grant is for with its own client of the network
+        if (request.RequestUri!.Host == "www.googleapis.com" && request.RequestUri.AbsolutePath == "/drive/v3/about")
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { user = new { permissionId = Account } }), Encoding.UTF8, "application/json") });
         if (request.RequestUri!.Host != "oauth2.googleapis.com" || request.RequestUri.AbsolutePath != "/token") return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
         Refreshes++;
         var token = Next.Count > 0 ? Next.Dequeue() : null;
         var (status, body) = token is null
             ? (HttpStatusCode.BadRequest, """{"error":"invalid_grant"}""")
-            : (HttpStatusCode.OK, JsonSerializer.Serialize(new { access_token = token, expires_in = 3600, token_type = "Bearer", scope = DriveGoogle.Scope }));
+            : (HttpStatusCode.OK, JsonSerializer.Serialize(new { access_token = token, refresh_token = "refresh-made-up", expires_in = 3600, token_type = "Bearer", scope = DriveGoogle.Scope }));
         return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
     }
 }

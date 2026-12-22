@@ -1,0 +1,200 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using Base.Accounts;
+using Base.Data;
+using Files.Drive;
+using Files.Pick;
+using Files.Tests.Explorer;
+
+namespace Files.Tests.Drive;
+
+/// <summary>
+/// <c>/pick?source=drive</c> and the connect window (decisions 78 and 79): the three states; a ticket of a Drive file is redeemed with the right bytes and length, also for an exported document; a file that changed is 409; the connect finishes through
+/// base's doors with the made-up Google.
+/// </summary>
+public sealed class DrivePickTests
+{
+    private static int _origin;
+
+    private static async Task<string> ConnectAppAsync(DriveWorld w)
+    {
+        var key = ConnectRules.NewKey();
+        var origin = $"https://drive-app{Interlocked.Increment(ref _origin)}.example.com";
+        await w.Host.Kit.Data.ExecAsync("insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at) values ($1, $2, 'mail', $3, $4, $5, now())",
+            CancellationToken.None, Guid.NewGuid(), origin, origin + "/connect/back", new[] { PickScopes.Pick }, ConnectRules.Hash(key));
+        return key;
+    }
+
+    private const string Pick = "/pick?app=mail&multiple=1&source=drive";
+
+    private static async Task<JsonElement[]> PickAsync(DriveWorld w, string url, params string[] paths)
+    {
+        var page = await w.Host.PostFormAsync(url, w.Host.Member, null, paths.Select(p => ("p", p)).ToArray());
+        var m = Regex.Match(page.Body, "data-result=\"([^\"]*)\"");
+        Assert.True(m.Success, "the page holds no result: " + page.Body);
+        return [.. JsonDocument.Parse(WebUtility.HtmlDecode(m.Groups[1].Value)).RootElement.GetProperty("files").EnumerateArray()];
+    }
+
+    private static Task<ExplorerHost.R> Redeem(DriveWorld w, string key, JsonElement file, long? max = null)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/files/v1/pick/redeem") { Content = new StringContent(JsonSerializer.Serialize(new { ticket = file.GetProperty("ticket").GetString() }), Encoding.UTF8, "application/json") };
+        request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);
+        if (max is { } m) request.Headers.Add("X-Max-Bytes", m.ToString());
+        return w.Host.SendAsync(request);
+    }
+
+    [Fact]
+    public async Task The_three_states_and_without_the_source_there_is_no_drive()
+    {
+        await using var w = await DriveWorld.StartAsync();
+        await ConnectAppAsync(w);
+
+        // (a) no Google client: said in words, the link to the settings for an administrator only
+        var member = (await w.Host.GetAsync(Pick, w.Host.Member)).Body;
+        Assert.Contains("Google Drive is not set up yet.", member);
+        Assert.DoesNotContain("/settings/outside", member);
+        Assert.DoesNotContain("/drive/connect", member);
+        Assert.Contains("href=\"/settings/outside\"", (await w.Host.GetAsync(Pick, w.Host.Admin)).Body);
+
+        // (b) a client, this person not connected: one button that opens the connect in a window of its own
+        await w.SetClientAsync();
+        var connect = (await w.Host.GetAsync(Pick, w.Host.Member)).Body;
+        Assert.Contains("href=\"/drive/connect\"", connect);
+        Assert.Contains("Connect Google", connect);
+        Assert.Contains("data-drive=\"connect\"", connect);
+        Assert.DoesNotContain("type=\"checkbox\"", connect);
+        Assert.Empty(w.Drive.Seen);
+
+        // (c) connected: folders and files, no other places, no thumbnails
+        await w.ConnectAsync(w.Host.MemberId, "ann", "at-ann");
+        w.Drive.Add("ann", "FoldAAAAAA01", "Album", FakeDrive.Folder);
+        w.Drive.Add("ann", "PicAAAAAAA01", "pic.png", "image/png", "made up");
+        w.Drive.Add("ann", "DocAAAAAA001", "Plan", FakeDrive.Document, "body");
+        w.Host.MineFile(w.Host.MemberId, "local.txt", "mine");
+        var files = (await w.Host.GetAsync(Pick, w.Host.Member)).Body;
+        Assert.Contains("Album", files);
+        Assert.Contains("Plan.pdf", files);
+        Assert.Contains("value=\"/pic.png\"", files);
+        Assert.Contains("source=drive", files);
+        Assert.DoesNotContain("local.txt", files);
+        Assert.DoesNotContain("place=mine", files);
+        Assert.DoesNotContain("/api/files/thumb", files);
+        Assert.DoesNotContain("-1 B", files);
+        Assert.DoesNotContain("data-drive", files);
+
+        // without the source the place drive is left out, also when the address names it
+        var plain = (await w.Host.GetAsync("/pick?app=mail&place=drive", w.Host.Member)).Body;
+        Assert.Contains("local.txt", plain);
+        Assert.DoesNotContain("Google Drive", plain);
+        Assert.DoesNotContain("Plan.pdf", plain);
+
+        // an ended grant is state (b) again
+        await w.Host.Kit.Data.ExecAsync("update outside_accounts set state = 'needs_reconnect' where user_id = $1", CancellationToken.None, w.Host.MemberId);
+        Assert.Contains("data-drive=\"connect\"", (await w.Host.GetAsync(Pick, w.Host.Member)).Body);
+    }
+
+    [Fact]
+    public async Task A_ticket_of_a_drive_file_gives_the_bytes_and_the_length_also_of_an_export()
+    {
+        await using var w = await DriveWorld.StartAsync();
+        var key = await ConnectAppAsync(w);
+        await w.ConnectAsync(w.Host.MemberId, "ann", "at-ann");
+        w.Drive.Add("ann", "FileAAAAAA01", "a.txt", "text/plain", "plain bytes");
+        var doc = w.Drive.Add("ann", "DocAAAAAA001", "Plan", FakeDrive.Document, "doc body");
+        var pdf = FakeDrive.Pdf(doc);
+
+        var picked = await PickAsync(w, Pick, "/a.txt", "/Plan.pdf");
+        // the consumer hears real names, sizes and types, never -1
+        Assert.Equal(("a.txt", 11L, "text/plain"), (picked[0].GetProperty("name").GetString(), picked[0].GetProperty("size").GetInt64(), picked[0].GetProperty("type").GetString()));
+        Assert.Equal(("Plan.pdf", (long)pdf.Length, "application/pdf"), (picked[1].GetProperty("name").GetString(), picked[1].GetProperty("size").GetInt64(), picked[1].GetProperty("type").GetString()));
+
+        var plain = await Redeem(w, key, picked[0]);
+        Assert.Equal((HttpStatusCode.OK, "plain bytes", "11"), (plain.Status, plain.Body, plain.Headers["Content-Length"]));
+        var export = await Redeem(w, key, picked[1]);
+        Assert.Equal(HttpStatusCode.OK, export.Status);
+        Assert.Equal(pdf, export.Bytes);
+        Assert.Equal(pdf.Length.ToString(), export.Headers["Content-Length"]);
+        Assert.Equal("UTF-8''Plan.pdf", export.Headers["X-File-Name"]);
+
+        // the consumer's limit holds for an export too
+        var again = await PickAsync(w, Pick, "/Plan.pdf");
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, (await Redeem(w, key, again[0], max: pdf.Length - 1)).Status);
+
+        // the explorer's download and preview announce the same length
+        var download = await w.Host.GetAsync("/api/files/download?place=drive&path=%2FPlan.pdf", w.Host.Member);
+        Assert.Equal((HttpStatusCode.OK, pdf.Length.ToString()), (download.Status, download.Headers["Content-Length"]));
+        Assert.Equal(pdf, download.Bytes);
+        var preview = await w.Host.GetAsync("/api/files/preview?place=drive&path=%2FPlan.pdf", w.Host.Member);
+        Assert.Equal((HttpStatusCode.OK, pdf.Length.ToString()), (preview.Status, preview.Headers["Content-Length"]));
+        Assert.Equal(pdf, preview.Bytes);
+    }
+
+    [Fact]
+    public async Task A_drive_file_that_changed_after_it_was_chosen_is_409_changed()
+    {
+        await using var w = await DriveWorld.StartAsync();
+        var key = await ConnectAppAsync(w);
+        await w.ConnectAsync(w.Host.MemberId, "ann", "at-ann");
+        var file = w.Drive.Add("ann", "FileAAAAAA01", "a.txt", "text/plain", "before");
+        var doc = w.Drive.Add("ann", "DocAAAAAA001", "Plan", FakeDrive.Document, "body");
+        var picked = await PickAsync(w, Pick, "/a.txt", "/Plan.pdf");
+        file.Content = "after, longer"u8.ToArray();
+        doc.Modified = "2026-12-21T10:00:00.000Z";          // a document has no size: its time says it
+        foreach (var one in picked)
+        {
+            var answer = await Redeem(w, key, one);
+            Assert.Equal(HttpStatusCode.Conflict, answer.Status);
+            Assert.Contains("\"changed\"", answer.Body);
+        }
+    }
+
+    [Fact]
+    public async Task The_connect_window_starts_finishes_through_bases_doors_and_tells_the_frames()
+    {
+        await using var w = await DriveWorld.StartAsync();
+        var h = w.Host;
+        var anonymous = await h.AnonymousGetAsync("/drive/connect");
+        Assert.Equal(HttpStatusCode.SeeOther, anonymous.Status);
+        Assert.Equal("/sign-in?next=" + Uri.EscapeDataString("/drive/connect"), anonymous.Location);
+
+        var none = (await h.GetAsync("/drive/connect", h.Member)).Body;
+        Assert.Contains("Google Drive is not set up yet.", none);
+        Assert.DoesNotContain("/outside/google/connect", none);
+        Assert.Contains("href=\"/settings/outside\"", (await h.GetAsync("/drive/connect", h.Admin)).Body);
+
+        await w.SetClientAsync();
+        var start = (await h.GetAsync("/drive/connect", h.Member)).Body;
+        Assert.Contains("<b-autostart", start);
+        Assert.Contains("action=\"/outside/google/connect\"", start);
+        Assert.DoesNotContain("<b-autostart", (await h.GetAsync("/drive/connect?outside=google&result=denied", h.Member)).Body);
+        Assert.Contains("declined", (await h.GetAsync("/drive/connect?outside=google&result=denied", h.Member)).Body);
+        Assert.Contains("could not be connected", (await h.GetAsync("/drive/connect?outside=google&result=failed", h.Member)).Body);
+        Assert.Contains("not set up", (await h.GetAsync("/drive/connect?outside=google&result=noclient", h.Member)).Body);
+        // "ready" without a flow of this session connects nothing
+        Assert.DoesNotContain("data-drive-done", (await h.GetAsync("/drive/connect?outside=google&result=ready", h.Member)).Body);
+
+        var token = WebUtility.HtmlDecode(Regex.Match(start, "name=\"_token\"[^>]*value=\"([^\"]*)\"").Groups[1].Value);
+        var request = new HttpRequestMessage(HttpMethod.Post, "/outside/google/connect") { Content = new FormUrlEncodedContent([new("_token", token)]) };
+        request.Headers.Add("Cookie", ExplorerHost.Cookie(h.Member));
+        request.Headers.Add("Origin", "http://localhost");
+        var begun = await h.SendAsync(request);
+        var go = new Uri(WebUtility.HtmlDecode(Regex.Match(begun.Body, "url=([^\"]+)\"").Groups[1].Value));
+        Assert.Equal("accounts.google.com", go.Host);
+        var query = System.Web.HttpUtility.ParseQueryString(go.Query);
+        Assert.Equal((DriveGoogle.Scope, "false"), (query["scope"], query["include_granted_scopes"]));
+
+        var back = new HttpRequestMessage(HttpMethod.Get, "/outside/google/callback?code=code-made-up&state=" + query["state"]);
+        back.Headers.Add("Cookie", begun.Headers["Set-Cookie"].Split(';')[0]);
+        Assert.Contains("/drive/connect?outside=google&amp;result=ready", (await h.SendAsync(back)).Body);
+        w.Google.Next.Enqueue("at-fresh");          // the exchange of the code
+        w.Google.Account = "account-made-up";
+        var done = (await h.GetAsync("/drive/connect?outside=google&result=ready", h.Member)).Body;
+        Assert.Contains("data-drive-done", done);
+        Assert.Contains("DriveConnectPage.js", done);
+        Assert.Equal(1, await h.CountAsync("select count(*) from outside_accounts where user_id = $1 and provider = 'google' and state = 'connected'", h.MemberId));
+        Assert.Contains("data-drive-done", (await h.GetAsync("/drive/connect?outside=google&result=ready", h.Member)).Body);          // loaded again
+        Assert.Contains("data-drive-done", (await h.GetAsync("/drive/connect", h.Member)).Body);
+    }
+}

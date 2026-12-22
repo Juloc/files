@@ -33,6 +33,8 @@
   const signed = root.dataset.signed === '1';
   if ('BroadcastChannel' in window) {
     const channel = new BroadcastChannel('files-pick');
+    // "Google verbinden" ran in a window of its own (/drive/connect); when it says it is done, the page that offered it loads again and shows the files
+    if (root.dataset.drive === 'connect') channel.addEventListener('message', (e) => { if (e.data === 'drive-connected') location.reload(); });
     if (framed) {
       channel.addEventListener('message', (e) => { if (e.data !== 'signed-in') return; if (signed) channel.postMessage('goes-on'); else location.reload(); });
       if (signed) channel.postMessage('goes-on');
