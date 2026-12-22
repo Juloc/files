@@ -23,10 +23,10 @@ internal static class TrashPlaces
 /// The recycle bin of one local place (decision 47): My files shows the person's own items, Shared everybody's (anybody may write Shared). Newest first, at most 1000 (the screen); each item says when the sweep removes it (30 days after the delete). A machine has no
 /// bin (<c>trash_place</c>). Counted with the listings (240 a minute).
 /// </summary>
-[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+[Tool(Main = true)]
 public sealed class ListTrash(PlaceAccess access, TrashBin bin) : Service<TrashQuery, IReadOnlyList<TrashView>>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override async ValueTask<Result<IReadOnlyList<TrashView>>> Run(Call<TrashQuery> c)
     {

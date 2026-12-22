@@ -11,7 +11,7 @@ public static class FilesPermissions
 }
 
 /// <summary>The three settings as they are now (<see cref="FilesSettings"/>), for the settings page.</summary>
-[NoTool("the settings of the explorer are the administrator's own (decision 4)")]
+[Tool]
 public sealed class ReadFilesSettings : Service<None, FilesConfig>
 {
     public override ServiceInfo Info => new(Op.Read, FilesPermissions.Admin, Area.Admin);

@@ -39,14 +39,16 @@ internal static class NasPlaceFind
 /// <summary>
 /// The question page and the status door ask this: the state of the NAS (asked from the NAS app now, at most every three seconds while a question is open: the page and the door are the only callers), never a wake. Counted per person and minute (60).
 /// </summary>
-[NoTool("the wake question is the person's own window on their machines (decision 71)")]
+[Tool]
 public sealed class ReadNasWake(PlaceAccess access, NasPlaces nas, NasWakes wakes) : Service<string, WakeView>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override async ValueTask<Result<WakeView>> Run(Call<string> c)
     {
         if (!access.Within(c.UserId, "nas-status", 60)) return FileErrors.Of("rate_limited");
+        try { await access.EnsureNotRootForAiAsync(c.Caller, c.In, c.Ct); }          // decision 73: never as root through the tool door
+        catch (PlaceProblem e) { return FileErrors.Of(e); }
         var found = await NasPlaceFind.OfAsync(access, nas, c.UserId, c.In, c.Ct);
         if (!found.Ok) return found.Error!;
         var (place, status) = found.Value;

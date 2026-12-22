@@ -7,10 +7,10 @@ namespace Files.Explorer;
 /// The own places as drives for the start page (decision 24, UI rule E5): free and total bytes per place, the file system that holds the data folder. Only the own places (My files, Shared) are given here: the script asks each machine
 /// by <c>/api/files/usage</c> (<see cref="ReadPlaceUsage"/>, decision 69), so a slow machine never holds up the start page (A4-1). The size the own places use themselves (decision 65) is walked by <see cref="FolderSize"/> (links not followed, capped, kept 60 s).
 /// </summary>
-[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+[Tool]
 public sealed class ReadUsage(LocalRoots roots, FolderSize sizes) : Service<None, IReadOnlyList<UsageView>>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override async ValueTask<Result<IReadOnlyList<UsageView>>> Run(Call<None> c)
     {
@@ -31,7 +31,7 @@ public sealed class ReadUsage(LocalRoots roots, FolderSize sizes) : Service<None
 /// The files the person opened lately, newest first, one line per file, at most <see cref="Shown"/>. Only the person's own rows (DATA-03). A file of an own place that is gone (deleted into the bin, moved, renamed) is not listed: a cheap exists check
 /// for the at most <see cref="Shown"/> rows. A machine is not asked (a call over the network per row is not cheap); opening such a row checks again.
 /// </summary>
-[NoTool("the start page is the person's own view of the explorer (decision 9)")]
+[Tool(Main = true)]
 public sealed class ReadRecent(LocalRoots roots) : Service<None, IReadOnlyList<RecentView>>
 {
     public const int Shown = 20;
@@ -84,15 +84,17 @@ public sealed class NoteOpened : Service<NoteOpenedInput, None>
 /// Used and free space of ONE machine place for the start page, so each machine is asked on its own and a slow one holds up no other (decision 69). It asks <see cref="IHostFiles.UsageAsync"/>, which never asks the person a question (no password, no key): any problem,
 /// an unknown place, another person's place or an own place (the start list has those) is "no answer" (<c>null</c>). The answer, null too, is kept 60 seconds per person and place, so a page opened again does not open another session. Counted per person and minute (120).
 /// </summary>
-[NoTool("the start page is the person's own view of the explorer (decision 9)")]
+[Tool]
 public sealed class ReadPlaceUsage(IHostFiles hosts, PlaceAccess access, UsageCache cache) : Service<string, UsageView?>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override async ValueTask<Result<UsageView?>> Run(Call<string> c)
     {
         var place = c.In;
         if (string.IsNullOrEmpty(place) || place.Length > 64 || FilePlaces.IsLocal(place)) return (UsageView?)null;
+        try { await access.EnsureNotRootForAiAsync(c.Caller, place, c.Ct); }          // decision 73: never as root through the tool door
+        catch (PlaceProblem e) { return FileErrors.Of(e); }
         if (cache.TryGet(c.UserId, place, out var kept)) return kept;
         if (!access.Within(c.UserId, "usage", 120)) return (UsageView?)null;
         UsageView? view = null;

@@ -4,7 +4,7 @@ using Base.Service;
 namespace Files.Explorer;
 
 /// <summary>The folders the person pinned in the tree of the explorer, in the order they were pinned (decision 16). Only the person's own rows are read (DATA-03).</summary>
-[NoTool("pins are the person's own view of the explorer (decision 9)")]
+[Tool]
 public sealed class ReadPins : Service<None, IReadOnlyList<PinView>>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);

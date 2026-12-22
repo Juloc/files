@@ -7,10 +7,10 @@ namespace Files.Explorer;
 /// The places of the explorer for this person and the settings that decide what they may do. An Execute service: the places of the hosts come from <see cref="IHostFiles"/>, which may read the state of an agent (it owns its connections); one trip of ours for the
 /// settings. Any signed-in person: what a person may do in a place is the place's and the switch's (as in the old JulOS, where every session could use the Files app).
 /// </summary>
-[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+[Tool(Main = true)]
 public sealed class ReadPlaces(PlaceAccess access, Files.Nas.NasPlaces nas) : Service<None, PlacesView>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override async ValueTask<Result<PlacesView>> Run(Call<None> c) =>
         new PlacesView(await nas.MarkAsync(c.UserId, await access.PlacesAsync(c.UserId, c.Ct), c.Ct), await access.Settings.ReadAsync(c.Ct));
@@ -20,18 +20,18 @@ public sealed class ReadPlaces(PlaceAccess access, Files.Nas.NasPlaces nas) : Se
 /// A folder of a place: the entries, folders (and links to folders) first, then by name in natural order. At most 10 000 entries (the place lists in its own order, so a rest is missing at random: generous, and the page says so). A path that is a file is
 /// <c>not_a_directory</c>. Counted per person and minute (240). A failure is written to the history (the old JulOS did); a listing is not.
 /// </summary>
-[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+[Tool(Main = true)]
 public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderView>
 {
     private const int ListLimit = 10_000;
 
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override async ValueTask<Result<FolderView>> Run(Call<ListInput> c)
     {
         if (!access.Within(c.UserId, "list", 240)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
-        try { opened = await access.OpenAsync(c.UserId, c.In.Place, LogonOf(c.In), c.In.AcceptHostKey, c.Ct); }
+        try { opened = await access.OpenForAsync(c.Caller, c.In.Place, LogonOf(c.In), c.In.AcceptHostKey, c.Ct); }
         catch (Exception e) when (e is not OperationCanceledException) { await Failed(c, new FilePlace(c.In.Place ?? "", c.In.Place ?? ""), e); return FileErrors.Of(e); }
         await using var session = opened.Session;
         try
@@ -66,16 +66,16 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
 }
 
 /// <summary>One entry of a place (what "lstat" says: a link is a link): for the page of one file or folder. A path that is not there is <c>not_found</c>. Counted with the listings (240 per minute).</summary>
-[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+[Tool(Main = true)]
 public sealed class ReadEntry(PlaceAccess access) : Service<FileInput, EntryView>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override async ValueTask<Result<EntryView>> Run(Call<FileInput> c)
     {
         if (!access.Within(c.UserId, "list", 240)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
-        try { opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct); }
+        try { opened = await access.OpenForAsync(c.Caller, c.In.Place, null, null, c.Ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         await using var session = opened.Session;
         try
@@ -92,10 +92,10 @@ public sealed class ReadEntry(PlaceAccess access) : Service<FileInput, EntryView
 }
 
 /// <summary>A name search below a folder of a LOCAL place (the app's own storage: the one kind of place that has it): a piece of a name, case does not matter, at most 200 hits; links are not followed. Counted per person and minute (30).</summary>
-[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+[Tool(Main = true)]
 public sealed class SearchFiles(PlaceAccess access) : Service<SearchInput, SearchView>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override async ValueTask<Result<SearchView>> Run(Call<SearchInput> c)
     {
@@ -103,7 +103,7 @@ public sealed class SearchFiles(PlaceAccess access) : Service<SearchInput, Searc
         if (!FilePlaces.IsLocal(c.In.Place)) return FileErrors.Of("search_place");
         try
         {
-            var opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct);
+            var opened = await access.OpenForAsync(c.Caller, c.In.Place, null, null, c.Ct);
             var dir = RemotePath.Normalize(c.In.Path, "/");
             if (dir is null) return FileErrors.Of("invalid_path");
             var found = ((LocalFiles)opened.Session).Search(dir, c.In.Query, c.Ct);
@@ -119,16 +119,16 @@ public sealed class SearchFiles(PlaceAccess access) : Service<SearchInput, Searc
 /// The text of a file: at most 1 MiB, only text (UTF-8, no NUL byte); the answer holds the text as a value and the page writes it as text, never as markup (SEC-05). On a ROOT place the read needs the ticket of <see cref="IssueRootTicket"/> and writes
 /// <c>started</c> and then the result to the history (fail-closed). Counted per person and minute (120).
 /// </summary>
-[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+[Tool(Main = true)]
 public sealed class ReadFileText(PlaceAccess access, RootTickets tickets) : Service<FileInput, TextView>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override async ValueTask<Result<TextView>> Run(Call<FileInput> c)
     {
         if (!access.Within(c.UserId, "text", 120)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
-        try { opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct); }
+        try { opened = await access.OpenForAsync(c.Caller, c.In.Place, null, null, c.Ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         await using var session = opened.Session;
         var place = opened.Place;
@@ -156,7 +156,7 @@ public sealed class ReadFileText(PlaceAccess access, RootTickets tickets) : Serv
 }
 
 /// <summary>The history of the person's own explorer, newest first (at most 200).</summary>
-[NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
+[Tool]
 public sealed class ReadFilesAudit : Service<AuditInput, IReadOnlyList<FileAuditEntry>>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);

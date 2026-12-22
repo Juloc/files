@@ -7,10 +7,10 @@ using Npgsql;
 namespace Files.Connections;
 
 /// <summary>Whether this person's machines are JulOS's hosts (JulOS mode: the scope <c>hosts</c> opens for them) or their own added machines. The same test the list of machines makes, so the page never offers the form where it would be refused.</summary>
-[NoTool("the mode of the machines is the person's own set-up, shown to them (decision 69)")]
+[Tool]
 public sealed class ReadMachineMode(IJulosLink link) : Service<None, MachineMode>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override async ValueTask<Result<MachineMode>> Run(Call<None> c) => new MachineMode((await link.OpenAsync(c.UserId, JulosScopes.Hosts, c.Ct)).Ok);
 }
