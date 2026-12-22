@@ -173,8 +173,11 @@ public sealed class ReleasedLocalSession(ILocalFiles inner, string placeId, Rele
     public async Task MoveFromTrashAsync(string source, string path, CancellationToken ct) => await _inner.MoveFromTrashAsync(source, await RequireAsync(path, follow: false, ct), ct);
 }
 
-/// <summary>A machine's session for everybody, so that releases follow what is renamed there through Files and end with what is deleted (an own place does the same itself, <see cref="LocalFiles"/>).</summary>
-public sealed class FollowingSession(IFileSession inner, string placeId, AiReleases releases, bool carry = true) : IFileSession
+/// <summary>
+/// A machine's session, so that the releases of the person who works in it follow what is renamed there through Files and end with what is deleted; another person's releases of the same machine are theirs (decision 100). An own place does the same
+/// itself (<see cref="LocalFiles"/>); in Shared a release of everybody follows.
+/// </summary>
+public sealed class FollowingSession(IFileSession inner, string placeId, AiReleases releases, Guid person, bool carry = true) : IFileSession
 {
     public string HomeDirectory => inner.HomeDirectory;
 
@@ -193,20 +196,20 @@ public sealed class FollowingSession(IFileSession inner, string placeId, AiRelea
     public async Task RenameAsync(string from, string to, bool overwrite, bool fromIsLink, CancellationToken ct)
     {
         await inner.RenameAsync(from, to, overwrite, fromIsLink, ct);
-        if (carry) await releases.FollowAsync(placeId, from, to, null);
-        else await releases.EndUnderAsync(placeId, from, null);
+        if (carry) await releases.FollowAsync(placeId, from, to, person);
+        else await releases.EndUnderAsync(placeId, from, person);
     }
 
     public async Task DeleteFileAsync(string path, bool isLink, CancellationToken ct)
     {
         await inner.DeleteFileAsync(path, isLink, ct);
-        await releases.EndUnderAsync(placeId, path, null);
+        await releases.EndUnderAsync(placeId, path, person);
     }
 
     public async Task DeleteDirectoryAsync(string path, CancellationToken ct)
     {
         await inner.DeleteDirectoryAsync(path, ct);
-        await releases.EndUnderAsync(placeId, path, null);
+        await releases.EndUnderAsync(placeId, path, person);
     }
 
     public Task CreateDirectoryAsync(string path, CancellationToken ct) => inner.CreateDirectoryAsync(path, ct);

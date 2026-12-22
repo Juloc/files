@@ -190,4 +190,34 @@ public sealed class ToolReleaseTests
         Assert.False(File.Exists(Path.Combine(h.Mine(h.AdminId), "Fotos2", "sea.txt")));
         Assert.True(File.Exists(Path.Combine(h.Mine(h.AdminId), "Fotos", "sea.txt")));
     }
+
+    [Fact]
+    public async Task On_a_machine_a_rename_or_delete_moves_only_the_releases_of_who_did_it()
+    {
+        await using var h = await FamilyAsync();
+        await h.WriteOnAsync();
+        foreach (var file in new[] { "dir/a.txt", "gone/b.txt" }) h.HostFile("host1", file, file);
+        h.SharedFile("dir/a.txt", "a");
+        h.SharedFile("gone/b.txt", "b");
+        foreach (var session in new[] { h.Admin, h.Member })
+            foreach (var (place, path) in new[] { ("host1", "/dir"), ("host1", "/gone"), ("shared", "/dir"), ("shared", "/gone") })
+                await h.ReleaseAsync(session, place, path);
+
+        foreach (var place in new[] { "host1", "shared" })
+        {
+            var renamed = await h.ScriptAsync("/api/files/rename", h.Admin, new { place, path = "/dir", name = "moved", overwrite = false });
+            Assert.True(renamed.Status == HttpStatusCode.OK, renamed.Body);
+        }
+        foreach (var place in new[] { "host1", "shared" })
+        {
+            var deleted = await h.ScriptAsync("/api/files/delete", h.Admin, new { place, paths = new[] { "/gone" }, recursive = true });
+            Assert.True(deleted.Status == HttpStatusCode.OK, deleted.Body);
+            var job = ToolKit.Json(deleted.Body).GetProperty("job").GetString()!;
+            for (var i = 0; i < 100 && (await h.GetAsync("/api/files/job?id=" + job, h.Admin)).Body.Contains("\"running\""); i++) await Task.Delay(50);
+        }
+
+        // Shared is one folder of everybody: every release goes with it. A machine's releases are the person's own.
+        Assert.Equal(["host1:/moved", "shared:/moved"], await h.ReleasesAsync(h.Admin));
+        Assert.Equal(["host1:/dir", "host1:/gone", "shared:/moved"], await h.ReleasesAsync(h.Member));
+    }
 }

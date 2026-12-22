@@ -44,7 +44,7 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
         if (placeId == FilePlaces.DriveId) return await drive.OpenAsync(userId, ct);          // the connection of the caller and of nobody else
         if (logon is { Password.Length: > 256 } or { Login.Length: > 64 }) throw new PlaceProblem("invalid_request", "The logon is too long.");
         var opened = await hosts.OpenAsync(userId, placeId, logon, acceptHostKey, ct);
-        return opened with { Session = new FollowingSession(opened.Session, opened.Place.Id, releases, carry) };
+        return opened with { Session = new FollowingSession(opened.Session, opened.Place.Id, releases, userId, carry) };
     }
 
     /// <summary>

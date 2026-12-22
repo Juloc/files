@@ -36,8 +36,8 @@ public sealed class ReleaseSet(IReadOnlyList<AiRelease> rows)
 }
 
 /// <summary>
-/// The table <c>files_ai_releases</c> (decision 93). A person's releases are read and changed by their own id only; a release follows the folder that is renamed or moved and ends with the one that is deleted (<c>owner</c> null: of everybody, for Shared and
-/// a machine's place; an own folder is its owner's alone). A failure to follow is logged: it never stops the file operation that already happened.
+/// The table <c>files_ai_releases</c> (decision 93). A person's releases are read and changed by their own id only; a release follows the folder that is renamed or moved and ends with the one that is deleted (<c>owner</c> null: of everybody, for Shared;
+/// an own folder and a machine are the acting person's alone, decision 100). A failure to follow is logged: it never stops the file operation that already happened.
 /// </summary>
 public sealed class AiReleases(NpgsqlDataSource db, TimeProvider clock, ILogger<AiReleases> log)
 {
