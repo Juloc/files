@@ -7,7 +7,7 @@ namespace Files.Drive;
 /// One person's Google Drive as a place (decision 78): read only, the top is "My Drive". A path is made of names (<see cref="DriveNames"/>) and is found by listing its parents (<see cref="DriveCache"/>); a file that is asked for is read now by
 /// its id, so a change is seen. Every change is refused. The token is the person's own (<see cref="OutsideTokens"/>), asked once and again after a 401; a connection that ended is <see cref="PlaceProblem"/> <c>drive_connect</c>.
 /// </summary>
-public sealed class DriveSession(DriveApi api, DriveCache cache, OutsideTokens tokens, Guid person, string account) : IFileSession
+public sealed class DriveSession(DriveApi api, DriveCache cache, OutsideTokens tokens, Guid person, string account) : IFileSession, IStableIds
 {
     /// <summary>The most entries of one folder that are listed; a path is found among these.</summary>
     public const int ResolveLimit = 10_000;
@@ -18,6 +18,8 @@ public sealed class DriveSession(DriveApi api, DriveCache cache, OutsideTokens t
     private string? _token;
 
     public string HomeDirectory => "/";
+
+    public string? IdOf(string path) => _seen.TryGetValue(path, out var node) ? node.Item.Id : null;
 
     public async Task<RemoteListing> ListAsync(string directory, int limit, CancellationToken ct)
     {

@@ -72,7 +72,7 @@ public sealed class GivePick(PlaceAccess access, PickApps apps, HubPeople hub, N
         if (opened.Place.Root) return FileErrors.Of("pick_root");
         try
         {
-            var files = new List<(string Place, string Path, long Size, DateTimeOffset Modified)>();
+            var files = new List<(string Place, string Path, long Size, DateTimeOffset Modified, string? FileId)>();
             var types = new List<string>();
             var sizes = new List<long>();
             foreach (var path in paths)
@@ -82,7 +82,7 @@ public sealed class GivePick(PlaceAccess access, PickApps apps, HubPeople hub, N
                 if (entry.Kind != RemoteKind.File) return FileErrors.Of("not_a_file");
                 var (type, size) = await SniffAsync(session, path, entry.Size, c.Ct);
                 if (!PickAccept.Allows(accept, entry.Name, type)) return FileErrors.Of("pick_not_accepted");
-                files.Add((opened.Place.Id, path, entry.Size, entry.Modified));
+                files.Add((opened.Place.Id, path, entry.Size, entry.Modified, (session as IStableIds)?.IdOf(path)));
                 types.Add(type);
                 sizes.Add(size);
             }

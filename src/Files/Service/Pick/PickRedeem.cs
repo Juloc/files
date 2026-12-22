@@ -38,6 +38,8 @@ public sealed class RedeemPick(PlaceAccess access, HubPeople hub, NpgsqlDataSour
                 var entry = await opened.Session.StatAsync(t.Path, follow: false, c.Ct);
                 if (entry is null || entry.Kind != RemoteKind.File) return FileErrors.Of("not_found");
                 if (entry.Size != t.Size || PickStore.Stamp(entry.Modified) != t.Modified) return FileErrors.Of("changed");
+                // a place with ids of its own (Google Drive): the path must still lead to the very file that was chosen, and that one is read
+                if (t.FileId is not null && (opened.Session as IStableIds)?.IdOf(t.Path) != t.FileId) return FileErrors.Of("changed");
                 if (c.In.MaxBytes is { } max && entry.Size > max) return FileErrors.Of("too_large");
                 if (await access.StartedAsync(t.UserId, place, "give", t.Path, 1, t.App) is { } stopped) return stopped;
                 var stream = await opened.Session.OpenReadAsync(t.Path, c.Ct);

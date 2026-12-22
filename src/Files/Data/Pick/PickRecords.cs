@@ -13,7 +13,7 @@ public static class PickScopes
 public sealed record PickApp(Guid ConnectionId, string App, string Name, string Origin);
 
 /// <summary>What a ticket is bound to (the row of <c>files_pick_tickets</c> without the hash): who may redeem it for which file as it was.</summary>
-public sealed record PickTicket(Guid UserId, string Sub, string App, Guid ConnectionId, string Place, string Path, long Size, DateTimeOffset Modified);
+public sealed record PickTicket(Guid UserId, string Sub, string App, Guid ConnectionId, string Place, string Path, long Size, DateTimeOffset Modified, string? FileId = null);
 
 /// <summary>What a slot is bound to (the row of <c>files_save_slots</c> without the hash): the person, the app, the folder and the name chosen, and the most bytes it takes.</summary>
 public sealed record SaveSlot(Guid UserId, string Sub, string App, Guid ConnectionId, string Place, string Folder, string Name, long MaxBytes);

@@ -21,7 +21,7 @@ public static class PickStore
     // ---- tickets ----
 
     /// <summary>Makes the tickets of ONE choice (all or none): false when the person would then hold more than <see cref="MaxOpen"/> open ones. Returns the tokens in the order of the files.</summary>
-    public static async Task<IReadOnlyList<string>?> AddTicketsAsync(NpgsqlDataSource db, Guid person, string sub, PickApp app, IReadOnlyList<(string Place, string Path, long Size, DateTimeOffset Modified)> files, DateTimeOffset now, CancellationToken ct)
+    public static async Task<IReadOnlyList<string>?> AddTicketsAsync(NpgsqlDataSource db, Guid person, string sub, PickApp app, IReadOnlyList<(string Place, string Path, long Size, DateTimeOffset Modified, string? FileId)> files, DateTimeOffset now, CancellationToken ct)
     {
         await using var conn = await db.OpenConnectionAsync(ct);
         await using var tx = await conn.BeginTransactionAsync(ct);
@@ -32,8 +32,8 @@ public static class PickStore
         foreach (var f in files)
         {
             var (token, hash) = FileRules.NewToken();
-            await using var ins = conn.Cmd(tx, "insert into files_pick_tickets (token_hash, user_id, hub_sub, app, connection_id, place_id, path, size, modified_at, created_at, expires_at) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
-                hash, person, sub, app.App, app.ConnectionId, f.Place, f.Path, f.Size, Stamp(f.Modified), now, now + Lifetime);
+            await using var ins = conn.Cmd(tx, "insert into files_pick_tickets (token_hash, user_id, hub_sub, app, connection_id, place_id, path, size, modified_at, created_at, expires_at, file_id) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
+                hash, person, sub, app.App, app.ConnectionId, f.Place, f.Path, f.Size, Stamp(f.Modified), now, now + Lifetime, (object?)f.FileId ?? DBNull.Value);
             await ins.ExecuteNonQueryAsync(ct);
             tokens.Add(token);
         }
@@ -51,8 +51,8 @@ public static class PickStore
         var rows = await db.QueryAsync("""
             update files_pick_tickets set used_at = $5
             where token_hash = $1 and connection_id = $2 and app = $3 and used_at is null and expires_at > $5 and hub_sub = $4
-            returning user_id, hub_sub, app, connection_id, place_id, path, size, modified_at
-            """, static r => new PickTicket(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetGuid(3), r.GetString(4), r.GetString(5), r.GetInt64(6), r.GetFieldValue<DateTimeOffset>(7)),
+            returning user_id, hub_sub, app, connection_id, place_id, path, size, modified_at, file_id
+            """, static r => new PickTicket(r.GetGuid(0), r.GetString(1), r.GetString(2), r.GetGuid(3), r.GetString(4), r.GetString(5), r.GetInt64(6), r.GetFieldValue<DateTimeOffset>(7), r.IsDBNull(8) ? null : r.GetString(8)),
             ct, FileRules.HashOf(token!), connection, app, sub, now);
         return rows.Count == 1 ? rows[0] : null;
     }

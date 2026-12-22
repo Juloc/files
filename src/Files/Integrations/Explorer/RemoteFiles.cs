@@ -79,6 +79,13 @@ public interface IFileSession : IAsyncDisposable
     Task CreateDirectoryAsync(string path, CancellationToken ct);
 }
 
+/// <summary>A place whose files have ids of their own, which tell one file from another that stands behind the same path later (Google Drive).</summary>
+public interface IStableIds
+{
+    /// <summary>The id of the file that was last looked at under this path in this session; null when none was.</summary>
+    string? IdOf(string path);
+}
+
 /// <summary>Path rules of a place (always "/"): only absolute paths, no "..", no control characters. The rights of the user of the place stay the real limit; this keeps the input clean.</summary>
 public static class RemotePath
 {

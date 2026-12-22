@@ -151,6 +151,24 @@ public sealed class DrivePickTests
     }
 
     [Fact]
+    public async Task Another_file_behind_the_same_path_is_changed_and_is_not_given()
+    {
+        await using var w = await DriveWorld.StartAsync();
+        var key = await ConnectAppAsync(w);
+        await w.ConnectAsync(w.Host.MemberId, "ann", "at-ann");
+        var chosen = w.Drive.Add("ann", "FileAAAAAA01", "a.txt", "text/plain", "chosen one");
+        var picked = (await PickAsync(w, Pick, "/a.txt"))[0];
+        Assert.Equal("FileAAAAAA01", await w.Host.Kit.Data.ScalarAsync<string>("select file_id from files_pick_tickets limit 1", CancellationToken.None));
+        // the chosen file is renamed and another of the same size and time takes its name
+        chosen.Name = "old.txt";
+        w.Drive.Add("ann", "FileBBBBBB02", "a.txt", "text/plain", "other  one");
+        var answer = await Redeem(w, key, picked);
+        Assert.Equal(HttpStatusCode.Conflict, answer.Status);
+        Assert.Contains("\"changed\"", answer.Body);
+        Assert.DoesNotContain("other", answer.Body);
+    }
+
+    [Fact]
     public async Task The_connect_window_starts_finishes_through_bases_doors_and_tells_the_frames()
     {
         await using var w = await DriveWorld.StartAsync();
