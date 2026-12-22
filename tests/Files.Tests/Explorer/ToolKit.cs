@@ -66,9 +66,11 @@ internal static class ToolKit
         return Json(r.Body).EnumerateArray().Select(x => x.GetProperty("place").GetString() + ":" + x.GetProperty("path").GetString()).Order(StringComparer.Ordinal).ToList();
     }
 
-    /// <summary>The person frees a routine tool for the AI (what they do on the page "AI tools").</summary>
-    public static Task FreeAsync(this ExplorerHost h, Guid person, params string[] tools) => Task.WhenAll(tools.Select(t => h.Kit.Data.ExecAsync(
-        "insert into freed_tools (user_id, tool, mode, freed_at) values ($1, $2, 'do_and_tell', now()) on conflict (user_id, tool) do update set mode = excluded.mode", CancellationToken.None, person, t)));
+    /// <summary>The person frees a routine tool for the AI (what they do on the page "AI tools"): by default "do it and tell me", which only a tool with an undo may be.</summary>
+    public static Task FreeAsync(this ExplorerHost h, Guid person, params string[] tools) => FreeAsAsync(h, person, "do_and_tell", tools);
+
+    public static Task FreeAsAsync(this ExplorerHost h, Guid person, string mode, params string[] tools) => Task.WhenAll(tools.Select(t => h.Kit.Data.ExecAsync(
+        "insert into freed_tools (user_id, tool, mode, freed_at) values ($1, $2, $3, now()) on conflict (user_id, tool) do update set mode = excluded.mode", CancellationToken.None, person, t, mode)));
 
     /// <summary>A service run as the AI of this token, with that person's rights and every rule of the tool door but the gate.</summary>
     public static async Task<Result<TOut>> AsAiAsync<TService, TIn, TOut>(this ExplorerHost h, string token, TIn input) where TService : Service<TIn, TOut>
@@ -77,6 +79,7 @@ internal static class ToolKit
         var request = scope.ServiceProvider.GetRequiredService<RequestScope>();
         var read = await scope.ServiceProvider.GetRequiredService<TokenCallerReader>().ReadBearerAsync(request.Sql, "Bearer " + token, "test", CancellationToken.None);
         request.UseCaller(read.Caller!);
+        request.SetClient(new ClientInfo("test", null, Host: "files.example.com"));
         return await request.Run(scope.ServiceProvider.GetRequiredService<TService>(), input, CancellationToken.None);
     }
 }

@@ -10,11 +10,13 @@ namespace Files.Tools;
 /// <summary>The settings of Files as they are stored (a value that is not set stays not set), so an undo puts back exactly that.</summary>
 internal static class StoredSettings
 {
-    public static async Task<FilesSettingsInput> ReadAsync(SqlTx tx, CancellationToken ct)
+    /// <summary>The values and whether the switch was set at all: not set means off, and stays not set after an undo.</summary>
+    public static async Task<(FilesSettingsInput Values, bool SwitchSet)> ReadAsync(SqlTx tx, CancellationToken ct)
     {
         var rows = await tx.QueryAsync(FilesSettings.ConfigSql, FilesSettings.ReadRow, ct);
         int? Number(string key) => int.TryParse(rows.FirstOrDefault(r => r.Key == key).Value, out var n) ? n : null;
-        return new FilesSettingsInput(rows.FirstOrDefault(r => r.Key == FilesSettings.WriteKey).Value == "true", Number(FilesSettings.MaxKey), Number(FilesSettings.PreviewKey));
+        return (new FilesSettingsInput(rows.FirstOrDefault(r => r.Key == FilesSettings.WriteKey).Value == "true", Number(FilesSettings.MaxKey), Number(FilesSettings.PreviewKey)),
+            rows.Any(r => r.Key == FilesSettings.WriteKey));
     }
 
     public static JsonObject Shown(FilesSettingsInput s) => new() { ["write"] = s.Write, ["maxMb"] = s.MaxMb, ["previewMb"] = s.PreviewMb };
@@ -37,11 +39,11 @@ public sealed class SetSettings(AuditStore audit, PlaceAccess access, TimeProvid
     protected override async ValueTask<Result<AiSettings>> Run(Call<SettingsArgs> c)
     {
         if (await access.ReleasedAsync(c.Caller, c.Ct) is { Any: false }) return FileErrors.Of("not_released");
-        var before = await StoredSettings.ReadAsync(c.Tx, c.Ct);
+        var (before, switchSet) = await StoredSettings.ReadAsync(c.Tx, c.Ct);
         var after = new FilesSettingsInput(c.In.Write, c.In.MaxMb, c.In.PreviewMb);
         if (before == after) return FileErrors.Of("unchanged");
         await SetFilesSettings.ApplyAsync(c.Tx, audit, c.Caller, c.Client.Address, after, c.Ct);
-        var id = await AiUndo.AddAsync(c.Tx, c.UserId, "settings", new UndoData(Old: before, New: after), clock.GetUtcNow(), c.Ct);
+        var id = await AiUndo.AddAsync(c.Tx, c.UserId, "settings", new UndoData(Before: switchSet, Old: before, New: after), clock.GetUtcNow(), c.Ct);
         AiUndo.Note(c, "update", "setting", "files", StoredSettings.Shown(before), StoredSettings.Shown(after));
         return new AiSettings(id, after.Write, after.MaxMb, after.PreviewMb);
     }
@@ -56,9 +58,10 @@ public sealed class UndoSettings(AuditStore audit, PlaceAccess access) : Service
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {
         if (await access.ReleasedAsync(c.Caller, c.Ct) is { Any: false }) return FileErrors.Of("not_released");
-        if (await AiUndo.TakeAsync(c.Tx, c.UserId, c.In, c.Ct) is not { Kind: "settings", Data: { Old: { } old, New: { } set } }) return FileErrors.Of("nothing_to_undo");
-        if (await StoredSettings.ReadAsync(c.Tx, c.Ct) != set) return FileErrors.Of("changed");
+        if (await AiUndo.TakeAsync(c.Tx, c.UserId, c.In, c.Ct) is not { Kind: "settings", Data: { Old: { } old, New: { } set } data }) return FileErrors.Of("nothing_to_undo");
+        if ((await StoredSettings.ReadAsync(c.Tx, c.Ct)).Values != set) return FileErrors.Of("changed");
         await SetFilesSettings.ApplyAsync(c.Tx, audit, c.Caller, c.Client.Address, old, c.Ct);
+        if (data.Before == false) await c.Tx.ExecAsync("delete from instance_settings where key = $1", c.Ct, FilesSettings.WriteKey);
         AiUndo.Note(c, "update", "setting", "files", StoredSettings.Shown(set), StoredSettings.Shown(old));
         return new None();
     }

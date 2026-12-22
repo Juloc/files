@@ -15,13 +15,25 @@ namespace Files.Tools;
 
 /// <summary>Deletes entries: in My files and Shared into the recycle bin, on a machine for good.</summary>
 [Tool(Main = true)]
-public sealed class Delete(DeleteEntries delete) : Service<DeleteArgs, DeleteStarted>
+public sealed class Delete(DeleteEntries delete, PlaceAccess access) : Service<DeleteArgs, DeleteStarted>
 {
     public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Danger = Danger.Dangerous, Preview = typeof(PreviewDelete) };
 
     protected override async ValueTask<Result<DeleteStarted>> Run(Call<DeleteArgs> c)
     {
         if (ToolEntries.Paths(c.In.Paths) is not { } paths) return FileErrors.Of("invalid_path");
+        // the step runs as a job that would only fail later: what is not there, or a folder with content without recursive, is said now
+        try
+        {
+            var opened = await access.OpenForAsync(c.Caller, c.In.Place, null, null, c.Ct);
+            await using var session = opened.Session;
+            foreach (var path in paths)
+            {
+                if (await session.StatAsync(path, follow: false, c.Ct) is not { } entry) return FileErrors.Of("not_found");
+                if (entry.Kind == RemoteKind.Directory && !c.In.Recursive && (await session.ListAsync(path, 1, c.Ct)).Entries.Count > 0) return FileErrors.Of("not_empty");
+            }
+        }
+        catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         var done = await delete.ForAsync(c.Caller, new DeleteInput(c.In.Place, paths, c.In.Recursive), c.Ct);
         if (done.Ok) AiUndo.Note(c, "delete", "file", paths[0], new JsonObject { ["place"] = c.In.Place, ["paths"] = new JsonArray([.. paths.Select(p => (JsonNode)p)]) }, null);
         return done;
