@@ -50,17 +50,15 @@ public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect f
     {
         page.Door().Title("files.drive.title");
         var button = new PostButton(OutsidePaths.Connect(DriveGoogle.Provider), "files.drive.connect") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.External };
-        switch (_step)
+        IComponent[] parts = _step switch
         {
-            case Step.Start: page.Add(new AutoStart(button)); break;
-            case Step.Done: page.Add(new DriveDone(Notice.Ok("files.drive.done"))); break;
-            case Step.Denied: page.Add(Notice.Warn("files.drive.denied")); page.Add(button); break;
-            case Step.Failed: page.Add(Notice.Danger("files.drive.failed")); page.Add(button); break;
-            default:
-                page.Add(Notice.Info("files.drive.no_client"));
-                if (_canSetUp) page.Add(new LinkButton("/settings/outside", "files.drive.to_settings", ButtonKind.Outline) { IconName = Ic.Key });
-                break;
-        }
+            Step.Start => [new AutoStart(button)],
+            Step.Done => [new DriveDone(Notice.Ok("files.drive.done"))],
+            Step.Denied => [Notice.Warn("files.drive.denied"), button],
+            Step.Failed => [Notice.Danger("files.drive.failed"), button],
+            _ => _canSetUp ? [Notice.Info("files.drive.no_client"), new LinkButton("/settings/outside", "files.drive.to_settings", ButtonKind.Outline) { IconName = Ic.Key }] : [Notice.Info("files.drive.no_client")],
+        };
+        page.Add(new El(Tag.Div, parts).Class("stack"));
     }
 }
 

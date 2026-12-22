@@ -17,8 +17,7 @@
 - **Pick and save not verified:** never run against the real consumer (the base's `FilePick` is built elsewhere), no real second site (the cookie-less frame and the popup path are read from the code and tested only as pages), no machine or NAS place picked or saved to, the wake and logon questions of a machine only link to Files.
 
 - **Google Drive built on branch `files-drive`, not merged** (22 Dec, decisions 78, 79): connect per person on `/drive/connect`, the read-only place `drive`, `/pick?source=drive`; tests in `tests/Files.Tests/Drive/` against a made-up Drive behind a fake HTTP handler.
-- **Drive not verified:** never run against the real Google (no client, no account), the windows never clicked in a browser (whether the connect window closes itself after Google is open), nothing looked at at 375 px or wide, never run against the base's `FilePick`.
-
+- **Drive not verified:** never run against the real Google (no client, no account); only the "not set up" states were looked at (375 and 1440, light and dark), the connected list and the connect flow are tested as pages only, so whether the connect window closes itself after Google is open; never run against the base's `FilePick`.
 
 ## Waiting
 

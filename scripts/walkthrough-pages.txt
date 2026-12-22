@@ -55,3 +55,6 @@
 # the two machines of the seed ask: a first logon (user name and password, "remember") and a password alone
 /files?place=00000000-0000-7000-8000-0000000000f1
 /files?place=00000000-0000-7000-8000-0000000000f2
+# Google Drive (decisions 78 and 79): the connect window and the pick window of Drive, both without a Google client
+/drive/connect
+/pick?app=mail&source=drive

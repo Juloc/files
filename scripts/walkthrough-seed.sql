@@ -59,3 +59,8 @@ from (values
   ('00000000-0000-7000-8000-0000000000f2', 'Werkstatt-PC', '192.0.2.10', 'pia')
 ) as t(id, name, address, login)
 cross join (select id from users order by created_at limit 1) as u;
+
+-- a connected app that may pick files, so the pick window of Google Drive is walked (it has no Google client here: "not set up yet"). Made-up address; the key hash is filler no key hashes to.
+insert into connected_apps (id, origin, name, return_uri, scopes, key_hash, linked_at) values
+  ('00000000-0000-7000-8000-0000000000c3', 'https://mail.example.com', 'mail', 'https://mail.example.com/connect/return', array['files.pick'], 'seed-filler-hash-not-a-key-3', now() - interval '1 day');
+
