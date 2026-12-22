@@ -17,6 +17,14 @@ public sealed record NewTextArgs(string Place, string Dir, string Name, string T
 /// <summary><see cref="Version"/> is what <c>read_file_text</c> answered: the file is replaced only while it still holds that content.</summary>
 public sealed record SaveTextArgs(string Place, string Path, string Text, string Version);
 
+public sealed record RenameArgs(string Place, string Path, string Name);
+
+/// <summary>What a copy or a move takes: up to 50 entries of one place and the folder they go into, in the same place or another.</summary>
+public sealed record CopyArgs(string Place, string[] Paths, string TargetDir, string? TargetPlace = null);
+
+/// <summary>A copy or move that was started: <see cref="Job"/> is followed with read_job, <see cref="Id"/> is what the undo takes, <see cref="Paths"/> are the new places of the entries.</summary>
+public sealed record AiJob(Guid Id, Guid Job, string Place, IReadOnlyList<string> Paths);
+
 /// <summary>An answer that names what was made or changed; <see cref="Id"/> is what the undo takes.</summary>
 public sealed record AiDone(Guid Id, string Place, string Path);
 

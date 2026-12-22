@@ -174,4 +174,20 @@ public sealed class ToolReleaseTests
         await h.ReleaseAsync(h.Admin, "mine", "/Fotos", released: false);
         Assert.Empty(await h.ReleasesAsync(h.Admin));
     }
+
+    [Fact]
+    public async Task Both_ends_of_a_copy_and_a_move_must_be_released()
+    {
+        await using var h = await FamilyAsync();
+        var token = await h.TokenAsync(h.AdminId);
+        await h.ReleaseAsync(h.Admin, "mine", "/Fotos");
+        await h.FreeAsync(h.AdminId, "copy", "move");
+
+        await NotReleasedAsync(h, token, "copy", new { place = "mine", paths = new[] { "/Fotos/sea.txt" }, targetDir = "/Fotos2" });
+        await NotReleasedAsync(h, token, "copy", new { place = "mine", paths = new[] { "/Fotos2/neighbour.txt" }, targetDir = "/Fotos" });
+        await NotReleasedAsync(h, token, "copy", new { place = "mine", paths = new[] { "/Fotos/sea.txt" }, targetDir = "/", targetPlace = "shared" });
+        await NotReleasedAsync(h, token, "move", new { place = "mine", paths = new[] { "/Fotos/sea.txt" }, targetDir = "/Trip" });
+        Assert.False(File.Exists(Path.Combine(h.Mine(h.AdminId), "Fotos2", "sea.txt")));
+        Assert.True(File.Exists(Path.Combine(h.Mine(h.AdminId), "Fotos", "sea.txt")));
+    }
 }

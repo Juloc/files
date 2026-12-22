@@ -10,7 +10,7 @@ namespace Files.Tools;
 /// takes anything of the person's with it, and nothing is removed for good: in My files and Shared things go to the recycle bin, on a machine only what is certainly empty or unchanged goes. An error rolls the row back: it can be tried again.
 /// </summary>
 [Tool]
-public sealed class UndoFileChange(PlaceAccess access, TrashBin bin) : Service<Guid, None>
+public sealed class UndoFileChange(PlaceAccess access, TrashBin bin, FileJobs jobs, CopyEntries copy) : Service<Guid, None>
 {
     private const string Undo = "undo";
 
@@ -28,6 +28,9 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin) : Service<G
                 "mkdir" => await FolderAsync(c, data),
                 "create" => await FileAsync(c, data),
                 "save" => await TextAsync(c, data),
+                "rename" => await RenameAsync(c, data),
+                "copy" => await CopyAsync(c, data),
+                "move" => await MoveAsync(c, data),
                 _ => FileErrors.Of("nothing_to_undo"),
             };
             if (done.Ok) AiUndo.Note(c, "update", "file", c.In.ToString("D"), null, new System.Text.Json.Nodes.JsonObject { ["undone"] = kind });
@@ -80,6 +83,99 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin) : Service<G
         else if (entry.Kind == RemoteKind.Directory) await session.DeleteDirectoryAsync(path, c.Ct);
         else await session.DeleteFileAsync(path, isLink: false, c.Ct);
         await access.AuditAsync(c.UserId, place, "delete", path, "ok", Undo, 1);
+        return true;
+    }
+
+    /// <summary>The entry is still the one the step left: the same kind and, for a file, the same size (a rename keeps the time too).</summary>
+    private static bool Same(RemoteEntry? now, UndoItem item, bool time) =>
+        now is not null && (now.Kind == RemoteKind.Directory) == item.IsDir && (item.IsDir || (now.Size == item.Size && (!time || now.Modified == item.Modified)));
+
+    private async Task<Result<bool>> RenameAsync(Call<Guid> c, UndoData data)
+    {
+        var item = data.Items![0];
+        var open = await OpenAsync(c, data.Place, "rename", item.Path);
+        if (!open.Ok) return open.Error!;
+        await using var session = open.Value.Session;
+        var place = open.Value.Place;
+        var now = await session.StatAsync(item.Path, follow: false, c.Ct);
+        if (now is null && await session.StatAsync(item.From!, follow: false, c.Ct) is not null) return FileErrors.Of("unchanged");
+        if (!Same(now, item, time: true)) return FileErrors.Of("changed");
+        if (await session.StatAsync(item.From!, follow: false, c.Ct) is not null) return FileErrors.Of("exists");
+        var label = $"{item.Path} → {RemotePath.NameOf(item.From!)}";
+        if (await access.StartedAsync(c.UserId, place, "rename", label, 1) is { } stopped) return stopped;
+        await session.RenameAsync(item.Path, item.From!, overwrite: false, now!.Kind == RemoteKind.Link, c.Ct);
+        await access.AuditAsync(c.UserId, place, "rename", label, "ok", Undo, 1);
+        return true;
+    }
+
+    /// <summary>The copies go into the recycle bin. A machine has none, and nothing is removed for good by an undo.</summary>
+    private async Task<Result<bool>> CopyAsync(Call<Guid> c, UndoData data)
+    {
+        if (jobs.Get(c.UserId, data.Job!.Value) is { Final: false }) return FileErrors.Of("busy");
+        if (!FilePlaces.IsLocal(data.TargetPlace)) return FileErrors.Of("no_bin");
+        var open = await OpenAsync(c, data.TargetPlace, "delete", data.Items![0].Path);
+        if (!open.Ok) return open.Error!;
+        await using var session = open.Value.Session;
+        var place = open.Value.Place;
+        var there = new List<(string Path, RemoteEntry Entry)>();
+        foreach (var item in data.Items!)
+        {
+            if (await session.StatAsync(item.Path, follow: false, c.Ct) is not { } now) continue;
+            if (!Same(now, item, time: false)) return FileErrors.Of("changed");
+            there.Add((item.Path, now));
+        }
+        if (there.Count == 0) return FileErrors.Of("unchanged");
+        foreach (var (path, entry) in there)
+        {
+            if (await RemoveAsync(c, session, place, entry, path) is { Ok: false } failed) return failed.Error!;
+        }
+        return true;
+    }
+
+    /// <summary>Moves the entries back where they were: a rename inside one place, a job across places. Everything is looked at before anything moves.</summary>
+    private async Task<Result<bool>> MoveAsync(Call<Guid> c, UndoData data)
+    {
+        if (jobs.Get(c.UserId, data.Job!.Value) is { Final: false }) return FileErrors.Of("busy");
+        var same = data.Place == data.TargetPlace;
+        var open = await OpenAsync(c, data.TargetPlace, "move", data.Items![0].Path);
+        if (!open.Ok) return open.Error!;
+        await using var now = open.Value.Session;
+        OpenedPlace? other = null;
+        if (!same)
+        {
+            var back = await OpenAsync(c, data.Place, "move", data.Items![0].From!);
+            if (!back.Ok) return back.Error!;
+            other = back.Value;
+        }
+        await using var former = other?.Session;
+        var origin = former ?? now;
+        var moving = new List<(UndoItem Item, RemoteEntry Entry)>();
+        foreach (var item in data.Items!)
+        {
+            var at = await now.StatAsync(item.Path, follow: false, c.Ct);
+            var was = await origin.StatAsync(item.From!, follow: false, c.Ct);
+            if (at is null && was is not null) continue;          // it never left
+            if (was is not null || !Same(at, item, time: false)) return FileErrors.Of("changed");
+            moving.Add((item, at!));
+        }
+        if (moving.Count == 0) return FileErrors.Of("unchanged");
+        if (same)
+        {
+            foreach (var (item, entry) in moving)
+            {
+                var label = $"{item.Path} → {item.From}";
+                if (await access.StartedAsync(c.UserId, open.Value.Place, "move", label, 1) is { } stopped) return stopped;
+                await now.RenameAsync(item.Path, item.From!, overwrite: false, entry.Kind == RemoteKind.Link, c.Ct);
+                await access.AuditAsync(c.UserId, open.Value.Place, "move", label, "ok", Undo, 1);
+            }
+            return true;
+        }
+        // across places the way back is a copy and a delete, so it runs as a job like the move did; one job for each folder the entries came from
+        foreach (var group in moving.GroupBy(m => RemotePath.Parent(m.Item.From!)))
+        {
+            var started = await copy.ForAsync(c.Caller, new CopyInput(data.TargetPlace, group.Select(m => m.Item.Path).ToArray(), data.Place, group.Key, Move: true, Overwrite: false), c.Ct);
+            if (!started.Ok) return started.Error!;
+        }
         return true;
     }
 
