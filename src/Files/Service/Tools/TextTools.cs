@@ -7,7 +7,7 @@ using Files.Trash;
 
 namespace Files.Tools;
 
-// The tools that make and write (decision 92). The name of a class is the name of the tool. Every one acts as the person, through PlaceAccess.OpenForAsync: never as root, never on Google Drive, never on a sleeping NAS, and on a machine only
+// The tools that make and write (decision 92). The name of a class is the name of the tool. Every one acts as the person, through PlaceAccess.OpenForAsync: never as root, only in released folders (decision 93), never on a sleeping NAS, and on a machine only
 // while "Write files" is on; every change stands in the history as one of the explorer does.
 
 /// <summary>Makes a folder, the same step as the explorer's; the answer's id takes it back while it is empty.</summary>
