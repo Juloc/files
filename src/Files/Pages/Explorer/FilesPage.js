@@ -90,7 +90,7 @@
     pane: pref('pane', pref('details', '0') === '1' ? 'details' : 'none'),      // the saved choice of the wide screen: 'none', 'details' or 'preview' (never two at once)
     overKind: 'details',
     favOpen: pref('fav', '1') === '1', searching: false,
-    clip: null, pins: [], loading: 0, bin: { items: [], sel: new Set() }, links: [], linkMap: new Map(),
+    clip: null, pins: [], released: [], loading: 0, bin: { items: [], sel: new Set() }, links: [], linkMap: new Map(),
     tabs: [], tab: 0, startData: null, julos: true, usage: new Map(), asking: new Set(),      // julos: JulOS decides the machines (no "add a machine" without a mode answer); usage: what each machine said about its space (undefined: not asked yet)
     expanded: new Set(), kids: new Map(),        // the tree: open nodes and the folders each has loaded
     cols: JSON.parse(pref('cols', '{"mod":160,"type":130,"size":96}')),
@@ -721,11 +721,23 @@
     const pinned = S.pins.some((p) => p.place === place && p.path === path);
     const items = [{ label: t('files.fx.open'), icon: 'folder', run: () => go(place, path) }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place, path }) }];
     if (path !== '/' || pinned) items.push({ label: pinned ? t('files.fx.unpin') : t('files.fx.pin'), icon: 'star', run: () => pin(place, path, !pinned) });
+    items.push(...aiItems(place, path));
     if (path === '/' && !FilesIsLocal(place) && place !== DRIVE) items.push(machineItem(place));
     if (path === '/' && place === DRIVE) items.push(manageItem());
     return items;
   }
   const FilesIsLocal = (place) => !!S.places.find((x) => x.id === place)?.local;
+  /** The one line about the AI in the menu of a place or folder (decision 93): release it, end that release, or say that a folder above releases it. A root place has none. */
+  function aiItems(place, path) {
+    if (!place || S.places.find((x) => x.id === place)?.root) return [];
+    const here = S.released.filter((r) => r.place === place);
+    if (here.some((r) => r.path === path)) return [{ label: t('files.fx.ai_end'), icon: 'bot', run: () => release(place, path, false) }];
+    if (here.some((r) => r.path === '/' || path.startsWith(r.path + '/'))) return [{ label: t('files.fx.ai_on'), icon: 'bot', disabled: true, run: () => {} }];
+    return [{ label: t('files.fx.ai_release'), icon: 'bot', run: () => release(place, path, true) }];
+  }
+  async function release(place, path, released) {
+    try { await api('/api/files/ai', { place, path, released }); S.released = await api('/api/files/ai'); toast(t(released ? 'files.fx.ai_released' : 'files.fx.ai_ended')); } catch (e) { fail(e); }
+  }
   const ADD_MACHINE = '/files/machines/add';
   /** The one line of Google Drive's menu (decision 80): the page where the connection is seen, made new or ended. */
   function manageItem() { return { label: t('files.fx.drive_manage'), icon: 'sliders', run: () => location.assign(MANAGE) }; }
@@ -1088,14 +1100,14 @@
     if (p.asleep) {
       const href = `/files/wake?place=${encodeURIComponent(p.id)}`;
       const asleep = driveTile(placeIcon(p.id), placeName(p.id), href, { rests: true, act: ['power', t('files.fx.tap_wake')], tag: el('span', { class: 'badge wait' }, icon('moon'), t('files.fx.asleep')) });
-      holdable(asleep.link, (x, y) => openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => location.assign(href) }], x, y, asleep.link));
+      holdable(asleep.link, (x, y) => openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => location.assign(href) }, ...aiItems(p.id, '/')], x, y, asleep.link));
       return asleep;
     }
     const card = driveTile(placeIcon(p.id), placeName(p.id), url(p.id, '/'), { line: p.id === DRIVE ? t('files.fx.drive_readonly') : '' });
     linkTo(card.link, () => go(p.id, '/'), { place: p.id, path: '/' });
     card.dataset.place = p.id;
     const own = machine ? () => machineItem(p.id) : p.id === DRIVE ? manageItem : null;
-    holdable(card.link, (x, y) => openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => go(p.id, '/') }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place: p.id, path: '/' }) }, ...(own ? [own()] : [])], x, y, card.link));
+    holdable(card.link, (x, y) => openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => go(p.id, '/') }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place: p.id, path: '/' }) }, ...aiItems(p.id, '/'), ...(own ? [own()] : [])], x, y, card.link));
     card.fill = (v, asked) => {
       if (p.id === DRIVE) return;
       const known = v?.totalBytes > 0 && v.freeBytes != null;
@@ -1270,7 +1282,7 @@
     items.push({ label: t('files.fx.paste'), icon: 'inbox', disabled: !w || !S.clip, key: 'Ctrl+V', run: () => paste(one?.openable ? one.path : S.path) });
     items.push({ label: t('files.fx.rename'), icon: 'edit', disabled: !w || !one, key: 'F2', run: () => rename(one) });
     items.push({ sep: true });
-    if (one?.openable) { const p = S.pins.some((x) => x.place === S.place && x.path === one.path); items.push({ label: p ? t('files.fx.unpin') : t('files.fx.pin'), icon: 'star', run: () => pin(S.place, one.path, !p) }); }
+    if (one?.openable) { const p = S.pins.some((x) => x.place === S.place && x.path === one.path); items.push({ label: p ? t('files.fx.unpin') : t('files.fx.pin'), icon: 'star', run: () => pin(S.place, one.path, !p) }); items.push(...aiItems(S.place, one.path)); }
     if (one && !one.openable) items.push({ label: t('files.fx.download'), icon: 'download', run: () => download(one) });
     // sharing is for one file of an own place (the links door is theirs)
     if (one && !one.openable && S.places.find((x) => x.id === S.place)?.local) {
@@ -1291,6 +1303,7 @@
     if (one && !one.openable && hasBin(S.place)) items.push({ label: t('files.fx.share'), icon: 'upload', run: () => share(one) });
     if (files.length) items.push({ label: t('files.fx.download'), icon: 'download', run: () => files.forEach((e, i) => setTimeout(() => download(e), i * 400)) });
     if (one && w) items.push({ label: t('files.fx.rename'), icon: 'edit', run: () => rename(one) });
+    if (one?.openable) items.push(...aiItems(S.place, one.path));
     items.push({ label: t('files.fx.properties'), icon: 'info', run: () => showDetails() });
     return items;
   }
@@ -1304,7 +1317,7 @@
   }
   const emptyItems = () => [
     { label: t('files.fx.paste'), icon: 'inbox', disabled: !canWrite() || !S.clip, run: () => paste(S.path) },
-    { sep: true }, ...newItems(), { sep: true }, { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
+    { sep: true }, ...newItems(), { sep: true }, ...aiItems(S.place, S.path), { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
   ];
 
   function download(e, place = S.place) {
@@ -1691,8 +1704,8 @@
   (async () => {
     try {
       // the mode is asked with the places, so the card "add a machine" is there from the first paint (SHELL-02); when it cannot be told, nothing is offered
-      const [pl, pins, mode] = await Promise.all([api('/api/files/places'), api('/api/files/pins'), api('/api/files/machines/mode').catch(() => ({ julos: true }))]);
-      S.places = pl.places; S.write = pl.write; S.previewMb = pl.previewMb; S.pins = pins; S.julos = mode.julos !== false;
+      const [pl, pins, mode, released] = await Promise.all([api('/api/files/places'), api('/api/files/pins'), api('/api/files/machines/mode').catch(() => ({ julos: true })), api('/api/files/ai').catch(() => [])]);
+      S.places = pl.places; S.write = pl.write; S.previewMb = pl.previewMb; S.pins = pins; S.julos = mode.julos !== false; S.released = released;
     } catch (e) { fail(e); return; }
     // the tabs of this browser; an address with a place (the way back from the viewer or the editor) takes over the open one
     const known = (l) => l && typeof l.place === 'string' && typeof l.path === 'string' && (!l.place || specialOf(l) || S.places.some((p) => p.id === l.place));

@@ -1,10 +1,10 @@
 # What the AI reads about the tools of Files (TOOL-01): English, for a model. One line per tool; 'tool.argument' describes one argument.
-# The AI acts as the person who owns the token, with that person's rights, and never as root (decision 73); Google Drive is not offered to it (decision 92).
+# The AI acts as the person who owns the token, with that person's rights, and never as root (decision 73), and only in what that person released for it (decision 93): anything else answers not_released.
 # A tool that changes something waits for the person's yes unless they freed it; the dangerous ones always ask.
-# A place is "mine" (the person's own files), "shared" (the folder everybody may use) or a machine; ask read_places for the ids.
+# A place is "mine" (the person's own files), "shared" (the folder everybody may use), "drive" (their Google Drive, read only) or a machine; ask read_places for the ids.
 # A machine that answers unreachable or timeout may be asleep. A sleeping NAS answers an error; the NAS app's tool nas_wake wakes it, then ask again.
 
-read_places = Lists the places of this person: "mine" (their own files), "shared" (the shared folder) and their machines, each with its id, its name and whether it is the family NAS. Also holds the settings that decide what the explorer allows. Use it first: every other tool of Files needs a place id from here. A place flagged root is only for the person in the browser and answers root_never_ai.
+read_places = Lists the places of this person: each with its name and whether something of it is released for you. A released one also has its id ("mine", "shared", "drive" or a machine id), the released folders, and whether it is the family NAS and asleep. Use it first: every other tool needs a place id from here and reaches only the released folders (not_released otherwise; only the person releases, in the browser).
 list_folder = Lists one folder of a place: folders first, then files by name, each with name, path, kind (file, directory, link), size, changed time and mode. At most 10000 entries; a long answer is cut, so for a big folder use search_files or a deeper path. Use read_places first to get the place ids. A machine that answers unreachable or timeout may be asleep: a sleeping NAS answers an error, and the NAS app's tool nas_wake wakes it (then ask again).
 list_folder.place = The place id from read_places: "mine", "shared" or a machine id.
 list_folder.path = The absolute path of the folder inside the place; "/" is the top of the place. Leave empty for the start folder of the place.
@@ -69,3 +69,5 @@ save_text_on_machine.text = The whole new text.
 save_text_on_machine.version = The "version" read_file_text answered for this file.
 undo_file_change = Takes back one change of files an AI made, by the "id" that change answered with. Refused when what it made was changed since. This changes data.
 undo_file_change.id = The "id" of the change.
+cancel_job = Stops a running copy, move or delete job. What was already copied stays. This changes data.
+cancel_job.id = The id of the job.

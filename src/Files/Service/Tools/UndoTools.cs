@@ -76,7 +76,7 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin) : Service<G
     private async Task<Result<bool>> RemoveAsync(Call<Guid> c, IFileSession session, FilePlace place, RemoteEntry entry, string path)
     {
         if (await access.StartedAsync(c.UserId, place, "delete", path, 1) is { } stopped) return stopped;
-        if (session is LocalFiles local) await bin.TrashAsync(local, c.UserId, place.Id, path, entry, c.Ct);
+        if (session is ILocalFiles local) await bin.TrashAsync(local, c.UserId, place.Id, path, entry, c.Ct);
         else if (entry.Kind == RemoteKind.Directory) await session.DeleteDirectoryAsync(path, c.Ct);
         else await session.DeleteFileAsync(path, isLink: false, c.Ct);
         await access.AuditAsync(c.UserId, place, "delete", path, "ok", Undo, 1);
@@ -94,7 +94,7 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin) : Service<G
         if (!open.Ok) return open.Error!;
         await using var session = open.Value.Session;
         var place = open.Value.Place;
-        if (session is not LocalFiles local) return FileErrors.Of("no_bin");
+        if (session is not ILocalFiles local) return FileErrors.Of("no_bin");
         var entry = await session.StatAsync(item.Path, follow: false, c.Ct);
         if (entry is null || !await StillAsync(session, entry, item, c.Ct)) return FileErrors.Of("changed");
         var former = (await bin.FindAsync(c.UserId, [item.TrashId!.Value], c.Ct)).FirstOrDefault(r => r.PlaceId == place.Id && r.Path == item.Path);

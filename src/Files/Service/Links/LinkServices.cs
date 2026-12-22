@@ -71,7 +71,7 @@ public sealed class CreateLink(PlaceAccess access, NpgsqlDataSource db, TimeProv
 /// never in the list (only the hash of the token is stored); another person's file and links are never in it.
 /// </summary>
 [Tool(Main = true)]
-public sealed class ListLinks(NpgsqlDataSource db, TimeProvider clock) : Service<LinkQuery, IReadOnlyList<LinkView>>
+public sealed class ListLinks(NpgsqlDataSource db, TimeProvider clock, PlaceAccess access) : Service<LinkQuery, IReadOnlyList<LinkView>>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
@@ -89,10 +89,12 @@ public sealed class ListLinks(NpgsqlDataSource db, TimeProvider clock) : Service
 
     protected override async ValueTask<Result<IReadOnlyList<LinkView>>> Run(Call<LinkQuery> c)
     {
+        var released = await access.ReleasedAsync(c.Caller, c.Ct);
+        if (released is not null && (!released.Any || (!string.IsNullOrEmpty(c.In.Place) && !released.On(c.In.Place)) || (!string.IsNullOrEmpty(c.In.Path) && !released.Covers(c.In.Place, c.In.Path)))) return FileErrors.Of("not_released");
         var links = string.IsNullOrEmpty(c.In.Path)
             ? await LinkStore.ListAllAsync(db, c.UserId, string.IsNullOrEmpty(c.In.Place) ? null : c.In.Place, clock.GetUtcNow(), c.Ct)
             : await LinkStore.ListAsync(db, c.UserId, c.In.Place!, RemotePath.Normalize(c.In.Path, null)!, clock.GetUtcNow(), c.Ct);
-        return PlaceAccess.IsAi(c.Caller) ? Files.Tools.AiAnswer.Page(links, c.In.From).Items.ToList() : links;
+        return released is null ? links : Files.Tools.AiAnswer.Page(links.Where(l => released.Covers(l.Place, l.Path)).ToList(), c.In.From).Items.ToList();
     }
 }
 

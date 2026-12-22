@@ -12,12 +12,15 @@ public static class FilesPermissions
 
 /// <summary>The three settings as they are now (<see cref="FilesSettings"/>), for the settings page.</summary>
 [Tool]
-public sealed class ReadFilesSettings : Service<None, FilesConfig>
+public sealed class ReadFilesSettings(PlaceAccess access) : Service<None, FilesConfig>
 {
     public override ServiceInfo Info => new(Op.Read, FilesPermissions.Admin, Area.Admin);
 
-    protected override async ValueTask<Result<FilesConfig>> Run(Call<None> c) =>
-        FilesSettings.Parse(await c.Sql.QueryAsync(FilesSettings.ConfigSql, FilesSettings.ReadRow, c.Ct));
+    protected override async ValueTask<Result<FilesConfig>> Run(Call<None> c)
+    {
+        if (await access.ReleasedAsync(c.Caller, c.Ct) is { Any: false }) return FileErrors.Of("not_released");
+        return FilesSettings.Parse(await c.Sql.QueryAsync(FilesSettings.ConfigSql, FilesSettings.ReadRow, c.Ct));
+    }
 }
 
 /// <summary>

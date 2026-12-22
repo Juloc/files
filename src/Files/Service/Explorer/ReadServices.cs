@@ -7,17 +7,13 @@ namespace Files.Explorer;
 /// The places of the explorer for this person and the settings that decide what they may do. An Execute service: the places of the hosts come from <see cref="IHostFiles"/>, which may read the state of an agent (it owns its connections); one trip of ours for the
 /// settings. Any signed-in person: what a person may do in a place is the place's and the switch's (as in the old JulOS, where every session could use the Files app).
 /// </summary>
-[Tool(Main = true)]
+[NoTool("the AI's tool is Files.Tools.ReadPlaces, which tells only what is released (decision 93)")]
 public sealed class ReadPlaces(PlaceAccess access, Files.Nas.NasPlaces nas) : Service<None, PlacesView>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
-    protected override async ValueTask<Result<PlacesView>> Run(Call<None> c)
-    {
-        var places = await nas.MarkAsync(c.UserId, await access.PlacesAsync(c.UserId, c.Ct), c.Ct);
-        if (PlaceAccess.IsAi(c.Caller)) places = [.. places.Where(p => p.Id != FilePlaces.DriveId)];          // decision 92: Drive is not offered to the AI
-        return new PlacesView(places, await access.Settings.ReadAsync(c.Ct));
-    }
+    protected override async ValueTask<Result<PlacesView>> Run(Call<None> c) =>
+        new PlacesView(await nas.MarkAsync(c.UserId, await access.PlacesAsync(c.UserId, c.Ct), c.Ct), await access.Settings.ReadAsync(c.Ct));
 }
 
 /// <summary>
@@ -113,7 +109,7 @@ public sealed class SearchFiles(PlaceAccess access) : Service<SearchInput, Searc
             var opened = await access.OpenForAsync(c.Caller, c.In.Place, null, null, c.Ct);
             var dir = RemotePath.Normalize(c.In.Path, "/");
             if (dir is null) return FileErrors.Of("invalid_path");
-            var found = ((LocalFiles)opened.Session).Search(dir, c.In.Query, c.Ct);
+            var found = ((ILocalFiles)opened.Session).Search(dir, c.In.Query, c.Ct);
             if (found is null) return FileErrors.Of("invalid_request");           // an empty or too long text, or a folder that is not there
             var results = found.Results.Select(i => new RemoteEntry(i.Name, "/" + i.Path, i.IsDirectory ? RemoteKind.Directory : RemoteKind.File, i.Size ?? 0, i.Modified, "")).ToList();
             var (page, next) = PlaceAccess.IsAi(c.Caller) ? Files.Tools.AiAnswer.Page(results, c.In.From) : (results, null);
@@ -169,14 +165,33 @@ public sealed class ReadFileText(PlaceAccess access, RootTickets tickets) : Serv
 
 /// <summary>The history of the person's own explorer, newest first (at most 200).</summary>
 [Tool]
-public sealed class ReadFilesAudit : Service<AuditInput, IReadOnlyList<FileAuditEntry>>
+public sealed class ReadFilesAudit(PlaceAccess access) : Service<AuditInput, IReadOnlyList<FileAuditEntry>>
 {
     public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override async ValueTask<Result<IReadOnlyList<FileAuditEntry>>> Run(Call<AuditInput> c)
     {
-        var ai = PlaceAccess.IsAi(c.Caller);          // the AI is not told of Google Drive (decision 92)
-        var lines = await c.Sql.QueryAsync(FileAudit.ListSql, FileAudit.Read, c.Ct, c.UserId, Math.Clamp(c.In.Limit, 1, 200), Math.Max(0, c.In.From), ai ? FilePlaces.DriveId : "");
-        return ai ? Files.Tools.AiAnswer.Page(lines, 0).Items.ToList() : lines;
+        var limit = Math.Clamp(c.In.Limit, 1, 200);
+        if (await access.ReleasedAsync(c.Caller, c.Ct) is not { } released) return await c.Sql.QueryAsync(FileAudit.ListSql, FileAudit.Read, c.Ct, c.UserId, limit, Math.Max(0, c.In.From));
+        if (!released.Any) return FileErrors.Of("not_released");
+        // the AI is told only of what lies in a released folder (decision 93): all the kept lines are looked at, so a page is never emptied by what it may not see
+        var kept = await c.Sql.QueryAsync(FileAudit.PlacedSql, FileAudit.ReadPlaced, c.Ct, c.UserId, FileAudit.KeepPerUser);
+        var seen = kept.Where(l => Released(released, l.PlaceId, l.Entry)).Select(l => l.Entry).Skip(Math.Max(0, c.In.From)).Take(limit).ToList();
+        return Files.Tools.AiAnswer.Page(seen, 0).Items.ToList();
+    }
+
+    /// <summary>
+    /// Whether every path a history line names is released: a path, "path (+n)", "from → new name", "paths → folder". A line about two places, a shortened path and a line without a path (but for a wholly released place) are not told.
+    /// </summary>
+    internal static bool Released(ReleaseSet set, string placeId, FileAuditEntry line)
+    {
+        if (line.Path is not { Length: > 0 } text) return set.Whole(placeId);
+        if (line.Place.Contains(" → ", StringComparison.Ordinal)) return false;
+        var parts = text.Split(" → ");
+        var first = System.Text.RegularExpressions.Regex.Replace(parts[0], @" \(\+\d+\)$", "");
+        if (!set.Covers(placeId, first)) return false;
+        if (parts.Length == 1) return true;
+        var second = parts[1].StartsWith('/') ? parts[1] : RemotePath.Join(RemotePath.Parent(first), parts[1]);
+        return parts.Length == 2 && set.Covers(placeId, second);
     }
 }

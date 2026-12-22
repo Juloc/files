@@ -42,7 +42,7 @@ public sealed class TrashBin(LocalRoots roots, NpgsqlDataSource db, TimeProvider
     }
 
     /// <summary>Moves one entry of a place to the bin and writes its row; the id of the item. The row is written first and goes again when the move fails, so no byte is ever in the bin without a row.</summary>
-    public async Task<Guid> TrashAsync(LocalFiles files, Guid user, string placeId, string path, RemoteEntry entry, CancellationToken ct)
+    public async Task<Guid> TrashAsync(ILocalFiles files, Guid user, string placeId, string path, RemoteEntry entry, CancellationToken ct)
     {
         var id = Guid.NewGuid();
         var dir = Folder(placeId, id);
@@ -82,7 +82,7 @@ public sealed class TrashBin(LocalRoots roots, NpgsqlDataSource db, TimeProvider
     /// Brings one item back to its path in <paramref name="files"/> (its place, opened for this person). A taken name gets " (2)", " (3)" and so on in front of the extension; missing parents are made. Throws <see cref="FileRuleException"/> <c>invalid_path</c>
     /// for a row that does not hold a clean path or name, <c>trash_lost</c> when the bytes are gone (the row goes then). Returns the path it has now.
     /// </summary>
-    public async Task<string> RestoreAsync(LocalFiles files, Guid user, TrashRow row, CancellationToken ct)
+    public async Task<string> RestoreAsync(ILocalFiles files, Guid user, TrashRow row, CancellationToken ct)
     {
         var path = RemotePath.Normalize(row.Path, null);
         if (path is null || path == "/" || !RemotePath.SafeSegment(row.Name)) throw new FileRuleException("invalid_path", "The stored path is not valid.");

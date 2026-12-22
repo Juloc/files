@@ -5,6 +5,11 @@ namespace Files.Tools;
 
 // The inputs and answers of the tools that change something (decision 92). Required arguments are not nullable, so the schema the model reads says so; paths are checked by RemotePath in the services, never trusted here.
 
+public sealed record AiPlaces(IReadOnlyList<AiPlace> Places, string Note);
+
+/// <summary>A place as the AI sees it; all but the name and <see cref="Released"/> only for a place with a release.</summary>
+public sealed record AiPlace(string Name, bool Released, string? Id = null, bool? Nas = null, bool? Asleep = null, IReadOnlyList<string>? Folders = null, bool? ReadOnly = null);
+
 public sealed record FolderArgs(string Place, string Dir, string Name);
 
 public sealed record NewTextArgs(string Place, string Dir, string Name, string Text);

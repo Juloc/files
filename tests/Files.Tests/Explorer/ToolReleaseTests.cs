@@ -1,0 +1,177 @@
+using System.Net;
+using Files.Explorer;
+
+namespace Files.Tests.Explorer;
+
+/// <summary>
+/// The releases for the AI (decision 93): a call through the tool door reaches only what lies in a folder its person released, on the cleaned path segment by segment and after links are followed; only a person releases; a release follows a rename and
+/// ends with a delete. Made-up names (SEC-06).
+/// </summary>
+public sealed class ToolReleaseTests
+{
+    private static async Task<ExplorerHost> FamilyAsync()
+    {
+        var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "Fotos/sea.txt", "the sea");
+        h.MineFile(h.AdminId, "Fotos2/neighbour.txt", "next door");
+        h.MineFile(h.AdminId, "Trip/Fotos/inner.txt", "inner");
+        h.MineFile(h.AdminId, "Trip/plan.txt", "the plan in the parent");
+        return h;
+    }
+
+    private static async Task NotReleasedAsync(ExplorerHost h, string token, string tool, object arguments)
+    {
+        var r = await h.CallAsync(token, tool, arguments);
+        Assert.True(r.Error, tool + " " + r.Text);
+        Assert.Contains("files.not_released", r.Text);
+        Assert.Contains("Release for the AI", r.Text);
+    }
+
+    [Fact]
+    public async Task Nothing_is_released_at_the_start_and_a_place_shows_only_its_name()
+    {
+        await using var h = await FamilyAsync();
+        h.HostFile("host1", "secret-name.txt", "machine");
+        var token = await h.TokenAsync(h.AdminId);
+
+        var places = await h.CallAsync(token, "read_places", new { });
+        Assert.False(places.Error, places.Text);
+        foreach (var place in ToolKit.Json(places.Text).GetProperty("places").EnumerateArray())
+        {
+            Assert.False(place.GetProperty("released").GetBoolean());
+            Assert.All(place.EnumerateObject().Where(p => p.Name is not ("name" or "released")), p => Assert.Equal(System.Text.Json.JsonValueKind.Null, p.Value.ValueKind));
+        }
+        await NotReleasedAsync(h, token, "list_folder", new { place = "mine", path = "/" });
+        await NotReleasedAsync(h, token, "list_folder", new { place = "host1", path = "/" });
+        await NotReleasedAsync(h, token, "search_files", new { place = "mine", path = "/", query = "sea" });
+        await NotReleasedAsync(h, token, "read_file_text", new { place = "mine", path = "/Fotos/sea.txt" });
+        await NotReleasedAsync(h, token, "read_entry", new { place = "mine", path = "/" });
+        await NotReleasedAsync(h, token, "read_recent", new { });
+        await NotReleasedAsync(h, token, "list_trash", new { place = "mine" });
+        await NotReleasedAsync(h, token, "list_links", new { });
+        await NotReleasedAsync(h, token, "read_pins", new { });
+        await NotReleasedAsync(h, token, "read_usage", new { });
+        await NotReleasedAsync(h, token, "read_place_usage", new { value = "host1" });
+        await NotReleasedAsync(h, token, "read_files_audit", new { });
+        await NotReleasedAsync(h, token, "read_job", new { id = Guid.NewGuid() });
+        await NotReleasedAsync(h, token, "read_machine_mode", new { });
+        await NotReleasedAsync(h, token, "read_files_settings", new { });
+        await NotReleasedAsync(h, token, "read_nas_wake", new { value = "host1" });
+    }
+
+    [Fact]
+    public async Task A_folder_opens_neither_its_neighbour_nor_a_name_that_starts_the_same_nor_its_parent()
+    {
+        await using var h = await FamilyAsync();
+        var token = await h.TokenAsync(h.AdminId);
+        await h.ReleaseAsync(h.Admin, "mine", "/Fotos");
+        await h.ReleaseAsync(h.Admin, "mine", "/Trip/Fotos");
+
+        Assert.Contains("the sea", (await h.CallAsync(token, "read_file_text", new { place = "mine", path = "/Fotos/sea.txt" })).Text);
+        await NotReleasedAsync(h, token, "list_folder", new { place = "mine", path = "/Fotos2" });
+        await NotReleasedAsync(h, token, "read_file_text", new { place = "mine", path = "/Fotos2/neighbour.txt" });
+        await NotReleasedAsync(h, token, "read_file_text", new { place = "mine", path = "/Trip/plan.txt" });
+        await NotReleasedAsync(h, token, "read_entry", new { place = "mine", path = "/Trip/plan.txt" });
+        await NotReleasedAsync(h, token, "read_file_text", new { place = "shared", path = "/Fotos/sea.txt" });
+
+        // above a release there are only the names on the way, without size or time
+        var root = await h.CallAsync(token, "list_folder", new { place = "mine", path = "/" });
+        Assert.False(root.Error, root.Text);
+        Assert.Equal(["Fotos", "Trip"], ToolKit.Json(root.Text).GetProperty("entries").EnumerateArray().Select(e => e.GetProperty("name").GetString()!).ToArray());
+        var parent = await h.CallAsync(token, "list_folder", new { place = "mine", path = "/Trip" });
+        Assert.DoesNotContain("plan.txt", parent.Text);
+        Assert.Contains("Fotos", parent.Text);
+
+        // a search from above looks only into the released folders
+        var search = await h.CallAsync(token, "search_files", new { place = "mine", path = "/", query = ".txt" });
+        Assert.Contains("sea.txt", search.Text);
+        Assert.Contains("inner.txt", search.Text);
+        Assert.DoesNotContain("neighbour", search.Text);
+        Assert.DoesNotContain("plan.txt", search.Text);
+
+        // ".." is refused, not resolved; "/Fotos/../Fotos2" never gets there
+        var dots = await h.CallAsync(token, "read_file_text", new { place = "mine", path = "/Fotos/../Fotos2/neighbour.txt" });
+        Assert.True(dots.Error);
+        Assert.DoesNotContain("next door", dots.Text);
+    }
+
+    [Fact]
+    public async Task A_link_does_not_lead_out_of_a_release()
+    {
+        await using var h = await FamilyAsync();
+        var mine = h.Mine(h.AdminId);
+        File.CreateSymbolicLink(Path.Combine(mine, "Fotos", "out.txt"), Path.Combine(mine, "Trip", "plan.txt"));
+        Directory.CreateSymbolicLink(Path.Combine(mine, "Fotos", "door"), Path.Combine(mine, "Trip"));
+        var token = await h.TokenAsync(h.AdminId);
+        await h.ReleaseAsync(h.Admin, "mine", "/Fotos");
+
+        foreach (var path in new[] { "/Fotos/out.txt", "/Fotos/door/plan.txt" })
+        {
+            var read = await h.CallAsync(token, "read_file_text", new { place = "mine", path });
+            Assert.True(read.Error, read.Text);
+            Assert.DoesNotContain("the plan in the parent", read.Text);
+        }
+        await NotReleasedAsync(h, token, "list_folder", new { place = "mine", path = "/Fotos/door" });
+        var search = await h.CallAsync(token, "search_files", new { place = "mine", path = "/Fotos", query = "plan" });
+        Assert.DoesNotContain("plan.txt", search.Text);
+        // the link stands in the list with its name only
+        var list = await h.CallAsync(token, "list_folder", new { place = "mine", path = "/Fotos" });
+        var link = ToolKit.Json(list.Text).GetProperty("entries").EnumerateArray().Single(e => e.GetProperty("name").GetString() == "out.txt");
+        Assert.Equal(0, link.GetProperty("size").GetInt64());
+
+        // on a machine a path through a link is not followed at all, unless the whole machine is released
+        h.HostFile("host1", "open/note.txt", "open note");
+        h.HostFile("host1", "closed/key.txt", "closed words");
+        Directory.CreateSymbolicLink(h.HostPath("host1", "open/door"), h.HostPath("host1", "closed"));
+        await h.ReleaseAsync(h.Admin, "host1", "/open");
+        Assert.Contains("open note", (await h.CallAsync(token, "read_file_text", new { place = "host1", path = "/open/note.txt" })).Text);
+        await NotReleasedAsync(h, token, "read_file_text", new { place = "host1", path = "/open/door/key.txt" });
+        await NotReleasedAsync(h, token, "list_folder", new { place = "host1", path = "/open/door" });
+        await NotReleasedAsync(h, token, "read_file_text", new { place = "host1", path = "/open/..\\closed/key.txt" });
+    }
+
+    [Fact]
+    public async Task One_persons_release_opens_nothing_for_another_and_only_a_person_releases()
+    {
+        await using var h = await FamilyAsync();
+        h.SharedFile("Fotos/all.txt", "shared");
+        var a = await h.TokenAsync(h.AdminId);
+        var b = await h.TokenAsync(h.MemberId);
+        await h.ReleaseAsync(h.Member, "shared", "/Fotos");
+        await h.ReleaseAsync(h.Member, "mine", "/");
+
+        await NotReleasedAsync(h, a, "read_file_text", new { place = "shared", path = "/Fotos/all.txt" });
+        await NotReleasedAsync(h, a, "read_file_text", new { place = "mine", path = "/Fotos/sea.txt" });
+        Assert.False((await h.CallAsync(b, "read_file_text", new { place = "shared", path = "/Fotos/all.txt" })).Error);
+        Assert.DoesNotContain("the sea", (await h.CallAsync(b, "read_file_text", new { place = "mine", path = "/Fotos/sea.txt" })).Text);
+        Assert.Empty(await h.ReleasesAsync(h.Admin));
+
+        // no token releases: not through the browser's door, not through the service, and no tool does it
+        var door = new HttpRequestMessage(HttpMethod.Post, "/api/files/ai") { Content = new StringContent("{\"place\":\"mine\",\"path\":\"/\",\"released\":true}", System.Text.Encoding.UTF8, "application/json") };
+        door.Headers.Add("Authorization", "Bearer " + a);
+        door.Headers.Add("X-Base", "1");
+        Assert.NotEqual(HttpStatusCode.OK, (await h.SendAsync(door)).Status);
+        var asAi = await h.AsAiAsync<SetAiRelease, AiReleaseInput, Base.Service.None>(a, new AiReleaseInput("mine", "/", true));
+        Assert.Equal("files.ai_person_only", asAi.Error!.Code);
+        Assert.Empty(await h.ReleasesAsync(h.Admin));
+    }
+
+    [Fact]
+    public async Task A_release_follows_the_folder_and_ends_with_it()
+    {
+        await using var h = await FamilyAsync();
+        await h.ReleaseAsync(h.Admin, "mine", "/Trip/Fotos");
+        await h.ReleaseAsync(h.Admin, "mine", "/Fotos");
+
+        var renamed = await h.ScriptAsync("/api/files/rename", h.Admin, new { place = "mine", path = "/Trip", name = "Journey", overwrite = false });
+        Assert.True(renamed.Status == HttpStatusCode.OK, renamed.Body);
+        Assert.Equal(["mine:/Fotos", "mine:/Journey/Fotos"], await h.ReleasesAsync(h.Admin));
+
+        var deleted = await h.ScriptAsync("/api/files/delete", h.Admin, new { place = "mine", paths = new[] { "/Journey" }, recursive = true });
+        Assert.True(deleted.Status == HttpStatusCode.OK, deleted.Body);
+        Assert.Equal(["mine:/Fotos"], await h.ReleasesAsync(h.Admin));
+
+        await h.ReleaseAsync(h.Admin, "mine", "/Fotos", released: false);
+        Assert.Empty(await h.ReleasesAsync(h.Admin));
+    }
+}

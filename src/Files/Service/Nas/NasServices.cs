@@ -49,6 +49,7 @@ public sealed class ReadNasWake(PlaceAccess access, NasPlaces nas, NasWakes wake
         if (!access.Within(c.UserId, "nas-status", 60)) return FileErrors.Of("rate_limited");
         try { await access.EnsureNotRootForAiAsync(c.Caller, c.In, c.Ct); }          // decision 73: never as root through the tool door
         catch (PlaceProblem e) { return FileErrors.Of(e); }
+        if (await access.ReleasedAsync(c.Caller, c.Ct) is { } released && !released.On(c.In)) return FileErrors.Of("not_released");          // decision 93
         var found = await NasPlaceFind.OfAsync(access, nas, c.UserId, c.In, c.Ct);
         if (!found.Ok) return found.Error!;
         var (place, status) = found.Value;

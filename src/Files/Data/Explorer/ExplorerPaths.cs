@@ -11,6 +11,9 @@ public static class ExplorerPaths
     public const string Places = "/api/files/places", List = "/api/files/list", Text = "/api/files/text", Job = "/api/files/job", Pins = "/api/files/pins", Start = "/api/files/start",
         MakeFolder = "/api/files/mkdir", Rename = "/api/files/rename", Delete = "/api/files/delete", Copy = "/api/files/copy", Save = "/api/files/save", CancelJob = "/api/files/job-cancel", Pin = "/api/files/pin", Opened = "/api/files/opened", Search = "/api/files/search";
 
+    /// <summary>What the person released for the AI (decision 93): the list, and releasing or ending a release (<c>POST</c>). For the browser only; the services refuse anything else.</summary>
+    public const string Ai = "/api/files/ai";
+
     /// <summary>The thumbnail of a picture and the share links of a file (decisions 31, 32): JSON doors of the script over the same session. A link is taken back by <c>DELETE /api/files/links/{id}</c>.</summary>
     public const string Thumb = "/api/files/thumb", Links = "/api/files/links", LinkOne = "/api/files/links/{id}";
 
@@ -53,6 +56,8 @@ public static class ExplorerPaths
         new("POST", CancelJob, DoorProof.Session),
         new("POST", Pin, DoorProof.Session),
         new("POST", Opened, DoorProof.Session),
+        new("GET", Ai, DoorProof.Session),
+        new("POST", Ai, DoorProof.Session),
         new("GET", Thumb, DoorProof.Session),
         new("GET", Links, DoorProof.Session),
         new("DELETE", LinkOne, DoorProof.Session),

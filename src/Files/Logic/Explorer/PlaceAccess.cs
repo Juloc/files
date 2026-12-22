@@ -12,7 +12,7 @@ namespace Files.Explorer;
 /// What every service of the explorer shares: the places of a person ("My files", the shared folder and what <see cref="IHostFiles"/> offers), opening one, the rate limits per person and minute, the streams that may be open at once, and the history in its two forms
 /// (the line "started" before a change, fail-closed; the result after). The services decide WHAT may happen; this only gives them the places and writes the lines.
 /// </summary>
-public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSettings settings, FileAudit audit, RateLimit limits, Links.LinkEnder links, Files.Drive.DrivePlace drive, Files.Nas.NasPlaces nas, ILogger<PlaceAccess> log)
+public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSettings settings, FileAudit audit, RateLimit limits, Links.LinkEnder links, Files.Drive.DrivePlace drive, Files.Nas.NasPlaces nas, AiReleases releases, ILogger<PlaceAccess> log)
 {
     public const string MineName = "My files", SharedName = "Shared";
     public const int MaxStreams = 3;
@@ -39,11 +39,12 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     {
         if (string.IsNullOrEmpty(placeId) || placeId.Length > 64) throw new PlaceProblem("connection_not_found", "No such place.");
         // the folder of "mine" comes from the caller's id and nothing else (decision 15)
-        if (placeId == FilePlaces.MineId) return new OpenedPlace(MinePlace, new LocalFiles(roots.Mine(userId), links, FilePlaces.MineId, userId));
-        if (placeId == FilePlaces.SharedId) return new OpenedPlace(SharedPlace, new LocalFiles(roots.Shared, links, FilePlaces.SharedId));
+        if (placeId == FilePlaces.MineId) return new OpenedPlace(MinePlace, new LocalFiles(roots.Mine(userId), links, FilePlaces.MineId, userId, releases));
+        if (placeId == FilePlaces.SharedId) return new OpenedPlace(SharedPlace, new LocalFiles(roots.Shared, links, FilePlaces.SharedId, releases: releases));
         if (placeId == FilePlaces.DriveId) return await drive.OpenAsync(userId, ct);          // the connection of the caller and of nobody else
         if (logon is { Password.Length: > 256 } or { Login.Length: > 64 }) throw new PlaceProblem("invalid_request", "The logon is too long.");
-        return await hosts.OpenAsync(userId, placeId, logon, acceptHostKey, ct);
+        var opened = await hosts.OpenAsync(userId, placeId, logon, acceptHostKey, ct);
+        return opened with { Session = new FollowingSession(opened.Session, opened.Place.Id, releases) };
     }
 
     /// <summary>
@@ -82,26 +83,53 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     }
 
     /// <summary>
-    /// <see cref="OpenAsync"/> for a service the AI may call (decision 73): the AI never reaches Google Drive or a sleeping NAS (decision 92), never a root place (<see cref="EnsureNotRootForAiAsync"/>, and again on the place that was opened, in case it became a root place meanwhile: that session is closed unread)
-    /// and never types a logon or confirms a host key, which is the person's own step in the browser. For a person in the browser it is exactly <see cref="OpenAsync"/>.
+    /// What a call through the tool door may reach (decision 93): the person's releases. Null for a person in the browser, who reaches everything of theirs. THE ONE PLACE that reads them for the guard: a release of a root place counts for nothing (never as root),
+    /// and one of Google Drive only while the same account is connected.
+    /// </summary>
+    public async Task<ReleaseSet?> ReleasedAsync(Caller caller, CancellationToken ct)
+    {
+        if (!IsAi(caller)) return null;
+        var rows = await releases.ListAsync(caller.UserId, ct);
+        if (rows.Any(r => r.Place == FilePlaces.DriveId))
+        {
+            var account = await drive.AccountAsync(caller.UserId, ct);
+            rows.RemoveAll(r => r.Place == FilePlaces.DriveId && (account is null || r.Account != account));
+        }
+        if (rows.Any(r => !FilePlaces.IsLocal(r.Place) && r.Place != FilePlaces.DriveId))
+        {
+            var root = (await hosts.PlacesAsync(caller.UserId, ct)).Where(p => p.Root).Select(p => p.Id).ToHashSet();
+            rows.RemoveAll(r => root.Contains(r.Place));
+        }
+        return new ReleaseSet(rows);
+    }
+
+    /// <summary>For a step that does not go through a session: null when the person is asking or every path is released, else <c>not_released</c>.</summary>
+    public async Task<Error?> ReleaseRefusalAsync(Caller caller, CancellationToken ct, params (string? Place, string? Path)[] paths) =>
+        await ReleasedAsync(caller, ct) is { } set && !paths.All(p => set.Covers(p.Place, p.Path)) ? FileErrors.Of("not_released") : null;
+
+    /// <summary>
+    /// <see cref="OpenAsync"/> for a service the AI may call: the AI never reaches a root place (<see cref="EnsureNotRootForAiAsync"/>, decision 73, and again on the place that was opened, in case it became one meanwhile: that session is closed unread), nothing
+    /// of which nothing is released (decision 93), never a sleeping NAS, and never types a logon or confirms a host key, which is the person's own step in the browser. What it gets is the guarded session (<see cref="ReleasedSession"/>).
+    /// For a person in the browser it is exactly <see cref="OpenAsync"/>.
     /// </summary>
     public async Task<OpenedPlace> OpenForAsync(Caller caller, string? placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
     {
-        if (IsAi(caller))
-        {
-            if (logon is not null || !string.IsNullOrEmpty(acceptHostKey)) throw new PlaceProblem("invalid_request", "A logon or a host key is only for the person in the browser.");
-            // Google Drive is not offered to the AI: the owner has not decided yet whether it may read it (decision 92)
-            if (placeId == FilePlaces.DriveId) throw new PlaceProblem("connection_not_found", "No such place.");
-            await EnsureNotRootForAiAsync(caller, placeId, ct);
-            await EnsureAwakeForAiAsync(caller, placeId, ct);
-        }
+        if (!IsAi(caller)) return await OpenAsync(caller.UserId, placeId, logon, acceptHostKey, ct);
+        if (logon is not null || !string.IsNullOrEmpty(acceptHostKey)) throw new PlaceProblem("invalid_request", "A logon or a host key is only for the person in the browser.");
+        await EnsureNotRootForAiAsync(caller, placeId, ct);
+        var released = (await ReleasedAsync(caller, ct))!;
+        if (!released.On(placeId)) throw new PlaceProblem("not_released", "Not released for the AI.");
+        await EnsureAwakeForAiAsync(caller, placeId, ct);
         var opened = await OpenAsync(caller.UserId, placeId, logon, acceptHostKey, ct);
-        if (IsAi(caller) && opened.Place.Root)
+        if (opened.Place.Root)
         {
             await opened.Session.DisposeAsync();
             throw new PlaceProblem("root_never_ai", "Reading as root is only for the person in the browser.");
         }
-        return opened;
+        return opened with
+        {
+            Session = opened.Session is ILocalFiles local ? new ReleasedLocalSession(local, opened.Place.Id, released) : new ReleasedSession(opened.Session, opened.Place.Id, released),
+        };
     }
 
     /// <summary>The person is within <paramref name="perMinute"/> requests of this kind in this minute (counted).</summary>

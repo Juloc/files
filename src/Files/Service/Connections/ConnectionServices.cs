@@ -8,11 +8,15 @@ namespace Files.Connections;
 
 /// <summary>Whether this person's machines are JulOS's hosts (JulOS mode: the scope <c>hosts</c> opens for them) or their own added machines. The same test the list of machines makes, so the page never offers the form where it would be refused.</summary>
 [Tool]
-public sealed class ReadMachineMode(IJulosLink link) : Service<None, MachineMode>
+public sealed class ReadMachineMode(IJulosLink link, PlaceAccess access) : Service<None, MachineMode>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
-    protected override async ValueTask<Result<MachineMode>> Run(Call<None> c) => new MachineMode((await link.OpenAsync(c.UserId, JulosScopes.Hosts, c.Ct)).Ok);
+    protected override async ValueTask<Result<MachineMode>> Run(Call<None> c)
+    {
+        if (await access.ReleasedAsync(c.Caller, c.Ct) is { Any: false }) return FileErrors.Of("not_released");
+        return new MachineMode((await link.OpenAsync(c.UserId, JulosScopes.Hosts, c.Ct)).Ok);
+    }
 }
 
 /// <summary>
@@ -47,7 +51,7 @@ public sealed class AddMachine(NpgsqlDataSource db, IJulosLink link, ConnectionA
 /// the id of the row, or the place id <c>h-&lt;hostGuidN&gt;</c> of a JulOS host (then the person's row for that host: the saved logon is forgotten, the host stays in the list). Another person's machine is <c>connection_not_found</c>. A critical step (AUTH-15, decision 72): without the press of "Really?" nothing is removed; the history is written as for adding.
 /// </summary>
 [NoTool("removing a machine deletes what is remembered for it: the person's own step, confirmed by them")]
-public sealed class RemoveMachine(NpgsqlDataSource db, ConnectionVault vault, ConnectionAudit audit) : Service<string, None>
+public sealed class RemoveMachine(NpgsqlDataSource db, ConnectionVault vault, ConnectionAudit audit, AiReleases releases) : Service<string, None>
 {
     /// <summary>The purpose of the "Really?" (AUTH-15): it deletes the stored password, so the form that posts it carries it as <c>_confirms</c>.</summary>
     public const string Purpose = "files.machine_remove";
@@ -79,6 +83,8 @@ public sealed class RemoveMachine(NpgsqlDataSource db, ConnectionVault vault, Co
             return refused;
         }
         await ConnectionStore.RemoveAsync(db, c.UserId, current.Id, c.Ct);       // the sealed password is a column of the row and goes with it
+        // decision 93: what was released of the machine for the AI ends with it (its place id is "h-<host>" for a JulOS host, else the row's id)
+        await releases.EndPlaceAsync(c.UserId, current.HostId is { } host ? "h-" + host.ToString("N") : current.Id.ToString("D"), c.Ct);
         await audit.DoneAsync(c.UserId, current.Id, current.Name, ConnectionAudit.Remove, null);
         return new None();
     }

@@ -14,6 +14,9 @@ public sealed class DrivePlace(DriveApi api, DriveCache cache, DriveExports expo
 
     public async Task<bool> HasAsync(Guid person, CancellationToken ct) => (await store.ViewAsync(person, DriveGoogle.Provider, ct)).Connected;
 
+    /// <summary>The address of the person's connected Google account, null without one: a release of Drive holds for that account only (decision 93).</summary>
+    public async Task<string?> AccountAsync(Guid person, CancellationToken ct) => await store.ViewAsync(person, DriveGoogle.Provider, ct) is { Connected: true } view ? view.Label : null;
+
     public async Task<OpenedPlace> OpenAsync(Guid person, CancellationToken ct)
     {
         var account = await store.ViewAsync(person, DriveGoogle.Provider, ct);

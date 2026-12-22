@@ -22,6 +22,8 @@ public sealed class FileJob(Guid id, Guid userId, string kind, string place, Dat
     public string? Error { get; set; }
     public TransferProgress Progress { get; } = new();
     public TransferResult? Result { get; set; }
+    /// <summary>The places and paths the job works on, set when it is started: the AI may only see a job whose paths are all released (decision 93).</summary>
+    public IReadOnlyList<(string Place, string Path)> Touches { get; set; } = [];
     internal CancellationTokenSource Cts { get; } = new();
     internal Task? Work { get; set; }
     public bool Final => State != "running";
@@ -37,9 +39,9 @@ public sealed class FileJobs(TimeProvider time)
     private const int KeepFinished = 20;
 
     /// <summary>Starts <paramref name="work"/> in the background; null when the person already has that many jobs running. <paramref name="work"/> sets Result; failure and cancel are handled here.</summary>
-    public FileJob? Start(Guid user, string kind, string place, Func<FileJob, CancellationToken, Task> work, Func<FileJob, Task>? finished = null)
+    public FileJob? Start(Guid user, string kind, string place, Func<FileJob, CancellationToken, Task> work, Func<FileJob, Task>? finished = null, IReadOnlyList<(string Place, string Path)>? touches = null)
     {
-        var job = new FileJob(Guid.NewGuid(), user, kind, place, time.GetUtcNow());
+        var job = new FileJob(Guid.NewGuid(), user, kind, place, time.GetUtcNow()) { Touches = touches ?? [] };
         // counted and added under one lock, so parallel posts cannot both pass the limit (A4-2)
         lock (_gate)
         {

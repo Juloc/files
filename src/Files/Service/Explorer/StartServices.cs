@@ -8,14 +8,17 @@ namespace Files.Explorer;
 /// by <c>/api/files/usage</c> (<see cref="ReadPlaceUsage"/>, decision 69), so a slow machine never holds up the start page (A4-1). The size the own places use themselves (decision 65) is walked by <see cref="FolderSize"/> (links not followed, capped, kept 60 s).
 /// </summary>
 [Tool]
-public sealed class ReadUsage(LocalRoots roots, FolderSize sizes) : Service<None, IReadOnlyList<UsageView>>
+public sealed class ReadUsage(LocalRoots roots, FolderSize sizes, PlaceAccess access) : Service<None, IReadOnlyList<UsageView>>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
 
     protected override async ValueTask<Result<IReadOnlyList<UsageView>>> Run(Call<None> c)
     {
+        var released = await access.ReleasedAsync(c.Caller, c.Ct);
+        if (released is { Any: false }) return FileErrors.Of("not_released");
         var list = new List<UsageView>();
-        foreach (var place in PlaceAccess.OwnPlaces)
+        // the numbers of a whole place count what is not released too, so the AI gets them only for a place released as a whole (decision 93)
+        foreach (var place in PlaceAccess.OwnPlaces.Where(p => released is null || released.Whole(p.Id)))
             list.Add(Disk(place.Id, roots.DataDirectory) with { UsedBytes = await sizes.OfAsync(roots.FolderOf(place.Id, c.UserId), c.Ct) });
         return list;
     }
@@ -42,10 +45,9 @@ public sealed class ReadRecent(LocalRoots roots, PlaceAccess access) : Service<N
     {
         var rows = await c.Sql.QueryAsync("select place_id, path, opened_at from files_recent where user_id = $1 order by opened_at desc limit $2",
             static r => new RecentView(r.GetString(0), r.GetString(1), r.GetFieldValue<DateTimeOffset>(2)), c.Ct, c.UserId, Shown);
-        if (!PlaceAccess.IsAi(c.Caller)) return rows.Where(r => Here(r, c.UserId)).ToList();
-        // the AI is told neither of Google Drive (decision 92) nor of what stands on a root place (decision 73)
-        var root = (await access.PlacesAsync(c.UserId, c.Ct)).Where(p => p.Root).Select(p => p.Id).ToHashSet();
-        return rows.Where(r => r.Place != FilePlaces.DriveId && !root.Contains(r.Place) && Here(r, c.UserId)).ToList();
+        var released = await access.ReleasedAsync(c.Caller, c.Ct);
+        if (released is { Any: false }) return FileErrors.Of("not_released");
+        return rows.Where(r => (released is null || released.Covers(r.Place, r.Path)) && Here(r, c.UserId)).ToList();
     }
 
     private bool Here(RecentView r, Guid userId)
@@ -100,6 +102,7 @@ public sealed class ReadPlaceUsage(IHostFiles hosts, PlaceAccess access, UsageCa
         try
         {
             await access.EnsureNotRootForAiAsync(c.Caller, place, c.Ct);          // decision 73: never as root through the tool door
+            if (await access.ReleasedAsync(c.Caller, c.Ct) is { } released && !released.Whole(place)) return FileErrors.Of("not_released");
             await access.EnsureAwakeForAiAsync(c.Caller, place, c.Ct);            // decision 92: a sleeping NAS is not touched
         }
         catch (PlaceProblem e) { return FileErrors.Of(e); }

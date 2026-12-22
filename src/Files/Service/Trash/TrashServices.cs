@@ -32,7 +32,10 @@ public sealed class ListTrash(PlaceAccess access, TrashBin bin) : Service<TrashQ
     {
         if (!access.Within(c.UserId, "list", 240)) return FileErrors.Of("rate_limited");
         if (TrashPlaces.Bad(c.In.Place)) return FileErrors.Of("trash_place");
+        var released = await access.ReleasedAsync(c.Caller, c.Ct);
+        if (released is not null && !released.On(c.In.Place)) return FileErrors.Of("not_released");
         var rows = await bin.ListAsync(c.UserId, c.In.Place!, c.Ct);
+        if (released is not null) rows.RemoveAll(r => !released.Covers(r.PlaceId, r.Path));
         var views = rows.Select(r => new TrashView(r.Id, r.Name, r.Path, r.IsDir, r.Size, r.DeletedAt, r.DeletedAt + TrashBin.Keep)).ToList();
         return PlaceAccess.IsAi(c.Caller) ? Files.Tools.AiAnswer.Page(views, c.In.From).Items.ToList() : views;
     }
@@ -67,7 +70,7 @@ public sealed class RestoreTrash(PlaceAccess access, TrashBin bin) : Service<Tra
             if (await access.StartedAsync(c.UserId, place, "restore", row.Path, 1) is { } stopped) return stopped;
             try
             {
-                var path = await bin.RestoreAsync((LocalFiles)session, c.UserId, row, c.Ct);
+                var path = await bin.RestoreAsync((ILocalFiles)session, c.UserId, row, c.Ct);
                 await access.AuditAsync(c.UserId, place, "restore", path, "ok", null, 1);
                 done.Add(new RestoredItem(row.Id, row.PlaceId, path));
             }

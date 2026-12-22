@@ -59,6 +59,7 @@ public static class FilesHost
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
             // the settings areas sit in base's two groups (decision 488): Personal first (the history), then Administration (the explorer's own settings, People)
             new("/files/history", "files.history", "list", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "files.history_sub"),
+            new("/files/ai", "files.ai.title", "bot", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "files.ai.sub"),
             new("/files/settings", "files.area_files", "folder", FilesPermissions.Admin, SettingsGroup: "settings.group.system", SubKey: "files.area_files_sub") { TagKey = "shell.tag_admin" },
             new("/people", "people.title", Ic.User, BasePermissions.People, SettingsGroup: "settings.group.system", SubKey: "files.people_sub") { TagKey = "shell.tag_admin" },
         ],
@@ -116,6 +117,7 @@ public static class FilesHost
         services.AddSingleton<FileJobs>();
         services.AddSingleton<RootTickets>();
         services.AddSingleton<LinkEnder>();           // ends the share links of what is removed or replaced (decision 32)
+        services.AddSingleton<AiReleases>();          // what a person has released for the AI (decision 93)
         services.AddSingleton<PlaceAccess>();
         services.AddSingleton<PickApps>();            // the connected app behind a pick or save window (decision 74)
         services.TryAddSingleton(_ => new DriveApi());          // Google Drive, read only (decision 78); TryAdd, so a test puts a fake Drive in before

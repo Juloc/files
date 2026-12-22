@@ -109,7 +109,7 @@ public sealed class SaveText(PlaceAccess access, TrashBin bin, TimeProvider cloc
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         await using var session = opened.Session;
         var place = opened.Place;
-        if (session is not LocalFiles local || !FilePlaces.IsLocal(place.Id)) return FileErrors.Of("on_machine");
+        if (session is not ILocalFiles local || !FilePlaces.IsLocal(place.Id)) return FileErrors.Of("on_machine");
         string? target = null;
         try
         {

@@ -1,0 +1,178 @@
+using Base.Data;
+
+namespace Files.Explorer;
+
+/// <summary>
+/// THE GUARD of the releases (decision 93), and the only session a call through the tool door ever gets (<see cref="PlaceAccess.OpenForAsync"/>), so no tool can forget it: every path of every operation must lie in a released folder, and so must what the
+/// links on the way lead to. An own place is resolved as it resolves itself; on a machine a path that goes through a link below the released folder is not followed at all (nobody can say where it leads), unless the whole machine is released.
+/// Above a released folder there are only the names on the way: a list and a folder entry without size or time.
+/// </summary>
+public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet releases) : IFileSession
+{
+    private readonly bool _drive = placeId == FilePlaces.DriveId;
+
+    /// <summary>Google renews its token on the way (a write of base, not of the person's data), which a read of the AI would otherwise be stopped from doing; Drive itself is read only.</summary>
+    private IDisposable? Renewing() => _drive ? RequestDb.Audit() : null;
+
+    private static PlaceProblem NotReleased() => new("not_released", "Not released for the AI.");
+
+    public string HomeDirectory => inner.HomeDirectory;
+
+    public async ValueTask DisposeAsync() => await inner.DisposeAsync();
+
+    /// <summary>Whether the path (cleaned) may be touched; <paramref name="follow"/>: also what the last part leads to.</summary>
+    private async ValueTask<bool> ReachesAsync(string? path, bool follow, CancellationToken ct)
+    {
+        if (path is null || !releases.Covers(placeId, path)) return false;
+        if (inner is ILocalFiles local) return Resolves(local, path, follow);
+        if (_drive || releases.Whole(placeId)) return true;          // no links on Drive; a whole machine holds whatever its links lead to
+        if (path.Contains('\\')) return false;                       // a Windows server takes "\" for a step, and ".." behind it would leave the folder
+        var at = releases.RootOf(placeId, path)!;
+        foreach (var part in path[at.Length..].Split('/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            at = RemotePath.Join(at, part);
+            if (await inner.StatAsync(at, follow: false, ct) is not { } entry) break;
+            if (entry.Kind == RemoteKind.Link && (at != path || follow)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>The same for an own place, where the place itself says where a path really lies.</summary>
+    protected bool Resolves(ILocalFiles local, string path, bool follow)
+    {
+        if (!releases.Covers(placeId, path)) return false;
+        // where the entry itself lies, with every link above it followed: that is what a step on it touches
+        if (path != "/" && !(local.RealPathOf(RemotePath.Parent(path)) is { } parent && releases.Covers(placeId, RemotePath.Join(parent, RemotePath.NameOf(path))))) return false;
+        return !follow || releases.Covers(placeId, local.RealPathOf(path));
+    }
+
+    protected async ValueTask<string> RequireAsync(string path, bool follow, CancellationToken ct)
+    {
+        var clean = RemotePath.Normalize(path, null);
+        return await ReachesAsync(clean, follow, ct) ? clean! : throw NotReleased();
+    }
+
+    /// <summary>A link whose target may not be read keeps only its name.</summary>
+    private static RemoteEntry NameOnly(RemoteEntry e) => e with { Size = 0, Modified = DateTimeOffset.UnixEpoch, Mode = "", Resolved = null };
+
+    private static RemoteEntry OnTheWay(string path) => new(RemotePath.NameOf(path), path, RemoteKind.Directory, 0, DateTimeOffset.UnixEpoch, "");
+
+    private async Task<RemoteListing> FilterAsync(RemoteListing listing, CancellationToken ct)
+    {
+        var entries = new List<RemoteEntry>(listing.Entries.Count);
+        foreach (var e in listing.Entries)
+            entries.Add(e.Kind != RemoteKind.Link || await ReachesAsync(RemotePath.Normalize(e.Path, null), follow: true, ct) ? e : NameOnly(e));
+        return listing with { Entries = entries };
+    }
+
+    public async Task<RemoteListing> ListAsync(string directory, int limit, CancellationToken ct)
+    {
+        using var renewing = Renewing();
+        var clean = RemotePath.Normalize(directory, null) ?? throw NotReleased();
+        if (await ReachesAsync(clean, follow: true, ct)) return await FilterAsync(await inner.ListAsync(clean, limit, ct), ct);
+        var names = releases.NamesBelow(placeId, clean);
+        if (names.Count == 0) throw NotReleased();
+        return new RemoteListing(names.Take(limit).Select(n => OnTheWay(RemotePath.Join(clean, n))).ToList(), names.Count > limit, 0);
+    }
+
+    public async Task<RemoteListing> ListForOperationAsync(string directory, int limit, CancellationToken ct)
+    {
+        using var renewing = Renewing();
+        return await FilterAsync(await inner.ListForOperationAsync(await RequireAsync(directory, follow: true, ct), limit, ct), ct);
+    }
+
+    public async Task<RemoteEntry?> StatAsync(string path, bool follow, CancellationToken ct)
+    {
+        using var renewing = Renewing();
+        var clean = RemotePath.Normalize(path, null) ?? throw NotReleased();
+        if (!await ReachesAsync(clean, follow, ct)) return releases.NamesBelow(placeId, clean).Count > 0 ? OnTheWay(clean) : throw NotReleased();
+        var entry = await inner.StatAsync(clean, follow, ct);
+        return entry is { Kind: RemoteKind.Link } && !await ReachesAsync(clean, follow: true, ct) ? NameOnly(entry) : entry;
+    }
+
+    public async Task<Stream> OpenReadAsync(string path, CancellationToken ct)
+    {
+        using var renewing = Renewing();
+        return await inner.OpenReadAsync(await RequireAsync(path, follow: true, ct), ct);
+    }
+
+    public async Task<Stream> CreateAsync(string path, CancellationToken ct) => await inner.CreateAsync(await RequireAsync(path, follow: false, ct), ct);
+
+    public async Task RenameAsync(string from, string to, bool overwrite, bool fromIsLink, CancellationToken ct) =>
+        await inner.RenameAsync(await RequireAsync(from, follow: false, ct), await RequireAsync(to, follow: false, ct), overwrite, fromIsLink, ct);
+
+    public async Task DeleteFileAsync(string path, bool isLink, CancellationToken ct) => await inner.DeleteFileAsync(await RequireAsync(path, follow: false, ct), isLink, ct);
+
+    public async Task DeleteDirectoryAsync(string path, CancellationToken ct) => await inner.DeleteDirectoryAsync(await RequireAsync(path, follow: false, ct), ct);
+
+    public async Task CreateDirectoryAsync(string path, CancellationToken ct) => await inner.CreateDirectoryAsync(await RequireAsync(path, follow: false, ct), ct);
+}
+
+/// <summary>The guard over an own place, with its search and its moves to and from the recycle bin.</summary>
+public sealed class ReleasedLocalSession(ILocalFiles inner, string placeId, ReleaseSet releases) : ReleasedSession(inner, placeId, releases), ILocalFiles
+{
+    private readonly ILocalFiles _inner = inner;
+    private readonly string _place = placeId;
+    private readonly ReleaseSet _releases = releases;
+
+    public string? RealPathOf(string path) => _inner.RealPathOf(path);
+
+    /// <summary>Below a folder that is released: that folder; above releases: each released folder below, and only they.</summary>
+    public FileSearchResult? Search(string directory, string? query, CancellationToken ct)
+    {
+        var dir = RemotePath.Normalize(directory, null) ?? throw new PlaceProblem("not_released", "Not released for the AI.");
+        var roots = Resolves(_inner, dir, follow: true) ? [dir] : _releases.Folders(_place).Where(f => RemotePath.IsInside(dir, f) && Resolves(_inner, f, follow: true)).ToList();
+        if (roots.Count == 0) throw new PlaceProblem("not_released", "Not released for the AI.");
+        var found = new Dictionary<string, FileItem>(StringComparer.Ordinal);
+        var truncated = false;
+        foreach (var root in roots)
+        {
+            if (_inner.Search(root, query, ct) is not { } result) { if (roots.Count == 1) return null; continue; }
+            truncated |= result.Truncated;
+            foreach (var item in result.Results) if (_releases.Covers(_place, "/" + item.Path)) found[item.Path] = item;
+        }
+        return new FileSearchResult([.. found.Values.Take(FileBrowser.MaxResults)], truncated || found.Count > FileBrowser.MaxResults);
+    }
+
+    public async Task MoveToTrashAsync(string path, string destination, CancellationToken ct) => await _inner.MoveToTrashAsync(await RequireAsync(path, follow: false, ct), destination, ct);
+
+    public async Task MoveFromTrashAsync(string source, string path, CancellationToken ct) => await _inner.MoveFromTrashAsync(source, await RequireAsync(path, follow: false, ct), ct);
+}
+
+/// <summary>A machine's session for everybody, so that releases follow what is renamed there through Files and end with what is deleted (an own place does the same itself, <see cref="LocalFiles"/>).</summary>
+public sealed class FollowingSession(IFileSession inner, string placeId, AiReleases releases) : IFileSession
+{
+    public string HomeDirectory => inner.HomeDirectory;
+
+    public ValueTask DisposeAsync() => inner.DisposeAsync();
+
+    public Task<RemoteListing> ListAsync(string directory, int limit, CancellationToken ct) => inner.ListAsync(directory, limit, ct);
+
+    public Task<RemoteListing> ListForOperationAsync(string directory, int limit, CancellationToken ct) => inner.ListForOperationAsync(directory, limit, ct);
+
+    public Task<RemoteEntry?> StatAsync(string path, bool follow, CancellationToken ct) => inner.StatAsync(path, follow, ct);
+
+    public Task<Stream> OpenReadAsync(string path, CancellationToken ct) => inner.OpenReadAsync(path, ct);
+
+    public Task<Stream> CreateAsync(string path, CancellationToken ct) => inner.CreateAsync(path, ct);
+
+    public async Task RenameAsync(string from, string to, bool overwrite, bool fromIsLink, CancellationToken ct)
+    {
+        await inner.RenameAsync(from, to, overwrite, fromIsLink, ct);
+        await releases.FollowAsync(placeId, from, to, null);
+    }
+
+    public async Task DeleteFileAsync(string path, bool isLink, CancellationToken ct)
+    {
+        await inner.DeleteFileAsync(path, isLink, ct);
+        await releases.EndUnderAsync(placeId, path, null);
+    }
+
+    public async Task DeleteDirectoryAsync(string path, CancellationToken ct)
+    {
+        await inner.DeleteDirectoryAsync(path, ct);
+        await releases.EndUnderAsync(placeId, path, null);
+    }
+
+    public Task CreateDirectoryAsync(string path, CancellationToken ct) => inner.CreateDirectoryAsync(path, ct);
+}

@@ -100,6 +100,27 @@ public sealed partial class FileBrowser
         return real;
     }
 
+    /// <summary>
+    /// Where "a/b" really lies once every link is followed, as a path of this folder ("/x/y"): the deepest part that exists is resolved, what does not exist yet stays as written. Null when it leads outside the folder (or a link leads nowhere).
+    /// The releases for the AI are compared with this (decision 93).
+    /// </summary>
+    public string? RealRelative(string? relative)
+    {
+        var root = RealRoot();
+        var parts = Segments(relative);
+        if (root is null || parts is null) return null;
+        for (var n = parts.Length; ; n--)
+        {
+            var full = parts.Take(n).Aggregate(root, Join);
+            var isLink = n > 0 && new FileInfo(full).LinkTarget is not null;
+            if (n > 0 && !isLink && !File.Exists(full) && !Directory.Exists(full)) continue;
+            var real = RealPath(full);
+            if (real is null || !Inside(real, root) || (isLink && !File.Exists(real) && !Directory.Exists(real))) return null;
+            var inside = real == root ? "" : real[root.TrimEnd('/').Length..].TrimStart('/');
+            return "/" + string.Join('/', parts.Skip(n).Prepend(inside).Where(s => s.Length > 0));
+        }
+    }
+
     private static string Normalize(string[] parts) => string.Join('/', parts);
 
     private static string? Safe(FileSystemInfo entry, string root)

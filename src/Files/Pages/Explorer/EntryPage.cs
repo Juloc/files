@@ -11,8 +11,10 @@ namespace Files.Explorer;
 /// </summary>
 [Page(FileLinks.Root + "/entry", Permissions.Session, Workspace = Workspace.Files, MaxBody = 4096)]
 [Budget(Calls = 3, Trips = 3, Kb = 100)]
-public sealed class EntryPage(ReadEntry read) : Page
+public sealed class EntryPage(ReadEntry read, ReadAiReleases releases, SetAiRelease setRelease) : Page
 {
+    private IReadOnlyList<AiRelease> _released = [];
+
     private EntryView _view = default!;
     private Error? _problem;
     private string _back = FileLinks.Root;
@@ -22,6 +24,17 @@ public sealed class EntryPage(ReadEntry read) : Page
         var result = await c.Run(read, new FileInput(c.Query("place"), c.Query("path")));
         if (!result.Ok) { _problem = FileProblems.Keep(c, result.Error!); _back = FileLinks.Folder(c.Query("place")); return; }
         _view = result.Value;
+        if (!_view.Entry.IsOpenable || _view.Place.Root) return;
+        var mine = await c.Run(releases, default);
+        if (mine.Ok) _released = mine.Value;
+    }
+
+    /// <summary>The one thing this page changes itself: the release of this folder for the AI (decision 93), also without script.</summary>
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var (place, path) = (c.Query("place") ?? "", c.Query("path") ?? "");
+        var result = await c.Run(setRelease, new AiReleaseInput(place, path, form.Get("do") == "ai_release"));
+        return result.Ok ? PageResult.Redirect(FileLinks.Entry(place, path)) : PageResult.Again(result.Error!);
     }
 
     public override void Define(PageBody page)
@@ -52,6 +65,16 @@ public sealed class EntryPage(ReadEntry read) : Page
                 actions.Add(Read(place, entry, "preview", FileLinks.At("view", place.Id, entry.Path), "files.view", Ic.Eye, ButtonKind.Outline));
         }
         if (actions.Count > 0) page.Add(new Card(null, new ActionRow([.. actions])));
+
+        if (entry.IsOpenable && !place.Root)
+        {
+            var here = _released.Where(r => r.Place == place.Id).ToList();
+            var exact = here.Any(r => r.Path == entry.Path);
+            var address = FileLinks.Entry(place.Id, entry.Path);
+            page.Add(exact ? new Card("files.ai.title", new PostButton(address, "files.fx.ai_end") { Kind = ButtonKind.Outline, Mini = false, IconName = "bot", Fields = [("do", "ai_end")] })
+                : here.Any(r => RemotePath.IsInside(r.Path, entry.Path)) ? new Card("files.ai.title", new Muted("files.fx.ai_on"))
+                : new Card("files.ai.title", new PostButton(address, "files.fx.ai_release") { Kind = ButtonKind.Outline, Mini = false, IconName = "bot", Fields = [("do", "ai_release")] }));
+        }
 
         if (writable && entry.Path != "/")
         {

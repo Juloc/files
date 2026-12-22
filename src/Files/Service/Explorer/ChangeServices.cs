@@ -126,12 +126,12 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
         var describe = PlaceAccess.Describe(paths);
         var recursive = c.In.Recursive;
         if (await access.StartedAsync(c.UserId, place, "delete", describe, null, Changes.Level(place)) is { } stopped) { await opened.Session.DisposeAsync(); return stopped; }
-        if (opened.Session is LocalFiles local && !c.In.Permanent) return await ToTrash(c, local, place, paths, describe, recursive);
+        if (opened.Session is ILocalFiles local && !c.In.Permanent) return await ToTrash(c, local, place, paths, describe, recursive);
         var limits = FileLimits.Default with { MaxBytes = config.MaxBytes };
         var job = jobs.Start(c.UserId, "delete", place.Name, async (j, ct) =>
         {
             await using (opened.Session) j.Result = await FileTransfer.DeleteAsync(opened.Session, paths, recursive, limits, j.Progress, ct);
-        }, j => AuditJob(access, j, place, "delete", describe, recursive ? "recursive" : null));
+        }, j => AuditJob(access, j, place, "delete", describe, recursive ? "recursive" : null), Touched(place.Id, paths));
         if (job is null) { await access.AuditAsync(c.UserId, place, "delete", describe, "failed", "busy"); await opened.Session.DisposeAsync(); return FileErrors.Of("busy"); }
         return new DeleteStarted(job.Id, []);
     }
@@ -140,13 +140,13 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
     /// The own places: the job exists so the page and the history work as before, but the moves are done here, before the answer, so the ids are in the bin (and restorable) the moment the client has them. The job waits for them; a failure of one entry stops the rest
     /// and fails the job (the page shows it as before), and the ids of what was moved before it are answered all the same, so even a half delete can be undone.
     /// </summary>
-    private async ValueTask<Result<DeleteStarted>> ToTrash(Call<DeleteInput> c, LocalFiles local, FilePlace place, string[] paths, string describe, bool recursive)
+    private async ValueTask<Result<DeleteStarted>> ToTrash(Call<DeleteInput> c, ILocalFiles local, FilePlace place, string[] paths, string describe, bool recursive)
     {
         var gate = new TaskCompletionSource<TransferResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         var job = jobs.Start(c.UserId, "delete", place.Name, async (j, ct) =>
         {
             await using (local) j.Result = await gate.Task.WaitAsync(ct);
-        }, j => AuditJob(access, j, place, "delete", describe, recursive ? "recursive" : "trash"));
+        }, j => AuditJob(access, j, place, "delete", describe, recursive ? "recursive" : "trash"), Touched(place.Id, paths));
         if (job is null) { await access.AuditAsync(c.UserId, place, "delete", describe, "failed", "busy"); await local.DisposeAsync(); return FileErrors.Of("busy"); }
         var ids = new List<Guid>();
         int files = 0, dirs = 0;
@@ -174,6 +174,8 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
         return new DeleteStarted(job.Id, ids);
     }
 
+    private static List<(string, string)> Touched(string placeId, string[] paths) => paths.Select(p => (placeId, p)).ToList();
+
     internal static Task AuditJob(PlaceAccess access, FileJob j, FilePlace place, string action, string path, string? detail, string? placeName = null)
     {
         var result = j.Outcome switch { "done" => "ok", "cancelled" => "cancelled", _ => "failed" };
@@ -187,7 +189,7 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
 /// touched without <c>Overwrite</c> (the page shows which names would be replaced and asks). A move across places copies first and deletes only what arrived safely. Both places must allow writing (the shared folder is read only).
 /// </summary>
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
-public sealed class CopyEntries(PlaceAccess access, FileJobs jobs) : Service<CopyInput, Guid>
+public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, AiReleases releases) : Service<CopyInput, Guid>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
@@ -223,12 +225,21 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs) : Service<Cop
         var move = c.In.Move;
         var overwrite = c.In.Overwrite;
         var limits = FileLimits.Default with { MaxBytes = config.MaxBytes };
-        var job = jobs.Start(c.UserId, action, place, async (j, ct) =>
+        var user = c.UserId;
+        // what the person released of the things that move (decision 93): it goes with them, also when a move is a copy and a delete (which alone would end it)
+        var carried = move ? (await releases.ListAsync(user, c.Ct)).Where(r => r.Place == src.Place.Id && paths.Any(p => RemotePath.IsInside(p, r.Path))).ToList() : [];
+        var job = jobs.Start(user, action, place, async (j, ct) =>
         {
             await using (src.Session) await using (same ? null : dst!.Session)
                 j.Result = move ? await FileTransfer.MoveAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, j.Progress, ct)
                                 : await FileTransfer.CopyAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, j.Progress, ct);
-        }, j => DeleteEntries.AuditJob(access, j, src.Place, action, label, overwrite ? "overwrite" : null, place));
+            foreach (var r in carried)
+            {
+                var moved = paths.First(p => RemotePath.IsInside(p, r.Path));
+                await releases.AddAsync(user, target.Place.Id, RemotePath.Join(dir, RemotePath.NameOf(moved)) + r.Path[moved.Length..], null, CancellationToken.None);
+            }
+        }, j => DeleteEntries.AuditJob(access, j, src.Place, action, label, overwrite ? "overwrite" : null, place),
+            [.. paths.Select(p => (src.Place.Id, p)), (target.Place.Id, dir)]);
         if (job is null) { await access.AuditAsync(c.UserId, src.Place, action, label, "failed", "busy", null, place); return await Fail(FileErrors.Of("busy")); }
         return job.Id;
     }

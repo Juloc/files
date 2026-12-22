@@ -32,7 +32,7 @@ public sealed class ReadDriveState(OutsideClientResolver clients, OutsideStore s
 /// What Files itself lets go after base has disconnected the person's Google (decision 80): the folders kept in memory and the open tickets for Drive files. Only the caller's own.
 /// </summary>
 [NoTool("disconnecting is the person's own decision")]
-public sealed class ForgetDrive(DriveCache cache, NpgsqlDataSource db) : Service<None, None>
+public sealed class ForgetDrive(DriveCache cache, NpgsqlDataSource db, AiReleases releases) : Service<None, None>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
@@ -40,6 +40,7 @@ public sealed class ForgetDrive(DriveCache cache, NpgsqlDataSource db) : Service
     {
         cache.Forget(c.UserId);
         await PickStore.DropTicketsAsync(db, c.UserId, FilePlaces.DriveId, c.Ct);
+        await releases.EndPlaceAsync(c.UserId, FilePlaces.DriveId, c.Ct);          // decision 93: the releases for the AI end with the connection
         return new None();
     }
 }
