@@ -65,7 +65,7 @@ public static class ToolEntries
         return marks;
     }
 
-    /// <summary>Each entry as the place says it now (through the caller's own session); <c>Size</c> -1 where there is nothing (a Google document says no size and counts as 0).</summary>
+    /// <summary>Each entry as the place says it now (through the caller's own session); <c>Size</c> -1 where there is nothing.</summary>
     public static async Task<List<UndoItem>> LookAsync(PlaceAccess access, Caller caller, string? placeId, IReadOnlyList<string> paths, CancellationToken ct)
     {
         var opened = await access.OpenForAsync(caller, placeId, null, null, ct);
@@ -73,7 +73,7 @@ public static class ToolEntries
         var items = new List<UndoItem>(paths.Count);
         foreach (var path in paths)
             items.Add(await session.StatAsync(path, follow: false, ct) is { } e
-                ? new UndoItem(path, IsDir: e.Kind == RemoteKind.Directory, Size: e.Kind == RemoteKind.Directory ? 0 : Math.Max(0, e.Size), Modified: e.Modified)
+                ? new UndoItem(path, IsDir: e.Kind == RemoteKind.Directory, Size: e.Kind == RemoteKind.Directory ? 0 : e.Size, Modified: e.Modified)
                 : new UndoItem(path, Size: -1));
         return items;
     }
