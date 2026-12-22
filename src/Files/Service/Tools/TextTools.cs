@@ -14,7 +14,7 @@ namespace Files.Tools;
 [Tool(Main = true)]
 public sealed class MakeFolder(Files.Explorer.MakeFolder make, PlaceAccess access, TimeProvider clock) : Service<FolderArgs, AiDone>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Undo = typeof(UndoFileChange) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Undo = typeof(UndoFileChange) };
 
     protected override async ValueTask<Result<AiDone>> Run(Call<FolderArgs> c)
     {
@@ -31,7 +31,7 @@ public sealed class MakeFolder(Files.Explorer.MakeFolder make, PlaceAccess acces
 [Tool]
 public sealed class CreateText(PlaceAccess access, TimeProvider clock) : Service<NewTextArgs, AiDone>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Undo = typeof(UndoFileChange) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Undo = typeof(UndoFileChange) };
 
     protected override async ValueTask<Result<AiDone>> Run(Call<NewTextArgs> c)
     {
@@ -116,7 +116,7 @@ internal static class SaveSteps
 [Tool(Main = true)]
 public sealed class SaveText(PlaceAccess access, TrashBin bin, TimeProvider clock) : Service<SaveTextArgs, AiDone>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Undo = typeof(UndoFileChange) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Undo = typeof(UndoFileChange) };
 
     protected override async ValueTask<Result<AiDone>> Run(Call<SaveTextArgs> c)
     {
@@ -166,7 +166,7 @@ public sealed class SaveText(PlaceAccess access, TrashBin bin, TimeProvider cloc
 [Tool]
 public sealed class SaveTextOnMachine(PlaceAccess access) : Service<SaveOnMachineArgs, AiSaved>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewSaveTextOnMachine) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewSaveTextOnMachine) };
 
     protected override async ValueTask<Result<AiSaved>> Run(Call<SaveOnMachineArgs> c)
     {

@@ -10,7 +10,7 @@ namespace Files.Tools;
 [Tool(Main = true)]
 public sealed class ReadPlaces(PlaceAccess access, Files.Nas.NasPlaces nas) : Service<None, AiPlaces>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ForeignText = true, ReadsOnly = true };
 
     protected override async ValueTask<Result<AiPlaces>> Run(Call<None> c)
     {

@@ -17,7 +17,7 @@ namespace Files.Tools;
 [Tool(Main = true)]
 public sealed class Delete(DeleteEntries delete, PlaceAccess access) : Service<DeleteArgs, DeleteStarted>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Danger = Danger.Dangerous, Preview = typeof(PreviewDelete) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Danger = Danger.Dangerous, Preview = typeof(PreviewDelete) };
 
     protected override async ValueTask<Result<DeleteStarted>> Run(Call<DeleteArgs> c)
     {
@@ -86,7 +86,7 @@ public sealed class PreviewDelete(PlaceAccess access) : Service<DeleteArgs, AiPr
 [Tool]
 public sealed class DeleteForever(Files.Trash.DeleteForever forever, PlaceAccess access, TrashBin bin) : Service<PurgeArgs, AiPurged>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewDeleteForever) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewDeleteForever) };
 
     protected override async ValueTask<Result<AiPurged>> Run(Call<PurgeArgs> c)
     {
@@ -139,7 +139,7 @@ public sealed class PreviewDeleteForever(PlaceAccess access, TrashBin bin) : Ser
 [Tool]
 public sealed class CreateLink(Files.Links.CreateLink create, PlaceAccess access, PasskeySite site) : Service<LinkArgs, NewLink>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Danger = Danger.Dangerous, Preview = typeof(PreviewCreateLink) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, GoesOut = true, Danger = Danger.Dangerous, Preview = typeof(PreviewCreateLink) };
 
     protected override Error? Validate(LinkArgs i) => LinkStore.DaysOk(i.Days) && RemotePath.Normalize(i.Path, null) is { Length: > 1 } ? null : FileErrors.Of("invalid_request");
 
@@ -171,7 +171,8 @@ public sealed class CreateLink(Files.Links.CreateLink create, PlaceAccess access
 [NoTool("the preview of create_link, shown with the question")]
 public sealed class PreviewCreateLink(PlaceAccess access) : Service<LinkArgs, AiPreview>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
+    // a tool that goes out may not have a preview that calls elsewhere, so this one only reads
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
 
     protected override async ValueTask<Result<AiPreview>> Run(Call<LinkArgs> c)
     {
@@ -210,7 +211,7 @@ public sealed class RemoveMachine(Files.Connections.RemoveMachine remove, PlaceA
 [NoTool("the preview of remove_machine, shown with the question")]
 public sealed class PreviewRemoveMachine(PlaceAccess access, NpgsqlDataSource db) : Service<MachineArgs, AiPreview>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ForeignText = true, ReadsOnly = true };
 
     protected override async ValueTask<Result<AiPreview>> Run(Call<MachineArgs> c)
     {

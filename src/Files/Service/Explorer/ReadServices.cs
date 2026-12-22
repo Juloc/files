@@ -25,7 +25,7 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
 {
     private const int ListLimit = 10_000;
 
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ForeignText = true, GoesOut = false, ReadsOnly = true };          // "host key" is the person's own step: no address of the caller's
 
     protected override async ValueTask<Result<FolderView>> Run(Call<ListInput> c)
     {
@@ -71,7 +71,7 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
 [Tool(Main = true)]
 public sealed class ReadEntry(PlaceAccess access) : Service<FileInput, EntryView>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ForeignText = true, ReadsOnly = true };
 
     protected override async ValueTask<Result<EntryView>> Run(Call<FileInput> c)
     {
@@ -98,7 +98,7 @@ public sealed class ReadEntry(PlaceAccess access) : Service<FileInput, EntryView
 [Tool(Main = true)]
 public sealed class SearchFiles(PlaceAccess access) : Service<SearchInput, SearchView>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ForeignText = true, ReadsOnly = true };
 
     protected override async ValueTask<Result<SearchView>> Run(Call<SearchInput> c)
     {
@@ -126,7 +126,7 @@ public sealed class SearchFiles(PlaceAccess access) : Service<SearchInput, Searc
 [Tool(Main = true)]
 public sealed class ReadFileText(PlaceAccess access, RootTickets tickets) : Service<FileInput, TextView>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ForeignText = true, ReadsOnly = true };
 
     protected override async ValueTask<Result<TextView>> Run(Call<FileInput> c)
     {
@@ -167,7 +167,7 @@ public sealed class ReadFileText(PlaceAccess access, RootTickets tickets) : Serv
 [Tool]
 public sealed class ReadFilesAudit(PlaceAccess access) : Service<AuditInput, IReadOnlyList<FileAuditEntry>>
 {
-    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session) { ForeignText = true };
 
     protected override async ValueTask<Result<IReadOnlyList<FileAuditEntry>>> Run(Call<AuditInput> c)
     {

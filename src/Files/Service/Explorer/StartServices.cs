@@ -39,7 +39,7 @@ public sealed class ReadRecent(LocalRoots roots, PlaceAccess access) : Service<N
 {
     public const int Shown = 20;
 
-    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session) { ForeignText = true };
 
     protected override async ValueTask<Result<IReadOnlyList<RecentView>>> Run(Call<None> c)
     {

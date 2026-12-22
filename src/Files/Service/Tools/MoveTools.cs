@@ -11,7 +11,7 @@ namespace Files.Tools;
 [Tool]
 public sealed class Rename(PlaceAccess access, RenameEntry rename, TimeProvider clock) : Service<RenameArgs, AiDone>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Undo = typeof(UndoFileChange) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Undo = typeof(UndoFileChange) };
 
     protected override async ValueTask<Result<AiDone>> Run(Call<RenameArgs> c)
     {
@@ -33,7 +33,7 @@ public sealed class Rename(PlaceAccess access, RenameEntry rename, TimeProvider 
 [Tool]
 public sealed class Copy(PlaceAccess access, CopyEntries copy, TimeProvider clock) : Service<CopyArgs, AiJob>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Undo = typeof(UndoFileChange) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Undo = typeof(UndoFileChange) };
 
     protected override ValueTask<Result<AiJob>> Run(Call<CopyArgs> c) => CopyOrMove.RunAsync(c, access, copy, clock, move: false);
 }
@@ -42,7 +42,7 @@ public sealed class Copy(PlaceAccess access, CopyEntries copy, TimeProvider cloc
 [Tool(Main = true)]
 public sealed class Move(PlaceAccess access, CopyEntries copy, TimeProvider clock) : Service<CopyArgs, AiJob>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Undo = typeof(UndoFileChange) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Undo = typeof(UndoFileChange) };
 
     protected override ValueTask<Result<AiJob>> Run(Call<CopyArgs> c) => CopyOrMove.RunAsync(c, access, copy, clock, move: true);
 }

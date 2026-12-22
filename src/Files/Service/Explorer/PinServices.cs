@@ -8,7 +8,7 @@ namespace Files.Explorer;
 [Tool]
 public sealed class ReadPins(PlaceAccess access) : Service<None, IReadOnlyList<PinView>>
 {
-    public override ServiceInfo Info => new(Op.Read, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Read, Permissions.Session) { ForeignText = true };
 
     protected override async ValueTask<Result<IReadOnlyList<PinView>>> Run(Call<None> c)
     {

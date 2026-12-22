@@ -79,7 +79,7 @@ public sealed class CreateLink(PlaceAccess access, NpgsqlDataSource db, TimeProv
 [Tool(Main = true)]
 public sealed class ListLinks(NpgsqlDataSource db, TimeProvider clock, PlaceAccess access) : Service<LinkQuery, IReadOnlyList<LinkView>>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ForeignText = true, ReadsOnly = true };
 
     protected override Error? Validate(LinkQuery i)
     {

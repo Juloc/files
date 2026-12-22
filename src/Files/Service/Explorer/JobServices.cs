@@ -7,7 +7,7 @@ namespace Files.Explorer;
 [Tool]
 public sealed class ReadJob(FileJobs jobs, PlaceAccess access) : Service<Guid, JobView>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ForeignText = true, ReadsOnly = true };
 
     protected override async ValueTask<Result<JobView>> Run(Call<Guid> c)
     {
