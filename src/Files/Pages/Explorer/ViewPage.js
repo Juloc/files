@@ -92,7 +92,8 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   // base's page head is the heading of a computer (decision 89) and names the file; its copy in the bar is for a phone, and base's own bar title stays empty there
   document.querySelector('.shell-title')?.replaceChildren();
   const heading = document.querySelector('.shell-main .page-head .page-title'), desk = matchMedia('(min-width: 900px)');
-  const paintWidth = () => { wideTools.hidden = narrow.matches; pull.hidden = !narrow.matches; title.hidden = desk.matches && !!heading; if (heading) heading.closest('.page-head').hidden = !desk.matches; };
+  const barBack = document.querySelector('.shell-head.has-back > a.icon-only');      // the head brings its own way back on a computer: one arrow, not two
+  const paintWidth = () => { wideTools.hidden = narrow.matches; pull.hidden = !narrow.matches; title.hidden = desk.matches && !!heading; if (heading) heading.closest('.page-head').hidden = !desk.matches; if (heading && barBack) barBack.style.display = desk.matches ? 'none' : ''; };
   narrow.addEventListener('change', paintWidth);
   desk.addEventListener('change', paintWidth);
   paintWidth();

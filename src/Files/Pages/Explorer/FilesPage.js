@@ -1046,11 +1046,18 @@
     const recent = d.recent.slice(0, wide.matches ? Math.max(RECENT_SHOWN, Math.floor(startBox.clientWidth / RECENT_WIDTH)) : RECENT_SHOWN).map(recentTile);
     // no counts, no hint texts, and a section with nothing in it is not shown (the owner's calm start page)
     startBox.replaceChildren(...[
-      section(t('files.fx.start_places'), el('div', { class: 'cat-grid' }, places)),      // base's grid of about 220 px columns (the catalogue's; base has no tile grid of its own name yet)
+      section(t('files.fx.start_places'), placesGrid(places)),
       recent.length ? section(t('files.fx.start_recent'), el('ul', { class: 'fgrid' }, recent)) : null,
       S.pins.length ? section(t('files.fx.start_favorites'), el('div', { class: 'chips' }, S.pins.map(favChip))) : null].filter(Boolean));
     askUsage();
   }
+  /** The grid of the places: two in a row on a phone (base's file grid, 132 px and more), about 220 px each on a wide screen (the catalogue's grid; base has no tile grid of its own name yet). */
+  function placesGrid(tiles) {
+    const grid = el('div', { class: phone() ? 'fgrid' : 'cat-grid' }, tiles);
+    grid.style.gridAutoRows = '1fr';          // every tile as high as the highest, in every row (the owner: all the same size)
+    return grid;
+  }
+  matchMedia('(max-width: 720px)').addEventListener('change', () => { if (startBox.querySelector('[data-place]')) renderStart(); });          // only the start page itself, never the bin or the links in its box
   /**
    * One place as a tile (base's card with one row, the whole tile one link). Every tile has the same three lines: the name with its tag, the meter and one line of words. The meter and the line keep their place when nothing is known, so the tiles are
    * all as high and nothing moves when the answer of a machine arrives (SHELL-02). The icon stands on the app's colour; on the pale plate when the place rests and a tap wakes or connects it first (`rests`).
@@ -1064,7 +1071,7 @@
     const mark = tag ?? el('span', { class: 'badge' }, '\u00a0');
     if (!tag) mark.style.visibility = 'hidden';
     // the icon's line holds the tag at its end; the name stands below over the whole width (it wraps between words, never cut beside a tag), then the meter and the words
-    const top = el('div', { class: 'line between' }, el('span', { class: rests ? 'ico themed' : 'ico' }, icon(ic)), mark);
+    const top = el('div', { class: 'line between' }, el('span', { class: 'ico' + (rests ? ' themed' : '') + (phone() ? ' m' : '') }, icon(ic)), mark);
     const link = el('a', { class: 'row wrap', href }, el('div', { class: 'g' }, el('div', { class: 'stack s' }, top, el('span', { class: 'rn', text: name }), meter, words)));
     const card = el('section', { class: 'card flush' }, el('ul', { class: 'list' }, el('li', {}, link)));
     Object.assign(card, { link, meter, bar, words });
