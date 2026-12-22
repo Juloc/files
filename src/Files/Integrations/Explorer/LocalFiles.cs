@@ -79,29 +79,67 @@ public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = nul
 
     public Task<Stream> CreateAsync(string path, CancellationToken ct) => Task.FromResult<Stream>(browser.CreateNew(Relative(path)));
 
-    // the releases for the AI go with what is renamed or moved and end with what is gone (decision 93), after the step has worked
-    private Task EndReleases(string path) => releases is null ? Task.CompletedTask : releases.EndUnderAsync(placeId, path, owner);
+    // A path may lead through a link to a folder: what is renamed or removed then is the entry where it really lies. So the releases for the AI (decision 93) and the share links (decision 32) are moved or ended at the path as written AND where the
+    // entry itself lies, every link above it followed (decision 102). Looked up before the step, while the entry is still there.
+    private string[] Both(string path)
+    {
+        var real = path != "/" && browser.RealRelative(Relative(RemotePath.Parent(path))) is { } folder ? RemotePath.Join(folder, RemotePath.NameOf(path)) : path;
+        return real == path ? [path] : [path, real];
+    }
+
+    private async Task EndReleases(string[] paths)
+    {
+        if (releases is null) return;
+        foreach (var path in paths) await releases.EndUnderAsync(placeId, path, owner);
+    }
 
     // Every step that removes or replaces an entry first ends the share links of that path and of everything below it (decision 32): a link shares THAT file, never whatever is put there later.
     // Before the step, not after: a link lost to a step that then fails is the safe mistake. Every write of the explorer (upload, save text, copy, move, rename, delete) comes through these three.
-    private Task EndLinks(string path, CancellationToken ct) => links is null ? Task.CompletedTask : links.EndUnderAsync(placeId, path, owner, ct);
+    private async Task EndLinks(string[] paths, CancellationToken ct)
+    {
+        if (links is null) return;
+        foreach (var path in paths) await links.EndUnderAsync(placeId, path, owner, ct);
+    }
 
     public async Task RenameAsync(string from, string to, bool overwrite, bool fromIsLink, CancellationToken ct)
     {
-        await EndLinks(from, ct);
-        if (overwrite) await EndLinks(to, ct);
+        var (old, next) = (Both(from), Both(to));
+        await EndLinks(old, ct);
+        if (overwrite) await EndLinks(next, ct);
         browser.Rename(Relative(from), Relative(to), overwrite);
         // a release goes with what the person renames; a job of the AI carries none, it ends there (decision 97)
-        if (!carry) await EndReleases(from);
-        else if (releases is not null) await releases.FollowAsync(placeId, from, to, owner);
+        if (!carry) await EndReleases(old);
+        else if (releases is not null)
+        {
+            await releases.FollowAsync(placeId, old[0], to, owner);
+            if (old.Length > 1 || next.Length > 1) await releases.FollowAsync(placeId, old[^1], next[^1], owner);
+        }
     }
 
-    public async Task DeleteFileAsync(string path, bool isLink, CancellationToken ct) { await EndLinks(path, ct); browser.DeleteFile(Relative(path)); await EndReleases(path); }
+    public async Task DeleteFileAsync(string path, bool isLink, CancellationToken ct)
+    {
+        var at = Both(path);
+        await EndLinks(at, ct);
+        browser.DeleteFile(Relative(path));
+        await EndReleases(at);
+    }
 
-    public async Task DeleteDirectoryAsync(string path, CancellationToken ct) { await EndLinks(path, ct); browser.DeleteDirectory(Relative(path)); await EndReleases(path); }
+    public async Task DeleteDirectoryAsync(string path, CancellationToken ct)
+    {
+        var at = Both(path);
+        await EndLinks(at, ct);
+        browser.DeleteDirectory(Relative(path));
+        await EndReleases(at);
+    }
 
     /// <summary>Moves an entry into the recycle bin (decision 47): its links end first (as for every removal), then it is renamed to <paramref name="destination"/> outside the places. A folder goes with everything in it.</summary>
-    public async Task MoveToTrashAsync(string path, string destination, CancellationToken ct) { await EndLinks(path, ct); browser.MoveOut(Relative(path), destination); await EndReleases(path); }
+    public async Task MoveToTrashAsync(string path, string destination, CancellationToken ct)
+    {
+        var at = Both(path);
+        await EndLinks(at, ct);
+        browser.MoveOut(Relative(path), destination);
+        await EndReleases(at);
+    }
 
     /// <summary>Brings an entry back from the recycle bin to a free path inside this place (the parents are made when they are gone).</summary>
     public Task MoveFromTrashAsync(string source, string path, CancellationToken ct)

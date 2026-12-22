@@ -1,4 +1,5 @@
 using System.Net;
+using Base.Data;
 using Files.Explorer;
 
 namespace Files.Tests.Explorer;
@@ -254,5 +255,27 @@ public sealed class ToolReleaseTests
         // a link that stays inside is renamed as before
         var near = await h.CallAsync(token, "rename", new { place = "mine", path = "/Fotos/near.txt", name = "close.txt" });
         Assert.False(near.Error, near.Text);
+    }
+
+    [Fact]
+    public async Task A_rename_or_delete_through_a_link_to_a_folder_counts_where_the_entry_really_lies()
+    {
+        await using var h = await FamilyAsync();
+        var mine = h.Mine(h.AdminId);
+        h.MineFile(h.AdminId, "Trip/shared.txt", "shared words");
+        Directory.CreateSymbolicLink(Path.Combine(mine, "door"), Path.Combine(mine, "Trip"));
+        await h.ReleaseAsync(h.Admin, "mine", "/Trip/Fotos");
+        var link = Guid.NewGuid();
+        await h.Kit.Data.ExecAsync("insert into files_links (id, user_id, place_id, path, token_hash, created_at, expires_at, size, modified_at) values ($1, $2, 'mine', '/Trip/shared.txt', $3, now(), now() + interval '1 day', 1, now())",
+            CancellationToken.None, link, h.AdminId, System.Security.Cryptography.SHA256.HashData(link.ToByteArray()));
+
+        var renamed = await h.ScriptAsync("/api/files/rename", h.Admin, new { place = "mine", path = "/door/Fotos", name = "Album", overwrite = false });
+        Assert.True(renamed.Status == HttpStatusCode.OK, renamed.Body);
+        Assert.Equal(["mine:/Trip/Album"], await h.ReleasesAsync(h.Admin));
+
+        var deleted = await h.ScriptAsync("/api/files/delete", h.Admin, new { place = "mine", paths = new[] { "/door/Album", "/door/shared.txt" }, recursive = true });
+        Assert.True(deleted.Status == HttpStatusCode.OK, deleted.Body);
+        Assert.Empty(await h.ReleasesAsync(h.Admin));
+        Assert.Equal(0L, await h.CountAsync("select count(*) from files_links"));
     }
 }
