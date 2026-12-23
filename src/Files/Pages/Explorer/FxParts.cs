@@ -63,6 +63,18 @@ internal sealed class FxSide : IComponent
     public void Write(ref Html h) { h.Open(Tag.Div); h.Set(Attr.Id, "fx-side"); h.Close(Tag.Div); }
 }
 
+/// <summary>"Page x of y" of the list (decision 131): base's key and card for a list whose rows the explorer's script holds. The script puts the key into the pill; hidden until a folder has more than one page.</summary>
+internal sealed class FxPages(ListPlace place) : IComponent
+{
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Div); h.Set(Attr.Id, "fx-pages");
+        h.Open(Tag.Div); h.Flag(Attr.Hidden); new PageKey(place).Write(ref h); h.Close(Tag.Div);
+        Pager.Held(place).Write(ref h);
+        h.Close(Tag.Div);
+    }
+}
+
 internal sealed class FxRoot(bool plain, string look, params IComponent[] first) : IComponent
 {
     public void Write(ref Html h)

@@ -29,10 +29,12 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
     private bool _plain;
     private readonly List<IComponent> _actions = [];
     private string _look = "{}";
+    private ListPlace? _pages;
 
     public override async ValueTask Load(PageContext c)
     {
         _plain = c.Query("plain") is { Length: > 0 };
+        _pages = ListPlace.Of(c, "files", 0);          // the rows per page of this browser; how many rows there are says the script
         var all = await c.Run(places, default);
         if (!all.Ok) { c.Fail(all.Error!); return; }
         _places = all.Value;
@@ -103,6 +105,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
         // (the script replaces the whole first state; without script these links and the table's own bulk buttons are the way, PAGE-01)
         if (_actions.Count > 0) first.Insert(1, new El(Tag.Div, [.. _actions]).Class("cluster"));
         page.Add(new FxRoot(plain, _look, [.. first]));          // plain: the script leaves it alone
+        if (!plain && _pages is { } pages) page.Add(new FxPages(pages));
     }
 
     /// <summary>

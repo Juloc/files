@@ -210,11 +210,16 @@
   const dGone = dockKey('trash', t('files.fx.delete_forever'), () => purgeBin({ ids: [...S.bin.sel] }, t('files.fx.bin_purge_ask', num(S.bin.sel.size))), 'ghost danger');
   const dEmpty = dockKey('trash', t('files.fx.bin_empty_btn'), () => emptyBin(), 'ghost danger');
   const dock = el('div', { class: 'action-bar float-bar action-pill actions-dock', role: 'region', 'aria-label': t('files.fx.more'), hidden: true }, el('div', { class: 'dock-acts' }, dNew, dUpload, dShare, dPaste, dMore, dBack, dGone, dEmpty));
+  // "Page x of y" (decision 131): base's key and card (Pager.Held); this script says which page is in sight and goes to the one asked for
+  const pages = document.querySelector('#fx-pages b-pager'), pageKey = document.querySelector('#fx-pages .pg-key');
+  if (pageKey) { pageKey.classList.replace('sm', 'top-act'); pageKey.classList.add('dock-act'); pageKey.hidden = true; dMore.before(pageKey); }
+  const pageWords = () => pageKey?.querySelector('.pg-text').textContent ?? '';
   function paintDock() {
     const bin = viewNow() === 'trash', some = S.bin.sel.size > 0;
     dock.hidden = atStart() && !(bin && S.bin.items.length);
     for (const k of [dNew, dUpload, dShare, dPaste, dMore]) k.hidden = bin;
     dBack.hidden = dGone.hidden = !bin || !some; dEmpty.hidden = !bin || some;
+    if (atStart() && pageKey) pageKey.hidden = true;
   }
 
   // the phone's top bar (E3, E4): back, the name of the place, search and the menu; a selection turns it into "N selected" with its size
@@ -375,6 +380,7 @@
   const headLines = () => [
     ...(phone() && moved.search ? [{ label: t('files.fx.filter_name'), icon: 'search', run: () => pSearch.click() }] : []),
     ...(phone() && moved.add ? [{ label: t('files.fx.new'), icon: 'plus', run: () => newSheet() }] : []),
+    ...(phone() && pageKey && !pageKey.hidden ? [{ label: pageWords(), icon: 'book', run: () => pageKey.click() }] : []),
     ...(phone() && !atHome() && !viewNow() ? [{ label: t('files.fx.sort_view'), icon: 'sort', run: () => openMenu(phoneItems(), 0, 0, null) }] : []),
     ...(phone() && viewNow() === 'trash' && S.bin.items.length ? [{ label: t('files.fx.bin_empty_btn'), icon: 'trash', run: emptyBin }] : []),
     { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
@@ -945,6 +951,36 @@
   let syncing = 0;
   listBox.addEventListener('scroll', () => { if (win && !syncing) syncing = requestAnimationFrame(() => { syncing = 0; sync(); }); }, { passive: true });
   new ResizeObserver(() => { if (win) requestAnimationFrame(() => { measure(); sync(); }); }).observe(listBox);
+  // ---------- "Page x of y" ----------
+  /** The number of the first entry in sight; at the end of the list the last one (its page may be too short to stand at the top). */
+  function firstSeen() {
+    const side = S.view === 'list' && !phone(), box = listBox.getBoundingClientRect(), n = S.rows.length;
+    if (side ? listBox.scrollLeft && listBox.scrollLeft + listBox.clientWidth >= listBox.scrollWidth - 2 : listBox.scrollTop && listBox.scrollTop + listBox.clientHeight >= listBox.scrollHeight - 2) return n - 1;
+    const edge = (side ? box.left : box.top + headHeight()) + 2, end = (r) => { const b = r.getBoundingClientRect(); return side ? b.right : b.bottom; };
+    if (win?.pitch) { const at = win.above.getBoundingClientRect(); return Math.min(n - 1, Math.max(0, Math.floor((edge - (side ? at.left : at.top)) / win.pitch)) * win.per); }
+    return Math.max(0, [...rowsOf()].findIndex((r) => end(r) > edge));
+  }
+  const headHeight = () => (S.view === 'tiles' || phone() ? 0 : headRow.getBoundingClientRect().height);          // the head of the table stays above the rows
+  function paintPages() {
+    if (!pages?.show) return;
+    const n = atStart() ? 0 : S.rows.length, size = Number(pages.dataset.size), was = pageKey.hidden + pageWords();
+    pageKey.hidden = n <= size;
+    if (!pageKey.hidden) pages.show(Math.floor(firstSeen() / size) + 1, n);
+    if (phone() && was !== pageKey.hidden + pageWords()) paintHeadLines();
+  }
+  customElements.whenDefined('b-pager').then(paintPages);
+  pages?.addEventListener('b-size', paintPages);
+  pages?.addEventListener('b-page', (ev) => {
+    const i = (ev.detail.page - 1) * Number(pages.dataset.size), side = S.view === 'list' && !phone(), box = listBox.getBoundingClientRect();
+    if (win && !win.pitch) measure();
+    let by;
+    if (win?.pitch) { const at = win.above.getBoundingClientRect(), to = Math.floor(i / win.per) * win.pitch; by = side ? at.left - box.left + to : at.top - box.top + to; }
+    else { const at = bodyBox.querySelector(`[data-i="${i}"]`)?.getBoundingClientRect(); if (!at) return; by = side ? at.left - box.left : at.top - box.top; }
+    if (side) listBox.scrollLeft += by; else listBox.scrollTop += by - headHeight();
+    sync(); paintPages();
+  });
+  let paging = 0;
+  listBox.addEventListener('scroll', () => { if (!paging) paging = requestAnimationFrame(() => { paging = 0; paintPages(); }); }, { passive: true });
   /** Brings an entry into sight, also one that is not drawn. */
   function reveal(i) {
     if (win && !win.nodes.has(i) && win.pitch) {
@@ -993,7 +1029,7 @@
       draw(bodyBox, mode === 'tiles' ? tile : listRow, mode);
     }
     if (note) bodyBox.append(note);
-    paintSel();
+    paintSel(); paintPages();
   }
   const check = () => el('span', { class: 'fx-check', 'aria-hidden': 'true' }, icon('check'));
   const plainIco = (e) => el('span', { class: 'fx-ico' }, icon(e.openable ? 'folder' : 'file'));

@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- **"Page 3 of 28" in long folders:** it stands in the pill, on a phone in the three dots, and jumps; 25, 50 or 100 per page.
 - **The places stand in the menu at the left, as in every app;** the bar at the top of a computer is gone, and the settings open with their own menu. Tabs show once a second one is open.
 - **New symbols** in every place (base).
 - **Several Google accounts:** each connected Google Drive is a place of its own; "Connect another Google account" stands where the connection is managed.

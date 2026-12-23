@@ -320,8 +320,10 @@ public sealed record TableActive<TRow>(string LabelKey, Func<TRow, bool> IsOn, F
 /// <b>row detail</b> (<see cref="Detail"/>: a row folds open to a body that is already in the page, by a check box in the fold button, no script) and the <b>switch column</b> (<see cref="Active"/>) with the greyed "off" row (<see cref="Off"/>).
 /// Rows are still written straight into the buffer: the lambdas are <c>static</c>, so a row costs no object.
 /// </summary>
-public sealed class Table<TRow> : IComponent
+public sealed class Table<TRow> : IComponent, IMarksFrame
 {
+    PageMarks IMarksFrame.Marks => Head is IMarksFrame head ? head.Marks : PageMarks.None;
+
     private readonly IReadOnlyList<TRow> _rows;
     private readonly IReadOnlyList<TableGroup<TRow>>? _groups;
     private readonly Column<TRow>[] columns;

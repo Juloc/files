@@ -80,8 +80,10 @@ public sealed class FilterItem
 /// <param name="labelKey">The name of the bar for a screen reader (a text key).</param>
 /// <param name="path">Where the form asks: the path of the list page.</param>
 /// <param name="filters">The filters, in the order they stand.</param>
-public sealed class FilterBar(string labelKey, string path, FilterItem[] filters) : IComponent, IFilterHead
+public sealed class FilterBar(string labelKey, string path, FilterItem[] filters) : IComponent, IFilterHead, IMarksFrame
 {
+    PageMarks IMarksFrame.Marks => PageMarks.Search;
+
     private const string SheetId = "filter-sheet";
 
     /// <summary>From this many options a list of several choices has a search field on top.</summary>
