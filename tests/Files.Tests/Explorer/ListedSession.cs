@@ -70,6 +70,15 @@ internal sealed class ListedSession : IFileSession
         return Task.FromResult(new RemoteListing(Children(real).Take(limit).Select(k => Entry(k, RemotePath.Join(directory, RemotePath.NameOf(k)))).ToList(), false, 0));
     }
 
+    /// <summary>As a real listing: more than <see cref="Limit"/> entries are cut, and it says so; a folder in <see cref="Unlistable"/> is refused.</summary>
+    public Task<RemoteListing> ListForOperationAsync(string directory, int limit, CancellationToken ct)
+    {
+        var real = Real(directory) ?? throw new RemoteFileException(RemoteFileError.NotFound, "no folder");
+        if (Unlistable.Contains(real)) throw new RemoteFileException(RemoteFileError.Denied, "not allowed");
+        var all = Children(real).ToList();
+        return Task.FromResult(new RemoteListing(all.Take(Math.Min(limit, Limit)).Select(k => Entry(k, RemotePath.Join(directory, RemotePath.NameOf(k)))).ToList(), all.Count > Math.Min(limit, Limit), 0));
+    }
+
     public Task<Stream> OpenReadAsync(string path, CancellationToken ct)
     {
         Touched.Add(Real(path) ?? path);
