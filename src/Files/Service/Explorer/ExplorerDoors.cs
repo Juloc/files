@@ -124,6 +124,7 @@ internal static class ExplorerDoors
     private static object Folder(FolderView v) => new
     {
         place = v.Place.Id, path = v.Path, writable = v.Writable, truncated = v.Truncated, partial = v.Partial, hidden = v.Hidden,
-        entries = v.Entries.Select(e => new { name = e.Name, path = e.Path, kind = e.Kind.ToString().ToLowerInvariant(), openable = e.IsOpenable, size = e.Size, modified = e.Modified }),
+        entries = v.Entries.Select(e => new { name = e.Name, path = e.Path, kind = e.Kind.ToString().ToLowerInvariant(), openable = e.IsOpenable, size = e.Size, modified = e.Modified,
+            made = e.Made, madeBy = e.MadeBy is { } m ? v.People.GetValueOrDefault(m) : null, changedBy = e.ChangedBy is { } c ? v.People.GetValueOrDefault(c) : null }),
     };
 }

@@ -20,11 +20,14 @@ public interface ILocalFiles : IFileSession
 /// hidden names, links followed only inside, the descriptor checked) holds for writes too. Paths are the explorer's absolute ones ("/a/b"); "/" is the root of the folder. Which folder a session is rooted at is decided by <see cref="PlaceAccess"/> from
 /// the caller's id, never from a request.
 /// </summary>
-public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = null, string placeId = "", Guid? owner = null, AiReleases? releases = null, bool carry = true) : ILocalFiles
+public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = null, string placeId = "", Guid? owner = null, AiReleases? releases = null, bool carry = true, Guid? person = null) : ILocalFiles
 {
+    /// <summary>What the files this session moved to the bin or is about to replace said about their maker (decision 120): the file that takes the name keeps it.</summary>
+    private readonly Dictionary<string, FileSign?> _former = [];
+
     public string HomeDirectory => "/";
 
-    public ILocalFiles Guarded(Func<string, bool> allowed) => new LocalFiles(browser.Guarded(allowed), links, placeId, owner, releases, carry);
+    public ILocalFiles Guarded(Func<string, bool> allowed) => new LocalFiles(browser.Guarded(allowed), links, placeId, owner, releases, carry, person);
 
     private static string Relative(string path) => path.TrimStart('/');
 
@@ -33,7 +36,8 @@ public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = nul
     private static RemoteEntry Entry(FileItem i)
     {
         var kind = i.IsDirectory ? RemoteKind.Directory : RemoteKind.File;
-        return new(i.Name, Absolute(i.Path), i.IsLink ? RemoteKind.Link : kind, i.Size ?? 0, i.Modified, "", i.IsLink ? kind : null);
+        return new(i.Name, Absolute(i.Path), i.IsLink ? RemoteKind.Link : kind, i.Size ?? 0, i.Modified, "", i.IsLink ? kind : null,
+            i.Sign?.Made ?? i.Born, i.Sign?.MadeBy, i.Sign is { } s && s.ChangedTicks == i.Modified.UtcTicks ? s.ChangedBy : null);
     }
 
     /// <summary>The page list: at most <see cref="FileBrowser.MaxEntries"/> entries.</summary>
@@ -108,6 +112,8 @@ public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = nul
         var (old, next) = (Both(from), Both(to));
         await EndLinks(old, ct);
         if (overwrite) await EndLinks(next, ct);
+        // a write gives its finished file the name: it is signed with the person, and keeps the maker of the file it replaces
+        if (person is { } who && FileBrowser.IsTempName(RemotePath.NameOf(from))) browser.Sign(Relative(from), who, _former.GetValueOrDefault(to) ?? browser.SignOf(Relative(to)), DateTimeOffset.UtcNow);
         browser.Rename(Relative(from), Relative(to), overwrite);
         // a release goes with what the person renames; a job of the AI carries none, it ends there (decision 97)
         if (!carry) await EndReleases(old);
@@ -138,6 +144,7 @@ public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = nul
     public async Task MoveToTrashAsync(string path, string destination, CancellationToken ct)
     {
         var at = Both(path);
+        _former[path] = browser.SignOf(Relative(path));
         await EndLinks(at, ct);
         browser.MoveOut(Relative(path), destination);
         await EndReleases(at);
@@ -157,7 +164,7 @@ public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = nul
         return Task.CompletedTask;
     }
 
-    public Task CreateDirectoryAsync(string path, CancellationToken ct) { browser.MakeDirectory(Relative(path)); return Task.CompletedTask; }
+    public Task CreateDirectoryAsync(string path, CancellationToken ct) { browser.MakeDirectory(Relative(path)); if (person is { } who) browser.Sign(Relative(path), who, null, DateTimeOffset.UtcNow); return Task.CompletedTask; }
 
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 }

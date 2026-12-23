@@ -458,6 +458,7 @@ files.fx.zip_making = The ZIP file is being prepared
 files.fx.zip_ready = Downloading {0}: {1} files, {2}
 files.fx.search_cut = The search did not get through everything. Open a folder below and search there.
 files.fx.replace_gone = The old file is then gone for good.
+files.fx.col_made = Created
 files.fx.filter_in = Filter {0}
 files.fx.no_match_here = Nothing in this folder is called that. Folders below are not searched here.
 files.fx.search_start = Search files

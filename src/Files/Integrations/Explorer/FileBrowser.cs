@@ -4,7 +4,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Files.Explorer;
 
-public sealed record FileItem(string Name, string Path, bool IsDirectory, long? Size, DateTimeOffset Modified, int? Items, bool IsLink = false);
+public sealed record FileItem(string Name, string Path, bool IsDirectory, long? Size, DateTimeOffset Modified, int? Items, bool IsLink = false, DateTimeOffset? Born = null, FileSign? Sign = null);
 public sealed record FileListing(string Path, FileItem[] Entries, bool Truncated);
 public sealed record FileSearchResult(FileItem[] Results, bool Truncated);
 
@@ -199,8 +199,8 @@ public sealed partial class FileBrowser
     {
         try
         {
-            if (Directory.Exists(real)) { var d = new DirectoryInfo(real); return new FileItem(name, relPath, true, null, d.LastWriteTimeUtc, CountItems(real), isLink); }
-            if (File.Exists(real)) { var f = new FileInfo(real); return new FileItem(name, relPath, false, f.Length, f.LastWriteTimeUtc, null, isLink); }
+            if (Directory.Exists(real)) { var d = new DirectoryInfo(real); return new FileItem(name, relPath, true, null, d.LastWriteTimeUtc, CountItems(real), isLink, d.CreationTimeUtc, FileSign.Read(real)); }
+            if (File.Exists(real)) { var f = new FileInfo(real); return new FileItem(name, relPath, false, f.Length, f.LastWriteTimeUtc, null, isLink, f.CreationTimeUtc, FileSign.Read(real)); }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { /* unreadable: not shown */ }
         return null;
@@ -352,6 +352,18 @@ public sealed partial class FileBrowser
 
     [LibraryImport("libc", EntryPoint = "statx", SetLastError = true, StringMarshalling = StringMarshalling.Utf8)]
     private static partial int Statx(int directory, string path, int flags, uint mask, out StatxBuffer buffer);
+
+    /// <summary>Who made and changed an entry (decision 120); without a name for a file nobody signed, null when there is none.</summary>
+    public FileSign? SignOf(string? relative) =>
+        Entry(relative, allowTemp: true) is not { } e || !(File.Exists(e.Full) || Directory.Exists(e.Full)) ? null : FileSign.Read(e.Full) ?? new FileSign(File.GetCreationTimeUtc(e.Full), null, 0, null);
+
+    /// <summary>Signs an entry with its person: <paramref name="former"/> is what the file it replaces said, so its maker stays. The time it was changed at is the entry's own.</summary>
+    public void Sign(string? relative, Guid person, FileSign? former, DateTimeOffset now)
+    {
+        if (Entry(relative, allowTemp: true) is not { } e) return;
+        try { new FileSign(former?.Made ?? now, former is null ? person : former.MadeBy, File.GetLastWriteTimeUtc(e.Full).Ticks, person).Write(e.Full); }
+        catch (Exception x) when (x is IOException or UnauthorizedAccessException) { /* a name is an addition: the file is there without it */ }
+    }
 
     // ---------- writing (decision 15) ----------
 

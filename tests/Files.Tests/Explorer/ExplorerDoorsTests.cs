@@ -176,6 +176,32 @@ public sealed class ExplorerDoorsTests
     }
 
     [Fact]
+    public async Task Shared_files_say_who_made_and_who_changed_them_also_after_a_rename()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await h.UploadAsync("shared", "/", "plan.txt", "one"u8.ToArray())).Status);
+        var probe = Path.Combine(h.Shared, "plan.txt");
+        Assert.SkipUnless(FileSign.Read(probe) is not null, "This disk takes no extended attributes.");
+        JsonElement Of(string list, string name) => JsonDocument.Parse(list).RootElement.GetProperty("entries").EnumerateArray().Single(e => e.GetProperty("name").GetString() == name);
+        var first = Of((await h.GetAsync("/api/files/list?place=shared&path=%2F")).Body, "plan.txt");
+        var maker = first.GetProperty("madeBy").GetString();
+        Assert.False(string.IsNullOrEmpty(maker));
+        Assert.Equal(maker, first.GetProperty("changedBy").GetString());
+        // another person changes it: the maker and the time of making stay, also after a rename
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/save", new { place = "shared", path = "/plan.txt", text = "second", size = 3 }, h.Member)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/rename", new { place = "shared", path = "/plan.txt", name = "neu.txt" })).Status);
+        var then = Of((await h.GetAsync("/api/files/list?place=shared&path=%2F")).Body, "neu.txt");
+        Assert.Equal(maker, then.GetProperty("madeBy").GetString());
+        Assert.NotEqual(maker, then.GetProperty("changedBy").GetString());
+        Assert.False(string.IsNullOrEmpty(then.GetProperty("changedBy").GetString()));
+        Assert.Equal(first.GetProperty("made").GetDateTimeOffset(), then.GetProperty("made").GetDateTimeOffset());
+        // changed from outside the app: nobody's name
+        await File.WriteAllTextAsync(Path.Combine(h.Shared, "neu.txt"), "outside");
+        File.SetLastWriteTimeUtc(Path.Combine(h.Shared, "neu.txt"), DateTime.UtcNow.AddMinutes(5));
+        Assert.Equal(JsonValueKind.Null, Of((await h.GetAsync("/api/files/list?place=shared&path=%2F")).Body, "neu.txt").GetProperty("changedBy").ValueKind);
+    }
+
+    [Fact]
     public async Task A_big_folder_gives_its_first_entries_by_name_and_says_that_there_are_more()
     {
         await using var h = await ExplorerHost.StartAsync();

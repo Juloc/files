@@ -248,7 +248,9 @@
   const headCheck = el('input', { class: 't-check', type: 'checkbox', 'aria-label': t('files.fx.select_all'), onclick: () => selectAll() });
   const headWhere = el('th', { scope: 'col', class: 'c-col m-hide', text: t('files.fx.place'), hidden: true });
   const thName = headCell('name', t('files.fx.col_name'), 'c-title'), thMod = headCell('mod', t('files.fx.col_mod'), 'c-col m-hide'), thSize = headCell('size', t('files.fx.col_size'), 'c-col m-hide');
-  headRow.append(el('th', { scope: 'col', class: 'c-sel' }, headCheck), thName, headWhere, thMod, thSize, el('th', { scope: 'col', class: 'c-act' }, el('span', { class: 'sr-only', text: t('files.fx.more') })));
+  const thMade = el('th', { scope: 'col', class: 'c-col m-hide', text: t('files.fx.col_made'), hidden: true });          // own places, where there is room (decision 120)
+  thMade.style.width = '230px';
+  headRow.append(el('th', { scope: 'col', class: 'c-sel' }, headCheck), thName, headWhere, thMod, thMade, thSize, el('th', { scope: 'col', class: 'c-act' }, el('span', { class: 'sr-only', text: t('files.fx.more') })));
   listBox.append(bodyBox);
   // the tabs stand in the top bar (decision 438, E3) when the server wrote its slot; else (no top bar) they stay the first row of the view
   const tabsSlot = document.getElementById('fx-tabs-slot');
@@ -289,9 +291,12 @@
     }
     return c;
   }
+  /** Whether the table says when and by whom an entry was made: a machine and Drive do not know it, a search shows the folder instead. */
+  const showsMade = () => ownPlace() && !S.found && matchMedia('(min-width: 1280px)').matches;
+  const dated = (at, by) => (at ? when(at) + (by ? ` · ${by}` : '') : '');
   function paintCols() {
     thName.style.width = 'auto';      // the name takes what the other columns leave
-    thMod.style.width = Math.max(150, S.cols.mod) + 'px';
+    thMod.style.width = Math.max(showsMade() ? 230 : 150, S.cols.mod) + 'px';
     thSize.style.width = S.cols.size + 'px';
   }
 
@@ -857,7 +862,7 @@
   let win = null;
   function gap(mode) {
     const bare = (n) => { for (const [k, v] of [['padding', '0'], ['border', '0'], ['background', 'none'], ['box-shadow', 'none']]) n.style.setProperty(k, v, 'important'); return n; };
-    if (mode === 'table') return bare(el('tr', { 'aria-hidden': 'true' }, bare(el('td', { colspan: '5' }))));
+    if (mode === 'table') return bare(el('tr', { 'aria-hidden': 'true' }, bare(el('td', { colspan: '6' }))));
     const n = el('div', { 'aria-hidden': 'true' });
     if (mode === 'tiles') n.style.gridColumn = '1 / -1'; else n.style.flex = '0 0 100%';
     return n;
@@ -936,7 +941,7 @@
       if (th.dataset.key === S.sort.key) th.setAttribute('aria-sort', S.sort.dir > 0 ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort');
     }
     // a search names the folder of each hit in a column of its own, in place of the date
-    headWhere.hidden = !S.found; thMod.hidden = !!S.found;
+    headWhere.hidden = !S.found; thMod.hidden = !!S.found; thMade.hidden = !showsMade(); paintCols();
     // nothing to show: one calm message in the middle of the list (not a tile); a search the server has not answered yet says so
     const waiting = S.filter.length >= 2 && canSearch() && !S.found;
     const none = !S.rows.length, mode = S.view === 'tiles' ? 'tiles' : S.view === 'list' && !phone() ? 'list' : 'table';
@@ -985,7 +990,8 @@
       el('td', { class: 'c-title' },
         el('div', { class: 't-name line' }, fileIco(e), el('span', { class: 't-text fx-nm', text: e.name, title: e.name }), e.openable ? aiMark(S.place, e.path) : null),
         el('div', { class: 't-sub-m' }, (S.found ? [where] : [size, when(e.modified)]).map((x) => el('span', { text: x })))),
-      S.found ? el('td', { class: 'c-col m-hide', text: where, title: where }) : el('td', { class: 'c-col m-hide', text: when(e.modified) }),
+      S.found ? el('td', { class: 'c-col m-hide', text: where, title: where }) : el('td', { class: 'c-col m-hide', text: showsMade() ? dated(e.modified, e.changedBy) : when(e.modified) }),
+      showsMade() ? el('td', { class: 'c-col m-hide', text: dated(e.made, e.madeBy) }) : null,
       el('td', { class: 'c-col m-hide', text: size }),
       el('td', { class: 'c-act' }, el('div', { class: 't-acts' }, ...rowKeys(e), el('span', { class: 't-more' }, more))));
     wireEntry(r, e, i);
@@ -1180,7 +1186,7 @@
         });
       } else if (kind === 'image' && !e.openable && e.size <= S.previewMb * 1048576) thumb = el('img', { alt: '', src: `/api/files/preview?${q(S.place, e.path)}` });
       body = [figure(thumb, e.openable), title(e.name),
-        facts([[t('files.fx.type'), typeLabel(e)], [t('files.fx.size'), e.openable ? '' : e.size < 1024 ? bytes(e.size) : `${bytes(e.size)} (${e.size.toLocaleString(lang)} B)`], [t('files.fx.modified'), when(e.modified)], [t('files.fx.place'), [placeName(S.place), ...partsOf(S.place, parentOf(e.path))].join(' › ')]]),
+        facts([[t('files.fx.type'), typeLabel(e)], [t('files.fx.size'), e.openable ? '' : e.size < 1024 ? bytes(e.size) : `${bytes(e.size)} (${e.size.toLocaleString(lang)} B)`], [t('files.fx.modified'), dated(e.modified, e.changedBy)], [t('files.fx.col_made'), dated(e.made, e.madeBy)], [t('files.fx.place'), [placeName(S.place), ...partsOf(S.place, parentOf(e.path))].join(' › ')]]),
         S.linkMap.get(e.path)?.length ? linksRow(S.linkMap.get(e.path)) : null];
     } else if (sel.length > 1) {
       const total = sum(sel.filter((e) => !e.openable));
@@ -1722,7 +1728,7 @@
       body = [el('div', { class: 'fx-dd-head' }, pic, el('div', { class: 'fx-d-name', text: e.name })),
         e.openable
           ? facts([[t('files.fx.entries_label'), '…'], [t('files.fx.place'), where]])
-          : facts([[t('files.fx.type'), typeLabel(e)], [t('files.fx.size'), e.size < 1024 ? bytes(e.size) : `${bytes(e.size)} (${e.size.toLocaleString(lang)} B)`], [t('files.fx.modified'), when(e.modified)], [t('files.fx.place'), where]]),
+          : facts([[t('files.fx.type'), typeLabel(e)], [t('files.fx.size'), e.size < 1024 ? bytes(e.size) : `${bytes(e.size)} (${e.size.toLocaleString(lang)} B)`], [t('files.fx.modified'), dated(e.modified, e.changedBy)], [t('files.fx.col_made'), dated(e.made, e.madeBy)], [t('files.fx.place'), where]]),
         links?.length ? el('div', { class: 'fx-d-links' }, icon('globe'), el('span', { class: 'fx-d-links-t', text: links.length === 1 ? t('files.fx.link_active_one') : t('files.fx.link_active_n', links.length) }),
           el('button', { type: 'button', class: 'btn ghost', text: t('files.fx.links_view'), onclick: () => { dlg.close(); go(LINKS, ''); } })) : null];
       if (e.openable) {      // the entries of a folder come from the list door, after the dialog is up

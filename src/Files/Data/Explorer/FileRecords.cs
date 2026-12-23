@@ -12,7 +12,11 @@ public sealed record PlacesView(IReadOnlyList<FilePlace> Places, FilesConfig Con
 public sealed record OpenInput(string? Place, string? Path, bool Page = false, bool Head = false);
 
 /// <summary>A folder as the page shows it: the place, the absolute path, the entries (folders first, natural order), whether the list was cut and how many names were hidden.</summary>
-public sealed record FolderView(FilePlace Place, string Path, IReadOnlyList<RemoteEntry> Entries, bool Truncated, int Hidden, bool Shared, bool Writable, bool Searchable, FilesConfig Config, int? Next = null, bool Partial = false);
+public sealed record FolderView(FilePlace Place, string Path, IReadOnlyList<RemoteEntry> Entries, bool Truncated, int Hidden, bool Shared, bool Writable, bool Searchable, FilesConfig Config, int? Next = null, bool Partial = false)
+{
+    /// <summary>The names of the people who made or changed something here (own places, decision 120).</summary>
+    public IReadOnlyDictionary<Guid, string> People { get; init; } = new Dictionary<Guid, string>();
+}
 
 public sealed record SearchInput(string? Place, string? Path, string? Query, int From = 0);
 

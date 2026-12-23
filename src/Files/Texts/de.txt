@@ -458,6 +458,7 @@ files.fx.zip_making = Die ZIP-Datei wird vorbereitet
 files.fx.zip_ready = {0} wird geladen: {1} Dateien, {2}
 files.fx.search_cut = Die Suche hat nicht alles geschafft. Öffne einen Unterordner und suche dort weiter.
 files.fx.replace_gone = Die alte Datei ist dann endgültig weg.
+files.fx.col_made = Erstellt
 files.fx.filter_in = {0} filtern
 files.fx.no_match_here = In diesem Ordner heißt nichts so. Unterordner werden hier nicht durchsucht.
 files.fx.search_start = Dateien durchsuchen

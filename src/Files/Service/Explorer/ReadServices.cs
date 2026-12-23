@@ -1,3 +1,4 @@
+using Base.Data;
 using Base.Core;
 using Base.Service;
 
@@ -21,7 +22,7 @@ public sealed class ReadPlaces(PlaceAccess access, Files.Nas.NasPlaces nas) : Se
 /// <c>not_a_directory</c>. Counted per person and minute (240). A failure is written to the history (the old JulOS did); a listing is not.
 /// </summary>
 [Tool(Main = true)]
-public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderView>
+public sealed class ListFolder(PlaceAccess access, Npgsql.NpgsqlDataSource db) : Service<ListInput, FolderView>
 {
     internal const int ListLimit = FileBrowser.MaxEntries;
 
@@ -57,13 +58,21 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
             var config = await access.Settings.ReadAsync(ct);
             var local = FilePlaces.IsLocal(opened.Place.Id);
             var (page, next) = PlaceAccess.IsAi(caller) ? Files.Tools.AiAnswer.Page(sorted, i.From) : (sorted, null);
-            return new FolderView(opened.Place, dir, page, listing.Truncated && !head, listing.Hidden, local, local || (config.Write && !FilePlaces.IsReadOnly(opened.Place.Id)), local, config, next, Partial: listing.Truncated && head);
+            return new FolderView(opened.Place, dir, page, listing.Truncated && !head, listing.Hidden, local, local || (config.Write && !FilePlaces.IsReadOnly(opened.Place.Id)), local, config, next, Partial: listing.Truncated && head) { People = local && !PlaceAccess.IsAi(caller) ? await PeopleOf(page, opened.Place.Id, caller.UserId, ct) : new Dictionary<Guid, string>() };
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             await Failed(caller.UserId, i, opened.Place, e);
             return FileErrors.Of(e);
         }
+    }
+
+    /// <summary>The names behind the ids of a list, in one question. In "My files" the person's own name says nothing and is left out.</summary>
+    private async Task<IReadOnlyDictionary<Guid, string>> PeopleOf(IReadOnlyList<RemoteEntry> entries, string place, Guid self, CancellationToken ct)
+    {
+        var ids = entries.SelectMany(e => new[] { e.MadeBy, e.ChangedBy }).OfType<Guid>().Distinct().Where(id => place != FilePlaces.MineId || id != self).ToArray();
+        if (ids.Length == 0) return new Dictionary<Guid, string>();
+        return (await db.QueryAsync("select id, name from users where id = any($1)", static r => (Id: r.GetGuid(0), Name: r.GetString(1)), ct, ids)).ToDictionary(p => p.Id, p => p.Name);
     }
 
     /// <summary>What the person typed, or null when nothing was typed (the remembered logon is then used).</summary>

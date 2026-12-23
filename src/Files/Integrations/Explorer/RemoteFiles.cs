@@ -10,7 +10,7 @@ public enum RemoteKind { File, Directory, Link, Other }
 /// An entry of a place as "lstat" shows it (a symlink is a link, not its target). Resolved: where a link points (file, directory, other), null for a broken or unchecked link and for anything that is no link.
 /// Mode: the rights as "rwxr-xr-x". The path a link points to is not carried (SSH.NET has no readlink).
 /// </summary>
-public sealed record RemoteEntry(string Name, string Path, RemoteKind Kind, long Size, DateTimeOffset Modified, string Mode, RemoteKind? Resolved = null)
+public sealed record RemoteEntry(string Name, string Path, RemoteKind Kind, long Size, DateTimeOffset Modified, string Mode, RemoteKind? Resolved = null, DateTimeOffset? Made = null, Guid? MadeBy = null, Guid? ChangedBy = null)
 {
     public bool IsDirectory => Kind == RemoteKind.Directory;
 
