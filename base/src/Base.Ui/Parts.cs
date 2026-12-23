@@ -663,7 +663,7 @@ public sealed class Pager(string? nextHref) : IComponent
 
     private void WriteNumbered(ref Html h, ListPlace place)
     {
-        if (!Holds && (Into is null || !BottomSheet.IsId(Into))) throw new ArgumentException("A list with page numbers names its rows by their id (Into).", nameof(Into));
+        var into = Holds ? "" : Into is { } id && BottomSheet.IsId(id) ? id : throw new ArgumentException("A list with page numbers names its rows by their id (Into).", nameof(Into));
         if (!Holds) h.Use("c/ListBack.first.js");
         h.Use("c/Pager.js"); h.Use("c/PagerFlow.css"); h.Use("c/PagerPlace.css");
         var number = System.Globalization.CultureInfo.InvariantCulture;
@@ -671,8 +671,8 @@ public sealed class Pager(string? nextHref) : IComponent
         if (Holds) h.Flag(Attr.Data("held"));
         else
         {
-            h.Set(DataInto, Into);
-            if (Part is null) h.Set(DataWhole, Into); else h.Set(DataPart, Part);
+            h.Set(DataInto, into);
+            if (Part is null) h.Set(DataWhole, into); else h.Set(DataPart, Part);
         }
         h.Set(Attr.Data("page"), place.Page.ToString(number)); h.Set(Attr.Data("size"), place.Size.ToString(number)); h.Set(Attr.Data("total"), place.Total.ToString(number)); h.Set(Attr.Data("key"), place.Key);
         if (place.Cookie is { } cookie) h.Set(Attr.Data("cookie"), cookie);
