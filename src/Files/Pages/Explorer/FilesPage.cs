@@ -150,7 +150,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
         else if (!view.Writable) page.Add(new Notice("info", new T(FilePlaces.IsReadOnly(place) ? "err.files.read_only" : "files.write_off_notice")));
         var folder = view.Path;
         page.Add(FileCrumbs.Of(view.Place, folder));
-        if (place == FilePlaces.DriveId) _actions.Add(new LinkButton(Files.Drive.DriveConnectPage.Manage, "files.drive.manage", ButtonKind.Quiet) { IconName = "sliders", OwnWindow = true });
+        if (FilePlaces.IsDrive(place)) _actions.Add(new LinkButton(Files.Drive.DriveConnectPage.Manage, "files.drive.manage", ButtonKind.Quiet) { IconName = "sliders", OwnWindow = true });
         if (view.Writable)
         {
             _actions.Add(new LinkButton(FileLinks.At("new-folder", place, folder, "dir"), "files.new_folder", ButtonKind.Quiet) { IconName = Ic.Plus });

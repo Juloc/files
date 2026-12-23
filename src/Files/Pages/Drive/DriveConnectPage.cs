@@ -14,7 +14,7 @@ namespace Files.Drive;
 [Page(DriveGoogle.ConnectRoute, Permissions.Session, MaxBody = 4096)]
 // the services are Execute services with connections of their own: the client (own or the hub's), the connection of the person, the finish and the disconnect
 [Budget(Calls = 3, Trips = 12, Kb = 100)]
-public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect finish, DisconnectOutside disconnect, ForgetDrive forget) : Page
+public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect finish, DisconnectOutsideAccount disconnect, ForgetDrive forget) : Page
 {
     public const string Manage = DriveGoogle.ConnectRoute + "?manage=1";
 
@@ -22,6 +22,7 @@ public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect f
 
     private Step _step = Step.Failed;
     private DriveState? _state;
+    private Error? _refused;
 
     public override async ValueTask Load(PageContext c)
     {
@@ -34,7 +35,7 @@ public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect f
         {
             var done = await c.Run(finish, new OutsideProviderInput(DriveGoogle.Provider));
             finished = done.Ok;
-            if (!done.Ok) refused = done.Error!.Code;
+            if (!done.Ok) refused = (_refused = done.Error!).Code;
         }
         var state = await c.Run(read, default);
         if (!state.Ok) { c.Fail(state.Error!); return; }
@@ -47,8 +48,8 @@ public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect f
             "denied" => Step.Denied,
             "noclient" => Step.NoClient,
             not null => Step.Failed,
-            null when c.Query("gone") == "1" && now.Account is null => Step.Gone,
-            null when now.Account is not null && (now.Connected || c.Query("manage") == "1") => Step.Manage,
+            null when c.Query("gone") == "1" => Step.Gone,
+            null when now.Accounts.Count > 0 && (now.Connected || c.Query("manage") == "1") => Step.Manage,
             null when !now.HasClient => Step.NoClient,
             _ => Step.Start,
         };
@@ -57,17 +58,20 @@ public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect f
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         if (form.Get("do") != "disconnect") return PageResult.Render();
-        var gone = await c.Run(disconnect, new OutsideProviderInput(DriveGoogle.Provider));
+        if (!Guid.TryParse(form.Get("account"), out var account)) return PageResult.Render();
+        var gone = await c.Run(disconnect, new OutsideAccountInput(DriveGoogle.Provider, account));
         if (!gone.Ok) return PageResult.Fail(gone.Error!);
         var forgotten = await c.Run(forget, default);
         return forgotten.Ok ? PageResult.Redirect(DriveGoogle.ConnectRoute + "?gone=1") : PageResult.Fail(forgotten.Error!);
     }
 
+    private static PostButton Connect(string textKey, ButtonKind kind, params (string, string)[] fields) =>
+        new(OutsidePaths.Connect(DriveGoogle.Provider), textKey) { Kind = kind, Mini = false, IconName = Ic.External, Fields = fields };
+
     public override void Define(PageBody page)
     {
         page.Door().Title("files.drive.title");
-        var connect = new PostButton(OutsidePaths.Connect(DriveGoogle.Provider), _state?.Account is null ? "files.drive.connect" : "files.drive.reconnect")
-        { Kind = _state?.Connected == true ? ButtonKind.Outline : ButtonKind.Primary, Mini = false, IconName = Ic.External };
+        var connect = Connect("files.drive.connect", ButtonKind.Primary);
         if (_step == Step.Start) { page.Add(new El(Tag.Div, new AutoStart(connect)).Class("stack")); return; }
         var parts = new List<IComponent>();
         switch (_step)
@@ -76,20 +80,26 @@ public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect f
             case Step.Manage when _state!.Connected: parts.Add(new DriveDone(Notice.Ok("files.drive.connected"), close: false)); break;
             case Step.Manage: parts.Add(Notice.Warn("files.drive.ended")); break;
             case Step.Denied: parts.Add(Notice.Warn("files.drive.denied")); break;
-            case Step.Failed: parts.Add(Notice.Danger("files.drive.failed")); break;
+            case Step.Failed: parts.Add(_refused is { } error && error.Code.StartsWith("outside.", StringComparison.Ordinal) && error.Code != "outside.flow" ? Notice.Danger(new ProblemText(error)) : Notice.Danger("files.drive.failed")); break;
             case Step.Gone: parts.Add(new DriveDone(Notice.Ok("files.drive.gone"), close: false, gone: true)); break;
             default:
                 parts.Add(Notice.Info("files.drive.no_client"));
                 if (_state?.CanSetUp == true) parts.Add(new LinkButton("/settings/outside", "files.drive.to_settings", ButtonKind.Outline) { IconName = Ic.Key });
                 break;
         }
-        if (_state?.Account is { } account)
+        // each account by its address with its own way back and its own end (decision 128); one more below them
+        foreach (var account in _state?.Accounts ?? [])
         {
-            parts.Add(new El(Tag.P, new Say("files.drive.account", ("name", account))));
-            if (_step != Step.NoClient) parts.Add(connect);
-            parts.Add(new PostButton(DriveGoogle.ConnectRoute, "files.drive.disconnect") { Kind = ButtonKind.QuietDanger, Mini = false, IconName = Ic.X, Fields = [("do", "disconnect")] });
+            parts.Add(new El(Tag.P, new Say("files.drive.account", ("name", account.Name))));
+            if (!account.Connected && _step != Step.Manage) parts.Add(Notice.Warn("files.drive.ended"));
+            if (_step != Step.NoClient) parts.Add(Connect("files.drive.reconnect", account.Connected ? ButtonKind.Outline : ButtonKind.Primary, ("account", account.Id.ToString())));
+            parts.Add(new PostButton(DriveGoogle.ConnectRoute, "files.drive.disconnect") { Kind = ButtonKind.QuietDanger, Mini = false, IconName = Ic.X, Fields = [("do", "disconnect"), ("account", account.Id.ToString())] });
+        }
+        if (_state is { Accounts: { Count: > 0 } accounts })
+        {
             // with JulOS's client only this app forgets the account; the whole access ends in JulOS (base decision 892)
-            parts.Add(new Muted(_state.HubClient ? "outside.disconnect_hub" : "files.drive.disconnect_note"));
+            parts.Add(new Muted(accounts.Any(a => a.HubClient) ? "outside.disconnect_hub" : "files.drive.disconnect_note"));
+            if (_state.HasClient && accounts.Count < DriveGoogle.MaxAccounts) parts.Add(Connect("files.drive.add", ButtonKind.Outline, ("add", "1")));
         }
         else if (_step is Step.Denied or Step.Failed or Step.Gone && _state?.HasClient == true) parts.Add(connect);
         page.Add(new El(Tag.Div, [.. parts]).Class("stack"));

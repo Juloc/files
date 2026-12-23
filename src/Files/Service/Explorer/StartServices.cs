@@ -98,7 +98,7 @@ public sealed class ReadPlaceUsage(IHostFiles hosts, PlaceAccess access, UsageCa
     {
         using var person = PlaceAccess.PersonWrites(c.Caller);
         var place = c.In;
-        if (string.IsNullOrEmpty(place) || place.Length > 64 || FilePlaces.IsLocal(place) || place == FilePlaces.DriveId) return (UsageView?)null;
+        if (string.IsNullOrEmpty(place) || place.Length > 64 || FilePlaces.IsLocal(place) || FilePlaces.IsDrive(place)) return (UsageView?)null;
         try
         {
             await access.EnsureNotRootForAiAsync(c.Caller, place, c.Ct);          // decision 73: never as root through the tool door

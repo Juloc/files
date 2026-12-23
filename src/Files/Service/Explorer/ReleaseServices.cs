@@ -16,11 +16,7 @@ public sealed class ReadAiReleases(AiReleases releases, Files.Drive.DrivePlace d
         if (c.Caller.Via != Via.Browser) return FileErrors.Of("ai_person_only");
         var rows = await releases.ListAsync(c.UserId, c.Ct);
         access.DropReplaced(c.UserId, rows);
-        if (rows.Any(r => r.Place == FilePlaces.DriveId))
-        {
-            var account = await drive.AccountAsync(c.UserId, c.Ct);
-            rows.RemoveAll(r => r.Place == FilePlaces.DriveId && (account is null || r.Account != account));
-        }
+        await drive.DropGoneAsync(c.UserId, rows, c.Ct);
         return rows;
     }
 }
@@ -54,7 +50,7 @@ public sealed class SetAiRelease(PlaceAccess access, AiReleases releases, Files.
         }
         if (place is null) return FileErrors.Of("connection_not_found");
         if (place.Root) return FileErrors.Of("root_never_ai");
-        var account = place.Id == FilePlaces.DriveId ? await drive.AccountAsync(c.UserId, c.Ct) : null;
+        var account = FilePlaces.IsDrive(place.Id) ? await drive.AccountAsync(c.UserId, place.Id, c.Ct) : null;
         // a folder of an own place is bound to the folder that is there now, so there has to be one
         var folder = access.FolderOf(c.UserId, place.Id, path);
         if (folder is null && FilePlaces.IsLocal(place.Id) && path != "/") return FileErrors.Of("not_found");

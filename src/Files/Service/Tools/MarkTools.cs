@@ -12,7 +12,7 @@ namespace Files.Tools;
 [Tool]
 public sealed class SetPin(PlaceAccess access, TimeProvider clock) : Service<PinArgs, AiDone>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Undo = typeof(UndoFileChange) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { GoesOut = false, ForeignText = true, Undo = typeof(UndoFileChange) };
 
     protected override async ValueTask<Result<AiDone>> Run(Call<PinArgs> c)
     {
@@ -44,7 +44,7 @@ public sealed class SetPin(PlaceAccess access, TimeProvider clock) : Service<Pin
 [Tool]
 public sealed class RestoreTrash(Files.Trash.RestoreTrash restore, PlaceAccess access, TimeProvider clock) : Service<TrashArgs, AiRestored>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Undo = typeof(UndoFileChange) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { GoesOut = false, ForeignText = true, Undo = typeof(UndoFileChange) };
 
     protected override async ValueTask<Result<AiRestored>> Run(Call<TrashArgs> c)
     {

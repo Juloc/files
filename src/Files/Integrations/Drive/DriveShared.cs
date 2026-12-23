@@ -17,7 +17,7 @@ public static class DriveShared
     internal const string Id = "~shared";
 
     /// <summary>The text of the folder's name when the path is that folder, else null.</summary>
-    public static string? NameKey(string place, string path) => place == FilePlaces.DriveId && path == Path ? TextKey : null;
+    public static string? NameKey(string place, string path) => FilePlaces.IsDrive(place) && path == Path ? TextKey : null;
 
     /// <summary>The name of an entry.</summary>
     public static void WriteName(ref Html h, string place, string path, string name)

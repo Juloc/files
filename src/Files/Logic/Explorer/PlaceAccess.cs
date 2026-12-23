@@ -29,7 +29,7 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     public async Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct)
     {
         var list = new List<FilePlace> { MinePlace, SharedPlace };
-        if (await drive.HasAsync(userId, ct)) list.Add(Files.Drive.DrivePlace.Place);
+        list.AddRange(await drive.PlacesAsync(userId, ct));
         list.AddRange(await hosts.PlacesAsync(userId, ct));
         return list;
     }
@@ -41,7 +41,7 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
         // the folder of "mine" comes from the caller's id and nothing else (decision 15)
         if (placeId == FilePlaces.MineId) return new OpenedPlace(MinePlace, new LocalFiles(roots.Mine(userId), links, FilePlaces.MineId, userId, releases, carry, userId));
         if (placeId == FilePlaces.SharedId) return new OpenedPlace(SharedPlace, new LocalFiles(roots.Shared, links, FilePlaces.SharedId, releases: releases, carry: carry, person: userId));
-        if (placeId == FilePlaces.DriveId) return await drive.OpenAsync(userId, ct);          // the connection of the caller and of nobody else
+        if (FilePlaces.IsDrive(placeId)) return await drive.OpenAsync(userId, placeId, ct);          // a connection of the caller and of nobody else
         if (logon is { Password.Length: > 256 } or { Login.Length: > 64 }) throw new PlaceProblem("invalid_request", "The logon is too long.");
         var opened = await hosts.OpenAsync(userId, placeId, logon, acceptHostKey, ct);
         return opened with { Session = new FollowingSession(opened.Session, opened.Place.Id, releases, userId, carry) };
@@ -75,7 +75,7 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     /// </summary>
     public async Task EnsureAwakeForAiAsync(Caller caller, string? placeId, CancellationToken ct)
     {
-        if (!IsAi(caller) || string.IsNullOrEmpty(placeId) || FilePlaces.IsLocal(placeId) || placeId == FilePlaces.DriveId) return;
+        if (!IsAi(caller) || string.IsNullOrEmpty(placeId) || FilePlaces.IsLocal(placeId) || FilePlaces.IsDrive(placeId)) return;
         var marked = await nas.MarkAsync(caller.UserId, await hosts.PlacesAsync(caller.UserId, ct), ct);
         if (marked.FirstOrDefault(p => p.Id == placeId) is not { Nas: true } place) return;
         var now = await nas.FreshAsync(caller.UserId, place, ct);
@@ -92,12 +92,8 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
         if (!IsAi(caller)) return null;
         var rows = await releases.ListAsync(caller.UserId, ct);
         DropReplaced(caller.UserId, rows);
-        if (rows.Any(r => r.Place == FilePlaces.DriveId))
-        {
-            var account = await drive.AccountAsync(caller.UserId, ct);
-            rows.RemoveAll(r => r.Place == FilePlaces.DriveId && (account is null || r.Account != account));
-        }
-        if (rows.Any(r => !FilePlaces.IsLocal(r.Place) && r.Place != FilePlaces.DriveId))
+        await drive.DropGoneAsync(caller.UserId, rows, ct);
+        if (rows.Any(r => !FilePlaces.IsLocal(r.Place) && !FilePlaces.IsDrive(r.Place)))
         {
             var root = (await hosts.PlacesAsync(caller.UserId, ct)).Where(p => p.Root).Select(p => p.Id).ToHashSet();
             rows.RemoveAll(r => root.Contains(r.Place));
@@ -106,7 +102,7 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     }
 
     /// <summary>A machine or the NAS: a place whose releases carry "without asking" (decision 105). My files and Shared keep the former state, Drive is read only.</summary>
-    public static bool IsMachine(string? placeId) => !string.IsNullOrEmpty(placeId) && !FilePlaces.IsLocal(placeId) && placeId != FilePlaces.DriveId;
+    public static bool IsMachine(string? placeId) => !string.IsNullOrEmpty(placeId) && !FilePlaces.IsLocal(placeId) && !FilePlaces.IsDrive(placeId);
 
     /// <summary>
     /// The gate of the AI's routine changes on a machine (decision 105): <c>asks_there</c> unless every changed end that lies there is in a release with "without asking". <paramref name="asked"/>: the person approved exactly this call (a dangerous tool).

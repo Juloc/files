@@ -9,7 +9,7 @@ namespace Files.Explorer;
 /// </summary>
 public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet releases, Func<CancellationToken, ValueTask<ReleaseSet>>? again = null, bool asked = false) : IFileSession
 {
-    private readonly bool _drive = placeId == FilePlaces.DriveId;
+    private readonly bool _drive = FilePlaces.IsDrive(placeId);
 
     /// <summary>What every step is done on; an own place puts its guarded form here, which checks the opened handle too (decision 101).</summary>
     protected IFileSession Inner { get; set; } = inner;

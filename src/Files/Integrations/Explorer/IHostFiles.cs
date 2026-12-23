@@ -76,11 +76,19 @@ public static class FilePlaces
     /// <summary>The id of a person's own folder: whoever asks gets THEIR folder, derived from their id on the server (decision 15).</summary>
     public const string MineId = "mine";
 
-    /// <summary>A person's Google Drive (decision 78): there once they connected, read only.</summary>
+    /// <summary>Google Drive (decision 78): each account a person connected is a place of its own, <c>drive-</c> and the number of the connection (decision 128), read only. The bare word is the account that is there when nobody names one, for opening only: lists, releases and
+    /// tickets always carry the full id.</summary>
     public const string DriveId = "drive";
 
+    public static bool IsDrive(string? id) => id is not null && (id == DriveId || id.StartsWith(DriveId + "-", StringComparison.Ordinal));
+
+    public static string DriveOf(Guid account) => DriveId + "-" + account.ToString("N");
+
+    /// <summary>The number of the connection a Drive place names; null for the bare word and for anything else.</summary>
+    public static Guid? DriveAccount(string? id) => id is { Length: 38 } && IsDrive(id) && Guid.TryParseExact(id[6..], "N", out var account) ? account : null;
+
     /// <summary>A place nothing is ever written to, whatever the switch "Write files" says.</summary>
-    public static bool IsReadOnly(string? id) => id == DriveId;
+    public static bool IsReadOnly(string? id) => IsDrive(id);
 
     /// <summary>The app's own places (not a machine): writable without the switch "Write files", searchable, one class behind them (<see cref="LocalFiles"/>).</summary>
     public static bool IsLocal(string? id) => id is MineId or SharedId;

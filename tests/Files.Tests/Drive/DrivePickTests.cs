@@ -308,7 +308,7 @@ public sealed class DrivePickTests
         var cache = w.Get<DriveCache>();
         Assert.NotNull(cache.Find(h.MemberId, "ann", "root"));
 
-        var posted = await h.PostFormAsync("/drive/connect", h.Member, null, ("do", "disconnect"));
+        var posted = await h.PostFormAsync("/drive/connect", h.Member, null, ("do", "disconnect"), ("account", w.ConnectionOf(h.MemberId).ToString()));
         Assert.Equal(HttpStatusCode.SeeOther, posted.Status);
         var after = (await h.GetAsync(posted.Location!, h.Member)).Body;
         Assert.Contains("Google Drive is disconnected.", after);
@@ -316,8 +316,8 @@ public sealed class DrivePickTests
 
         Assert.Null(cache.Find(h.MemberId, "ann", "root"));
         Assert.NotNull(cache.Find(h.AdminId, "bob", "root"));
-        Assert.DoesNotContain("\"drive\"", (await h.GetAsync("/api/files/places", h.Member)).Body);
-        Assert.Contains("\"drive\"", (await h.GetAsync("/api/files/places", h.Admin)).Body);
+        Assert.DoesNotContain("\"drive-", (await h.GetAsync("/api/files/places", h.Member)).Body);
+        Assert.Contains("\"drive-", (await h.GetAsync("/api/files/places", h.Admin)).Body);
         Assert.Equal(HttpStatusCode.NotFound, (await Redeem(w, key, anns)).Status);
         var request = new HttpRequestMessage(HttpMethod.Post, "/api/files/v1/pick/redeem") { Content = new StringContent(JsonSerializer.Serialize(new { ticket = bobs.GetProperty("ticket").GetString(), sub = ExplorerHost.SubOf(h.AdminId) }), Encoding.UTF8, "application/json") };
         request.Headers.TryAddWithoutValidation("Authorization", "Bearer " + key);

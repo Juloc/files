@@ -14,7 +14,7 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin, FileJobs jo
 {
     private const string Undo = "undo";
 
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {

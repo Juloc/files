@@ -13,7 +13,7 @@ namespace Files.Tools;
 [Tool]
 public sealed class MakeFolderOnMachine(Files.Explorer.MakeFolder make) : Service<FolderArgs, AiMade>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Danger = Danger.Dangerous, Preview = typeof(PreviewMakeFolderOnMachine) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { GoesOut = false, ForeignText = true, Danger = Danger.Dangerous, Preview = typeof(PreviewMakeFolderOnMachine) };
 
     protected override async ValueTask<Result<AiMade>> Run(Call<FolderArgs> c)
     {
@@ -29,7 +29,7 @@ public sealed class MakeFolderOnMachine(Files.Explorer.MakeFolder make) : Servic
 [Tool]
 public sealed class CreateTextOnMachine(PlaceAccess access) : Service<NewTextArgs, AiMade>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Danger = Danger.Dangerous, Preview = typeof(PreviewCreateTextOnMachine) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { GoesOut = false, ForeignText = true, Danger = Danger.Dangerous, Preview = typeof(PreviewCreateTextOnMachine) };
 
     protected override async ValueTask<Result<AiMade>> Run(Call<NewTextArgs> c)
     {
@@ -45,7 +45,7 @@ public sealed class CreateTextOnMachine(PlaceAccess access) : Service<NewTextArg
 [Tool]
 public sealed class RenameOnMachine(PlaceAccess access, RenameEntry rename) : Service<RenameOnMachineArgs, AiMade>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Danger = Danger.Dangerous, Preview = typeof(PreviewRenameOnMachine) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { GoesOut = false, ForeignText = true, Danger = Danger.Dangerous, Preview = typeof(PreviewRenameOnMachine) };
 
     protected override async ValueTask<Result<AiMade>> Run(Call<RenameOnMachineArgs> c)
     {
@@ -69,7 +69,7 @@ public sealed class RenameOnMachine(PlaceAccess access, RenameEntry rename) : Se
 [Tool]
 public sealed class CopyOnMachine(PlaceAccess access, CopyEntries copy) : Service<SendArgs, AiSent>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Danger = Danger.Dangerous, Preview = typeof(PreviewCopyOnMachine) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { GoesOut = false, ForeignText = true, Danger = Danger.Dangerous, Preview = typeof(PreviewCopyOnMachine) };
 
     protected override ValueTask<Result<AiSent>> Run(Call<SendArgs> c) => SendOnMachine.RunAsync(c, access, copy, move: false);
 }
@@ -78,7 +78,7 @@ public sealed class CopyOnMachine(PlaceAccess access, CopyEntries copy) : Servic
 [Tool]
 public sealed class MoveOnMachine(PlaceAccess access, CopyEntries copy) : Service<SendArgs, AiSent>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Danger = Danger.Dangerous, Preview = typeof(PreviewMoveOnMachine) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { GoesOut = false, ForeignText = true, Danger = Danger.Dangerous, Preview = typeof(PreviewMoveOnMachine) };
 
     protected override ValueTask<Result<AiSent>> Run(Call<SendArgs> c) => SendOnMachine.RunAsync(c, access, copy, move: true);
 }

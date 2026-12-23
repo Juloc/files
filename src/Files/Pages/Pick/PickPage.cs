@@ -60,7 +60,7 @@ public sealed class PickPage(FindPickApp find, ReadPickPlaces places, ListFolder
         var all = await c.Run(places, default);
         if (!all.Ok) { _error = all.Error; return; }
         _unlinked = !all.Value.Linked;
-        _places = [.. all.Value.Places.Where(p => !p.Root && p.Id != FilePlaces.DriveId)];
+        _places = [.. all.Value.Places.Where(p => !p.Root && !FilePlaces.IsDrive(p.Id))];
         var wanted = c.Query("place") ?? "";
         _place = _places.Any(p => p.Id == wanted) ? wanted : _places.FirstOrDefault()?.Id ?? "";
         _path = c.Query("path") is { Length: > 0 } p ? p : "/";
@@ -78,11 +78,12 @@ public sealed class PickPage(FindPickApp find, ReadPickPlaces places, ListFolder
         _drive = state.Value;
         _unlinked = !_drive.Linked;
         if (_unlinked || !_drive.HasClient || !_drive.Connected) return;
-        _place = FilePlaces.DriveId;
+        var working = _drive.Accounts.Where(a => a.Connected).ToList();
+        _place = (working.FirstOrDefault(a => a.Place == c.Query("place")) ?? working[0]).Place;
         _path = c.Query("path") is { Length: > 0 } p ? p : "/";
         var result = await c.Run(list, new ListInput(_place, _path));
         if (result.Ok) _folder = result.Value;
-        else if (result.Error!.Code == "files.drive_connect") _drive = _drive with { Connected = false };
+        else if (result.Error!.Code == "files.drive_connect" && working.Count == 1) _drive = _drive with { Connected = false };
         else _error = result.Error;
     }
 
@@ -90,7 +91,7 @@ public sealed class PickPage(FindPickApp find, ReadPickPlaces places, ListFolder
     {
         await Prepare(c);
         if (_app is null || !_signedIn) return PageResult.Render();
-        var given = await c.Run(give, new GiveInput(_appName, _fromDrive ? FilePlaces.DriveId : c.Query("place"), [.. form.GetAll("p")], _accept, _multiple));
+        var given = await c.Run(give, new GiveInput(_appName, _fromDrive && !FilePlaces.IsDrive(c.Query("place")) ? FilePlaces.DriveId : c.Query("place"), [.. form.GetAll("p")], _accept, _multiple));
         if (given.Ok) _given = given.Value;
         else _error = given.Error;
         if (_given is null) await Browse(c);
@@ -126,6 +127,9 @@ public sealed class PickPage(FindPickApp find, ReadPickPlaces places, ListFolder
         if (_error is { } error) inside.Add(Problem(error));
         if (_places.Count > 0)
             inside.Add(new Chips("files.pick.places", [.. _places.Select(p => new Chip(Link(p.Id, null), FilePlaces.NameKey(p.Id), p.Id == _place, FilePlaces.NameKey(p.Id) is null ? p.Name : null, FilePlaces.IsLocal(p.Id) ? Ic.Folder : Ic.Monitor))]));
+        // several Google accounts: which one, as the places are chosen
+        if (_drive is { Accounts: var all } && all.Count(a => a.Connected) > 1)
+            inside.Add(new Chips("files.pick.places", [.. all.Where(a => a.Connected).Select(a => new Chip(Link(a.Place, null), null, a.Place == _place, a.Name, "cloud"))]));
         if (_folder is { } folder)
         {
             inside.Add(FileCrumbs.Of(folder.Place, folder.Path, path => Link(folder.Place.Id, path)));

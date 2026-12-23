@@ -45,7 +45,7 @@ internal static class JobSeen
 [Tool]
 public sealed class CancelJob(FileJobs jobs, PlaceAccess access) : Service<Guid, None>
 {
-    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { GoesOut = false };
 
     protected override async ValueTask<Result<None>> Run(Call<Guid> c)
     {

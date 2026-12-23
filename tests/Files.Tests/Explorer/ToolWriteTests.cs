@@ -439,29 +439,30 @@ public sealed class ToolWriteTests
         await using var w = await DriveWorld.StartAsync();
         var h = w.Host;
         await w.ConnectAsync(h.AdminId, "ann", "at-ann");
+        var drive = w.PlaceOf(h.AdminId);
         w.Drive.Add("ann", "FileAAAAAA01", "private.txt", "text/plain", "private drive words");
         w.Drive.Add("ann", "FoldAAAAAA01", "Album", FakeDrive.Folder);
         w.Drive.Add("ann", "FileAAAAAA02", "shared-note.txt", "text/plain", "released drive words", "FoldAAAAAA01");
         var a = await h.TokenAsync(h.AdminId);
-        var refused = await h.CallAsync(a, "list_folder", new { place = "drive", path = "/" });
+        var refused = await h.CallAsync(a, "list_folder", new { place = drive, path = "/" });
         Assert.Contains("files.not_released", refused.Text);
         var asked = w.Drive.Seen.Count;
 
-        await h.ReleaseAsync(h.Admin, "drive", "/Album");
-        Assert.Contains("released drive words", (await h.CallAsync(a, "read_file_text", new { place = "drive", path = "/Album/shared-note.txt" })).Text);
-        var outside = await h.CallAsync(a, "read_file_text", new { place = "drive", path = "/private.txt" });
+        await h.ReleaseAsync(h.Admin, drive, "/Album");
+        Assert.Contains("released drive words", (await h.CallAsync(a, "read_file_text", new { place = drive, path = "/Album/shared-note.txt" })).Text);
+        var outside = await h.CallAsync(a, "read_file_text", new { place = drive, path = "/private.txt" });
         Assert.Contains("files.not_released", outside.Text);
-        var root = await h.CallAsync(a, "list_folder", new { place = "drive", path = "/" });
+        var root = await h.CallAsync(a, "list_folder", new { place = drive, path = "/" });
         Assert.DoesNotContain("private.txt", root.Text);
         Assert.Contains("Album", root.Text);
         Assert.True(w.Drive.Seen.Count > asked);
 
         // read only, whatever is released
         await h.FreeAsync(h.AdminId, "make_folder", "create_text", "rename");
-        await h.ReleaseAsync(h.Admin, "drive", "/");
-        foreach (var (tool, args) in new (string, object)[] { ("make_folder", new { place = "drive", dir = "/", name = "n" }), ("create_text", new { place = "drive", dir = "/", name = "n.txt", text = "x" }) })
+        await h.ReleaseAsync(h.Admin, drive, "/");
+        foreach (var (tool, args) in new (string, object)[] { ("make_folder", new { place = drive, dir = "/", name = "n" }), ("create_text", new { place = drive, dir = "/", name = "n.txt", text = "x" }) })
             Assert.Contains("files.read_only", (await h.CallAsync(a, tool, args)).Text);
-        Assert.Equal("files.read_only", (await h.AsAiAsync<Delete, DeleteArgs, DeleteStarted>(a, new DeleteArgs("drive", ["/private.txt"]))).Error!.Code);
+        Assert.Equal("files.read_only", (await h.AsAiAsync<Delete, DeleteArgs, DeleteStarted>(a, new DeleteArgs(drive, ["/private.txt"]))).Error!.Code);
         Assert.All(w.Drive.Seen, s => Assert.Equal("GET", s.Method));
 
         // the token of Google is renewed during a read, which a tool that only reads may
@@ -469,10 +470,10 @@ public sealed class ToolWriteTests
         w.Drive.Tokens.Remove("at-old");
         w.Drive.Tokens["at-new"] = "ann";
         w.Google.Next.Enqueue("at-new");
-        var renewed = await h.CallAsync(a, "list_folder", new { place = "drive", path = "/Album" });
+        var renewed = await h.CallAsync(a, "list_folder", new { place = drive, path = "/Album" });
         Assert.DoesNotContain("reads_only_wrote", renewed.Text);
 
-        var page = await h.PostFormAsync("/drive/connect", h.Admin, null, ("do", "disconnect"));
+        var page = await h.PostFormAsync("/drive/connect", h.Admin, null, ("do", "disconnect"), ("account", w.ConnectionOf(h.AdminId).ToString()));
         Assert.True(page.Status is HttpStatusCode.SeeOther or HttpStatusCode.OK, page.Body);
         Assert.Equal(0L, await h.CountAsync("select count(*) from files_ai_releases where user_id = $1", h.AdminId));
     }

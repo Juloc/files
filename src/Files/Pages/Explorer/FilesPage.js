@@ -45,7 +45,7 @@
   addEventListener('pagehide', sendLook);
   const pref = (k, d) => { if (k in LOOK) return LOOK[k]; try { return localStorage.getItem('files.' + k) ?? d; } catch { return d; } };
   const setPref = (k, v) => { if (OF_ACCOUNT.includes(k) && LOOK[k] !== v) { LOOK[k] = v; waitingLook.set(k, v); clearTimeout(lookTimer); lookTimer = setTimeout(sendLook, 600); } try { localStorage.setItem('files.' + k, v); } catch { /* storage may be off: the choice then lasts until reload */ } };
-  const DRIVE = 'drive';      // a person's Google Drive: a place of its own that can only be read, no machine (decision 78)
+  const isDrive = (id) => !!id?.startsWith('drive-');      // a Google Drive: each connected account is a place of its own that can only be read, no machine (decisions 78 and 128)
   const [KEY_CTRL, KEY_DEL] = lang.startsWith('de') ? ['Strg', 'Entf'] : ['Ctrl', 'Del'];          // as they stand on the person's keyboard
   const MANAGE = '/drive/connect?manage=1';
   // Google is never shown in a frame, and this page often stands in one (a window of the JulOS desk): connecting and managing always run in a window of their own (decision 108), which says on the channel when something changed
@@ -119,9 +119,9 @@
   const placeName = (id) => { const p = S.places.find((x) => x.id === id); return p ? (p.key ? t(p.key) : p.name) : id; };
   // Drive's "Shared with me" has a fixed name in a path (DriveShared.cs); every name taken from a path or an entry of a list goes through here
   const SHARED = '/~shared-with-me';
-  const partsOf = (place, path) => path.split('/').filter(Boolean).map((p, i) => (i === 0 && place === DRIVE && '/' + p === SHARED ? t('files.drive.shared_with_me') : p));
+  const partsOf = (place, path) => path.split('/').filter(Boolean).map((p, i) => (i === 0 && isDrive(place) && '/' + p === SHARED ? t('files.drive.shared_with_me') : p));
   const titleOf = (place, path) => partsOf(place, path).at(-1) ?? '';
-  const named = (place, entries) => (place === DRIVE ? entries.map((e) => (e.path === SHARED ? { ...e, name: titleOf(place, e.path) } : e)) : entries);
+  const named = (place, entries) => (isDrive(place) ? entries.map((e) => (e.path === SHARED ? { ...e, name: titleOf(place, e.path) } : e)) : entries);
   const canWrite = () => S.writable && !atStart() && !S.waits;
   // "no folder is open": the start page and the two views; atHome is the start page alone
   const atStart = () => { const l = S.tabs[S.tab] ?? START; return isStart(l) || !!specialOf(l); };
@@ -239,7 +239,7 @@
   // The search field (user test F09): at once it filters the open folder by name; from two characters on, a moment later, the server also searches below the open folder (Drive keeps the filter; a machine is
   // read folder by folder for at most ten seconds, decision 117, and what is typed next ends the search before). The answer replaces the filter's rows while its query is still the field's; clearing the field returns to the folder.
   let searchTimer = 0, searchToken = 0, searching = null;
-  const canSearch = () => !!S.place && S.place !== DRIVE && !atStart();
+  const canSearch = () => !!S.place && !isDrive(S.place) && !atStart();
   const ownPlace = () => !!S.places.find((x) => x.id === S.place)?.local;
   function onFilter(raw) {
     S.filter = raw.trim().toLowerCase(); filterX.hidden = !raw;
@@ -366,7 +366,7 @@
     { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
     { label: t('files.fx.nav_links'), icon: 'globe', run: () => go(LINKS, '') }, { label: t('files.fx.nav_trash'), icon: 'trash', run: () => go(BIN, '') },
     ...(S.julos || !atHome() ? [] : [{ label: t('files.fx.machine_add'), icon: 'plus', run: () => location.assign(ADD_MACHINE) }]),
-    ...(S.place === DRIVE ? [manageItem()] : []),
+    ...(isDrive(S.place) ? [manageItem()] : []),
     // the settings and the administration: base's own keys of the bar, for which a phone has no room beside the explorer's (they are not drawn there); who may see one is base's word, so the lines are read from them
     ...(phone() ? [...document.querySelectorAll('.shell-head > .top-gear:not(.wide-only)')].map((a, i) => ({ label: a.title, icon: i ? 'shield' : 'sliders', run: () => location.assign(a.href) })) : []),
   ];
@@ -758,7 +758,7 @@
     input.addEventListener('blur', () => finish(false));
   }
   // a machine is a monitor, unless what is known of it says Synology or NAS (a drive of its own); an address is never guessed at
-  const placeIcon = (id) => { if (id === 'mine') return 'folder'; if (id === 'shared') return 'user'; const p = S.places.find((x) => x.id === id); return p?.nas || /synology|nas/i.test(p?.subArg ?? '') ? 'database' : 'monitor'; };
+  const placeIcon = (id) => { if (id === 'mine') return 'folder'; if (id === 'shared') return 'user'; if (isDrive(id)) return 'cloud'; const p = S.places.find((x) => x.id === id); return p?.nas || /synology|nas/i.test(p?.subArg ?? '') ? 'database' : 'monitor'; };
 
   // the navigation pane (E2): Start, the favourites (the pins), the own places with their folders, and the machines
   function renderTree() {
@@ -767,12 +767,12 @@
     out.push(foldHead('star', t('files.fx.nav_favorites')));
     if (S.favOpen) for (const p of S.pins) out.push(node(p.place, p.path, titleOf(p.place, p.path) || placeName(p.place), 1, false, 'folder'));
     out.push(el('div', { class: 'fx-tree-h', text: t('files.fx.nav_places') }));
-    for (const pl of S.places.filter((x) => x.local || x.id === DRIVE)) walk(out, pl.id, '/', 0, placeName(pl.id));
+    for (const pl of S.places.filter((x) => x.local || isDrive(x.id))) walk(out, pl.id, '/', 0, placeName(pl.id));
     out.push(el('div', { class: 'fx-tree-gap', 'aria-hidden': 'true' }));
     out.push(item('globe', t('files.fx.nav_links'), () => go(LINKS, ''), viewNow() === 'links'));
     out.push(item('trash', t('files.fx.nav_trash'), () => go(BIN, ''), viewNow() === 'trash'));
     out.push(el('div', { class: 'fx-tree-h', text: t('files.fx.nav_machines') }));
-    const machines = S.places.filter((x) => !x.local && x.id !== DRIVE);
+    const machines = S.places.filter((x) => !x.local && !isDrive(x.id));
     for (const pl of machines) walk(out, pl.id, '/', 0, placeName(pl.id));
     if (!machines.length && S.julos) out.push(el('div', { class: 'fx-tree-none' }, icon('monitor'), t('files.fx.nav_no_machines')));
     if (!S.julos) out.push(item('plus', t('files.fx.machine_add'), () => location.assign(ADD_MACHINE), false));
@@ -827,8 +827,8 @@
     const items = [{ label: t('files.fx.open'), icon: 'folder', run: () => go(place, path) }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place, path }) }];
     if (path !== '/' || pinned) items.push({ label: pinned ? t('files.fx.unpin') : t('files.fx.pin'), icon: 'star', run: () => pin(place, path, !pinned) });
     items.push(...aiItems(place, path));
-    if (path === '/' && !FilesIsLocal(place) && place !== DRIVE) items.push(machineItem(place));
-    if (path === '/' && place === DRIVE) items.push(manageItem());
+    if (path === '/' && !FilesIsLocal(place) && !isDrive(place)) items.push(machineItem(place));
+    if (path === '/' && isDrive(place)) items.push(manageItem());
     return items;
   }
   const FilesIsLocal = (place) => !!S.places.find((x) => x.id === place)?.local;
@@ -1149,7 +1149,7 @@
     const show = phone() && !n && !S.clip;
     bar.style.display = show ? '' : 'none';
     if (!show) return;
-    const machine = S.places.find((p) => p.nas) ?? S.places.find((p) => !p.local && p.id !== DRIVE);
+    const machine = S.places.find((p) => p.nas) ?? S.places.find((p) => !p.local && !isDrive(p.id));
     const tab = (ic, label, place, here) => {
       const asleep = S.places.find((p) => p.id === place)?.asleep;
       const href = !place ? '/files?view=start' : place === BIN ? '/files?view=trash' : asleep ? `/files/wake?place=${encodeURIComponent(place)}` : url(place, '/');
@@ -1316,20 +1316,20 @@
   }
   /** A place as a tile: an own place knows what it holds (decision 65); a machine is asked once afterwards (askUsage) and fills its tile; a NAS that sleeps leads to the question whether to wake it (decision 71) and is not asked. */
   function placeTile(p, u) {
-    const machine = !p.local && p.id !== DRIVE;
+    const machine = !p.local && !isDrive(p.id);
     if (p.asleep) {
       const href = `/files/wake?place=${encodeURIComponent(p.id)}`;
       const asleep = driveTile(placeIcon(p.id), placeName(p.id), href, { rests: true, ai: aiMark(p.id, '/'), act: ['power', t('files.fx.tap_wake')], tag: el('span', { class: 'badge wait' }, icon('moon'), t('files.fx.asleep')) });
       holdable(asleep.link, (x, y) => openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => location.assign(href) }, ...aiItems(p.id, '/')], x, y, asleep.link));
       return asleep;
     }
-    const card = driveTile(placeIcon(p.id), placeName(p.id), url(p.id, '/'), { ai: aiMark(p.id, '/'), line: p.id === DRIVE ? t('files.fx.drive_readonly') : '' });
+    const card = driveTile(placeIcon(p.id), placeName(p.id), url(p.id, '/'), { ai: aiMark(p.id, '/'), line: isDrive(p.id) ? t('files.fx.drive_readonly') : '' });
     linkTo(card.link, () => go(p.id, '/'), { place: p.id, path: '/' });
     card.dataset.place = p.id;
-    const own = machine ? () => machineItem(p.id) : p.id === DRIVE ? manageItem : null;
+    const own = machine ? () => machineItem(p.id) : isDrive(p.id) ? manageItem : null;
     holdable(card.link, (x, y) => openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => go(p.id, '/') }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place: p.id, path: '/' }) }, ...aiItems(p.id, '/'), ...(own ? [own()] : [])], x, y, card.link));
     card.fill = (v, asked) => {
-      if (p.id === DRIVE) return;
+      if (isDrive(p.id)) return;
       const known = v?.totalBytes > 0 && v.freeBytes != null;
       const share = known ? Math.min(100, Math.max(0, Math.round((v.totalBytes - v.freeBytes) / v.totalBytes * 100))) : 0;
       card.meter.style.visibility = known ? '' : 'hidden';
@@ -1346,7 +1346,7 @@
   }
   /** Asks every machine for its space ONCE after the start page shows (one door call each, the server keeps the answer a minute); the answer fills the card that is already there. */
   function askUsage() {
-    for (const p of S.places.filter((x) => !x.local && x.id !== DRIVE && !x.asleep && !S.usage.has(x.id) && !S.asking.has(x.id))) {
+    for (const p of S.places.filter((x) => !x.local && !isDrive(x.id) && !x.asleep && !S.usage.has(x.id) && !S.asking.has(x.id))) {
       S.asking.add(p.id);
       api(`/api/files/usage?place=${encodeURIComponent(p.id)}`).then((v) => v ?? null, () => null).then((v) => {
         S.usage.set(p.id, v);
@@ -1966,9 +1966,12 @@
     if (e.data !== 'drive-connected' && e.data !== 'drive-gone') return;
     const mine = S.drivePending;
     S.drivePending = false;
+    const before = new Set(S.places.map((x) => x.id));
     try { S.places = (await api('/api/files/places')).places; } catch (err) { fail(err); return; }
-    if (e.data === 'drive-gone' && S.place === DRIVE) await go('', '/');
-    else if (e.data === 'drive-connected' && (S.place === DRIVE || (mine && atStart()))) await go(DRIVE, S.place === DRIVE ? S.path : '/');
+    const there = S.places.some((x) => x.id === S.place), fresh = S.places.find((x) => isDrive(x.id) && !before.has(x.id));
+    if (isDrive(S.place) && !there) await go('', '/');
+    else if (e.data === 'drive-connected' && mine && fresh) await go(fresh.id, '/');
+    else if (e.data === 'drive-connected' && isDrive(S.place)) await go(S.place, S.path);
     else if (atStart()) await go('', '/', { push: false });
     else render();
   });

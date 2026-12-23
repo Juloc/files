@@ -99,7 +99,7 @@ public sealed class EntryPage(ReadEntry read, ReadAiReleases releases, SetAiRele
 /// <summary>A path as code, Drive's "Shared with me" in the person's language.</summary>
 internal sealed class PathText(string place, string path) : IComponent
 {
-    public void Write(ref Html h) { h.Open(Tag.Code); Files.Drive.DriveShared.WritePath(ref h, place == FilePlaces.DriveId, path); h.Close(Tag.Code); }
+    public void Write(ref Html h) { h.Open(Tag.Code); Files.Drive.DriveShared.WritePath(ref h, FilePlaces.IsDrive(place), path); h.Close(Tag.Code); }
 }
 
 /// <summary>Several buttons side by side on one line (wrapping on a phone).</summary>

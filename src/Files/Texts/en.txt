@@ -682,6 +682,7 @@ err.files.pick_no_subject = Connect your account with JulOS first, then you can 
 files.drive.connected = Google Drive is connected.
 files.drive.ended = The connection with Google has ended.
 files.drive.account = Account: {name}
+files.drive.add = Connect another Google account
 files.drive.reconnect = Connect again
 files.drive.disconnect = Disconnect Google Drive
 files.drive.disconnect_note = Disconnecting changes nothing in your Google Drive.

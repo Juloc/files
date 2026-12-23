@@ -1,3 +1,4 @@
+using Files.Explorer;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -182,9 +183,28 @@ internal sealed class DriveWorld : IAsyncDisposable
         await SetClientAsync();
         Drive.Tokens[token] = account;
         Assert.True(await Get<OutsideStore>().SaveAsync(person, DriveGoogle.Provider, account, "refresh-" + token, token, DateTimeOffset.UtcNow.AddHours(1), DriveGoogle.Scope, CancellationToken.None));
+        _connections[person] = (await Get<OutsideStore>().ViewAsync(person, DriveGoogle.Provider, CancellationToken.None)).Id!.Value;
     }
 
-    public DriveSession Session(Guid person, string account) => new(Get<DriveApi>(), Get<DriveCache>(), Get<DriveExports>(), Get<OutsideTokens>(), person, account);
+    /// <summary>One more account of the same person (decision 128); the place it is.</summary>
+    public async Task<string> AddAccountAsync(Guid person, string account, string token)
+    {
+        Drive.Tokens[token] = account;
+        await using var tx = await Base.Data.SqlTx.BeginAsync(Host.Kit.Data, CancellationToken.None);
+        var added = await Get<OutsideStore>().AddAsync(tx, person, DriveGoogle.Provider, account, "refresh-" + token, token, DateTimeOffset.UtcNow.AddHours(1), DriveGoogle.Scope, null, false, DriveGoogle.MaxAccounts, CancellationToken.None);
+        await tx.CommitAsync(CancellationToken.None);
+        Assert.Equal(OutsideAddResult.Added, added.Result);
+        return FilePlaces.DriveOf(added.Id!.Value);
+    }
+
+    private readonly Dictionary<Guid, Guid> _connections = [];
+
+    /// <summary>The place of the account of <see cref="ConnectAsync"/>.</summary>
+    public string PlaceOf(Guid person) => FilePlaces.DriveOf(_connections[person]);
+
+    public Guid ConnectionOf(Guid person) => _connections[person];
+
+    public DriveSession Session(Guid person, string account) => new(Get<DriveApi>(), Get<DriveCache>(), Get<DriveExports>(), Get<OutsideTokens>(), person, _connections.GetValueOrDefault(person), account);
 
     public ValueTask DisposeAsync() => Host.DisposeAsync();
 }

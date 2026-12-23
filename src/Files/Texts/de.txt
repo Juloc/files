@@ -682,6 +682,7 @@ err.files.pick_no_subject = Verbinde dein Konto zuerst mit JulOS, dann kannst du
 files.drive.connected = Google Drive ist verbunden.
 files.drive.ended = Die Verbindung mit Google ist beendet.
 files.drive.account = Konto: {name}
+files.drive.add = Weiteres Google-Konto verbinden
 files.drive.reconnect = Neu verbinden
 files.drive.disconnect = Google Drive trennen
 files.drive.disconnect_note = Trennen ändert nichts in deinem Google Drive.

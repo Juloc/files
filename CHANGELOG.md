@@ -4,6 +4,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- **Several Google accounts:** each connected Google Drive is a place of its own; "Connect another Google account" stands where the connection is managed.
+- **Replacing loses nothing:** what a paste, a move or a rename replaces in your files or in Shared lies in the recycle bin, and the question says how many files it is. On the NAS and on computers it says that the old ones are gone for good.
+- **No loose buttons:** the actions of the recycle bin and "Save" of the editor stand in the pill, on a phone in the bar.
+
 ## 0.2.0-dev.4 (2026-12-23, pre-release)
 
 - **A running copy, move or delete can be seen and stopped:** the note in the folder says how far it is and has "Cancel", also after a reload; on every other page the ring at your picture shows it.

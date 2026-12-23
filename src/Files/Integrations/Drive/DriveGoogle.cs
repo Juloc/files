@@ -16,7 +16,18 @@ public static class DriveGoogle
 
     public const string ConnectRoute = "/drive/connect";
 
-    public static OutsideProvider Outside() => OutsideProviders.Google([Scope], ConnectRoute, ReadAccountAsync, guideApis: ["drive.googleapis.com"]);
+    /// <summary>How many Google accounts one person may connect (the owner, 22 Dec: each its own place; decision 128).</summary>
+    public const int MaxAccounts = 5;
+
+    public static OutsideProvider Outside() => OutsideProviders.Google([Scope], ConnectRoute, ReadAccountAsync, guideApis: ["drive.googleapis.com"]) with { MaxAccounts = MaxAccounts, OnDisconnect = ForgetAsync };
+
+    /// <summary>What Files knows of an account goes with its connection, whoever ends it: the releases for the AI (decision 93) and the open tickets.</summary>
+    private static async Task ForgetAsync(OutsideDisconnected gone, CancellationToken ct)
+    {
+        var place = Files.Explorer.FilePlaces.DriveOf(gone.Account);
+        await gone.Tx.ExecAsync("delete from files_ai_releases where user_id = $1 and place_id = $2", ct, gone.UserId, place);
+        await gone.Tx.ExecAsync("delete from files_pick_tickets where user_id = $1 and place_id = $2", ct, gone.UserId, place);
+    }
 
     /// <summary>
     /// Which account a fresh grant is for (<c>about.get</c>): the address of the Google account, so <c>/drive/connect</c> can say which one is connected (else the person's permission id in Drive); the same for the same account every time. It is shown to that person

@@ -107,7 +107,7 @@ internal static class PickLines
         if (shown.Count == 0) return [new Muted(emptyKey)];
         var list = new FileLines([.. shown.Select(e => e.IsOpenable
             ? Folder(e, folderHref, place)
-            : new FileLine(PickPicture.File(e.Name, place == FilePlaces.DriveId ? null : place, e.Path), new Text(e.Name), LineEnd.Check("p", e.Path)) { Size = e.Size >= 0 ? e.Size : null, At = e.Modified })]);          // no thumbnails of Drive
+            : new FileLine(PickPicture.File(e.Name, FilePlaces.IsDrive(place) ? null : place, e.Path), new Text(e.Name), LineEnd.Check("p", e.Path)) { Size = e.Size >= 0 ? e.Size : null, At = e.Modified })]);          // no thumbnails of Drive
         return entries.Count > shown.Count && shown.Count == MaxRows ? [list, new Muted("files.pick.more")] : [list];
     }
 

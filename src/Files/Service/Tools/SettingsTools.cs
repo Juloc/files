@@ -31,7 +31,7 @@ internal static class StoredSettings
 [Tool]
 public sealed class SetSettings(AuditStore audit, PlaceAccess access) : Service<SettingsArgs, AiSettings>
 {
-    public override ServiceInfo Info => new(Op.Write, FilesPermissions.Admin, Area.Admin) { Danger = Danger.Dangerous, Preview = typeof(PreviewSetSettings) };
+    public override ServiceInfo Info => new(Op.Write, FilesPermissions.Admin, Area.Admin) { GoesOut = false, Danger = Danger.Dangerous, Preview = typeof(PreviewSetSettings) };
 
     protected override Error? Validate(SettingsArgs i) => StoredSettings.Check(i);
 

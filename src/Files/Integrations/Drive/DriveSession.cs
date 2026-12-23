@@ -9,7 +9,7 @@ namespace Files.Drive;
 /// One person's Google Drive as a place (decision 78): read only, the top is "My Drive" with the folder "Shared with me" first (<see cref="DriveShared"/>). A path is made of names (<see cref="DriveNames"/>) and is found by listing its parents (<see cref="DriveCache"/>); a file that is asked for is read now by
 /// its id, so a change is seen. Every change is refused. The token is the person's own (<see cref="OutsideTokens"/>), asked once and again after a 401; a connection that ended is <see cref="PlaceProblem"/> <c>drive_connect</c>.
 /// </summary>
-public sealed class DriveSession(DriveApi api, DriveCache cache, DriveExports exports, OutsideTokens tokens, Guid person, string account) : IFileSession, IStableIds, IRangedRead
+public sealed class DriveSession(DriveApi api, DriveCache cache, DriveExports exports, OutsideTokens tokens, Guid person, Guid connection, string account) : IFileSession, IStableIds, IRangedRead
 {
     /// <summary>The most entries of one folder that are listed; a path is found among these.</summary>
     public const int ResolveLimit = 10_000;
@@ -174,14 +174,14 @@ public sealed class DriveSession(DriveApi api, DriveCache cache, DriveExports ex
             {
                 _token = null;
                 // the token may only be old: a fresh one once; a second refusal ends the connection and the person connects again
-                if (await tokens.RejectedAsync(person, DriveGoogle.Provider, token, ct) != OutsideRejection.Retry || attempt > 0) throw Ended();
+                if (await tokens.RejectedAsync(person, DriveGoogle.Provider, connection, token, ct) != OutsideRejection.Retry || attempt > 0) throw Ended();
             }
         }
     }
 
     private async Task<string> TokenAsync(CancellationToken ct)
     {
-        try { return await tokens.AccessTokenAsync(person, DriveGoogle.Provider, ct) ?? throw Ended(); }
+        try { return await tokens.AccessTokenAsync(person, DriveGoogle.Provider, connection, ct) ?? throw Ended(); }
         catch (OutsideException) { throw new RemoteFileException(RemoteFileError.Closed, "Google could not be asked."); }
     }
 

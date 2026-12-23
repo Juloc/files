@@ -50,5 +50,7 @@ public sealed class ToolMarkTests
         Assert.Contains("approval_needed", refused.Text);
         Assert.Contains("a.txt", ToolKit.Json(refused.Text).GetProperty("preview").GetRawText());
         Assert.Empty(ToolMarks.UnsaidOut(h.Kit.App.Services.GetServices<IService>()));
+        // a write that says nothing counts as going out for the AI app, which then asks every time (base decision 954): every tool of ours says it
+        Assert.Empty(h.Kit.App.Services.GetServices<IService>().Where(s => s.GetType().Assembly == typeof(FilesHost).Assembly && s.GetType().IsDefined(typeof(ToolAttribute), false) && !s.Info.IsRead && s.Info.GoesOut is null).Select(s => s.GetType().Name));
     }
 }

@@ -48,7 +48,7 @@ public sealed class AiReleasesPage(ReadAiReleases releases, ReadPlaces places, S
         var columns = new Column<Row>[]
         {
             new("files.ai.col.place", static (ref Html h, Row r) => { if (FilePlaces.NameKey(r.Release.Place) is { } key) h.T(key); else h.Text(r.Name); }) { Width = ColumnWidth.Medium },
-            new("files.ai.col.folder", static (ref Html h, Row r) => { if (r.Release.Path == "/") h.T("files.ai.whole"); else Files.Drive.DriveShared.WritePath(ref h, r.Release.Place == FilePlaces.DriveId, r.Release.Path); }) { Wrap = true },
+            new("files.ai.col.folder", static (ref Html h, Row r) => { if (r.Release.Path == "/") h.T("files.ai.whole"); else Files.Drive.DriveShared.WritePath(ref h, FilePlaces.IsDrive(r.Release.Place), r.Release.Path); }) { Wrap = true },
             new("files.ai.col.asks", static (ref Html h, Row r) => h.T(!PlaceAccess.IsMachine(r.Release.Place) ? "files.ai.asks.loss" : r.Release.NoAsk ? "files.ai.noask" : "files.ai.asks.always")) { Width = ColumnWidth.Medium },
         };
         var machines = _rows.Any(r => PlaceAccess.IsMachine(r.Release.Place));

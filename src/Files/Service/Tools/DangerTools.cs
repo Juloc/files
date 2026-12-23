@@ -17,7 +17,7 @@ namespace Files.Tools;
 [Tool(Main = true)]
 public sealed class Delete(DeleteEntries delete, PlaceAccess access) : Service<DeleteArgs, DeleteStarted>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Danger = Danger.Dangerous, Preview = typeof(PreviewDelete) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { GoesOut = false, ForeignText = true, Danger = Danger.Dangerous, Preview = typeof(PreviewDelete) };
 
     protected override async ValueTask<Result<DeleteStarted>> Run(Call<DeleteArgs> c)
     {
@@ -86,7 +86,7 @@ public sealed class PreviewDelete(PlaceAccess access) : Service<DeleteArgs, AiPr
 [Tool]
 public sealed class DeleteForever(Files.Trash.DeleteForever forever, PlaceAccess access, TrashBin bin) : Service<PurgeArgs, AiPurged>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { ForeignText = true, Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewDeleteForever) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { GoesOut = false, ForeignText = true, Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewDeleteForever) };
 
     protected override async ValueTask<Result<AiPurged>> Run(Call<PurgeArgs> c)
     {
@@ -195,7 +195,7 @@ public sealed class PreviewCreateLink(PlaceAccess access) : Service<LinkArgs, Ai
 [Tool]
 public sealed class RemoveMachine(Files.Connections.RemoveMachine remove, PlaceAccess access) : Service<MachineArgs, None>
 {
-    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewRemoveMachine) };
+    public override ServiceInfo Info => new(Op.Write, Permissions.Session) { GoesOut = false, Danger = Danger.Dangerous, NoUndo = true, Preview = typeof(PreviewRemoveMachine) };
 
     protected override Error? Validate(MachineArgs i) => Files.Connections.RemoveMachine.Parse(i.Id) is null ? FileErrors.Of("invalid_request") : null;
 
