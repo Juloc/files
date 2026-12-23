@@ -1455,7 +1455,7 @@ import { isCut, placeBar } from './BarKeys.js';
     el('tbody', {}, rows))));
   const sheetRow = (box, ico, name, title, facts, keys, on = false) => el('tr', { class: 't-row' + (on ? ' sel selected' : ''), 'aria-selected': box ? String(on) : false }, box ? el('td', { class: 'c-sel' }, box) : null,
     el('td', { class: 'c-title' }, el('div', { class: 't-name line' }, ico, el('span', { class: 't-text fx-nm', text: name, title })), el('div', { class: 't-sub-m' }, facts.map((x) => el('span', { text: x })))),
-    facts.map((x) => el('td', { class: 'c-col m-hide', text: x, title: x })), el('td', { class: 'c-act' }, el('div', { class: 't-acts' }, el('span', { class: 't-more line' }, keys))));
+    facts.map((x) => el('td', { class: 'c-col m-hide', text: x, title: x })), el('td', { class: 'c-act' }, el('div', { class: 't-acts' }, phone() ? el('span', { class: 't-more line' }, keys) : keys)));
   const sheetKey = (ic, label, run, danger = false) => { const b = btn(ic, label, (ev) => { ev.stopPropagation(); run(); }); b.className = 'btn tbl ghost icon-only' + (danger ? ' danger' : ''); return b; };
   function renderBin() {
     const items = S.bin.items, sel = S.bin.sel;
