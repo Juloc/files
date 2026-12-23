@@ -272,6 +272,7 @@ files.fx.bin_restore = Zurückholen
 files.fx.bin_empty_btn = Papierkorb leeren
 files.fx.bin_none = Der Papierkorb ist leer.
 files.fx.bin_empty_ask = Alles im Papierkorb endgültig löschen? Das lässt sich nicht rückgängig machen.
+files.fx.bin_purge_one = Diesen Eintrag endgültig löschen? Das lässt sich nicht rückgängig machen.
 files.fx.bin_purge_ask = {0} Einträge endgültig löschen? Das lässt sich nicht rückgängig machen.
 files.fx.bin_deleted = Endgültig gelöscht
 files.fx.links_none = Keine geteilten Links.

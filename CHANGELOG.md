@@ -9,6 +9,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - **New symbols** in every place (base).
 - **Several Google accounts:** each connected Google Drive is a place of its own; "Connect another Google account" stands where the connection is managed.
 - **Replacing loses nothing:** what a paste, a move or a rename replaces in your files or in Shared lies in the recycle bin, and the question says how many files it is. On the NAS and on computers it says that the old ones are gone for good.
+- **A file keeps the menu:** beside an open file stand your places and the way back, on a phone the same bar at the bottom as in the folders.
 - **No loose buttons:** the actions of the recycle bin and "Save" of the editor stand in the pill, on a phone in the bar.
 
 ## 0.2.0-dev.4 (2026-12-23, pre-release)

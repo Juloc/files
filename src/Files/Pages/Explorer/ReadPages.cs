@@ -47,9 +47,10 @@ internal sealed class TextBlock(string text) : IComponent
 /// by the script (SEC-02, decision 420).
 /// </summary>
 [Page(FileLinks.Root + "/view", Permissions.Session, Workspace = Workspace.Files, MaxBody = 4096, StyleNonce = true)]
-[Budget(Calls = 3, Trips = 3, Kb = 100)]
-public sealed class ViewPage(ReadEntry read, Assets assets) : Page
+[Budget(Calls = 4, Trips = 5, Kb = 100)]
+public sealed class ViewPage(ReadEntry read, ReadPlaces places, Assets assets) : Page
 {
+    private IReadOnlyList<FilePlace> _places = [];
     private EntryView _view = default!;
     private string? _ticket;
     private Error? _problem;
@@ -60,6 +61,7 @@ public sealed class ViewPage(ReadEntry read, Assets assets) : Page
         var result = await c.Run(read, new FileInput(c.Query("place"), c.Query("path")));
         if (!result.Ok) { _problem = FileProblems.Keep(c, result.Error!); return; }
         _view = result.Value;
+        if (await c.Run(places, default) is { Ok: true } all) _places = all.Value.Places;
     }
 
     public override void Define(PageBody page)
@@ -68,7 +70,7 @@ public sealed class ViewPage(ReadEntry read, Assets assets) : Page
         var (place, entry, config) = (_view.Place, _view.Entry, _view.Config);
         var parent = FileLinks.Up(entry.Path);
         // draft 3C (decisions 88 and 89): base's page head is the heading of a computer, a phone has the name in the top bar (the script fills the slot), the phone's "⋮" takes the script's lines, the details are base's sheet
-        page.TitleOf(entry.Name).Back(FileLinks.Folder(place.Id, parent)).TopBarSlot(new VwSlot()).HeadMenuSlot().Layout("stack fx-page");
+        page.TitleOf(entry.Name).Back(FileLinks.Folder(place.Id, parent)).TopBarSlot(new VwSlot()).HeadMenuSlot().SideSlot(new SidePlaces(_places, place.Id)).Layout("stack fx-page");
         var type = FilePreview.ByName(entry.Name);
         var reason = type is null ? "preview_type" : FilePreview.Refuse(entry.Name, entry.Size, place.Root, config.PreviewBytes, config.MaxBytes);
         if (entry.Kind != RemoteKind.File && !(entry.Kind == RemoteKind.Link && entry.Resolved == RemoteKind.File)) reason = "not_a_file";

@@ -1,6 +1,6 @@
 // EditorPage.js: the text editor with script (decision 16): a textarea (the browser's own editing, undo and redo included) with a toolbar, find and replace, wrapping, a check of JSON, a status line, the keys,
 // and the question before unsaved changes are lost. Own code, no library (CODE-02, CODE-06): the text only ever goes in and out through textarea.value (SEC-05). Without script the form of the page saves the text.
-import { gearLines, hideGears, setLines } from './BarKeys.js';
+import { gearLines, headBack, placeBar, setLines } from './BarKeys.js';
 
 (() => {
   const root = document.getElementById('ed');
@@ -71,12 +71,9 @@ import { gearLines, hideGears, setLines } from './BarKeys.js';
   // the text stands outside the form now but still belongs to it: base's guard compares it and asks "Discard changes?" when the page is left (one question, base's own dialog)
   form.id ||= 'edit-form';
   area.setAttribute('form', form.id);
-  // a phone's bar: the file's name has the room; a computer has the way back beside the heading, so the bar's own one goes (one arrow, not two)
-  const narrow = matchMedia('(max-width: 899px)'), barBack = document.querySelector('.shell-head.has-back > a.icon-only');
-  const paintBack = () => { if (barBack) barBack.style.display = narrow.matches ? '' : 'none'; };
-  narrow.addEventListener('change', paintBack);
-  paintBack();
-  hideGears(narrow);
+  const narrow = matchMedia('(max-width: 899px)');
+  headBack(narrow);
+  placeBar();
   setLines(gearLines(narrow));
   // the editor fills the window under whatever base draws above it: measured, as the explorer does
   const frame = root.closest('.fx-page');

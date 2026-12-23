@@ -84,9 +84,9 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-sub { display: none; color: var(--text-3); font-size: var(--text-xs); }
 /* the box that chooses: a square on a computer, a circle on a phone */
-.fx-check { display: grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: var(--r-xs); background: var(--surface-3); color: transparent; }
+.fx-check { display: grid; place-items: center; width: 20px; height: 20px; flex: none; border-radius: var(--r-xs); background: var(--surface-3); color: transparent; --icon-edge: transparent; }
 .fx-check .icon { width: 14px; height: 14px; }
-.sel > .fx-check, .fx-check.on { background: var(--accent); color: var(--on-accent); }
+.sel > .fx-check, .fx-check.on { background: var(--accent); color: var(--on-accent); --icon-edge: currentColor; }
 /* nothing to show: one message in the middle of the list, also in tiles (never a tile in the corner) */
 .fx-list { display: flex; flex-direction: column; }
 .fx-list > .fx-tbody { flex: 1 0 auto; }

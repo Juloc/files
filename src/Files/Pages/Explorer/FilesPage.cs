@@ -104,8 +104,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
         // the actions of the page stand in the first state itself, not in the frame's action bar: the frame would write them into the top bar as well, beside the explorer's own pill and "+"
         // (the script replaces the whole first state; without script these links and the table's own bulk buttons are the way, PAGE-01)
         if (_actions.Count > 0) first.Insert(1, new El(Tag.Div, [.. _actions]).Class("cluster"));
-        page.Add(new FxRoot(plain, _look, [.. first]));          // plain: the script leaves it alone
-        if (!plain && _pages is { } pages) page.Add(new FxPages(pages));
+        page.Add(new FxRoot(plain, _look, _pages, [.. first]));          // plain: the script leaves it alone
     }
 
     /// <summary>

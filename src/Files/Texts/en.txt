@@ -272,6 +272,7 @@ files.fx.bin_restore = Restore
 files.fx.bin_empty_btn = Empty recycle bin
 files.fx.bin_none = The recycle bin is empty.
 files.fx.bin_empty_ask = Delete everything in the recycle bin for good? This cannot be undone.
+files.fx.bin_purge_one = Delete this item for good? This cannot be undone.
 files.fx.bin_purge_ask = Delete {0} items for good? This cannot be undone.
 files.fx.bin_deleted = Deleted for good
 files.fx.links_none = No shared links.

@@ -10,14 +10,15 @@ namespace Files.Explorer;
 /// (a change meanwhile is <c>changed</c>, never silently overwritten), under a temporary name that is renamed (decision 16, SEC-05: the text is written as text and never as markup). A place that works as root has no editor (its reads need a ticket).
 /// </summary>
 [Page(FileLinks.Root + "/edit", Permissions.Session, Workspace = Workspace.Files, MaxBody = 2_300_000)]
-[Budget(Calls = 3, Trips = 3, Kb = 2300)]
-public sealed class EditorPage(ReadFileText read, SaveText save) : Page
+[Budget(Calls = 4, Trips = 5, Kb = 2300)]
+public sealed class EditorPage(ReadFileText read, SaveText save, ReadPlaces places) : Page
 {
     private TextView _view = default!;
     private Error? _problem;
     private string _place = "", _path = "";
     private string _text = "";
     private bool _crlf;
+    private IReadOnlyList<FilePlace> _places = [];
 
     public override async ValueTask Load(PageContext c)
     {
@@ -27,6 +28,7 @@ public sealed class EditorPage(ReadFileText read, SaveText save) : Page
         _view = result.Value;
         _crlf = _view.Text.Contains("\r\n");
         _text = _view.Text.Replace("\r\n", "\n");
+        if (await c.Run(places, default) is { Ok: true } all) _places = all.Value.Places;
     }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
@@ -44,7 +46,7 @@ public sealed class EditorPage(ReadFileText read, SaveText save) : Page
     {
         // the file's name is the heading on a computer and the name in a phone's bar, with base's own way back (the owner, 22 Dec: every page has a heading)
         var back = FileLinks.Folder(_place, FileLinks.Up(_path));
-        page.TitleOf(RemotePath.NameOf(_path) is { Length: > 0 } name ? name : _path).Back(back).HeadMenuSlot().Layout("stack fx-page");
+        page.TitleOf(RemotePath.NameOf(_path) is { Length: > 0 } name ? name : _path).Back(back).HeadMenuSlot().SideSlot(new SidePlaces(_places, _place)).Layout("stack fx-page");
         if (_problem is { } problem) { FileProblems.Show(page, problem, back); return; }
         if (_view.Truncated || _view.Place.Root)
         {
@@ -55,7 +57,7 @@ public sealed class EditorPage(ReadFileText read, SaveText save) : Page
         page.Add(new EdRoot(_place, _path, _view.Size, _crlf, FileLinks.Entry(_place, _path), back,
             new Form(FileLinks.At("edit", _place, _path), new ProblemNotice(Form.Problem), new HiddenField("size", _view.Size.ToString(System.Globalization.CultureInfo.InvariantCulture)), new HiddenField("eol", _crlf ? "crlf" : "lf"),
                 new FormControl("text", "files.edit.text", Form, ControlKind.Multiline, maxLength: 1_048_576, start: _text).Hints("off").Raw()) { Guard = true, Id = id }));
-        page.Action(new Button("files.edit.save", ButtonKind.Primary) { IconName = Ic.Check, FormId = id });
+        page.Add(new ActionBar(null, null, new Button("files.edit.save", ButtonKind.Primary) { IconName = Ic.Check, FormId = id }));          // base puts it into the pill of a computer and the bar of a phone
     }
 }
 

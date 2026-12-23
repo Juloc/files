@@ -4,7 +4,7 @@
 // A PDF (pdf.js: pages on canvases, zoom, page by page), a Word file (docx-preview, cleaned, shown in the page) and a spreadsheet or csv (read-excel-file, a table per sheet) are drawn by libraries of someone else (decision 23, base
 // decision 420): copied into Vendor/, loaded here only when such a file is opened, nothing from another server. Every file comes from the preview door, which sends only the fixed types with a strict policy. Module (CODE-06); no markup from text (SEC-05).
 import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, fmtCell, dropTag, keepAttr, cleanCss, cssLengthPx } from './ViewOffice.js';
-import { gearLines, hideGears, setLines } from './BarKeys.js';
+import { gearLines, headBack, placeBar, setLines } from './BarKeys.js';
 
 (() => {
   const root = document.getElementById('vw');
@@ -97,7 +97,8 @@ import { gearLines, hideGears, setLines } from './BarKeys.js';
   if (!rowTitle) document.querySelector('.shell-title')?.replaceChildren();
   const pageHead = document.querySelector('.shell-main .page-head'), heading = rowTitle ?? pageHead?.querySelector('.page-title'), desk = matchMedia('(min-width: 900px)');
   const barBack = document.querySelector('.shell-head.has-back > a.icon-only');      // the head brings its own way back on a computer: one arrow, not two
-  const paintWidth = () => { wideTools.hidden = narrow.matches; pull.hidden = !narrow.matches; title.hidden = desk.matches && !!heading; if (pageHead) pageHead.hidden = !!rowTitle || !desk.matches; if (heading && barBack) barBack.style.display = desk.matches ? 'none' : ''; };
+  const paintWidth = () => { wideTools.hidden = narrow.matches; pull.hidden = !narrow.matches; title.hidden = desk.matches && !!heading; if (pageHead) pageHead.hidden = !!rowTitle || !desk.matches; if (heading && barBack && !rowTitle) barBack.style.display = desk.matches ? 'none' : ''; };
+  if (rowTitle) headBack(narrow);
   narrow.addEventListener('change', paintWidth);
   desk.addEventListener('change', paintWidth);
   paintWidth();
@@ -126,7 +127,7 @@ import { gearLines, hideGears, setLines } from './BarKeys.js';
     ...gearLines(narrow),
     ...(hasRest ? ['-', { icon: 'trash', label: t('files.vw.delete'), danger: true, run: () => remove() }] : []),
   ];
-  hideGears(narrow);
+  placeBar();
   setLines(headLines);
 
   /** Copy and Cut of the file on the stage: the clipboard is the explorer's, so the file is carried back to its folder and waits there to be pasted. */

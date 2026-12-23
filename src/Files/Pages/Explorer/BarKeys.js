@@ -1,14 +1,36 @@
-// BarKeys.js: what the pages of one file (viewer, editor) do with base's top bar. On a phone the file's name has the room, so the settings and the administration are lines of base's "⋮" (decision 113).
-const gears = () => [...document.querySelectorAll('.shell-head > .top-gear')];
+// BarKeys.js: what the pages of one file (viewer, editor) do with base's frame: the lines of the "⋮", the way back beside the heading, the places. On a phone the bar at the bottom holds the places, so the settings and the
+// administration, which stand in base's own bar there, are lines of the "⋮" (decisions 113 and 132).
+const foot = [...document.querySelectorAll('.shell > .pill .shell-tabs a.tab')].filter((a) => !a.getAttribute('href').startsWith('/files')).map((a) => ({ icon: a.getAttribute('href').startsWith('/settings') ? 'sliders' : 'shield', label: a.textContent.trim(), run: () => location.assign(a.href) }));
 
 /** The settings and the administration as lines of the "⋮" on a phone, none on a computer: { icon, label, run }. */
-export const gearLines = (narrow) => (narrow.matches ? gears().filter((g) => !g.classList.contains('wide-only')).map((g, i) => ({ icon: i ? 'shield' : 'sliders', label: g.title, run: () => location.assign(g.href) })) : []);
+export const gearLines = (narrow) => (narrow.matches ? foot : []);
 
-/** Takes those keys out of a phone's bar and gives them back to a computer's. */
-export function hideGears(narrow) {
-  const paint = () => { for (const g of gears()) g.style.display = narrow.matches ? 'none' : ''; };
+/** The way back beside the heading on a computer: base keeps it for a phone there and writes a second one in a row of its own, which goes (one arrow, not two). */
+export function headBack(narrow) {
+  const back = document.querySelector('.shell-head.has-back > a.icon-only'), row = document.querySelector('.shell-main > .page-head');
+  const paint = () => { if (back) back.style.display = narrow.matches ? '' : 'inline-grid'; if (row) row.style.display = 'none'; };
   narrow.addEventListener('change', paint);
   paint();
+}
+
+/**
+ * The places beside one file (decision 132): base's "Start" is not where the person is, the place of the file is; and a phone has the explorer's bar of places at the bottom, made from the rows the server wrote (data-bar).
+ */
+export function placeBar() {
+  const side = document.getElementById('fx-side'), nav = document.querySelector('.shell > .pill .shell-tabs'), home = nav?.querySelector('a.tab');
+  if (side) { for (const row of side.children) row.classList.add('nav-item'); side.hidden = false; }
+  if (!side || !home) return;
+  side.closest('.side')?.querySelector('.nav:not(.nav-foot) > .nav-item')?.removeAttribute('aria-current');
+  const tabs = [...side.querySelectorAll('[data-bar]')].map((row) => {
+    const tab = home.cloneNode(true);
+    tab.href = row.href;
+    if (row.hasAttribute('aria-current')) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
+    tab.querySelector('.icon').replaceWith(row.querySelector('.icon').cloneNode(true));
+    tab.lastElementChild.textContent = row.dataset.bar || row.textContent.trim();
+    return tab;
+  });
+  home.removeAttribute('aria-current');
+  home.parentElement.replaceChildren(home, ...tabs);
 }
 
 /** Puts the page's lines ({ icon, label, danger?, run } or '-') into base's "⋮". */
