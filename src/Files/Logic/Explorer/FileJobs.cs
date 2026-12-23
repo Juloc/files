@@ -29,8 +29,8 @@ public sealed class FileJob(Guid id, Guid userId, string kind, string place, Dat
     public bool Final => State != "running";
 }
 
-/// <summary>The jobs of every person: at most <c>maxRunning</c> running per person, finished ones stay askable for an hour (decision 2; at most 20).</summary>
-public sealed class FileJobs(TimeProvider time)
+/// <summary>The jobs of every person: at most <c>maxRunning</c> running per person, finished ones stay askable for an hour (decision 2; at most 20). <c>ended</c> is told of each once it counts as finished (<see cref="JobNotice"/>); it does not throw.</summary>
+public sealed class FileJobs(TimeProvider time, Func<FileJob, Task>? ended = null)
 {
     public const int MaxRunning = 2;
     private readonly ConcurrentDictionary<Guid, FileJob> _jobs = new();
@@ -58,6 +58,8 @@ public sealed class FileJobs(TimeProvider time)
                 job.Finished = time.GetUtcNow();
                 try { if (finished is not null) await finished(job); } catch (Exception) { /* the history must not damage the job */ }
                 job.Settle();
+                // after it counts as finished, so nobody waits for the notice (decision 124)
+                if (ended is not null) await ended(job);
             }
         });
         Sweep();

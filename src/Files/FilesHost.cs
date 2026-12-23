@@ -122,7 +122,8 @@ public static class FilesHost
         services.AddSingleton(sp => new LastListing(sp.GetService<TimeProvider>() ?? TimeProvider.System));       // the folder of the explorer's page for its script (decision 112)
         services.AddSingleton<UsageCache>();         // what one machine's usage door answered lately, 60 s (decision 69)
         services.AddSingleton<FolderSize>();         // the used bytes of the own places for the start page (decision 65)
-        services.AddSingleton<FileJobs>();
+        services.AddSingleton<JobNotice>();
+        services.AddSingleton(static sp => new FileJobs(sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<JobNotice>().TellAsync));          // a large job tells the person that it ended (decision 124)
         services.AddSingleton<RootTickets>();
         services.AddSingleton<ZipOrders>();
         Base.Ocr.OcrServices.AddBaseOcr(services);          // the text of a PDF or a picture for the AI (decision 123); the engine is loaded with the first scan and released when idle

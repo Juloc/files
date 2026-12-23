@@ -4,7 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
-## 0.2.0-dev.3 (on dev, pre-release)
+## 0.2.0-dev.3 (2026-12-23, pre-release)
 
 - **Phone:** a bar at the bottom with the places: Start, your files, Shared, the NAS and the recycle bin.
 - **Download as ZIP:** a folder, or several files at once. On a computer a row shows Download, Rename and Delete directly.
@@ -14,11 +14,12 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - **Widgets for the JulOS desk:** the files you opened last, and how full the storage is.
 - **Large photos** (JPEG up to 200 megapixels) have a preview picture, too.
 - **The AI can read documents** in released folders: PDF (scans, too), Word, Excel and pictures with text.
+- **A large copy, move or delete tells you when it is done or has failed,** also when you left the page.
 - **Safer:** while a folder loads, Delete and the other keys do nothing; "Replace?" says when the old file is gone for good; an upload stays in the folder it began in.
 - **Big folders show their first entries at once;** the rest follows by itself.
 - **The same view everywhere:** view, order and panes belong to your account now, not to the browser.
 - **The app has its new icon.** The settings save each change at once; there is no Save button.
-- Base 2.0.1-dev.74.
+- Base 2.0.1-dev.77: lists on a phone have no tray around their raised rows.
 
 ## 0.2.0-dev.2 (2026-12-23, pre-release)
 

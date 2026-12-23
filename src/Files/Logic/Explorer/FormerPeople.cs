@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using Base.Accounts;
 using Base.Data;
 using Base.Service;
-using Base.Ui;
 using Base.Web.Notifications;
 using Files.Trash;
 using Microsoft.Extensions.Logging;
@@ -15,13 +14,13 @@ namespace Files.Explorer;
 /// "Frühere Personen/&lt;name&gt;", what was in the bin in a folder "Papierkorb" of it. <c>delete</c> removes both for good. A person without files is not asked about. It is done only after the delete, only when no such person exists any more, and never through a link;
 /// the history of the administrator gets its line before and after, and what did not work is told them as a notification, because nobody could see it otherwise.
 /// </summary>
-public sealed class FormerPeople(LocalRoots roots, TrashBin bin, PlaceAccess access, NpgsqlDataSource db, Notifier notifier, TextCatalog texts, ILogger<FormerPeople> log) : IPersonDeleting
+public sealed class FormerPeople(LocalRoots roots, TrashBin bin, PlaceAccess access, NpgsqlDataSource db, Notifier notifier, PersonTexts texts, ILogger<FormerPeople> log) : IPersonDeleting
 {
     public const string Keep = "keep", Delete = "delete", Folder = "Frühere Personen", BinFolder = "Papierkorb", Kind = "files.former";
     private static readonly FilePlace Mine = new(FilePlaces.MineId, PlaceAccess.MineName);
 
     /// <summary>Who is being deleted by whom: asked while the person is still there, needed when they are gone.</summary>
-    private readonly ConcurrentDictionary<Guid, (string Name, Guid Admin, string Language)> _going = new();
+    private readonly ConcurrentDictionary<Guid, (string Name, Guid Admin)> _going = new();
 
     public IReadOnlyList<PersonDeleteChoice> Choices(Guid personId) =>
         HasFiles(personId) || bin.HasOwn(personId) ? [new(Keep, "files.person.keep", IsDefault: true), new(Delete, "files.person.delete")] : [];
@@ -35,7 +34,7 @@ public sealed class FormerPeople(LocalRoots roots, TrashBin bin, PlaceAccess acc
     public async ValueTask<string?> VetoAsync(Guid personId, Caller admin, CancellationToken ct)
     {
         var name = (await db.QueryAsync("select name from users where id = $1", static r => r.GetString(0), ct, personId)).FirstOrDefault();
-        _going[personId] = (name ?? "", admin.UserId, admin.Language);
+        _going[personId] = (name ?? "", admin.UserId);
         return null;
     }
 
@@ -88,14 +87,14 @@ public sealed class FormerPeople(LocalRoots roots, TrashBin bin, PlaceAccess acc
         return await bin.HandOverAsync(person, to, target + "/" + binFolder, ct) > 0 ? "failed" : null;
     }
 
-    private async Task TellAsync((string Name, Guid Admin, string Language) who, Guid person, string name, string code, CancellationToken ct)
+    private async Task TellAsync((string Name, Guid Admin) who, Guid person, string name, string code, CancellationToken ct)
     {
         log.LogError("The files of a deleted person could not be moved or removed ({Code}); what is left stays where it is.", code);
-        var words = texts.For(who.Language);
-        string Plain(string key) => System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(words.Get(key)));
         try
         {
-            await notifier.SendAsync(who.Admin, new NotificationDraft(Kind, Plain("files.former.title"), Plain("files.former.text").Replace("{name}", name.Length > 60 ? name[..60] : name, StringComparison.Ordinal).Replace("{folder}", "people/" + person.ToString("N"), StringComparison.Ordinal),
+            var words = await texts.ForAsync(who.Admin, ct);
+            await notifier.SendAsync(who.Admin, new NotificationDraft(Kind, PersonTexts.Plain(words, "files.former.title"),
+                PersonTexts.Plain(words, "files.former.text", ("name", name.Length > 60 ? name[..60] : name), ("folder", "people/" + person.ToString("N"))),
                 "/files/history", "danger", "former-" + person.ToString("N")), ct);
         }
         catch (Exception e) when (e is not OperationCanceledException) { log.LogError("The administrator could not be told ({Type})", e.GetType().Name); }
