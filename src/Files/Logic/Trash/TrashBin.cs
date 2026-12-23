@@ -150,6 +150,45 @@ public sealed class TrashBin(LocalRoots roots, NpgsqlDataSource db, TimeProvider
         return n;
     }
 
+    /// <summary>Whether a person has something of their own in the bin; asked at once (base's question about a deleted person cannot wait).</summary>
+    public bool HasOwn(Guid user)
+    {
+        using var cmd = db.CreateCommand("select exists (select 1 from files_trash where place_id = 'mine' and user_id = $1)");
+        cmd.Parameters.Add(new NpgsqlParameter { Value = user });
+        return cmd.ExecuteScalar() is true;
+    }
+
+    /// <summary>
+    /// Takes the own bin of a person who is gone out of the bin and into <paramref name="folder"/> of <paramref name="to"/>, as plain files (a taken name gets a number); the number of items that could not be moved: they stay in the bin until their 30 days are over.
+    /// </summary>
+    public async Task<int> HandOverAsync(Guid gone, FileBrowser to, string folder, CancellationToken ct)
+    {
+        var rows = await db.QueryAsync($"select {Columns} from files_trash where place_id = 'mine' and user_id = $1 order by deleted_at, id", Read, ct, gone);
+        var left = 0;
+        foreach (var row in rows)
+        {
+            try
+            {
+                var dir = Folder(row.PlaceId, row.Id);
+                if (!RemotePath.SafeSegment(row.Name) || !Inside(dir)) throw new FileRuleException("invalid_path", "The stored path is not valid.");
+                to.MakeDirectories(folder);
+                for (var n = 1; ; n++)
+                {
+                    try { to.MoveIn(Path.Combine(dir, row.Name), folder + "/" + (n == 1 ? row.Name : Numbered(row.Name, n, row.IsDir))); break; }
+                    catch (RemoteFileException e) when (e.Error == RemoteFileError.Exists && n < 100) { /* the name is taken: the next one */ }
+                }
+                await db.ExecAsync("delete from files_trash where id = $1", ct, row.Id);
+                Directory.Delete(dir);
+            }
+            catch (Exception e) when (e is RemoteFileException or FileRuleException or IOException or UnauthorizedAccessException)
+            {
+                left++;
+                log.LogError("A recycle bin item of a deleted person could not be handed over ({Type})", e.GetType().Name);
+            }
+        }
+        return left;
+    }
+
     /// <summary>
     /// Everything the person sees in one place, in batches of 1000 until none is left ("empty the bin" is all of it, however many rows). An item that cannot be removed is passed over (not asked again). The number removed and the number tried.
     /// </summary>

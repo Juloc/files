@@ -2,25 +2,29 @@ using System.Collections.Concurrent;
 using Base.Accounts;
 using Base.Data;
 using Base.Service;
+using Base.Ui;
+using Base.Web.Notifications;
+using Files.Trash;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Files.Explorer;
 
 /// <summary>
-/// "My files" of a person who is deleted (decisions 66 and 121; the owner's words "both, as in Windows"): base's delete dialog asks the administrator. <c>keep</c> moves the folder into Shared under "Frühere Personen/&lt;name&gt;", <c>delete</c> removes it for good.
-/// A person without files is not asked about. The folder is touched only after the delete, only when no such person exists any more, and never when it is a link; the history of the administrator gets its line before and after.
+/// "My files" and the own recycle bin of a person who is deleted (decisions 66 and 121; the owner's words "both, as in Windows"): base's delete dialog asks the administrator. <c>keep</c> gives them to that administrator alone, as Windows does: into their own files under
+/// "Frühere Personen/&lt;name&gt;", what was in the bin in a folder "Papierkorb" of it. <c>delete</c> removes both for good. A person without files is not asked about. It is done only after the delete, only when no such person exists any more, and never through a link;
+/// the history of the administrator gets its line before and after, and what did not work is told them as a notification, because nobody could see it otherwise.
 /// </summary>
-public sealed class FormerPeople(LocalRoots roots, PlaceAccess access, NpgsqlDataSource db, ILogger<FormerPeople> log) : IPersonDeleting
+public sealed class FormerPeople(LocalRoots roots, TrashBin bin, PlaceAccess access, NpgsqlDataSource db, Notifier notifier, TextCatalog texts, ILogger<FormerPeople> log) : IPersonDeleting
 {
-    public const string Keep = "keep", Delete = "delete", Folder = "Frühere Personen";
-    private static readonly FilePlace Shared = new(FilePlaces.SharedId, PlaceAccess.SharedName);
+    public const string Keep = "keep", Delete = "delete", Folder = "Frühere Personen", BinFolder = "Papierkorb", Kind = "files.former";
+    private static readonly FilePlace Mine = new(FilePlaces.MineId, PlaceAccess.MineName);
 
     /// <summary>Who is being deleted by whom: asked while the person is still there, needed when they are gone.</summary>
-    private readonly ConcurrentDictionary<Guid, (string Name, Guid Admin)> _going = new();
+    private readonly ConcurrentDictionary<Guid, (string Name, Guid Admin, string Language)> _going = new();
 
     public IReadOnlyList<PersonDeleteChoice> Choices(Guid personId) =>
-        HasFiles(personId) ? [new(Keep, "files.person.keep", IsDefault: true), new(Delete, "files.person.delete")] : [];
+        HasFiles(personId) || bin.HasOwn(personId) ? [new(Keep, "files.person.keep", IsDefault: true), new(Delete, "files.person.delete")] : [];
 
     private bool HasFiles(Guid person)
     {
@@ -31,37 +35,69 @@ public sealed class FormerPeople(LocalRoots roots, PlaceAccess access, NpgsqlDat
     public async ValueTask<string?> VetoAsync(Guid personId, Caller admin, CancellationToken ct)
     {
         var name = (await db.QueryAsync("select name from users where id = $1", static r => r.GetString(0), ct, personId)).FirstOrDefault();
-        _going[personId] = (name ?? "", admin.UserId);
+        _going[personId] = (name ?? "", admin.UserId, admin.Language);
         return null;
     }
 
     public async Task OnDeletedAsync(Guid personId, string chosenKey, CancellationToken ct)
     {
-        _going.TryRemove(personId, out var who);
-        if (!HasFiles(personId) || (await db.QueryAsync("select 1 from users where id = $1", static r => r.GetInt32(0), ct, personId)).Count > 0) return;
-        var name = RemotePath.SafeSegment(who.Name ?? "") && !who.Name!.StartsWith('.') ? who.Name! : personId.ToString("N")[..8];
+        if (!_going.TryRemove(personId, out var who) || who.Admin == Guid.Empty) { log.LogError("The files of a deleted person were left as they are: it is not known who deleted them."); return; }
+        if ((await db.QueryAsync("select 1 from users where id = $1", static r => r.GetInt32(0), ct, personId)).Count > 0) return;
+        var name = RemotePath.SafeSegment(who.Name) && !who.Name.StartsWith('.') ? who.Name : personId.ToString("N")[..8];
         var (action, path) = chosenKey == Delete ? ("former_delete", name) : ("former_keep", "/" + Folder + "/" + name);
-        // fail closed as every change (decision 9): what cannot be written down is not done, and the folder stays where it is
-        if (who.Admin != Guid.Empty && await access.StartedAsync(who.Admin, Shared, action, path) is { } stopped) { log.LogError("The files of a deleted person were left as they are: {Code}", stopped.Code); return; }
+        // fail closed as every change (decision 9): what cannot be written down is not done, and the files stay where they are
+        if (await access.StartedAsync(who.Admin, Mine, action, path) is { } stopped) { await TellAsync(who, personId, name, stopped.Code, ct); return; }
+        string? problem = null;
+        try { problem = chosenKey == Delete ? await RemoveAsync(personId, ct) : await GiveAsync(personId, who.Admin, name, ct); }
+        catch (Exception e) when (e is RemoteFileException or FileRuleException or IOException or UnauthorizedAccessException) { problem = FileErrors.Code(e); }
+        await access.AuditAsync(who.Admin, Mine, action, path, problem is null ? "ok" : "failed", problem);
+        if (problem is not null) await TellAsync(who, personId, name, problem, ct);
+    }
+
+    private async Task<string?> RemoveAsync(Guid person, CancellationToken ct)
+    {
+        if (HasFiles(person)) Directory.Delete(roots.FolderOf(FilePlaces.MineId, person), recursive: true);          // a link inside goes as the link it is
+        var (purged, tried) = await bin.PurgeAllAsync(person, FilePlaces.MineId, ct);
+        return purged < tried ? "failed" : null;
+    }
+
+    /// <summary>The folder with a name that is free, in a folder that is free too: a file of the administrator may already be called "Frühere Personen".</summary>
+    private async Task<string?> GiveAsync(Guid person, Guid admin, string name, CancellationToken ct)
+    {
+        var mine = roots.Mine(admin);
+        var parent = Folder;
+        for (var n = 2; ; n++)
+        {
+            try { mine.MakeDirectories(parent); break; }
+            catch (RemoteFileException e) when (e.Error == RemoteFileError.Exists && n < 100) { parent = TrashBin.Numbered(Folder, n, isDir: true); }
+        }
+        var target = "";
+        for (var n = 1; ; n++)
+        {
+            target = parent + "/" + (n == 1 ? name : TrashBin.Numbered(name, n, isDir: true));
+            try
+            {
+                if (HasFiles(person)) mine.MoveIn(roots.FolderOf(FilePlaces.MineId, person), target);
+                else mine.MakeDirectory(target);
+                break;
+            }
+            catch (RemoteFileException e) when (e.Error == RemoteFileError.Exists && n < 100) { /* the name is taken: the next one */ }
+        }
+        if (!bin.HasOwn(person)) return null;
+        var binFolder = mine.Lstat(target + "/" + BinFolder) is null ? BinFolder : TrashBin.Numbered(BinFolder, 2, isDir: true);
+        return await bin.HandOverAsync(person, mine, target + "/" + binFolder, ct) > 0 ? "failed" : null;
+    }
+
+    private async Task TellAsync((string Name, Guid Admin, string Language) who, Guid person, string name, string code, CancellationToken ct)
+    {
+        log.LogError("The files of a deleted person could not be moved or removed ({Code}); what is left stays where it is.", code);
+        var words = texts.For(who.Language);
+        string Plain(string key) => System.Net.WebUtility.HtmlDecode(System.Text.Encoding.UTF8.GetString(words.Get(key)));
         try
         {
-            var folder = roots.FolderOf(FilePlaces.MineId, personId);
-            if (chosenKey == Delete) Directory.Delete(folder, recursive: true);          // a link inside goes as the link it is
-            else
-            {
-                roots.Shared.MakeDirectories(Folder);
-                for (var n = 1; ; n++)
-                {
-                    try { roots.Shared.MoveIn(folder, $"{Folder}/{(n == 1 ? name : Trash.TrashBin.Numbered(name, n, isDir: true))}"); break; }
-                    catch (RemoteFileException e) when (e.Error == RemoteFileError.Exists && n < 100) { /* the name is taken: the next one */ }
-                }
-            }
-            if (who.Admin != Guid.Empty) await access.AuditAsync(who.Admin, Shared, action, path, "ok");
+            await notifier.SendAsync(who.Admin, new NotificationDraft(Kind, Plain("files.former.title"), Plain("files.former.text").Replace("{name}", name.Length > 60 ? name[..60] : name, StringComparison.Ordinal).Replace("{folder}", "people/" + person.ToString("N"), StringComparison.Ordinal),
+                "/files/history", "danger", "former-" + person.ToString("N")), ct);
         }
-        catch (Exception e) when (e is RemoteFileException or IOException or UnauthorizedAccessException)
-        {
-            log.LogError("The files of a deleted person could not be moved or removed ({Type}); they stay where they are.", e.GetType().Name);
-            if (who.Admin != Guid.Empty) await access.AuditAsync(who.Admin, Shared, action, path, "failed", FileErrors.Code(e));
-        }
+        catch (Exception e) when (e is not OperationCanceledException) { log.LogError("The administrator could not be told ({Type})", e.GetType().Name); }
     }
 }
