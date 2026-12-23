@@ -338,4 +338,22 @@ public sealed class FilePureTests : IDisposable
         Assert.False(Files.Thumbs.ThumbCache.Allows(16_000, 12_000, "pngload"));
         Assert.False(Files.Thumbs.ThumbCache.Allows(16_000, 12_000, null));
     }
+
+    // ---- the search of a machine ----
+
+    [Fact]
+    public async Task A_search_of_a_machine_goes_on_behind_a_folder_that_is_too_large_and_one_that_cannot_be_read()
+    {
+        await using var s = new ListedSession { Limit = 3 }.Folder("/many").Folder("/closed").Folder("/trip").Folder("/trip/2026").File("/trip/2026/sea.txt").File("/closed/sea.txt");
+        for (var i = 0; i < 6; i++) s.File($"/many/{i}.txt");
+        s.Unlistable.Add("/closed");
+        var found = await RemoteSearch.FindAsync(s, "/", "SEA", RemoteSearch.Budget, CancellationToken.None);
+        Assert.Equal(["/trip/2026/sea.txt"], found!.Value.Results.Select(e => e.Path).ToArray());
+        Assert.True(found.Value.Truncated);          // the large folder was not read whole, and it says so
+        // no time: nothing is read, and that is said too
+        var none = await RemoteSearch.FindAsync(s, "/", "sea", TimeSpan.Zero, CancellationToken.None);
+        Assert.Empty(none!.Value.Results);
+        Assert.True(none.Value.Truncated);
+        Assert.Null(await RemoteSearch.FindAsync(s, "/", " ", RemoteSearch.Budget, CancellationToken.None));
+    }
 }
