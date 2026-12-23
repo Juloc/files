@@ -10,7 +10,7 @@
 .fx:not(.fx-on) { overflow: auto; gap: var(--s4); }
 .fx-view { display: flex; flex-direction: column; gap: var(--s2); flex: 1; min-height: 0; }
 .fx .btn .icon, .fx-ptop .btn .icon { width: 18px; height: 18px; }
-.fx .btn.icon-only { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; }
+.fx .btn.icon-only:not(.tbl) { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; }
 .fx .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 .fx .btn.danger { color: var(--danger); }
 .fx .btn:disabled { opacity: 0.4; }

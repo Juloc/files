@@ -45,7 +45,7 @@ css	src/Files/Pages/Explorer/FilesPage.css	#fx-tabs-slot
 css	src/Files/Pages/Explorer/FilesPage.css	.fx
 css	src/Files/Pages/Explorer/FilesPage.css	.fx .btn .icon, .fx-ptop .btn .icon
 css	src/Files/Pages/Explorer/FilesPage.css	.fx .btn.danger
-css	src/Files/Pages/Explorer/FilesPage.css	.fx .btn.icon-only
+css	src/Files/Pages/Explorer/FilesPage.css	.fx .btn.icon-only:not(.tbl)
 css	src/Files/Pages/Explorer/FilesPage.css	.fx .btn:disabled
 css	src/Files/Pages/Explorer/FilesPage.css	.fx .btn[aria-pressed="true"]
 css	src/Files/Pages/Explorer/FilesPage.css	.fx .fx-ico.fx-badge

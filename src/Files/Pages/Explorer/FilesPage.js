@@ -975,7 +975,7 @@
   /** One row of the table: the box that chooses, the name with its picture (and, on a phone, size and date under it), date, size, and the "⋯" that opens the row's menu. */
   function row(e, i) {
     const size = e.openable ? '' : bytes(e.size), where = S.found ? hitWhere(e) : '';
-    const more = el('button', { type: 'button', class: 'btn sm ghost icon-only', title: t('files.fx.more'), 'aria-label': t('files.fx.more') }, icon('more'));
+    const more = el('button', { type: 'button', class: 'btn tbl sm ghost icon-only', title: t('files.fx.more'), 'aria-label': t('files.fx.more') }, icon('more'));
     const r = el('tr', { class: 't-row fx-row' + (e.name.startsWith('.') ? ' dim' : ''), 'data-i': i, draggable: canWrite() ? 'true' : false },
       el('td', { class: 'c-sel' }, el('input', { class: 't-check', type: 'checkbox', 'aria-label': e.name })),
       el('td', { class: 'c-title' },
