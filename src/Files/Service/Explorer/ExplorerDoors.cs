@@ -26,6 +26,8 @@ internal static class ExplorerDoors
             ctx.Response.Redirect(at);
             return Task.CompletedTask;
         }));
+        app.MapPost(ExplorerPaths.Look, ctx => Post<LookInput>(ctx, 1024, (s, c, i) => FilesLook.Change(i.Key, i.Value) is { } change
+            ? Reply(ctx, s.Run(c.GetRequiredService<Base.Web.Settings.SaveSettings>(), new([change]), ctx.RequestAborted), _ => new { ok = true }) : Fail(ctx, FileErrors.Of("invalid_request"))));
         app.MapPost(ExplorerPaths.Zip, ctx => Post<ZipInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<PrepareZip>(), i, ctx.RequestAborted), z => new { ticket = z.Ticket, name = z.Name, files = z.Files, bytes = z.Bytes })));
         app.MapGet(ExplorerPaths.Zip, ctx => Get(ctx, async (s, c) =>
         {
@@ -75,6 +77,8 @@ internal static class ExplorerDoors
     }
 
     private sealed record JobId(string? Id);
+
+    private sealed record LookInput(string? Key, string? Value);
 
     internal static string Q(HttpContext ctx, string name) => ctx.Request.Query[name].ToString();
 

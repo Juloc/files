@@ -20,6 +20,9 @@ public static class ExplorerPaths
     /// <summary>A decoder of the PDF reader, by its name (decision 113): leads to the vendored file, whose address holds its own hash.</summary>
     public const string PdfDecoder = "/api/files/pdf/{name}";
 
+    /// <summary>One choice of how the person looks at their files (view, order, panes; decision 116), kept with the account.</summary>
+    public const string Look = "/api/files/look";
+
     /// <summary>Several files or a folder as one ZIP (decision 115): the post looks through them and answers a ticket, the get with it streams the ZIP, once.</summary>
     public const string Zip = "/api/files/zip";
 
@@ -46,6 +49,7 @@ public static class ExplorerPaths
         new("GET", Download, DoorProof.Session),
         new("GET", Preview, DoorProof.Session),
         new("GET", PdfDecoder, DoorProof.Session),
+        new("POST", Look, DoorProof.Session),
         new("GET", Zip, DoorProof.Session),
         new("POST", Zip, DoorProof.Session),
         new("POST", Upload, DoorProof.Session),

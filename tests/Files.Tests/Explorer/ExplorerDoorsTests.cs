@@ -172,6 +172,17 @@ public sealed class ExplorerDoorsTests
     }
 
     [Fact]
+    public async Task How_a_person_looks_at_their_files_is_kept_with_the_account_and_only_known_values()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/look", new { key = "view", value = "tiles" })).Status);
+        Assert.Contains("data-look=\"{&quot;view&quot;:&quot;tiles&quot;}\"", (await h.GetAsync("/files")).Body);
+        Assert.Contains("data-look=\"{}\"", (await h.GetAsync("/files", h.Member)).Body);          // another person's own
+        Assert.NotEqual(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/look", new { key = "view", value = "<b>" })).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/look", new { key = "lang", value = "en" })).Status);
+    }
+
+    [Fact]
     public async Task A_folder_and_files_come_as_one_zip_once_and_only_to_the_person_who_asked()
     {
         await using var h = await ExplorerHost.StartAsync();

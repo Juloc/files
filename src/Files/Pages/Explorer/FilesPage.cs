@@ -12,8 +12,8 @@ namespace Files.Explorer;
 /// </summary>
 [Page(FileLinks.Root, Permissions.Session, Workspace = Workspace.Files, MaxBody = 8192)]
 // the explorer's services are Execute services that open their own connections (a transfer holds no transaction): the places and the settings, the listing's settings, the history line of a refusal, and the second round of a retry (password, host key)
-[Budget(Calls = 3, Trips = 8, Kb = 100)]
-public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder open, SearchFiles search) : Page
+[Budget(Calls = 4, Trips = 9, Kb = 100)]
+public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder open, SearchFiles search, Base.Web.Settings.ReadPersonSettings own) : Page
 {
     private const int PageRows = 100;
 
@@ -28,6 +28,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
     private bool _slow;
     private bool _plain;
     private readonly List<IComponent> _actions = [];
+    private string _look = "{}";
 
     public override async ValueTask Load(PageContext c)
     {
@@ -35,6 +36,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
         var all = await c.Run(places, default);
         if (!all.Ok) { c.Fail(all.Error!); return; }
         _places = all.Value;
+        if (await c.Run(own, default) is { Ok: true } kept) _look = FilesLook.Of(kept.Value);
         _place = c.Query("place") ?? "";
         if (_place.Length == 0 && _places.Places.Count > 0) _place = _places.Places[0].Id;
         _path = c.Query("path") ?? "";
@@ -73,6 +75,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
         var all = await c.Run(places, default);
         if (!all.Ok) return PageResult.Again(all.Error!);
         _places = all.Value;
+        if (await c.Run(own, default) is { Ok: true } kept) _look = FilesLook.Of(kept.Value);
         return PageResult.Render();
     }
 
@@ -98,7 +101,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
         // the actions of the page stand in the first state itself, not in the frame's action bar: the frame would write them into the top bar as well, beside the explorer's own pill and "+"
         // (the script replaces the whole first state; without script these links and the table's own bulk buttons are the way, PAGE-01)
         if (_actions.Count > 0) first.Insert(1, new El(Tag.Div, [.. _actions]).Class("cluster"));
-        page.Add(new FxRoot(plain, [.. first]));          // plain: the script leaves it alone
+        page.Add(new FxRoot(plain, _look, [.. first]));          // plain: the script leaves it alone
     }
 
     /// <summary>

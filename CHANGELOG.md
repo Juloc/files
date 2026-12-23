@@ -7,6 +7,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## 0.2.0-dev.3 (on dev, pre-release)
 
 - **Phone:** a bar at the bottom with the places: Start, your files, Shared, the NAS and the recycle bin.
+- **Download as ZIP:** a folder, or several files at once. On a computer a row shows Download, Rename and Delete directly.
+- **The same view everywhere:** view, order and panes belong to your account now, not to the browser.
 - **The app has its new icon.** The settings save each change at once; there is no Save button.
 - Base 2.0.1-dev.73.
 

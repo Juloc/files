@@ -38,8 +38,13 @@
     return s;
   };
   const btn = (iconName, label, onclick, extra = '') => el('button', { type: 'button', class: `btn ghost icon-only ${extra}`.trim(), title: label, 'aria-label': label, onclick }, icon(iconName));
-  const pref = (k, d) => { try { return localStorage.getItem('files.' + k) ?? d; } catch { return d; } };
-  const setPref = (k, v) => { try { localStorage.setItem('files.' + k, v); } catch { /* storage may be off: the choice then lasts until reload */ } };
+  // how the person looks at their files belongs to the account (decision 116): the server wrote what it knows, a change is sent a moment later; what an account has never chosen is still read from this browser
+  const LOOK = JSON.parse(root.dataset.look || '{}'), OF_ACCOUNT = ['view', 'sort', 'dir', 'pane', 'nav', 'fav', 'comfy', 'hidden', 'cols'], waitingLook = new Map();
+  let lookTimer = null;
+  const sendLook = () => { clearTimeout(lookTimer); for (const [key, value] of waitingLook) fetch('/api/files/look', { method: 'POST', credentials: 'same-origin', keepalive: true, headers: { 'X-Base': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ key, value }) }).catch(() => { /* this browser has it all the same */ }); waitingLook.clear(); };
+  addEventListener('pagehide', sendLook);
+  const pref = (k, d) => { if (k in LOOK) return LOOK[k]; try { return localStorage.getItem('files.' + k) ?? d; } catch { return d; } };
+  const setPref = (k, v) => { if (OF_ACCOUNT.includes(k) && LOOK[k] !== v) { LOOK[k] = v; waitingLook.set(k, v); clearTimeout(lookTimer); lookTimer = setTimeout(sendLook, 600); } try { localStorage.setItem('files.' + k, v); } catch { /* storage may be off: the choice then lasts until reload */ } };
   const DRIVE = 'drive';      // a person's Google Drive: a place of its own that can only be read, no machine (decision 78)
   const [KEY_CTRL, KEY_DEL] = lang.startsWith('de') ? ['Strg', 'Entf'] : ['Ctrl', 'Del'];          // as they stand on the person's keyboard
   const MANAGE = '/drive/connect?manage=1';
@@ -88,7 +93,7 @@
     places: [], write: false, place: '', path: '/', entries: [], writable: false, truncated: false, previewMb: 0,
     sel: new Set(), anchor: -1, cursor: -1, rows: [],
     sort: { key: pref('sort', 'name'), dir: Number(pref('dir', '1')) },
-    filter: '', found: null, view: ((v) => (v === 'list' && pref('view2', '') !== '1' ? 'details' : v))(pref('view', 'details')), comfy: pref('comfy', '0') === '1', hidden: pref('hidden', '0') === '1',
+    filter: '', found: null, view: ((v) => (v === 'list' && !LOOK.view && pref('view2', '') !== '1' ? 'details' : v))(pref('view', 'details')), comfy: pref('comfy', '0') === '1', hidden: pref('hidden', '0') === '1',
     nav: pref('nav', '1') === '1',
     pane: pref('pane', pref('details', '0') === '1' ? 'details' : 'none'),      // the saved choice of the wide screen: 'none', 'details' or 'preview' (never two at once)
     overKind: 'details',

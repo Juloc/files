@@ -56,7 +56,7 @@ internal sealed class FxTabsSlot : IComponent
     public void Write(ref Html h) { h.Open(Tag.Div); h.Set(Attr.Id, "fx-tabs-slot"); h.Class("fx-tabs-slot"u8); h.Close(Tag.Div); }
 }
 
-internal sealed class FxRoot(bool plain, params IComponent[] first) : IComponent
+internal sealed class FxRoot(bool plain, string look, params IComponent[] first) : IComponent
 {
     public void Write(ref Html h)
     {
@@ -64,6 +64,7 @@ internal sealed class FxRoot(bool plain, params IComponent[] first) : IComponent
         h.Use("c/Meter.css");          // the script writes the bars of the places itself, and a page only gets the looks of the parts the server wrote
         h.Open(Tag.Div); h.Set(Attr.Id, "fx"); h.Class("fx"u8); h.Set(Attr.Data("fx"), "1"); h.Set(Attr.Data("icons"), h.Icons.File);
         if (plain) h.Set(Attr.Data("plain"), "1");
+        h.Set(Attr.Data("look"), look);
         FxTexts.Write(ref h, FxTexts.Keys);
         FxTexts.Write(ref h, FxTexts.ErrorCodes.Select(c => "err.files." + c));
         foreach (var c in first) c.Write(ref h);
