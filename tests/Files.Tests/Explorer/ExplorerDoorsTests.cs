@@ -270,6 +270,7 @@ public sealed class ExplorerDoorsTests
         Assert.Equal(HttpStatusCode.OK, ready.Status);
         Assert.Equal(4, J(ready).GetProperty("files").GetInt32());
         Assert.Equal(11, J(ready).GetProperty("bytes").GetInt64());
+        Assert.Equal(1, J(ready).GetProperty("left").GetInt32());          // the link: said, not packed
         var url = "/api/files/zip?ticket=" + J(ready).GetProperty("ticket").GetString();
         // the ticket is this person's, and trying it does not use it up
         Assert.Equal(HttpStatusCode.NotFound, (await h.GetAsync(url, h.Member)).Status);

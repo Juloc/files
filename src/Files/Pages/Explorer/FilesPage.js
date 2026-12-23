@@ -1539,7 +1539,7 @@
       const z = await api('/api/files/zip', { place: S.place, paths: sel.map((e) => e.path) });
       const a = el('a', { href: `/api/files/zip?ticket=${encodeURIComponent(z.ticket)}`, download: z.name });
       document.body.append(a); a.click(); a.remove();
-      toast(t('files.fx.zip_ready', z.name, z.files.toLocaleString(lang), bytes(z.bytes)));
+      toast(t('files.fx.zip_ready', z.name, z.files.toLocaleString(lang), bytes(z.bytes)) + (z.left ? ' ' + t('files.fx.zip_left', z.left.toLocaleString(lang)) : ''), '', z.left ? 10000 : undefined);
     } catch (e) { fail(e); }
   }
   async function copyPath(e) {

@@ -81,7 +81,7 @@ public sealed record JobView(Guid Id, string Kind, string State, string? Error, 
 public sealed record RootReadInput(string? Place, string? Path, string? Action);
 
 /// <summary>The new text of an existing file (the editor's save). <see cref="Size"/> is the size the editor read: a file that has changed since is <c>changed</c>, not overwritten.</summary>
-public sealed record SaveTextInput(string? Place, string? Path, string? Text, long Size);
+public sealed record SaveTextInput(string? Place, string? Path, string? Text, long Size, bool Final = false);
 
 /// <summary>A pinned folder; <see cref="PinInput"/> pins or unpins one.</summary>
 public sealed record PinView(string Place, string Path);

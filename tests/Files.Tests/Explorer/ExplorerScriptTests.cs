@@ -119,7 +119,9 @@ public sealed partial class ExplorerScriptTests
         // "select all" waits for the rest of the folder it was said in, never for the next one
         Assert.Contains("token = ++loadToken;\n    S.wantsAll = false;", script);
         Assert.Contains("if (S.sel.size) S.wantsAll = false;", script);
-        // what is replaced for good is said before
+        // what is replaced for good is said before, in the editor too
+        Assert.Contains("final: forGood", Source("EditorPage.js"));
+        Assert.Contains("code === 'files.trash_other_disk'", Source("EditorPage.js"));
         Assert.Contains("own ? t('files.fx.replace_text', f.name) : gone", script);
         Assert.Contains("own ? '1' : 'final'", script);
     }

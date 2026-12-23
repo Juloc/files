@@ -290,7 +290,7 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, AiReleases re
 
 /// <summary>
 /// Replacing a file in an own place keeps the former one in the recycle bin (the plan's "Alte Fassung beim Überschreiben in den Papierkorb", decision 113). The new one is written whole beside it first; only then the former one goes to the bin and the new one gets
-/// the name, so there is no moment with half a file, and when the name cannot be given the former one comes back. A machine has no bin: there the file is replaced for good. A bin on another disk cannot take it by a rename: that is <c>trash_other_disk</c> unless the replacing is <c>final</c>, which the explorer asks for in words; saving a text in the editor is.
+/// the name, so there is no moment with half a file, and when the name cannot be given the former one comes back. A machine has no bin: there the file is replaced for good. A bin on another disk cannot take it by a rename: that is <c>trash_other_disk</c> unless the replacing is <c>final</c>, which the explorer and the editor ask for in words.
 /// </summary>
 internal static class FormerVersion
 {
@@ -396,7 +396,7 @@ public sealed class SaveText(PlaceAccess access, TrashBin bin) : Service<SaveTex
             if (there.Size != c.In.Size) return FileErrors.Of("changed");
             if (await access.StartedAsync(c.UserId, place, "save", target, 1, Changes.Level(place)) is { } stopped) return stopped;
             await using var body = new MemoryStream(bytes);
-            var written = await FormerVersion.ReplaceAsync(bin, session, c.UserId, place.Id, target, body, FileLimits.Default.MaxPreview, final: true, c.Ct);
+            var written = await FormerVersion.ReplaceAsync(bin, session, c.UserId, place.Id, target, body, FileLimits.Default.MaxPreview, c.In.Final, c.Ct);
             await access.AuditAsync(c.UserId, place, "save", target, "ok", null, 1);
             return new UploadedView(target, written, true);
         }

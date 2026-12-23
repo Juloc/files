@@ -8,8 +8,8 @@ namespace Files.Explorer;
 
 public sealed record ZipInput(string? Place, string[]? Paths);
 
-/// <summary>A ZIP that is ready to be fetched once with <see cref="Ticket"/>: its name, how many files it holds and how many bytes they are together.</summary>
-public sealed record ZipReady(Guid Ticket, string Name, int Files, long Bytes);
+/// <summary>A ZIP that is ready to be fetched once with <see cref="Ticket"/>: its name, how many files it holds, how many bytes they are together, and how many links and special files are not in it.</summary>
+public sealed record ZipReady(Guid Ticket, string Name, int Files, long Bytes, int LeftOut);
 
 /// <summary>One line of a ZIP: the path at the place, the name inside the ZIP (a folder ends in "/").</summary>
 public sealed record ZipLine(string Path, string Name, bool IsDir, DateTimeOffset Modified);
@@ -72,6 +72,7 @@ public sealed class PrepareZip(PlaceAccess access, ZipOrders orders) : Service<Z
             var lines = new List<ZipLine>();
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             long bytes = 0;
+            var leftOut = 0;
             foreach (var one in asked.Distinct())
             {
                 if (RemotePath.Normalize(one, null) is not { } path || path == "/") return FileErrors.Of("invalid_path");
@@ -82,11 +83,11 @@ public sealed class PrepareZip(PlaceAccess access, ZipOrders orders) : Service<Z
             }
             if (lines.Count == 0) return FileErrors.Of("not_a_file");
             var title = asked.Length == 1 ? lines[0].Name.Split('/')[0] : RemotePath.NameOf(RemotePath.Parent(RemotePath.Normalize(asked[0], null)!)) is { Length: > 0 } folder ? Safe(folder) : "Dateien";
-            return orders.Keep(c.UserId, opened.Place.Id, title + ".zip", lines) is { } ticket ? new ZipReady(ticket, title + ".zip", lines.Count(l => !l.IsDir), bytes) : FileErrors.Of("busy");
+            return orders.Keep(c.UserId, opened.Place.Id, title + ".zip", lines) is { } ticket ? new ZipReady(ticket, title + ".zip", lines.Count(l => !l.IsDir), bytes, leftOut) : FileErrors.Of("busy");
 
             async Task Add(RemoteEntry entry, string name, int depth)
             {
-                if (entry.Kind is not (RemoteKind.File or RemoteKind.Directory)) return;
+                if (entry.Kind is not (RemoteKind.File or RemoteKind.Directory)) { leftOut++; return; }
                 if (depth > limits.MaxDepth) throw new FileRuleException("too_deep", "The folder is too deep.");
                 if (lines.Count >= limits.MaxItems) throw new FileRuleException("too_many_items", "Too many entries.");
                 lines.Add(new ZipLine(entry.Path, entry.IsDirectory ? name + "/" : name, entry.IsDirectory, entry.Modified));

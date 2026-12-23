@@ -123,14 +123,20 @@ import { gearLines, hideGears, setLines } from './BarKeys.js';
   area.addEventListener('click', paint);
 
   // ---------- save ----------
+  let forGood = false;          // the person said once on this page that the former text may be gone for good (a bin on another disk cannot take it)
   async function save() {
     note.hidden = true;
     const text = crlf ? area.value.replace(/\n/g, '\r\n') : area.value;
     let r;
-    try { r = await fetch('/api/files/save', { method: 'POST', credentials: 'same-origin', headers: { 'X-Base': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ place, path, text, size }) }); } catch { return fail('files.connection_lost'); }
+    try { r = await fetch('/api/files/save', { method: 'POST', credentials: 'same-origin', headers: { 'X-Base': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ place, path, text, size, final: forGood }) }); } catch { return fail('files.connection_lost'); }
     let data = null; try { data = await r.json(); } catch { /* no JSON */ }
     if (r.ok) { size = data.size; saved = area.value; form.dataset.sent = ''; delete form.dataset.guard; form.dataset.guard = ''; sessionStorage.removeItem(draftKey); changed(); flash(t('files.edit.saved_now')); return; }
     const code = data?.error ?? 'files.failed';
+    if (code === 'files.trash_other_disk') {
+      note.replaceChildren(el('span', { text: t('files.edit.for_good') + ' ' }), el('button', { type: 'button', class: 'btn', text: t('files.edit.for_good_ok'), onclick: () => { forGood = true; save(); } }));
+      note.hidden = false;
+      return;
+    }
     fail(code);
   }
   function fail(code) { note.textContent = errText(code); note.hidden = false; }

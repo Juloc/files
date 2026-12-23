@@ -65,7 +65,7 @@ internal sealed class EdRoot(string place, string path, long size, bool crlf, st
     [
         "files.edit.save", "files.edit.saved_now", "files.edit.undo", "files.edit.redo", "files.edit.find", "files.edit.replace", "files.edit.replace_all", "files.edit.next", "files.edit.previous",
         "files.edit.wrap", "files.edit.case", "files.edit.find_ph", "files.edit.replace_ph", "files.edit.no_match", "files.edit.n_of", "files.edit.line_col", "files.edit.unsaved", "files.edit.json_ok",
-        "files.edit.json_bad", "files.edit.draft", "files.edit.close_find", "files.edit.confirm_first", "files.edit.n_replaced", "files.edit.bytes", "files.edit.read_only", "files.edit.download",
+        "files.edit.json_bad", "files.edit.for_good", "files.edit.for_good_ok", "files.edit.draft", "files.edit.close_find", "files.edit.confirm_first", "files.edit.n_replaced", "files.edit.bytes", "files.edit.read_only", "files.edit.download",
     ];
 
     public void Write(ref Html h)

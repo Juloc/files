@@ -28,7 +28,7 @@ internal static class ExplorerDoors
         }));
         app.MapPost(ExplorerPaths.Look, ctx => Post<LookInput>(ctx, 1024, (s, c, i) => FilesLook.Change(i.Key, i.Value) is { } change
             ? Reply(ctx, s.Run(c.GetRequiredService<Base.Web.Settings.SaveSettings>(), new([change]), ctx.RequestAborted), _ => new { ok = true }) : Fail(ctx, FileErrors.Of("invalid_request"))));
-        app.MapPost(ExplorerPaths.Zip, ctx => Post<ZipInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<PrepareZip>(), i, ctx.RequestAborted), z => new { ticket = z.Ticket, name = z.Name, files = z.Files, bytes = z.Bytes })));
+        app.MapPost(ExplorerPaths.Zip, ctx => Post<ZipInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<PrepareZip>(), i, ctx.RequestAborted), z => new { ticket = z.Ticket, name = z.Name, files = z.Files, bytes = z.Bytes, left = z.LeftOut })));
         app.MapGet(ExplorerPaths.Zip, ctx => Get(ctx, async (s, c) =>
         {
             var result = Guid.TryParse(Q(ctx, "ticket"), out var ticket) ? await s.Run(c.GetRequiredService<OpenZip>(), ticket, ctx.RequestAborted) : FileErrors.Of("not_found");
