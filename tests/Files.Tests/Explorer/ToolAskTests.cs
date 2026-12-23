@@ -179,7 +179,7 @@ public sealed class ToolAskTests
 
         // the page offers the button for releases of machines only, with its sentence
         var page = await h.GetAsync("/files/ai", h.Admin);
-        var keys = System.Text.RegularExpressions.Regex.Matches(page.Body, "/files/ai\\?k=([0-9a-f]{24})").Select(m => m.Groups[1].Value).ToList();
+        var keys = System.Text.RegularExpressions.Regex.Matches(page.Body, "/files/ai\\?k=([0-9a-f]{24})").Select(m => m.Groups[1].Value).Distinct().ToList();          // a table writes a cell twice: its column and a phone's second line
         Assert.Equal(2, keys.Count);          // host1 /open and /quiet; not the release of My files
         Assert.Contains("Without asking", page.Body);
         Assert.Contains("it always asks", page.Body);

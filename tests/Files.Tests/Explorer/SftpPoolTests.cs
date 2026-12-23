@@ -91,7 +91,8 @@ public class SftpPoolTests
     [Fact]
     public async Task A_free_connection_is_taken_in_the_order_of_the_keys_and_never_one_in_use_or_of_another_person()
     {
-        using var pool = new SessionPool(new Clock());
+        var clock = new Clock();
+        using var pool = new SessionPool(clock);
         var u = Guid.NewGuid();
         var first = await Open(pool, u, "k");
         Assert.Null(pool.TryFree(u, ["k", "k|2"]));                 // the first is in use, the second is not there: nobody waits and nothing is made
@@ -106,6 +107,10 @@ public class SftpPoolTests
         pool.Return(first);
         Assert.Same(first, pool.TryFree(u, ["k", "k|2"])!.Session);
         Assert.Equal(2, pool.Count(u, M));
+        pool.Return(first);
+        clock.Now += SessionPool.IdleLimit + TimeSpan.FromSeconds(1);
+        Assert.Null(pool.TryFree(u, ["k", "k|2"]));                 // both were idle too long: closed, never handed out again
+        Assert.Equal(0, pool.Count(u, M));
     }
 
     [Fact]

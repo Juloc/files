@@ -137,12 +137,18 @@ public sealed class SessionPool : IDisposable
     /// <summary>The turn at a live connection of one of these keys that nobody uses at this moment, the first in this order; null when there is none (nothing is made and nobody waits).</summary>
     public Ticket? TryFree(Guid user, IReadOnlyList<string> keys)
     {
-        lock (_lock)
+        List<IPooledSession> close = [];
+        try
         {
-            foreach (var key in keys)
-                if (_slots.FirstOrDefault(s => s.User == user && s.Key == key) is { Users: 0, Session.IsAlive: true } slot && slot.Gate.Wait(0)) { slot.Users++; return new Ticket(slot, slot.Session); }
+            lock (_lock)
+            {
+                Expire(close);          // a connection that was idle too long is closed, never handed out again
+                foreach (var key in keys)
+                    if (_slots.FirstOrDefault(s => s.User == user && s.Key == key) is { Users: 0, Session.IsAlive: true } slot && slot.Gate.Wait(0)) { slot.Users++; return new Ticket(slot, slot.Session); }
+            }
+            return null;
         }
-        return null;
+        finally { CloseInBackground(close); }
     }
 
     /// <summary>Whether a connection of this key is open or being made.</summary>

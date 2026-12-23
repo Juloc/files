@@ -428,7 +428,7 @@ public sealed class ActionBar(string? textKey, string? iconName, params ICompone
     /// <summary>The id of the form whose check boxes choose rows (<see cref="Form.Id"/>): while one is ticked the pill shows <see cref="SelectionActions"/> and the count. Only with <see cref="Pill"/>; it needs script and is hidden without it.</summary>
     public string? SelectionForm { get; init; }
 
-    /// <summary>The actions of the selection state, buttons that name the form (<see cref="Button.FormId"/>), with their own name and value to tell the bulk step.</summary>
+    /// <summary>The actions of the selection state, buttons that name the form (<see cref="Button.FormId"/>), with their own name and value to tell the bulk step. On a computer they stand in one line; what does not fit goes into the pill's "⋮", the red ones at the end never (decision 977).</summary>
     public IReadOnlyList<IComponent>? SelectionActions { get; init; }
 
     /// <summary>The id of a form whose Save and Cancel these actions are (decision 488, UI-12): with script the pill appears only once something in that form has changed; without script it stays, as a page without script keeps all its buttons.</summary>
@@ -446,12 +446,12 @@ public sealed class ActionBar(string? textKey, string? iconName, params ICompone
     }
 
     /// <summary>A key of the floating bar is a large button, and only the accent and the red are coloured: every other kind is the white one (the bar is a plate, a quiet word had no edge on it).</summary>
-    private static void Key(ref Html h, IComponent a)
+    private static void Key(ref Html h, IComponent a, bool slot = false)
     {
         switch (a)
         {
-            case Button b: b.WriteSlot(ref h, b.IconOnly, "lg", as_: b.Kind is ButtonKind.Quiet or ButtonKind.Outline or ButtonKind.Neutral ? ButtonKind.Tonal : null); break;
-            case LinkButton l: l.WriteSlot(ref h, l.IconOnly, "lg", as_: l.Kind is ButtonKind.Quiet or ButtonKind.Outline or ButtonKind.Neutral ? ButtonKind.Tonal : null); break;
+            case Button b: b.WriteSlot(ref h, b.IconOnly, "lg", slot, as_: b.Kind is ButtonKind.Quiet or ButtonKind.Outline or ButtonKind.Neutral ? ButtonKind.Tonal : null); break;
+            case LinkButton l: l.WriteSlot(ref h, l.IconOnly, "lg", slot, as_: l.Kind is ButtonKind.Quiet or ButtonKind.Outline or ButtonKind.Neutral ? ButtonKind.Tonal : null); break;
             default: a.Write(ref h); break;
         }
     }
@@ -465,7 +465,20 @@ public sealed class ActionBar(string? textKey, string? iconName, params ICompone
         h.Open(Tag.B); h.Class("pill-sel-n"u8); h.Text("0"); h.Close(Tag.B);
         h.Open(Tag.Span); h.T("bar.selected"); h.Close(Tag.Span);
         h.Close(Tag.Span);
-        if (SelectionActions is not null) foreach (var a in SelectionActions) Key(ref h, a);
+        if (SelectionActions is { Count: > 0 } keys)
+        {
+            // one line (decision 977): the "⋮" stands before the red actions at the end; ActionPill.js moves the keys that do not fit into its menu
+            var red = keys.Count;
+            while (red > 0 && keys[red - 1] is Button { Kind: ButtonKind.Danger or ButtonKind.QuietDanger } or LinkButton { Kind: ButtonKind.Danger or ButtonKind.QuietDanger }) red--;
+            for (var i = 0; i < red; i++) Key(ref h, keys[i], slot: true);
+            var menuId = SelectionForm + "-sel-more";
+            h.Open(Tag.Button); h.Class("btn"u8); h.Class("neutral"u8); h.Class("icon-only"u8); h.Class("lg"u8); h.Class("page-more-btn"u8); h.Set(Attr.Type, "button"); h.Set(Attr.Hidden, "");
+            h.Set(Attr.PopoverTarget, menuId); h.Set(Attr.AriaHasPopup, "menu"); h.AttrT(Attr.AriaLabel, "bar.more"); h.AttrT(Attr.Title, "bar.more");
+            Icon.Write(ref h, Ic.More);
+            h.Close(Tag.Button);
+            h.Open(Tag.Div); h.Class("menu"u8); h.Class("act-menu"u8); h.Set(Attr.Id, menuId); h.Set(Attr.Popover, ""); h.Close(Tag.Div);
+            for (var i = red; i < keys.Count; i++) Key(ref h, keys[i], slot: true);
+        }
         h.Open(Tag.Button); h.Class("btn"u8); h.Class("neutral"u8); h.Class("icon-only"u8); h.Class("lg"u8); h.Class("pill-sel-clear"u8); h.Set(Attr.Type, "button"); h.AttrT(Attr.AriaLabel, "bar.clear"); h.AttrT(Attr.Title, "bar.clear");
         Icon.Write(ref h, Ic.X);
         h.Close(Tag.Button);
