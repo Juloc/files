@@ -65,7 +65,7 @@ public sealed class ExplorerDoorsTests
     }
 
     [Fact]
-    public async Task The_search_door_finds_below_a_folder_with_full_paths_for_the_caller_only_and_a_machine_has_no_search()
+    public async Task The_search_door_finds_below_a_folder_with_full_paths_for_the_caller_only_and_a_machine_is_read_folder_by_folder()
     {
         await using var h = await ExplorerHost.StartAsync();
         h.MineFile(h.AdminId, "many/notiz-120.txt", "x");
@@ -73,6 +73,8 @@ public sealed class ExplorerDoorsTests
         h.MineFile(h.AdminId, "other.txt", "x");
         h.MineFile(h.MemberId, "notiz-999.txt", "x");
         h.HostFile("host1", "notiz-1.txt", "x");
+        h.HostFile("host1", "deep/er/Notiz-2.txt", "x");
+        h.HostFile("host1", ".hidden/notiz-3.txt", "x");
         var a = await h.GetAsync("/api/files/search?place=mine&path=%2F&q=NOTIZ-12", h.Admin);
         Assert.Equal(HttpStatusCode.OK, a.Status);
         var json = J(a);
@@ -86,12 +88,14 @@ public sealed class ExplorerDoorsTests
         // the other person finds only their own folder's files
         var b = J(await h.GetAsync("/api/files/search?place=mine&path=%2F&q=notiz", h.Member));
         Assert.Equal(["/notiz-999.txt"], b.GetProperty("results").EnumerateArray().Select(e => e.GetProperty("path").GetString()!).ToArray());
-        // a stranger, an empty text and a place without search
+        // a stranger and an empty text
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.AnonymousGetAsync("/api/files/search?place=mine&path=%2F&q=a")).Status);
         Assert.NotEqual(HttpStatusCode.OK, (await h.GetAsync("/api/files/search?place=mine&path=%2F&q=", h.Admin)).Status);
         var machine = await h.GetAsync("/api/files/search?place=host1&path=%2F&q=notiz", h.Admin);
-        Assert.Equal(HttpStatusCode.BadRequest, machine.Status);
-        Assert.Equal("files.search_place", J(machine).GetProperty("error").GetString());
+        Assert.Equal(HttpStatusCode.OK, machine.Status);
+        Assert.Equal(["/deep/er/Notiz-2.txt", "/notiz-1.txt"], J(machine).GetProperty("results").EnumerateArray().Select(e => e.GetProperty("path").GetString()!).ToArray());
+        Assert.False(J(machine).GetProperty("truncated").GetBoolean());
+        Assert.NotEqual(HttpStatusCode.OK, (await h.GetAsync("/api/files/search?place=host1&path=%2Fmissing&q=notiz", h.Admin)).Status);
     }
 
     [Fact]

@@ -456,6 +456,7 @@ files.fx.tab_mine = Meine
 files.fx.download_zip = Als ZIP laden
 files.fx.zip_making = Die ZIP-Datei wird vorbereitet
 files.fx.zip_ready = {0} wird geladen: {1} Dateien, {2}
+files.fx.search_cut = Die Suche hat nicht alles geschafft. Öffne einen Unterordner und suche dort weiter.
 files.fx.filter_in = {0} filtern
 files.fx.no_match_here = In diesem Ordner heißt nichts so. Unterordner werden hier nicht durchsucht.
 files.fx.search_start = Dateien durchsuchen
@@ -518,7 +519,7 @@ files.vw.share_copied = Link kopiert
 files.vw.share_copy_failed = Der Link konnte nicht kopiert werden. Markiere ihn und kopiere ihn von Hand.
 # links and thumbnails (server)
 err.files.link_place = Ein Link geht nur für eine Datei in „Meine Dateien“ oder „Geteilt“.
-err.files.search_place = In diesem Ort lässt sich nicht suchen. Suche geht nur in „Meine Dateien“ und „Geteilt“.
+err.files.search_place = In diesem Ort lässt sich nicht suchen.
 err.files.trash_place = Nur „Meine Dateien“ und „Geteilt“ haben einen Papierkorb.
 err.files.trash_lost = Dieses Element ist nicht mehr im Papierkorb.
 err.files.restore_parent_file = Eine Datei hat jetzt den Namen eines Ordners, in dem dieses Element lag. Benenne die Datei um oder verschiebe sie und stelle das Element dann erneut wieder her.

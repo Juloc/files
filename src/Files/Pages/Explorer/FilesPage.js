@@ -221,25 +221,27 @@
   const pNew = btn('plus', t('files.fx.new'), () => newSheet(), 'go');
   const ptop = el('div', { class: 'fx-ptop' }, pLeft, el('div', { class: 'fx-ptitle' }, pOver, pName), pFilter, pSearch, pNew);
   pFilter.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') pSearch.click(); });
-  const resetFilter = () => { filterIn.value = ''; pFilter.value = ''; S.filter = ''; S.found = null; searchToken++; clearTimeout(searchTimer); };
-  // The search field (user test F09): at once it filters the open folder by name; from two characters on, after 300 ms, the server also searches below the open folder (places of this app only:
-  // a machine keeps the filter). The answer replaces the filter's rows while its query is still the field's; clearing the field returns to the folder.
-  let searchTimer = 0, searchToken = 0;
-  const canSearch = () => !!S.places.find((x) => x.id === S.place)?.local && !atStart();
+  const resetFilter = () => { filterIn.value = ''; pFilter.value = ''; S.filter = ''; S.found = null; searchToken++; clearTimeout(searchTimer); searching?.abort(); };
+  // The search field (user test F09): at once it filters the open folder by name; from two characters on, a moment later, the server also searches below the open folder (Drive keeps the filter; a machine is
+  // read folder by folder for at most ten seconds, decision 117, and what is typed next ends the search before). The answer replaces the filter's rows while its query is still the field's; clearing the field returns to the folder.
+  let searchTimer = 0, searchToken = 0, searching = null;
+  const canSearch = () => !!S.place && S.place !== DRIVE && !atStart();
+  const ownPlace = () => !!S.places.find((x) => x.id === S.place)?.local;
   function onFilter(raw) {
     S.filter = raw.trim().toLowerCase();
-    S.found = null; searchToken++; clearTimeout(searchTimer);
+    S.found = null; searchToken++; clearTimeout(searchTimer); searching?.abort();
     renderList();
     if (S.filter.length < 2 || !canSearch()) return;
     const mine = searchToken, query = raw.trim(), place = S.place, path = S.path;
     searchTimer = setTimeout(async () => {
+      searching = new AbortController();
       try {
-        const d = await api(`/api/files/search?${q(place, path)}&q=${encodeURIComponent(query)}`);
+        const d = await api(`/api/files/search?${q(place, path)}&q=${encodeURIComponent(query)}`, undefined, undefined, searching.signal);
         if (mine !== searchToken) return;
         S.found = { query, entries: d.results ?? [], truncated: !!d.truncated };
       } catch { if (mine !== searchToken) return; /* the door failed: the filter of the folder stays */ S.found = null; return; }
       renderList();
-    }, 300);
+    }, ownPlace() ? 300 : 700);
   }
   const mainBox = el('div', { class: 'fx-main' }, listBox, startBox);
 
@@ -920,7 +922,7 @@
     const waiting = S.filter.length >= 2 && canSearch() && !S.found;
     const none = !S.rows.length, mode = S.view === 'tiles' ? 'tiles' : S.view === 'list' && !phone() ? 'list' : 'table';
     bodyBox.className = 'fx-tbody' + (mode === 'tiles' && !none ? ' fx-grid' : '') + (none ? ' fx-tbody-empty' : '') + (S.found ? ' fx-hits' : '');
-    const note = S.truncated || S.found?.truncated ? el('div', { class: 'fx-note', text: t('files.fx.truncated') }) : null;
+    const note = S.truncated || S.found?.truncated ? el('div', { class: 'fx-note', text: t(S.found && !ownPlace() ? 'files.fx.search_cut' : 'files.fx.truncated') }) : null;
     if (none) {
       bodyBox.replaceChildren(el('div', { class: 'empty' }, el('span', { class: 'empty-mark' }, icon(S.filter ? 'search' : 'folder')),
         el('p', { class: 'empty-title', text: waiting ? t('files.fx.searching') : S.found ? t('files.fx.no_found', S.found.query) : S.filter ? t(canSearch() ? 'files.fx.no_match' : 'files.fx.no_match_here') : t('files.fx.empty') }),

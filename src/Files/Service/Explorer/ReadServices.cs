@@ -151,12 +151,16 @@ public sealed class SearchFiles(PlaceAccess access) : Service<SearchInput, Searc
     protected override async ValueTask<Result<SearchView>> Run(Call<SearchInput> c)
     {
         if (!access.Within(c.UserId, "search", 30)) return FileErrors.Of("rate_limited");
-        if (!FilePlaces.IsLocal(c.In.Place)) return FileErrors.Of("search_place");
+        // the AI searches the own places only (its tool says so); Drive has no folders on a machine to walk through
+        if (!FilePlaces.IsLocal(c.In.Place) && (PlaceAccess.IsAi(c.Caller) || !PlaceAccess.IsMachine(c.In.Place))) return FileErrors.Of("search_place");
         try
         {
             var opened = await access.OpenForAsync(c.Caller, c.In.Place, null, null, c.Ct);
+            await using var session = opened.Session;
             var dir = RemotePath.Normalize(c.In.Path, "/");
             if (dir is null) return FileErrors.Of("invalid_path");
+            if (session is not ILocalFiles)
+                return await RemoteSearch.FindAsync(session, dir, c.In.Query, RemoteSearch.Budget, c.Ct) is { } hits ? new SearchView(opened.Place, dir, c.In.Query!.Trim(), hits.Results, hits.Truncated) : FileErrors.Of("invalid_request");
             var found = ((ILocalFiles)opened.Session).Search(dir, c.In.Query, c.Ct);
             if (found is null) return FileErrors.Of("invalid_request");           // an empty or too long text, or a folder that is not there
             var results = found.Results.Select(i => new RemoteEntry(i.Name, "/" + i.Path, i.IsDirectory ? RemoteKind.Directory : RemoteKind.File, i.Size ?? 0, i.Modified, "")).ToList();
