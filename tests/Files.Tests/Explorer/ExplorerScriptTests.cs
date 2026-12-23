@@ -159,8 +159,8 @@ public sealed partial class ExplorerScriptTests
     public void A_selection_on_a_phone_shows_its_count_once_and_hides_the_plus()
     {
         Assert.DoesNotContain("fx-pill-n", Source("FilesPage.js"));
-        // the + stands in the phone's top bar and gives way while something is chosen
-        Assert.Contains("pNew.hidden = !w || n > 0;", Source("FilesPage.js"));
+        // the + stands in the phone's top bar and gives way while something is chosen (on the start page nothing can be; there it uploads, decision 138)
+        Assert.Contains("pNew.hidden = !atHome() && (!w || n > 0);", Source("FilesPage.js"));
     }
 
     [Fact]
