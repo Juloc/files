@@ -26,13 +26,17 @@ public sealed class JobNoticeTests
         copied.Result = new TransferResult(12, 3, 0, 0);
         await notice.TellAsync(copied);
         await notice.TellAsync(Job("copy", "done", 5));
+        var one = Job("delete", "done", 40);
+        one.Result = new TransferResult(1, 0, 0, 0);
+        await notice.TellAsync(one);
         var failed = Job("move", "failed", 20);
         failed.Error = "connection_lost";
         await notice.TellAsync(failed);
         var told = await h.Kit.Data.QueryAsync("select title, body, level from notifications where user_id = $1 order by id", static r => (Title: r.GetString(0), Body: r.GetString(1), Level: r.GetString(2)), CancellationToken.None, h.AdminId);
-        Assert.Equal(2, told.Count);
-        Assert.Equal(("Kopieren: fertig", "Meine Dateien \u2192 NAS\n12 Dateien und 3 Ordner", "ok"), told[0]);
-        Assert.Equal(("Verschieben: fehlgeschlagen", "danger"), (told[1].Title, told[1].Level));
+        Assert.Equal(3, told.Count);
+        Assert.Equal(("Kopieren: fertig", "Meine Dateien \u2192 NAS · 12 Dateien · 3 Ordner", "ok"), told[0]);
+        Assert.Equal(("L\u00f6schen: fertig", "Meine Dateien \u2192 NAS · 1 Datei"), (told[1].Title, told[1].Body));
+        Assert.Equal(("Verschieben: fehlgeschlagen", "danger"), (told[2].Title, told[2].Level));
         Assert.Equal(0L, await h.CountAsync("select count(*) from notifications where user_id <> $1", h.AdminId));
     }
 }

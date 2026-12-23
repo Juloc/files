@@ -28,9 +28,10 @@ public sealed class JobNotice(Notifier notifier, PersonTexts texts, ILogger<JobN
             var words = await texts.ForAsync(job.UserId, CancellationToken.None);
             var what = PersonTexts.Plain(words, "files.job.title_" + job.Kind);
             var failed = job.Outcome == "failed";
-            var body = failed ? PersonTexts.Plain(words, "err.files." + (job.Error is { } code && FileErrors.Known(code) ? code : "failed"))
-                : PersonTexts.Plain(words, "files.job.result_text", ("files", (job.Result?.Files ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture)), ("folders", (job.Result?.Directories ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture)));
-            var text = Where(words, job.Place) + "\n" + body;
+            string Count(int n, string one, string many) => n == 0 ? "" : PersonTexts.Plain(words, n == 1 ? one : many, ("n", n.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            var parts = failed ? [PersonTexts.Plain(words, "err.files." + (job.Error is { } code && FileErrors.Known(code) ? code : "failed"))]
+                : new[] { Count(job.Result?.Files ?? 0, "files.notice.file", "files.notice.files"), Count(job.Result?.Directories ?? 0, "files.notice.folder", "files.notice.folders") };
+            var text = string.Join(" · ", parts.Prepend(Where(words, job.Place)).Where(p => p.Length > 0));
             await notifier.SendAsync(job.UserId, new NotificationDraft(Kind, PersonTexts.Plain(words, failed ? "files.notice.failed" : "files.notice.done", ("what", what)), text.Length > NotificationRules.MaxBody ? text[..NotificationRules.MaxBody] : text,
                 "/files/history", failed ? "danger" : "ok", "job-" + job.Id.ToString("N")), CancellationToken.None);
         }
