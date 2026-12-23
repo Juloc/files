@@ -57,6 +57,7 @@ public sealed class ToolWriteTests
     private static async Task<Things> ThingsOfAsync(ExplorerHost h, Guid person, string session, string token)
     {
         h.MineFile(person, "a-secret.txt", "the words of person A");
+        h.MineFile(person, "a-letter.docx", "words of A in a letter");
         h.MineFile(person, "a-box/a-inner.txt", "inner words of A");
         h.MineFile(person, "a-old.txt", "old words of A");
         await h.ReleaseAsync(session, "mine", "/");
@@ -95,6 +96,7 @@ public sealed class ToolWriteTests
         await Door("list_folder", new { place = "mine", path = "/a-box" });
         await Door("search_files", new { place = "mine", path = "/", query = "a-" });
         await Door("read_file_text", new { place = "mine", path = "/a-secret.txt" });
+        await Door("read_document_text", new { place = "mine", path = "/a-letter.docx" });
         await Door("read_entry", new { place = "mine", path = "/a-secret.txt" });
         await Door("read_recent", new { });
         await Door("read_pins", new { });
@@ -180,7 +182,7 @@ public sealed class ToolWriteTests
             Assert.DoesNotContain(things.Trash.ToString(), answer.Text);
             Assert.DoesNotContain(things.Link.ToString(), answer.Text);
         }
-        foreach (var tool in new[] { "list_folder", "read_file_text", "read_entry", "read_job", "read_place_usage", "read_nas_wake", "save_text", "save_text_on_machine", "rename", "copy", "move", "cancel_job", "set_pin",
+        foreach (var tool in new[] { "list_folder", "read_file_text", "read_document_text", "read_entry", "read_job", "read_place_usage", "read_nas_wake", "save_text", "save_text_on_machine", "rename", "copy", "move", "cancel_job", "set_pin",
                                      "restore_trash", "end_link", "delete", "delete_forever", "create_link", "remove_machine", "read_files_settings", "set_settings", "undo_file_change",
                                      "make_folder_on_machine", "create_text_on_machine", "rename_on_machine", "copy_on_machine", "move_on_machine" })
             Assert.True(said[tool].Error, tool + ": " + said[tool].Text);

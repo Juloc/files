@@ -81,8 +81,20 @@ public sealed class DocumentTests
         Assert.Equal([""], ReadDocumentText.PartsOf(""));
     }
 
-    private const string Pdf = "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n"
-        + "4 0 obj<</Length 44>>stream\nBT /F1 18 Tf 20 100 Td (Reiseplan Rom) Tj ET\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R/Size 6>>\n%%EOF";
+    /// <summary>A PDF of one page with this line, its table of contents true to the byte.</summary>
+    private static string Pdf(string line)
+    {
+        var draw = $"BT /F1 18 Tf 20 100 Td ({line}) Tj ET";
+        string[] objects = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>", "<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+            $"<</Length {draw.Length}>>\nstream\n{draw}\nendstream", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>"];
+        var file = new StringBuilder("%PDF-1.4\n");
+        var at = new List<int>();
+        for (var i = 0; i < objects.Length; i++) { at.Add(file.Length); file.Append(i + 1).Append(" 0 obj\n").Append(objects[i]).Append("\nendobj\n"); }
+        var table = file.Length;
+        file.Append("xref\n0 6\n0000000000 65535 f \n");
+        foreach (var o in at) file.Append(o.ToString("D10")).Append(" 00000 n \n");
+        return file.Append("trailer\n<</Root 1 0 R/Size 6>>\nstartxref\n").Append(table).Append("\n%%EOF\n").ToString();
+    }
 
     [Fact]
     public async Task The_AI_reads_documents_in_released_folders_only_and_no_longer_when_the_release_ends()
@@ -92,7 +104,7 @@ public sealed class DocumentTests
         Directory.CreateDirectory(Path.Combine(mine, "Reise"));
         await File.WriteAllBytesAsync(Path.Combine(mine, "Reise", "brief.docx"), Word(P("Liebe Oma")));
         await File.WriteAllBytesAsync(Path.Combine(mine, "geheim.docx"), Word(P("nur ich")));
-        await File.WriteAllTextAsync(Path.Combine(mine, "Reise", "plan.pdf"), Pdf);
+        await File.WriteAllTextAsync(Path.Combine(mine, "Reise", "plan.pdf"), Pdf("Reiseplan Rom"));
         await File.WriteAllTextAsync(Path.Combine(mine, "Reise", "kaputt.docx"), "no zip");
         await File.WriteAllTextAsync(Path.Combine(mine, "Reise", "notiz.txt"), "x");
         var token = await h.TokenAsync(h.AdminId);

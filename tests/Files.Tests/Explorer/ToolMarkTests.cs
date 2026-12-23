@@ -9,7 +9,7 @@ public sealed class ToolMarkTests
     /// <summary>The tools of Files whose answer, or whose preview, holds names or content of files: text somebody else may have written.</summary>
     private static readonly string[] Foreign =
     [
-        "read_places", "list_folder", "search_files", "read_entry", "read_file_text", "read_recent", "read_pins", "list_trash", "list_links", "read_job", "read_files_audit",
+        "read_places", "list_folder", "search_files", "read_entry", "read_file_text", "read_document_text", "read_recent", "read_pins", "list_trash", "list_links", "read_job", "read_files_audit",
         "make_folder", "create_text", "save_text", "save_text_on_machine", "rename", "copy", "move", "set_pin", "restore_trash", "delete", "delete_forever", "create_link", "remove_machine",
         "make_folder_on_machine", "create_text_on_machine", "rename_on_machine", "copy_on_machine", "move_on_machine",
     ];
