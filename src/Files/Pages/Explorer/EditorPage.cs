@@ -54,7 +54,8 @@ public sealed class EditorPage(ReadFileText read, SaveText save) : Page
         const string id = "edit-form";
         page.Add(new EdRoot(_place, _path, _view.Size, _crlf, FileLinks.Entry(_place, _path), back,
             new Form(FileLinks.At("edit", _place, _path), new ProblemNotice(Form.Problem), new HiddenField("size", _view.Size.ToString(System.Globalization.CultureInfo.InvariantCulture)), new HiddenField("eol", _crlf ? "crlf" : "lf"),
-                new FormControl("text", "files.edit.text", Form, ControlKind.Multiline, maxLength: 1_048_576, start: _text).Hints("off").Raw(), new Button("files.edit.save", ButtonKind.Primary) { IconName = Ic.Check }) { Guard = true, Id = id }));
+                new FormControl("text", "files.edit.text", Form, ControlKind.Multiline, maxLength: 1_048_576, start: _text).Hints("off").Raw()) { Guard = true, Id = id }));
+        page.Action(new Button("files.edit.save", ButtonKind.Primary) { IconName = Ic.Check, FormId = id });
     }
 }
 

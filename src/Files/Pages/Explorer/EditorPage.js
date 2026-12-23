@@ -38,12 +38,14 @@ import { gearLines, hideGears, setLines } from './BarKeys.js';
 
   // ---------- the parts ----------
   let dirty = false, saved = area.value;
-  const bUndo = btn('refresh', t('files.edit.undo'), () => { area.focus(); document.execCommand('undo'); });
-  const bRedo = btn('refresh', t('files.edit.redo'), () => { area.focus(); document.execCommand('redo'); }, 'ed-flip');
+  const bUndo = btn('undo', t('files.edit.undo'), () => { area.focus(); document.execCommand('undo'); });
+  const bRedo = btn('redo', t('files.edit.redo'), () => { area.focus(); document.execCommand('redo'); });
   const bFind = btn('search', t('files.edit.find'), () => toggleFind(true));
   const bWrap = btn('list', t('files.edit.wrap'), () => { wrap = !wrap; paintWrap(); }, '');
   const bDownload = el('a', { class: 'btn ghost icon-only', href: `/api/files/download?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}`, title: t('files.edit.download'), 'aria-label': t('files.edit.download') }, icon('download'));
-  const bSave = el('button', { type: 'button', class: 'btn go', onclick: () => save() }, icon('check'), el('span', { text: t('files.edit.save') }));
+  // "Save" is the page's action, written by base: in the pill on a computer, in the bar on a phone
+  const bSaves = [...document.querySelectorAll('button[form="edit-form"]')];
+  form.addEventListener('submit', (ev) => { ev.preventDefault(); ev.stopImmediatePropagation(); save(); }, true);
   const status = el('div', { class: 'ed-status', role: 'status' });
   const note = el('div', { class: 'ed-note', role: 'alert', hidden: true });
   let wrap = localStorage.getItem('files.wrap') !== '0';
@@ -62,7 +64,7 @@ import { gearLines, hideGears, setLines } from './BarKeys.js';
   area.classList.add('ed-area');
   area.setAttribute('spellcheck', 'false');
   area.removeAttribute('maxlength');
-  const bar = el('div', { class: 'ed-bar' }, el('div', { class: 'ed-tools' }, bUndo, bRedo, bFind, bWrap, bDownload), el('div', { class: 'ed-name' }), bSave);
+  const bar = el('div', { class: 'ed-bar' }, el('div', { class: 'ed-tools' }, bUndo, bRedo, bFind, bWrap, bDownload), el('div', { class: 'ed-name' }));
   form.hidden = true;                       // the form stays for a person without script; the editor posts through its own door
   root.replaceChildren(el('div', { class: 'ed-view' }, bar, findBar, note, area, status), form);
   root.classList.add('ed-on');
@@ -141,7 +143,7 @@ import { gearLines, hideGears, setLines } from './BarKeys.js';
   }
   function fail(code) { note.textContent = errText(code); note.hidden = false; }
   let flashTimer = null;
-  function flash(text) { clearTimeout(flashTimer); bSave.querySelector('span').textContent = text; flashTimer = setTimeout(() => { bSave.querySelector('span').textContent = t('files.edit.save'); }, 1500); }
+  function flash(text) { const say = (w) => { for (const b of bSaves) { const l = b.querySelector('span'); if (l) l.textContent = w; b.title = w; } }; clearTimeout(flashTimer); say(text); flashTimer = setTimeout(() => say(t('files.edit.save')), 1500); }
 
   // ---------- find and replace ----------
   let matches = [], at = -1;

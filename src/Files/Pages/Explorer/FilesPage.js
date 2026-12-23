@@ -205,7 +205,17 @@
   const dShare = dockKey('share', t('files.fx.share'), () => share(chosen()[0]));
   const dPaste = dockKey('inbox', t('files.fx.paste'), () => paste(S.path));
   const dMore = el('button', { type: 'button', class: 'btn ghost icon-only page-more-btn', title: t('files.fx.more'), 'aria-label': t('files.fx.more'), onclick: (ev) => menuUp(ev, chosen().length ? entryItems() : emptyItems()) }, icon('more'));
-  const dock = el('div', { class: 'action-bar float-bar action-pill actions-dock', role: 'region', 'aria-label': t('files.fx.more'), hidden: true }, el('div', { class: 'dock-acts' }, dNew, dUpload, dShare, dPaste, dMore));
+  // the recycle bin's own ones: what takes back first, what removes for good in red after it
+  const dBack = dockKey('restore', t('files.fx.bin_restore'), () => restoreBin([...S.bin.sel]), 'go top-main');
+  const dGone = dockKey('trash', t('files.fx.delete_forever'), () => purgeBin({ ids: [...S.bin.sel] }, t('files.fx.bin_purge_ask', num(S.bin.sel.size))), 'ghost danger');
+  const dEmpty = dockKey('trash', t('files.fx.bin_empty_btn'), () => emptyBin(), 'ghost danger');
+  const dock = el('div', { class: 'action-bar float-bar action-pill actions-dock', role: 'region', 'aria-label': t('files.fx.more'), hidden: true }, el('div', { class: 'dock-acts' }, dNew, dUpload, dShare, dPaste, dMore, dBack, dGone, dEmpty));
+  function paintDock() {
+    const bin = viewNow() === 'trash', some = S.bin.sel.size > 0;
+    dock.hidden = atStart() && !(bin && S.bin.items.length);
+    for (const k of [dNew, dUpload, dShare, dPaste, dMore]) k.hidden = bin;
+    dBack.hidden = dGone.hidden = !bin || !some; dEmpty.hidden = !bin || some;
+  }
 
   // the phone's top bar (E3, E4): back, the name of the place, search and the menu; a selection turns it into "N selected" with its size
   const pLeft = btn('left', t('files.fx.back'), () => (S.sel.size ? clearSel() : goUp()), 'fx-pleft');
@@ -340,7 +350,7 @@
     if (!phone()) return;
     const keys = document.querySelectorAll('.shell-head > :is(.head-more, .mb-bell, .mb-av)');
     for (const k of keys) k.style.display = S.searching ? 'none' : '';
-    const was = JSON.stringify(moved), cut = () => pName.scrollWidth > pName.clientWidth + 1;
+    const was = JSON.stringify(moved), cut = () => pName.scrollWidth > pName.clientWidth;
     moved.search = moved.add = false;
     pSearch.style.display = pNew.style.display = '';
     if (S.searching) { pNew.style.display = 'none'; if (JSON.stringify(moved) !== was) paintHeadLines(); return; }
@@ -1106,10 +1116,10 @@
     const size = files.length ? bytes(total) : '';
     // the pill knows what the folder and the selection allow
     const w = canWrite();
-    dock.hidden = atStart();
+    paintDock();
     dNew.disabled = dUpload.disabled = bAdd.disabled = !w;
     dShare.disabled = !(n === 1 && !sel[0].openable && hasBin(S.place));
-    dPaste.hidden = !S.clip;
+    dPaste.hidden = !S.clip || viewNow() === 'trash';
     dPaste.disabled = !w;
     pNew.hidden = !w || n > 0;
     // the foot of the table: the count with the right singular, the choice and its size
@@ -1372,16 +1382,17 @@
       const r = el('div', { class: 'fx-v-row' + (on ? ' sel' : ''), role: 'row', 'aria-selected': String(on) },
         el('span', { class: 'fx-check' + (on ? ' on' : ''), 'aria-hidden': 'true' }, icon('check')), binIco(it),
         el('span', { class: 'fx-v-n' }, el('span', { class: 'fx-nm', text: it.name, title: it.name }), el('span', { class: 'fx-sub', text: t('files.fx.bin_from', fromName(it.place, it.path), ago(it.deleted)) })),
-        el('button', { type: 'button', class: 'btn ghost fx-v-btn', text: t('files.fx.bin_restore'), onclick: (ev) => { ev.stopPropagation(); restoreBin([it.id]); } }));
+        btn('restore', t('files.fx.bin_restore'), (ev) => { ev.stopPropagation(); restoreBin([it.id]); }, 'fx-v-btn'));
       r.addEventListener('click', () => { if (sel.has(it.id)) sel.delete(it.id); else sel.add(it.id); renderBin(); });
       return r;
     });
     const n = sel.size;
-    paintHeadLines();
+    paintHeadLines(); paintDock();
+    const above = !wide.matches && !phone();          // between the phone's menu and the pill of a computer
     startBox.replaceChildren(
       viewHead(t('files.fx.nav_trash'), t('files.fx.bin_hint'),
-        n ? el('button', { type: 'button', class: 'btn ghost danger', text: t('files.fx.delete_forever') + ` (${n})`, onclick: () => purgeBin({ ids: [...sel] }, t('files.fx.bin_purge_ask', n)) }) : null,
-        items.length && !phone() ? el('button', { type: 'button', class: 'btn ghost danger', text: t('files.fx.bin_empty_btn'), onclick: emptyBin }) : null),
+        above && n ? el('button', { type: 'button', class: 'btn ghost danger', text: t('files.fx.delete_forever') + ` (${n})`, onclick: () => purgeBin({ ids: [...sel] }, t('files.fx.bin_purge_ask', n)) }) : null,
+        above && items.length ? el('button', { type: 'button', class: 'btn ghost danger', text: t('files.fx.bin_empty_btn'), onclick: emptyBin }) : null),
       items.length ? el('div', { class: 'fx-v-list', role: 'grid' }, rows) : el('div', { class: 'fx-v-empty' }, icon('trash'), el('p', { text: t('files.fx.bin_none') })));
   }
   /** On a phone it stands in the bar's menu (a page's actions are up there), on a computer over the list. */
@@ -1432,8 +1443,8 @@
       return el('div', { class: 'fx-v-row fx-v-link', role: 'row' }, el('span'), fileIco({ name: l.name, path: l.path, openable: false }, l.place),
         el('span', { class: 'fx-v-n' }, el('span', { class: 'fx-nm', text: l.name, title: l.path }), el('span', { class: 'fx-sub', text: linkSub(l) })),
         el('span', { class: 'fx-v-btns' },
-          href ? el('button', { type: 'button', class: 'btn ghost fx-v-btn', text: t('files.vw.share_copy'), onclick: async () => { try { await navigator.clipboard.writeText(href); toast(t('files.vw.share_copied')); } catch { toast(href, '', 8000); } } }) : null,
-          el('button', { type: 'button', class: 'btn ghost danger fx-v-btn', text: t('files.fx.links_end'), onclick: () => endLinks([l]) })));
+          href ? btn('copy', t('files.vw.share_copy'), async () => { try { await navigator.clipboard.writeText(href); toast(t('files.vw.share_copied')); } catch { toast(href, '', 8000); } }, 'fx-v-btn') : null,
+          btn('x', t('files.fx.links_end'), () => endLinks([l]), 'danger fx-v-btn')));
     });
     startBox.replaceChildren(viewHead(t('files.fx.nav_links'), null),
       rows.length ? el('div', { class: 'fx-v-list', role: 'grid' }, rows) : el('div', { class: 'fx-v-empty' }, icon('globe'), el('p', { text: t('files.fx.links_none' ) })),
