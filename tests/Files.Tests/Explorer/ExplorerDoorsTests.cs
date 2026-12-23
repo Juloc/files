@@ -176,6 +176,21 @@ public sealed class ExplorerDoorsTests
     }
 
     [Fact]
+    public async Task The_widgets_show_the_persons_own_recent_files_and_the_storage()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "docs/reise.txt", "one");
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/opened", new { place = "mine", path = "/docs/reise.txt" })).Status);
+        foreach (var size in new[] { "1x1", "2x1", "2x2" }) Assert.Contains("reise.txt", (await h.GetAsync("/widgets/recent?size=" + size)).Body);
+        Assert.DoesNotContain("reise.txt", (await h.GetAsync("/widgets/recent?size=2x1", h.Member)).Body);
+        var storage = await h.GetAsync("/widgets/storage?size=2x1");
+        Assert.Equal(HttpStatusCode.OK, storage.Status);
+        Assert.Contains("My files", storage.Body);
+        Assert.Contains("meter", storage.Body);
+        Assert.NotEqual(HttpStatusCode.OK, (await h.AnonymousGetAsync("/widgets/recent")).Status);
+    }
+
+    [Fact]
     public async Task Shared_files_say_who_made_and_who_changed_them_also_after_a_rename()
     {
         await using var h = await ExplorerHost.StartAsync();

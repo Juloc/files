@@ -51,6 +51,12 @@ public static class FilesHost
         Outside = new OutsideOptions([DriveGoogle.Outside()]),
         // the three instance settings of the explorer (decision 4, OPS-03)
         Settings = [FilesSettings.WriteRule, FilesSettings.MaxRule, FilesSettings.PreviewRule, .. FilesLook.Rules],
+        // the widgets for the JulOS desk and a phone's home (SHELL-04, decision 122)
+        Widgets =
+        [
+            new("recent", new Localized("Recently opened", "Zuletzt geöffnet"), WidgetSize.All, RecentWidget.Address, Permissions.Session),
+            new("storage", new Localized("Storage", "Speicher"), StorageWidget.Offered, StorageWidget.Address, Permissions.Session),
+        ],
         // the explorer's doors for the bytes of a file (SEC-03, SEC-07): the base's ONE list, compared by a test with what the host maps
         RawDoors = [.. ExplorerPaths.RawDoors, .. ExplorerPaths.PublicDoors],
         // the menu: the explorer, and the settings at the foot (and in the person menu)

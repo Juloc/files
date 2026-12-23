@@ -11,6 +11,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - **Search below a folder** works on the NAS and your computers too; it stops after ten seconds and says so.
 - **Created and changed, and by whom:** in your own files and in Shared the list shows both dates, in Shared with the name.
 - **Deleting a person** asks what becomes of their files: keep them in Shared, or delete them for good.
+- **Widgets for the JulOS desk:** the files you opened last, and how full the storage is.
 - **Safer:** while a folder loads, Delete and the other keys do nothing; "Replace?" says when the old file is gone for good; an upload stays in the folder it began in.
 - **Big folders show their first entries at once;** the rest follows by itself.
 - **The same view everywhere:** view, order and panes belong to your account now, not to the browser.
