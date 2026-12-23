@@ -4,7 +4,7 @@
 ARG APP_DIR=src/Files
 ARG BASE_DIR=base
 
-# The SDK always runs on the platform of the builder, also when the image is built for arm64: the output is plain .NET.
+# The SDK always runs on the platform of the builder, also when the image is built for arm64: publish picks the libraries of the target.
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG APP_DIR
 ARG BASE_DIR
@@ -15,7 +15,9 @@ COPY ${BASE_DIR}/src ${BASE_DIR}/src
 COPY ${APP_DIR} ${APP_DIR}
 # The commit comes from the caller (CI); it only shows in "About". The version stands in Directory.Build.props.
 ARG COMMIT=
-RUN dotnet publish ${APP_DIR}/Files.csproj -c Release -o /app -p:SourceRevisionId=${COMMIT}
+# Only for the processor the image is for: the text recognition brings its libraries for every system, about 1 GB that the image would carry for nothing.
+ARG TARGETARCH
+RUN dotnet publish ${APP_DIR}/Files.csproj -c Release -a ${TARGETARCH} --self-contained false -o /app -p:SourceRevisionId=${COMMIT}
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app

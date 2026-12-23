@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- The image is as small as before again: it carries the libraries of its own processor only.
+
 ## 0.2.0-dev.3 (2026-12-23, pre-release)
 
 - **Phone:** a bar at the bottom with the places: Start, your files, Shared, the NAS and the recycle bin.
