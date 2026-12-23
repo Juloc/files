@@ -266,11 +266,12 @@ public sealed class ExplorerDoorsTests
         h.MineFile(h.AdminId, "b.txt", "three");
         h.MineFile(h.AdminId, "secret.txt", "no");
         File.CreateSymbolicLink(Path.Combine(h.Mine(h.AdminId), "trip", "out"), "/etc/passwd");
+        File.CreateSymbolicLink(Path.Combine(h.Mine(h.AdminId), "trip", "in"), Path.Combine(h.Mine(h.AdminId), "secret.txt"));
         var ready = await h.PostJsonAsync("/api/files/zip", new { place = "mine", paths = new[] { "/trip", "/b.txt" } });
         Assert.Equal(HttpStatusCode.OK, ready.Status);
         Assert.Equal(4, J(ready).GetProperty("files").GetInt32());
         Assert.Equal(11, J(ready).GetProperty("bytes").GetInt64());
-        Assert.Equal(1, J(ready).GetProperty("left").GetInt32());          // the link: said, not packed
+        Assert.Equal(1, J(ready).GetProperty("left").GetInt32());          // the link inside the place: said, not packed; the one that leads out is not shown anywhere
         var url = "/api/files/zip?ticket=" + J(ready).GetProperty("ticket").GetString();
         // the ticket is this person's, and trying it does not use it up
         Assert.Equal(HttpStatusCode.NotFound, (await h.GetAsync(url, h.Member)).Status);
@@ -279,7 +280,7 @@ public sealed class ExplorerDoorsTests
         Assert.Contains("attachment", zip.Headers["Content-Disposition"]);
         using (var a = new System.IO.Compression.ZipArchive(new MemoryStream(zip.Bytes)))
         {
-            Assert.Equal(["b.txt", "trip/", "trip/a.txt", "trip/deep/", "trip/deep/ä.txt", "trip/empty.txt"], a.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal).ToArray());      // the link stays out
+            Assert.Equal(["b.txt", "trip/", "trip/a.txt", "trip/deep/", "trip/deep/ä.txt", "trip/empty.txt"], a.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal).ToArray());      // the links stay out
             using var text = new StreamReader(a.GetEntry("trip/deep/ä.txt")!.Open());
             Assert.Equal("two", await text.ReadToEndAsync());
         }
