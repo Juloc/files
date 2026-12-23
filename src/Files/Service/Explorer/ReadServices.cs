@@ -67,12 +67,16 @@ public sealed class ListFolder(PlaceAccess access, Npgsql.NpgsqlDataSource db) :
         }
     }
 
-    /// <summary>The names behind the ids of a list, in one question. In "My files" the person's own name says nothing and is left out.</summary>
+    /// <summary>
+    /// The names behind the ids of a list, in one question: the person's own, and those of the people of their own groups (base's <c>person_peers</c>, decision 906; the owner, 13 Dec: names only within the own group). Anybody else's file has no name.
+    /// In "My files" the person's own name says nothing and is left out.
+    /// </summary>
     private async Task<IReadOnlyDictionary<Guid, string>> PeopleOf(IReadOnlyList<RemoteEntry> entries, string place, Guid self, CancellationToken ct)
     {
         var ids = entries.SelectMany(e => new[] { e.MadeBy, e.ChangedBy }).OfType<Guid>().Distinct().Where(id => place != FilePlaces.MineId || id != self).ToArray();
         if (ids.Length == 0) return new Dictionary<Guid, string>();
-        return (await db.QueryAsync("select id, name from users where id = any($1)", static r => (Id: r.GetGuid(0), Name: r.GetString(1)), ct, ids)).ToDictionary(p => p.Id, p => p.Name);
+        return (await db.QueryAsync("select u.id, u.name from users u where u.id = any($1) and (u.id = $2 or exists (select 1 from person_peers p where p.person_id = $2 and p.peer_id = u.id))",
+            static r => (Id: r.GetGuid(0), Name: r.GetString(1)), ct, ids, self)).ToDictionary(p => p.Id, p => p.Name);
     }
 
     /// <summary>What the person typed, or null when nothing was typed (the remembered logon is then used).</summary>

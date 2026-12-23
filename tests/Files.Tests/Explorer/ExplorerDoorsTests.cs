@@ -1,3 +1,4 @@
+using Base.Data;
 using System.Net;
 using System.Text.Json;
 using Files.Explorer;
@@ -207,8 +208,15 @@ public sealed class ExplorerDoorsTests
         Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/rename", new { place = "shared", path = "/plan.txt", name = "neu.txt" })).Status);
         var then = Of((await h.GetAsync("/api/files/list?place=shared&path=%2F")).Body, "neu.txt");
         Assert.Equal(maker, then.GetProperty("madeBy").GetString());
+        // a name is told within the own group only: nobody's of the two strangers, both once they share a group
+        Assert.Equal(JsonValueKind.Null, then.GetProperty("changedBy").ValueKind);
+        Assert.Equal(JsonValueKind.Null, Of((await h.GetAsync("/api/files/list?place=shared&path=%2F", h.Member)).Body, "neu.txt").GetProperty("madeBy").ValueKind);
+        await h.Kit.Data.ExecAsync("insert into person_groups (id, name, created_at, updated_at) values ($1, 'home', now(), now())", CancellationToken.None, h.AdminId);
+        await h.Kit.Data.ExecAsync("insert into person_group_members (group_id, user_id, created_at, updated_at) values ($1, $1, now(), now()), ($1, $2, now(), now())", CancellationToken.None, h.AdminId, h.MemberId);
+        then = Of((await h.GetAsync("/api/files/list?place=shared&path=%2F")).Body, "neu.txt");
         Assert.NotEqual(maker, then.GetProperty("changedBy").GetString());
         Assert.False(string.IsNullOrEmpty(then.GetProperty("changedBy").GetString()));
+        Assert.Equal(maker, Of((await h.GetAsync("/api/files/list?place=shared&path=%2F", h.Member)).Body, "neu.txt").GetProperty("madeBy").GetString());
         Assert.Equal(first.GetProperty("made").GetDateTimeOffset(), then.GetProperty("made").GetDateTimeOffset());
         // changed from outside the app: nobody's name
         await File.WriteAllTextAsync(Path.Combine(h.Shared, "neu.txt"), "outside");
