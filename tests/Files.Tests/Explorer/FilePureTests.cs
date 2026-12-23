@@ -308,6 +308,34 @@ public sealed class FilePureTests : IDisposable
         Assert.Null(jobs.Get(user, started.First(j => j is not null)!.Id));
     }
 
+    /// <summary>A running job is told once when it starts and is on its person's list alone until it ends (decision 126).</summary>
+    [Fact]
+    public async Task What_runs_is_listed_for_its_person_until_it_ends()
+    {
+        var began = new List<Guid>();
+        var jobs = new FileJobs(new StepClock(), null, j => { began.Add(j.Id); return Task.CompletedTask; });
+        Guid user = Guid.NewGuid(), other = Guid.NewGuid();
+        var release = new TaskCompletionSource();
+        var job = jobs.Start(user, "copy", "place", async (_, _) => await release.Task)!;
+        Assert.Equal([job.Id], began);
+        Assert.Equal([job.Id], jobs.Running(user).Select(j => j.Id));
+        Assert.Empty(jobs.Running(other));
+        release.SetResult();
+        while (!job.Final) await Task.Delay(10);
+        Assert.Empty(jobs.Running(user));
+    }
+
+    [Fact]
+    public void The_share_of_a_job_goes_by_its_bytes_or_its_entries()
+    {
+        var p = new TransferProgress();
+        Assert.Null(JobNotice.Share(p));
+        p.SetTotals(4, 0); p.ItemDone();
+        Assert.Equal(0.25, JobNotice.Share(p));
+        p.SetTotals(4, 200); p.AddBytes(100);
+        Assert.Equal(0.5, JobNotice.Share(p));
+    }
+
     private sealed class StepClock : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = new(2026, 12, 15, 10, 0, 0, TimeSpan.Zero);

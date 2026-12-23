@@ -4,7 +4,15 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
-- The image is as small as before again: it carries the libraries of its own processor only.
+## 0.2.0-dev.4 (2026-12-23, pre-release)
+
+- **A running copy, move or delete can be seen and stopped:** the note in the folder says how far it is and has "Cancel", also after a reload; on every other page the ring at your picture shows it.
+- **Pasting onto a name that is there asks "Replace?"** instead of failing.
+- **Calmer lists:** all rows look the same; the search field is round and has an x; a click on "Created" sorts.
+- The app is called "Dateien" at the top of every page.
+- **Phone:** notes no longer cover the bar at the bottom, the lines behind + are easy to hit, "Empty the recycle bin" stands in the menu at the top.
+- Smaller faults: Ctrl+V works right after a click in the tree; names have room beside the details; the rows of a big folder no longer jump; the times in a ZIP are your local time; the bar of a place and its words say the same.
+- The image carries the libraries of its own processor only, so it is much smaller than 0.2.0-dev.3.
 
 ## 0.2.0-dev.3 (2026-12-23, pre-release)
 

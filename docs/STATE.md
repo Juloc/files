@@ -2,7 +2,7 @@
 
 ## Now (23 Dec 2026)
 
-**On `dev`: 0.2.0-dev.3 on base 2.0.1-dev.77, everything merged, the full check green on GitHub.** What came before, branch by branch, is in [history/STATE-until-0.2.0-dev.3.md](history/STATE-until-0.2.0-dev.3.md); why things are as they are in [DECISIONS.md](DECISIONS.md). The last release is 0.1.1.
+**On `dev`: 0.2.0-dev.4 on base 2.0.1-dev.77, everything merged, the full check green on GitHub.** What came before, branch by branch, is in [history/STATE-until-0.2.0-dev.3.md](history/STATE-until-0.2.0-dev.3.md); why things are as they are in [DECISIONS.md](DECISIONS.md). The last release is 0.1.1.
 
 What the app holds: My files and Shared, machines and the NAS by SFTP (with JulOS its machines come by themselves), Google Drive read only; start page, folder view, file view and editor after the owner's drafts, phone and wide; recycle bin, share links, ZIP download, search below folders, big folders (first entries at once), who made and changed a file; the windows with which other apps pick and save files; the AI's tools in released folders, documents and scans included; two widgets; notices for long jobs and for the files of a deleted person.
 
@@ -10,7 +10,7 @@ What the app holds: My files and Shared, machines and the NAS by SFTP (with JulO
 
 ## Next step
 
-1. A second look compares the running app with the owner's decisions, point by point.
+1. The second look at the running app (23 Dec) found one heavy fault and several small ones; the heavy one and most of the small ones are fixed (decision 126). Open and small: "page x of y" for long lists, the AI cannot search on machines, the history does not mark the steps of the AI, the start page leaves a very wide screen mostly empty.
 2. The owner's yes for the installation; then Google Drive with the real Google, and each app connected to Files (`files.pick`, `files.save`).
 
 ## Waits in base

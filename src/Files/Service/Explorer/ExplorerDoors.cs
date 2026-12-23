@@ -46,7 +46,8 @@ internal static class ExplorerDoors
         app.MapGet(ExplorerPaths.Search, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<SearchFiles>(), new SearchInput(Q(ctx, "place"), Q(ctx, "path"), Q(ctx, "q")), ctx.RequestAborted), Found)));
         app.MapGet(ExplorerPaths.Text, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadFileText>(), new FileInput(Q(ctx, "place"), Q(ctx, "path"), Q(ctx, "ticket")), ctx.RequestAborted),
             t => new { text = t.Text, truncated = t.Truncated, size = t.Size, path = t.Path })));
-        app.MapGet(ExplorerPaths.Job, ctx => Get(ctx, (s, c) => Guid.TryParse(Q(ctx, "id"), out var id)
+        // without an id: what runs now
+        app.MapGet(ExplorerPaths.Job, ctx => Get(ctx, (s, c) => Q(ctx, "id") is null or "" ? Reply(ctx, s.Run(c.GetRequiredService<ReadRunningJobs>(), default, ctx.RequestAborted), all => all) : Guid.TryParse(Q(ctx, "id"), out var id)
             ? Reply(ctx, s.Run(c.GetRequiredService<ReadJob>(), id, ctx.RequestAborted), j => j) : Fail(ctx, FileErrors.Of("job_not_found"))));
         app.MapGet(ExplorerPaths.Pins, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadPins>(), default, ctx.RequestAborted), p => p)));
         app.MapGet(ExplorerPaths.Ai, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadAiReleases>(), default, ctx.RequestAborted), r => r.Select(x => new { place = x.Place, path = x.Path }))));

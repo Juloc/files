@@ -14,7 +14,7 @@ public static class FilesLook
 
     private static readonly (string Key, string[]? Allowed)[] Known =
     [
-        ("view", ["details", "list", "tiles"]), ("sort", ["name", "mod", "type", "size"]), ("dir", ["1", "-1"]), ("pane", ["none", "details", "preview"]),
+        ("view", ["details", "list", "tiles"]), ("sort", ["name", "mod", "made", "type", "size"]), ("dir", ["1", "-1"]), ("pane", ["none", "details", "preview"]),
         ("nav", YesNo), ("fav", YesNo), ("comfy", YesNo), ("hidden", YesNo), ("cols", null),
     ];
 

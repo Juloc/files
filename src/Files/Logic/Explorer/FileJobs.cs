@@ -29,8 +29,8 @@ public sealed class FileJob(Guid id, Guid userId, string kind, string place, Dat
     public bool Final => State != "running";
 }
 
-/// <summary>The jobs of every person: at most <c>maxRunning</c> running per person, finished ones stay askable for an hour (decision 2; at most 20). <c>ended</c> is told of each once it counts as finished (<see cref="JobNotice"/>); it does not throw.</summary>
-public sealed class FileJobs(TimeProvider time, Func<FileJob, Task>? ended = null)
+/// <summary>The jobs of every person: at most <c>maxRunning</c> running per person, finished ones stay askable for an hour (decision 2; at most 20). <c>began</c> hears of each when it starts and follows it by itself, <c>ended</c> once it counts as finished (<see cref="JobNotice"/>); neither throws.</summary>
+public sealed class FileJobs(TimeProvider time, Func<FileJob, Task>? ended = null, Func<FileJob, Task>? began = null)
 {
     public const int MaxRunning = 2;
     private readonly ConcurrentDictionary<Guid, FileJob> _jobs = new();
@@ -62,11 +62,15 @@ public sealed class FileJobs(TimeProvider time, Func<FileJob, Task>? ended = nul
                 if (ended is not null) await ended(job);
             }
         });
+        if (began is not null) _ = began(job);
         Sweep();
         return job;
     }
 
     public FileJob? Get(Guid user, Guid id) => _jobs.TryGetValue(id, out var j) && j.UserId == user ? j : null;
+
+    /// <summary>What runs for a person now, the oldest first.</summary>
+    public IReadOnlyList<FileJob> Running(Guid user) => [.. _jobs.Values.Where(j => j.UserId == user && !j.Final).OrderBy(j => j.Started)];
 
     public bool Cancel(Guid user, Guid id)
     {

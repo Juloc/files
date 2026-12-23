@@ -19,6 +19,16 @@ public sealed class ReadJob(FileJobs jobs, PlaceAccess access) : Service<Guid, J
         j.Result?.Files ?? 0, j.Result?.Directories ?? 0, j.Place, j.Progress.Left);
 }
 
+/// <summary>What runs for the person now: the explorer shows it again after a reload, with the way to cancel it (decision 126).</summary>
+[NoTool("the AI asks for the job it started by its id")]
+public sealed class ReadRunningJobs(FileJobs jobs) : Service<None, IReadOnlyList<JobView>>
+{
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ReadsOnly = true };
+
+    protected override ValueTask<Result<IReadOnlyList<JobView>>> Run(Call<None> c) =>
+        ValueTask.FromResult<Result<IReadOnlyList<JobView>>>(PlaceAccess.IsAi(c.Caller) ? FileErrors.Of("not_released") : jobs.Running(c.UserId).Select(ReadJob.Of).ToArray());
+}
+
 /// <summary>The job of this person that the caller may see: the AI only one whose paths are all released (decision 93).</summary>
 internal static class JobSeen
 {

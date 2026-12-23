@@ -56,6 +56,7 @@
   const extOf = (n) => { const i = n.lastIndexOf('.'); return i > 0 && i < n.length - 1 ? n.slice(i + 1).toLowerCase() : ''; };
   // a size of -1 is not known before the file is opened (a Google document): nothing is shown for it, also not in a sum
   const sum = (list) => (list.some((e) => e.size < 0) ? -1 : list.reduce((s, e) => s + e.size, 0));
+  const num = (n) => n.toLocaleString(lang);
   const bytes = (n) => {
     if (n < 0) return '';
     if (n < 1000) return `${n} B`;
@@ -113,7 +114,7 @@
   // the pane of the wide screen: 'none', 'details' or 'preview'; a phone has none (its Properties is a small dialog, decision 61)
   const paneKind = () => (phone() ? 'none' : overlay() ? (S.detOver ? S.overKind : 'none') : S.pane);
   const detailsOn = () => paneKind() !== 'none';
-  const setPane = (kind) => { if (overlay()) { S.detOver = kind !== 'none'; if (kind !== 'none') S.overKind = kind; } else { S.pane = kind; setPref('pane', kind); } };
+  const setPane = (kind) => { if (overlay()) { S.detOver = kind !== 'none'; if (kind !== 'none') S.overKind = kind; } else { S.pane = kind; setPref('pane', kind); } if (S.ready && !atStart() && thMade.hidden === showsMade()) renderList(); };
   const setNav = (on) => { S.nav = on; setPref('nav', on ? '1' : '0'); paintChrome(); };
   const placeName = (id) => { const p = S.places.find((x) => x.id === id); return p ? (p.key ? t(p.key) : p.name) : id; };
   // Drive's "Shared with me" has a fixed name in a path (DriveShared.cs); every name taken from a path or an entry of a list goes through here
@@ -169,6 +170,9 @@
   const clipbar = el('div', { class: 'fx-clipbar', hidden: true, role: 'region', 'aria-label': t('files.fx.paste') });
   const filterIn = el('input', { type: 'search', class: 'input', 'aria-label': t('files.fx.filter'), autocomplete: 'off',
     oninput: () => { pFilter.value = filterIn.value; onFilter(filterIn.value); } });
+  const filterX = btn('x', t('files.fx.filter_reset'), () => { resetFilter(); renderList(); filterIn.focus(); });
+  filterX.hidden = true;
+  filterX.style.marginLeft = '-44px';          // inside the field, at its end
   const fileIn = el('input', { type: 'file', multiple: true, hidden: true, onchange: () => { upload([...fileIn.files]); fileIn.value = ''; } });
   const tbtn = (ic, label, onclick, cls = '', after = null) => el('button', { type: 'button', class: `btn ${cls}`.trim(), title: label, 'aria-label': label, onclick }, icon(ic), el('span', { text: label }), after);
   const menuAt = (ev, items) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(items, r.left, r.bottom + 4, ev.currentTarget); };
@@ -192,7 +196,7 @@
   const wide = matchMedia('(min-width: 900px)');
   const addrRow = el('div', { class: 'fx-addrrow' },
     el('div', { class: 'fx-nav' }, bBack, bFwd, bUp), el('div', { class: 'fx-addrbox' }, crumbs, bRefresh), tabChip,
-    el('div', { class: 'search fx-search' }, icon('search'), filterIn), bAdd, bSort, viewSwitch, bPane);
+    el('div', { class: 'search fx-search' }, icon('search'), filterIn, filterX), bAdd, bSort, viewSwitch, bPane);
   // base's pill (draft 2A): New, Upload, Share; "Paste" while something waits; everything else is behind the dots
   const menuUp = (ev, items) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(items, r.left, r.top - 8, ev.currentTarget, true); };
   const dockKey = (ic, label, onclick, cls = 'ghost') => el('button', { type: 'button', class: `btn ${cls} top-act dock-act`, title: label, 'aria-label': label, onclick }, icon(ic), el('span', { class: 'act-label', text: label }));
@@ -221,14 +225,14 @@
   const pNew = btn('plus', t('files.fx.new'), () => newSheet(), 'go');
   const ptop = el('div', { class: 'fx-ptop' }, pLeft, el('div', { class: 'fx-ptitle' }, pOver, pName), pFilter, pSearch, pNew);
   pFilter.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') pSearch.click(); });
-  const resetFilter = () => { filterIn.value = ''; pFilter.value = ''; S.filter = ''; S.found = null; searchToken++; clearTimeout(searchTimer); searching?.abort(); };
+  const resetFilter = () => { filterIn.value = ''; pFilter.value = ''; S.filter = ''; S.found = null; filterX.hidden = true; searchToken++; clearTimeout(searchTimer); searching?.abort(); };
   // The search field (user test F09): at once it filters the open folder by name; from two characters on, a moment later, the server also searches below the open folder (Drive keeps the filter; a machine is
   // read folder by folder for at most ten seconds, decision 117, and what is typed next ends the search before). The answer replaces the filter's rows while its query is still the field's; clearing the field returns to the folder.
   let searchTimer = 0, searchToken = 0, searching = null;
   const canSearch = () => !!S.place && S.place !== DRIVE && !atStart();
   const ownPlace = () => !!S.places.find((x) => x.id === S.place)?.local;
   function onFilter(raw) {
-    S.filter = raw.trim().toLowerCase();
+    S.filter = raw.trim().toLowerCase(); filterX.hidden = !raw;
     S.found = null; searchToken++; clearTimeout(searchTimer); searching?.abort();
     renderList();
     if (S.filter.length < 2 || !canSearch()) return;
@@ -248,8 +252,8 @@
   const headCheck = el('input', { class: 't-check', type: 'checkbox', 'aria-label': t('files.fx.select_all'), onclick: () => selectAll() });
   const headWhere = el('th', { scope: 'col', class: 'c-col m-hide', text: t('files.fx.place'), hidden: true });
   const thName = headCell('name', t('files.fx.col_name'), 'c-title'), thMod = headCell('mod', t('files.fx.col_mod'), 'c-col m-hide'), thSize = headCell('size', t('files.fx.col_size'), 'c-col m-hide');
-  const thMade = el('th', { scope: 'col', class: 'c-col m-hide', text: t('files.fx.col_made'), hidden: true });          // own places, where there is room (decision 120)
-  thMade.style.width = '230px';
+  const thMade = headCell('made', t('files.fx.col_made'), 'c-col m-hide');          // own places, where there is room (decision 120)
+  thMade.hidden = true;
   headRow.append(el('th', { scope: 'col', class: 'c-sel' }, headCheck), thName, headWhere, thMod, thMade, thSize, el('th', { scope: 'col', class: 'c-act' }, el('span', { class: 'sr-only', text: t('files.fx.more') })));
   listBox.append(bodyBox);
   // the tabs stand in the top bar (decision 438, E3) when the server wrote its slot; else (no top bar) they stay the first row of the view
@@ -280,7 +284,7 @@
       const grip = el('span', { class: 't-grip', 'aria-hidden': 'true' });
       grip.addEventListener('pointerdown', (ev) => {
         ev.preventDefault();
-        const start = ev.clientX, w0 = S.cols[key];
+        const start = ev.clientX, w0 = S.cols[key] ?? c.offsetWidth;
         grip.setPointerCapture(ev.pointerId);
         const move = (m) => { S.cols[key] = Math.max(80, Math.min(420, w0 + (m.clientX - start))); paintCols(); };
         const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); setPref('cols', JSON.stringify(S.cols)); };
@@ -292,11 +296,12 @@
     return c;
   }
   /** Whether the table says when and by whom an entry was made: a machine and Drive do not know it, a search shows the folder instead. */
-  const showsMade = () => ownPlace() && !S.found && matchMedia('(min-width: 1280px)').matches;
+  const showsMade = () => ownPlace() && !S.found && !(detailsOn() && !overlay() && innerWidth < 1700) && matchMedia('(min-width: 1280px)').matches;
   const dated = (at, by) => (at ? when(at) + (by ? ` · ${by}` : '') : '');
   function paintCols() {
     thName.style.width = 'auto';      // the name takes what the other columns leave
     thMod.style.width = Math.max(showsMade() ? 230 : 150, S.cols.mod) + 'px';
+    thMade.style.width = Math.max(230, S.cols.made ?? 0) + 'px';
     thSize.style.width = S.cols.size + 'px';
   }
 
@@ -307,7 +312,7 @@
   }
   function setView(v) { S.view = v; setPref('view', v); setPref('view2', '1'); paintChrome(); renderList(); }
   const sortItems = () => [
-    ...['name', 'mod', 'type', 'size'].map((k) => ({ label: t('files.fx.col_' + k), checked: S.sort.key === k, run: () => sortBy(k, S.sort.dir) })),
+    ...['name', 'mod', ...(ownPlace() ? ['made'] : []), 'type', 'size'].map((k) => ({ label: t('files.fx.col_' + k), checked: S.sort.key === k, run: () => sortBy(k, S.sort.dir) })),
     { sep: true },
     { label: t('files.fx.sort_asc'), checked: S.sort.dir > 0, run: () => sortBy(S.sort.key, 1) },
     { label: t('files.fx.sort_desc'), checked: S.sort.dir < 0, run: () => sortBy(S.sort.key, -1) },
@@ -347,6 +352,7 @@
     ...(phone() && moved.search ? [{ label: t('files.fx.filter_name'), icon: 'search', run: () => pSearch.click() }] : []),
     ...(phone() && moved.add ? [{ label: t('files.fx.new'), icon: 'plus', run: () => newSheet() }] : []),
     ...(phone() && !atHome() && !viewNow() ? [{ label: t('files.fx.sort_view'), icon: 'sort', run: () => openMenu(phoneItems(), 0, 0, null) }] : []),
+    ...(phone() && viewNow() === 'trash' && S.bin.items.length ? [{ label: t('files.fx.bin_empty_btn'), icon: 'trash', run: emptyBin }] : []),
     { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
     { label: t('files.fx.nav_links'), icon: 'globe', run: () => go(LINKS, '') }, { label: t('files.fx.nav_trash'), icon: 'trash', run: () => go(BIN, '') },
     ...(S.julos || !atHome() ? [] : [{ label: t('files.fx.machine_add'), icon: 'plus', run: () => location.assign(ADD_MACHINE) }]),
@@ -454,7 +460,7 @@
   function toast(text, kind = '', ms = 4500, action = null) {
     // a note may carry one button ({ label, run }): the Undo of a delete (decision 50)
     const n = el('div', { class: `fx-toast ${kind}`.trim(), text: action ? null : text, role: kind === 'danger' ? 'alert' : 'status' },
-      action ? [el('span', { class: 'fx-toast-t', text }), el('button', { type: 'button', class: 'fx-toast-act', text: action.label, onclick: () => { n.remove(); action.run(); } })] : null);
+      action ? [el('span', { class: 'fx-toast-t', text }), el('button', { type: 'button', class: 'fx-toast-act', text: action.label, onclick: (ev) => { if (action.keep) ev.currentTarget.disabled = true; else n.remove(); action.run(); } })] : null);
     toasts.append(n);
     if (ms) setTimeout(() => n.remove(), ms);
     return n;
@@ -850,6 +856,7 @@
     const cmp = {
       name: (a, b) => collator.compare(a.name, b.name),
       mod: (a, b) => (a.modified < b.modified ? -1 : a.modified > b.modified ? 1 : 0),
+      made: (a, b) => ((a.made ?? '') < (b.made ?? '') ? -1 : (a.made ?? '') > (b.made ?? '') ? 1 : 0),
       type: (a, b) => collator.compare(typeLabel(a), typeLabel(b)) || collator.compare(a.name, b.name),
       size: (a, b) => a.size - b.size || collator.compare(a.name, b.name),
     }[k];
@@ -872,8 +879,7 @@
   function draw(box, make, mode) {
     win = null;
     if (S.rows.length <= DRAW) { box.replaceChildren(...S.rows.map(make)); return; }
-    // two gaps above in a table: the rows keep their shade (every second one), whichever is the first drawn
-    win = { box, make, mode, nodes: new Map(), above: mode === 'table' ? [gap(mode), gap(mode)] : [gap(mode)], below: gap(mode), per: 1, pitch: 0, from: 0, to: 0 };
+    win = { box, make, mode, nodes: new Map(), above: gap(mode), below: gap(mode), per: 1, pitch: 0, from: 0, to: 0 };
     put(0, DRAW);
     measure();
     if (listBox.scrollTop || listBox.scrollLeft) sync();
@@ -883,11 +889,11 @@
     for (let i = from; i < to; i++) nodes.set(i, old.get(i) ?? dress(win.make(S.rows[i], i)));
     win.from = from; win.to = to;
     size();
-    win.box.replaceChildren(...win.above, ...nodes.values(), win.below);
+    win.box.replaceChildren(win.above, ...nodes.values(), win.below);
   }
   function size() {
     const lines = Math.ceil(S.rows.length / win.per);
-    stretch(win.above[0], (win.from / win.per) * win.pitch);
+    stretch(win.above, (win.from / win.per) * win.pitch);
     stretch(win.below, (lines - Math.ceil(win.to / win.per)) * win.pitch);
   }
   /** How many entries a line holds and how far one line is from the next, from what is drawn (a line is a column in the compact list, which runs to the right). */
@@ -903,13 +909,12 @@
     if (!win) return;
     if (!win.pitch) measure();
     if (!win.pitch) return;
-    const side = win.mode === 'list', n = S.rows.length, box = listBox.getBoundingClientRect(), top = win.above[0].getBoundingClientRect();
+    const side = win.mode === 'list', n = S.rows.length, box = listBox.getBoundingClientRect(), top = win.above.getBoundingClientRect();
     const past = side ? box.left - top.left : box.top - top.top, view = side ? listBox.clientWidth : listBox.clientHeight;
     const ahead = Math.max(4, Math.ceil(AHEAD / win.per)), near = Math.min(5, ahead - 2);
     const a = Math.max(0, Math.floor(past / win.pitch)), z = Math.ceil((past + view) / win.pitch), first = win.from / win.per, last = win.to / win.per;
     if ((win.from === 0 || a >= first + near) && (win.to >= n || z <= last - near)) return;
-    const from = Math.max(0, Math.min(a - ahead, Math.ceil(n / win.per) - ahead)) * win.per;
-    put(from - (win.per === 1 ? from % 2 : 0), Math.min(n, (z + ahead) * win.per));
+    put(Math.max(0, Math.min(a - ahead, Math.ceil(n / win.per) - ahead)) * win.per, Math.min(n, (z + ahead) * win.per));
   }
   let syncing = 0;
   listBox.addEventListener('scroll', () => { if (win && !syncing) syncing = requestAnimationFrame(() => { syncing = 0; sync(); }); }, { passive: true });
@@ -917,7 +922,7 @@
   /** Brings an entry into sight, also one that is not drawn. */
   function reveal(i) {
     if (win && !win.nodes.has(i) && win.pitch) {
-      const top = win.above[0].getBoundingClientRect(), box = listBox.getBoundingClientRect(), to = Math.floor(i / win.per) * win.pitch;
+      const top = win.above.getBoundingClientRect(), box = listBox.getBoundingClientRect(), to = Math.floor(i / win.per) * win.pitch;
       if (win.mode === 'list') listBox.scrollLeft += top.left - box.left + to - listBox.clientWidth / 2; else listBox.scrollTop += top.top - box.top + to - listBox.clientHeight / 2;
       sync();
     }
@@ -938,7 +943,7 @@
   function renderList() {
     if (atStart()) return;
     S.rows = visible();
-    for (const th of [thName, thMod, thSize]) {
+    for (const th of [thName, thMod, thMade, thSize]) {
       if (th.dataset.key === S.sort.key) th.setAttribute('aria-sort', S.sort.dir > 0 ? 'ascending' : 'descending'); else th.removeAttribute('aria-sort');
     }
     // a search names the folder of each hit in a column of its own, in place of the date
@@ -1109,9 +1114,9 @@
     pNew.hidden = !w || n > 0;
     // the foot of the table: the count with the right singular, the choice and its size
     if (!atStart()) {
-      const count = (n, one, many) => (n === 1 ? t(one) : t(many, n));
+      const count = (n, one, many) => (n === 1 ? t(one) : t(many, num(n)));
       const shown = S.rows.length, all = S.found ? shown : S.entries.length;
-      statusRow.replaceChildren(el('span', { text: [count(shown, 'files.fx.n_item_one', 'files.fx.n_items') + (shown < all ? ` (${t('files.fx.of_n', all)})` : ''), n ? t('files.fx.n_selected', n) : '', size, S.partial ? t('files.fx.loading') : '', S.writable ? '' : t('files.fx.read_only')].filter(Boolean).join(' · ') }));
+      statusRow.replaceChildren(el('span', { text: [count(shown, 'files.fx.n_item_one', 'files.fx.n_items') + (shown < all ? ` (${t('files.fx.of_n', num(all))})` : ''), n ? t('files.fx.n_selected', n) : '', size, S.partial ? t('files.fx.loading') : '', S.writable ? '' : t('files.fx.read_only')].filter(Boolean).join(' · ') }));
     }
     // the phone's top bar and pill
     pOver.textContent = n ? size : t('files.fx.phone_title');
@@ -1321,9 +1326,8 @@
       card.meter.classList.toggle('warn', share > 90);
       card.bar.className = `mfill meter-w-${share > 0 ? Math.max(2, share) : 0}`;
       if (known) for (const [k, val] of [['role', 'meter'], ['aria-label', t('files.fx.free_of', bytes(v.freeBytes), bytes(v.totalBytes))], ['aria-valuemin', '0'], ['aria-valuemax', '100'], ['aria-valuenow', String(share)]]) card.meter.setAttribute(k, val);
-      const used = v?.usedBytes != null ? t('files.fx.usage_used', bytes(v.usedBytes)) : '';
-      const free = known ? t('files.fx.free_of', bytes(v.freeBytes), bytes(v.totalBytes)) : '';
-      const said = (p.local ? used || free : free || used) || v?.line;
+      const free = known ? phone() ? t('files.fx.free_n', bytes(v.freeBytes)) : t('files.fx.free_of', bytes(v.freeBytes), bytes(v.totalBytes)) : '';
+      const said = free || (v?.usedBytes != null ? t('files.fx.usage_used', bytes(v.usedBytes)) : '') || v?.line;          // the words say what the bar shows
       card.words.textContent = said || '\u00a0';
       card.showAct(machine && asked && !said ? ['key', t('files.fx.usage_login')] : null);
     };
@@ -1373,12 +1377,15 @@
       return r;
     });
     const n = sel.size;
+    paintHeadLines();
     startBox.replaceChildren(
       viewHead(t('files.fx.nav_trash'), t('files.fx.bin_hint'),
         n ? el('button', { type: 'button', class: 'btn ghost danger', text: t('files.fx.delete_forever') + ` (${n})`, onclick: () => purgeBin({ ids: [...sel] }, t('files.fx.bin_purge_ask', n)) }) : null,
-        items.length ? el('button', { type: 'button', class: 'btn ghost danger', text: t('files.fx.bin_empty_btn'), onclick: () => purgeBin({ all: true }, t('files.fx.bin_empty_ask')) }) : null),
+        items.length && !phone() ? el('button', { type: 'button', class: 'btn ghost danger', text: t('files.fx.bin_empty_btn'), onclick: emptyBin }) : null),
       items.length ? el('div', { class: 'fx-v-list', role: 'grid' }, rows) : el('div', { class: 'fx-v-empty' }, icon('trash'), el('p', { text: t('files.fx.bin_none') })));
   }
+  /** On a phone it stands in the bar's menu (a page's actions are up there), on a computer over the list. */
+  const emptyBin = () => purgeBin({ all: true }, t('files.fx.bin_empty_ask'));
   async function restoreBin(ids) {
     closeUndo();
     try {
@@ -1597,20 +1604,33 @@
   /** Copy or move: the server makes a job; it is followed here until it ends. */
   async function transfer(fromPlace, paths, toPlace, toDir, move) {
     if (move && fromPlace === toPlace && paths.every((p) => parentOf(p) === toDir)) return;
+    const run = async (overwrite) => {
+      const { job } = await api('/api/files/copy', { place: fromPlace, paths, targetPlace: toPlace, targetDir: toDir, move, overwrite });
+      await follow(job, JOB_WORDS[move ? 'move' : 'copy']);
+    };
     try {
-      const { job } = await api('/api/files/copy', { place: fromPlace, paths, targetPlace: toPlace, targetDir: toDir, move, overwrite: false });
-      await follow(job, t(move ? 'files.fx.moving' : 'files.fx.copying'));
+      await run(false).catch(async (e) => {
+        if (e.code !== 'files.exists') throw e;
+        // the former file does not go to the bin here (only an upload and the editor keep it), so the question says that it is gone
+        const text = `${paths.length === 1 ? t('files.fx.replace_text', nameOf(paths[0])) : t('files.fx.replace_some')} ${t('files.fx.replace_gone')}`;
+        if (await ask({ title: t('files.fx.replace_title'), text, ok: t('files.fx.replace'), danger: true })) await run(true);
+      });
     } catch (e) { fail(e); }
     // what arrived in the open folder is chosen; a copy into its own folder makes other names, so nothing is chosen then
     const here = toPlace === S.place && toDir === S.path && (fromPlace !== toPlace || paths.some((p) => parentOf(p) !== toDir));
     await refreshAfter(here ? paths.map((p) => join(toDir, nameOf(p))) : null);
   }
+  const JOB_WORDS = { copy: t('files.fx.copying'), move: t('files.fx.moving'), delete: t('files.fx.deleting') }, followed = new Set();
+  /** A job until it ends: how far it is, and "Cancel" once it takes longer than a moment (decision 126). */
   async function follow(job, label) {
-    const n = toast(label, '', 0);
+    followed.add(job);
+    const n = toast(label, '', 0, { label: t('files.fx.cancel'), keep: true, run: () => api('/api/files/job-cancel', { id: job }).catch(fail) }), [said, stop] = n.children;
+    stop.hidden = true;
+    const late = setTimeout(() => { stop.hidden = false; }, 1000);
     try {
       for (;;) {
         const j = await api(`/api/files/job?id=${job}`);
-        n.textContent = j.total ? `${label} ${j.done}/${j.total}` : label;
+        said.textContent = [j.total ? `${label} ${num(j.done)}/${num(j.total)}` : label, j.bytesTotal ? `${Math.min(100, Math.floor(j.bytes / j.bytesTotal * 100))} %` : ''].filter(Boolean).join(' · ');
         if (j.state === 'failed') throw { code: j.error ? (j.error.includes('.') ? j.error : 'files.' + j.error) : 'files.failed' };
         if (j.state === 'cancelled') { toast(t('files.fx.cancelled'), 'warn'); return; }
         if (j.state === 'done' || j.state === 'ok') {
@@ -1619,7 +1639,11 @@
         }
         await new Promise((r) => setTimeout(r, 350));
       }
-    } finally { n.remove(); }
+    } finally { clearTimeout(late); n.remove(); }
+  }
+  /** What was started before this page opened (a reload, another window, the AI) and still runs: followed here too. */
+  async function followRunning() {
+    for (const j of await api('/api/files/job').catch(() => [])) if (!followed.has(j.id)) follow(j.id, JOB_WORDS[j.kind] ?? j.kind).catch(fail).then(() => { if (!document.querySelector('dialog[open]') && !S.sel.size && !S.filter) refreshAfter(); });
   }
   /** Reloads the open folder; `select` names the paths of what was made or changed: they are chosen and scrolled into view (user test F07, F08, F12). */
   async function refreshAfter(select = null) {
@@ -1869,7 +1893,7 @@
       else if (ev.key === 'ArrowUp') { ev.preventDefault(); items[(at - 1 + items.length) % items.length]?.focus(); }
       return;
     }
-    if (document.querySelector('dialog[open]') || ev.target.closest('input:not(.t-check), textarea, select') || !root.contains(ev.target) && ev.target !== document.body) {
+    if (document.querySelector('dialog[open]') || ev.target.closest('input:not(.t-check), textarea, select') || !root.contains(ev.target) && !ev.target.contains(root)) {
       if (ev.target === filterIn && ev.key === 'Escape') { resetFilter(); renderList(); listBox.focus(); }
       return;
     }
@@ -1968,6 +1992,7 @@
     } catch { /* nothing stored */ }
     listBox.focus({ preventScroll: true });
     takeScroll();
+    followRunning();
   })();
   // a page the browser kept alive and shows again (Back) has its place already
   addEventListener('pageshow', (ev) => { if (ev.persisted) sessionStorage.removeItem('files.back'); });

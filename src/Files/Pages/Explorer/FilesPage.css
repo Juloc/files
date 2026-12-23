@@ -34,7 +34,7 @@
 .fx-crumbs { flex: 1; min-width: 0; cursor: text; }
 .fx-crumb .icon { width: 18px; height: 18px; color: var(--text-2); }
 .fx-addr { height: 28px; width: 100%; background: transparent; }
-.fx-search { flex: 0 1 260px; min-width: 0; }
+.fx-search { flex: 0 1 260px; min-width: 0; --r-field: var(--r-full); }
 .fx-tabchip, .fx-ptop, .fx-pmeta, .fx-fab { display: none; }
 #fx-tabs-slot { display: flex; align-items: center; flex: 1; min-width: 0; }
 
@@ -146,11 +146,11 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--s2) var(--s4); margin: 0; font-size: var(--text-s); }
 .fx-facts dt { color: var(--text-2); }
 .fx-facts dd { margin: 0; overflow-wrap: anywhere; }
-.fx-toasts { position: fixed; z-index: 40; right: var(--s4); bottom: var(--s4); display: grid; gap: var(--s2); max-width: min(420px, calc(100vw - var(--s5))); }
+.fx-toasts { position: fixed; z-index: 40; left: var(--fx-side, auto); right: var(--s4); bottom: calc(var(--s4) + var(--fx-low, 0px) + env(safe-area-inset-bottom)); display: grid; gap: var(--s2); max-width: min(420px, calc(100vw - var(--s5))); }
 .fx-toast { padding: var(--s3) var(--s4); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow-float); font-size: var(--text-s); }
-.fx-toast:has(.fx-toast-act) { display: flex; align-items: center; gap: var(--s3); background: var(--text); color: var(--surface); }
+.fx-toast:has(.fx-toast-act) { display: flex; align-items: center; gap: var(--s3); }
 .fx-toast-t { flex: 1; min-width: 0; }
-.fx-toast-act { flex: none; min-height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--r-s); background: var(--surface); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+.fx-toast-act { flex: none; min-height: 36px; padding: 0 var(--s4); border: 0; border-radius: var(--r-full); background: var(--accent-soft); color: var(--on-accent-soft); font: inherit; font-weight: 600; cursor: pointer; }
 .fx-toast.danger { background: var(--danger-soft); color: var(--on-danger-soft); }
 .fx-toast.warn { background: var(--warn-soft); color: var(--on-warn-soft); }
 
@@ -158,7 +158,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-tabsheet-list { display: flex; flex-direction: column; gap: var(--s1); }
 .fx-tabsheet-row { display: flex; align-items: center; gap: var(--s1); border-radius: var(--r-m); }
 .fx-tabsheet-row.on { background: var(--accent-soft); }
-.fx-tabsheet-go { flex: 1; display: flex; align-items: center; gap: var(--s3); height: 44px; padding: 0 var(--s3); border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; }
+.fx-tabsheet-go { flex: 1; display: flex; align-items: center; gap: var(--s3); min-height: 44px; padding: 0 var(--s3); border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; }
 .fx-tabsheet-go .icon { width: 18px; height: 18px; }
 
 /* a tablet or a small window: the details open over the list, never beside it, so the list always keeps its width */
@@ -214,7 +214,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .fx-clip-t strong { font-size: var(--text-m); color: var(--text); }
   .fx-clipbar .fx-clip-x { width: 44px; min-width: 44px; height: 44px; }
   .fx-clipbar .fx-clip-go { min-height: 44px; padding: 0 var(--s4); white-space: nowrap; }
-  .fx-clip .fx-toasts { left: var(--s3); right: var(--s3); bottom: calc(var(--s4) + 88px + env(safe-area-inset-bottom)); max-width: none; }
+  :root { --fx-low: 88px; --fx-side: var(--s4); }      /* the notes stand above the bar of the places, of a choice or of what waits to be pasted */
   .fx-menu { max-height: calc(100dvh - 16px); overflow-y: auto; }
   /* the menus of Files open as a sheet from below on a phone, like base's row menus (.t-explorer .t-more in the kit); the kit has no class to reuse for a script-made menu, so the same look is here (decision 61) */
   .fx-menu.fx-menu-sheet { left: 0 !important; top: auto !important; right: 0; bottom: 0; z-index: 60; min-width: 0; max-width: none; max-height: 72dvh; padding: var(--s3) var(--s3) calc(var(--s4) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; box-shadow: var(--shadow-3); animation: sheet-in var(--dur-m) var(--ease-out); }

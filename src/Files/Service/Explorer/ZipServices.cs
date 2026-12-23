@@ -55,7 +55,7 @@ public sealed class ZipOrders(TimeProvider time)
 /// ZIP: its bytes need a ticket per file.
 /// </summary>
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
-public sealed class PrepareZip(PlaceAccess access, ZipOrders orders) : Service<ZipInput, ZipReady>
+public sealed class PrepareZip(PlaceAccess access, ZipOrders orders, Zones zones) : Service<ZipInput, ZipReady>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
@@ -73,6 +73,7 @@ public sealed class PrepareZip(PlaceAccess access, ZipOrders orders) : Service<Z
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             long bytes = 0;
             var leftOut = 0;
+            var zone = zones.For(c.Caller);          // a ZIP holds the time of the clock on the wall and no zone: the person's
             foreach (var one in asked.Distinct())
             {
                 if (RemotePath.Normalize(one, null) is not { } path || path == "/") return FileErrors.Of("invalid_path");
@@ -90,7 +91,7 @@ public sealed class PrepareZip(PlaceAccess access, ZipOrders orders) : Service<Z
                 if (entry.Kind is not (RemoteKind.File or RemoteKind.Directory)) { leftOut++; return; }
                 if (depth > limits.MaxDepth) throw new FileRuleException("too_deep", "The folder is too deep.");
                 if (lines.Count >= limits.MaxItems) throw new FileRuleException("too_many_items", "Too many entries.");
-                lines.Add(new ZipLine(entry.Path, entry.IsDirectory ? name + "/" : name, entry.IsDirectory, entry.Modified));
+                lines.Add(new ZipLine(entry.Path, entry.IsDirectory ? name + "/" : name, entry.IsDirectory, TimeZoneInfo.ConvertTime(entry.Modified, zone)));
                 if (!entry.IsDirectory)
                 {
                     if ((bytes += Math.Max(0, entry.Size)) > limits.MaxBytes) throw new FileRuleException("too_large", "The files are too large together.");

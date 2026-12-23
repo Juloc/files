@@ -73,7 +73,6 @@ css	src/Files/Pages/Explorer/FilesPage.css	.fx-c
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-c-name
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-check
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-check .icon
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-clip .fx-toasts
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-clip-t
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-clip-t strong
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-clipbar

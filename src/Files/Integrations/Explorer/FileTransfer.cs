@@ -263,6 +263,12 @@ public static class FileTransfer
         if (target.Kind != RemoteKind.Directory) throw new RemoteFileException(RemoteFileError.NotADirectory, "The target is not a folder.");
         int files = 0, dirs = 0;
         progress.SetTotals(sources.Count, 0);
+        // a taken name is found before the first one moves, so that "Replace?" can ask for all of them and the same step can run again (decision 126)
+        if (!overwrite && sources.Count > 1)
+        {
+            var taken = Safe(await dst.ListForOperationAsync(dstDir, limits.MaxItems, ct), out _).ToDictionary(x => x.Name, x => x.Kind);
+            if (sources.Any(p => (!sameHost || RemotePath.Parent(p) != dstDir) && taken.TryGetValue(RemotePath.NameOf(p), out var kind) && (sameHost || kind != RemoteKind.Directory))) throw new RemoteFileException(RemoteFileError.Exists, "This path exists.");
+        }
         foreach (var p in sources)
         {
             ct.ThrowIfCancellationRequested();

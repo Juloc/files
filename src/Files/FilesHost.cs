@@ -29,7 +29,7 @@ public static class FilesHost
     public static MigrationSet Migrations => MigrationSet.FromAssembly(typeof(FilesHost).Assembly, "files");
 
     /// <summary>The app's definition. The roles and their permissions are the one table of SEC-03; the role "admin" holds every permission and names none.</summary>
-    public static BaseAppOptions Options => new(AppIdValue, "Files", typeof(FilesHost).Assembly)
+    public static BaseAppOptions Options => new(AppIdValue, "Dateien", typeof(FilesHost).Assembly)
     {
         Migrations = [Migrations],
         Description = new Localized("Your files: browse, upload, download and preview, on this server.", "Deine Dateien: durchsuchen, hochladen, herunterladen und ansehen, auf diesem Server."),
@@ -38,8 +38,8 @@ public static class FilesHost
         // no side menu and no phone tab bar (decision 438, UI-RULES E3): one bar at the top; the settings are behind its gear
         Frame = AppFrame.TopBar,
         Embeddable = true,                       // opens as a window of the JulOS desk (the hub frames it, SEC-01; owner 10 Dec)
-        // a file manager is dense on a desktop (the owner's rule): compact rows, the tables in the dense look (decision 387)
-        Look = new Look(Radius.Round, Density.Compact, Elevation.Soft, Font.InterTight, Lists: ListVariant.Dense),
+        // a file manager is dense on a desktop (the owner's rule): compact rows, all of one kind as in draft 2A (no tinted second row, decision 126)
+        Look = new Look(Radius.Round, Density.Compact, Elevation.Soft, Font.InterTight),
         // the colour of the app, the same as --accent-color in Assets/app.css (COLOR-01)
         AccentColor = "#f2bf62",
         // the base tags its admin-only areas (People) like ours, "Admin" after the name (decision 441)
@@ -123,7 +123,7 @@ public static class FilesHost
         services.AddSingleton<UsageCache>();         // what one machine's usage door answered lately, 60 s (decision 69)
         services.AddSingleton<FolderSize>();         // the used bytes of the own places for the start page (decision 65)
         services.AddSingleton<JobNotice>();
-        services.AddSingleton(static sp => new FileJobs(sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<JobNotice>().TellAsync));          // a large job tells the person that it ended (decision 124)
+        services.AddSingleton(static sp => new FileJobs(sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<JobNotice>().TellAsync, sp.GetRequiredService<JobNotice>().WatchAsync));          // a job shows on every page while it runs, a large one tells that it ended (decisions 124 and 126)
         services.AddSingleton<RootTickets>();
         services.AddSingleton<ZipOrders>();
         Base.Ocr.OcrServices.AddBaseOcr(services);          // the text of a PDF or a picture for the AI (decision 123); the engine is loaded with the first scan and released when idle
