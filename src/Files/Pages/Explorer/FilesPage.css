@@ -96,7 +96,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-note { padding: var(--s3); font-size: var(--text-xs); color: var(--text-3); }
 
 /* tiles */
-.fx-grid { display: grid; align-content: start; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: var(--s2); padding: var(--s3); }
+.fx-grid { display: grid; align-content: start; grid-template-columns: repeat(auto-fill, minmax(clamp(112px, 8vw, 200px), 1fr)); gap: var(--s2); padding: var(--s3); }
 .fx-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--s2); padding: var(--s3) var(--s2); border-radius: var(--r-m); font-size: var(--text-s); text-align: center; user-select: none; }
 .fx-tile:hover { background: var(--surface-2); }
 .fx-tile.sel { background: var(--accent-soft); }

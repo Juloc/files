@@ -184,7 +184,7 @@ public sealed partial class ExplorerScriptTests
     [Fact]
     public void No_script_of_the_explorer_makes_markup_from_text()
     {
-        foreach (var js in new[] { "FilesPage.js", "EditorPage.js", "ViewPage.js", "JobPage.js", "UploadPage.js" })
+        foreach (var js in new[] { "FilesPage.js", "EditorPage.js", "ViewPage.js", "BarKeys.js", "JobPage.js", "UploadPage.js" })
         {
             var script = Source(js);
             Assert.DoesNotContain("innerHTML", script);

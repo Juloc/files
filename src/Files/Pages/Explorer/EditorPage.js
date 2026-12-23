@@ -1,5 +1,7 @@
 // EditorPage.js: the text editor with script (decision 16): a textarea (the browser's own editing, undo and redo included) with a toolbar, find and replace, wrapping, a check of JSON, a status line, the keys,
 // and the question before unsaved changes are lost. Own code, no library (CODE-02, CODE-06): the text only ever goes in and out through textarea.value (SEC-05). Without script the form of the page saves the text.
+import { gearLines, hideGears, setLines } from './BarKeys.js';
+
 (() => {
   const root = document.getElementById('ed');
   if (!root || root.dataset.ed !== '1') return;
@@ -36,9 +38,6 @@
 
   // ---------- the parts ----------
   let dirty = false, saved = area.value;
-  const title = el('span', { class: 'ed-title', text: name });
-  const dot = el('span', { class: 'ed-dot', hidden: true, title: t('files.edit.unsaved'), 'aria-label': t('files.edit.unsaved') });
-  const bBack = el('a', { class: 'btn ghost icon-only', href: back, title: t('files.edit.back'), 'aria-label': t('files.edit.back') }, icon('left'));
   const bUndo = btn('refresh', t('files.edit.undo'), () => { area.focus(); document.execCommand('undo'); });
   const bRedo = btn('refresh', t('files.edit.redo'), () => { area.focus(); document.execCommand('redo'); }, 'ed-flip');
   const bFind = btn('search', t('files.edit.find'), () => toggleFind(true));
@@ -63,10 +62,29 @@
   area.classList.add('ed-area');
   area.setAttribute('spellcheck', 'false');
   area.removeAttribute('maxlength');
-  const bar = el('div', { class: 'ed-bar' }, bBack, el('div', { class: 'ed-name' }, title, dot), el('div', { class: 'ed-tools' }, bUndo, bRedo, bFind, bWrap, bDownload, bSave));
+  const bar = el('div', { class: 'ed-bar' }, el('div', { class: 'ed-tools' }, bUndo, bRedo, bFind, bWrap, bDownload), el('div', { class: 'ed-name' }), bSave);
   form.hidden = true;                       // the form stays for a person without script; the editor posts through its own door
   root.replaceChildren(el('div', { class: 'ed-view' }, bar, findBar, note, area, status), form);
   root.classList.add('ed-on');
+  // the text stands outside the form now but still belongs to it: base's guard compares it and asks "Discard changes?" when the page is left (one question, base's own dialog)
+  form.id ||= 'edit-form';
+  area.setAttribute('form', form.id);
+  // a phone's bar: the file's name has the room; a computer has the way back beside the heading, so the bar's own one goes (one arrow, not two)
+  const narrow = matchMedia('(max-width: 899px)'), barBack = document.querySelector('.shell-head.has-back > a.icon-only');
+  const paintBack = () => { if (barBack) barBack.style.display = narrow.matches ? '' : 'none'; };
+  narrow.addEventListener('change', paintBack);
+  paintBack();
+  hideGears(narrow);
+  setLines(gearLines(narrow));
+  // the editor fills the window under whatever base draws above it: measured, as the explorer does
+  const frame = root.closest('.fx-page');
+  function fitFrame() {
+    if (!frame?.parentElement) return;
+    const above = root.getBoundingClientRect().top + scrollY, below = parseFloat(getComputedStyle(frame.parentElement).paddingBottom) || 0;
+    frame.style.setProperty('--ed-h', `calc(100dvh - ${Math.ceil(above + below)}px)`);
+  }
+  fitFrame();
+  addEventListener('resize', fitFrame);
 
   function paintWrap() {
     area.style.whiteSpace = wrap ? 'pre-wrap' : 'pre';
@@ -91,12 +109,11 @@
   let timer = null;
   function paint() {
     const [l, c] = lineCol(area.value, area.selectionStart);
-    status.replaceChildren(el('span', { text: t('files.edit.line_col', l, c) }), jsonMsg ? el('span', { class: 'ed-json', text: jsonMsg }) : null,
-      el('span', { class: 'ed-status-r', text: `${dirty ? t('files.edit.unsaved') + ' · ' : ''}${t('files.edit.bytes', new Blob([area.value]).size.toLocaleString())}` }));
+    status.replaceChildren(...[el('span', { text: t('files.edit.line_col', l, c) }), jsonMsg ? el('span', { class: 'ed-json', text: jsonMsg }) : null,
+      el('span', { class: 'ed-status-r', text: `${dirty ? t('files.edit.unsaved') + ' · ' : ''}${t('files.edit.bytes', new Blob([area.value]).size.toLocaleString())}` })].filter(Boolean));
   }
   function changed() {
     dirty = area.value !== saved;
-    dot.hidden = !dirty;
     document.title = (dirty ? '• ' : '') + name;
     clearTimeout(timer); timer = setTimeout(() => { checkJson(); paint(); }, 200);
     paint();
@@ -104,8 +121,6 @@
   area.addEventListener('input', () => { changed(); if (!findBar.hidden) countMatches(); });
   area.addEventListener('keyup', paint);
   area.addEventListener('click', paint);
-  addEventListener('beforeunload', (ev) => { if (dirty) { ev.preventDefault(); ev.returnValue = ''; } });
-  bBack.addEventListener('click', (ev) => { if (dirty && !confirm(t('files.edit.leave'))) ev.preventDefault(); });
 
   // ---------- save ----------
   async function save() {
@@ -114,7 +129,7 @@
     let r;
     try { r = await fetch('/api/files/save', { method: 'POST', credentials: 'same-origin', headers: { 'X-Base': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ place, path, text, size }) }); } catch { return fail('files.connection_lost'); }
     let data = null; try { data = await r.json(); } catch { /* no JSON */ }
-    if (r.ok) { size = data.size; saved = area.value; sessionStorage.removeItem(draftKey); changed(); flash(t('files.edit.saved_now')); return; }
+    if (r.ok) { size = data.size; saved = area.value; form.dataset.sent = ''; delete form.dataset.guard; form.dataset.guard = ''; sessionStorage.removeItem(draftKey); changed(); flash(t('files.edit.saved_now')); return; }
     const code = data?.error ?? 'files.failed';
     fail(code);
   }
@@ -191,7 +206,7 @@
   // ---------- start ----------
   try {
     const draft = sessionStorage.getItem(draftKey);
-    if (draft != null && draft !== area.value) { area.value = draft; changed(); fail('files.draft'); note.textContent = t('files.edit.draft'); note.classList.add('info'); }
+    if (draft != null && draft !== area.value) { area.value = draft; form.dataset.guard = 'changed'; changed(); fail('files.draft'); note.textContent = t('files.edit.draft'); note.classList.add('info'); }
   } catch { /* no storage */ }
   checkJson(); paint();
   area.focus({ preventScroll: true });

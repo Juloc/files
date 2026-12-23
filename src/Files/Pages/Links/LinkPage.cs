@@ -38,10 +38,9 @@ public sealed class LinkPage(CreateLink create) : Page
         var back = FileLinks.Entry(_place, _path);
         if (_made is { } made)
         {
-            page.Title("files.vw.share_title").Back(back).Add(new Card(null,
-                new Muted(new SayAt("files.link_ready", "date", made.Expires)),
-                new CopyText(_origin + made.Url),
-                new ActionRow(new LinkButton(back, "common.close", ButtonKind.Primary) { IconName = Ic.Check })));
+            // a card like the question: base's dialog script takes a card as the answer of its post, and sends a post whose answer is no card a second time (decision 113: that made two links)
+            page.Title("files.vw.share_title").AddDialog(new DialogCard("files.vw.share_title", back,
+                [new Muted(new SayAt("files.link_ready", "date", made.Expires)), new CopyText(_origin + made.Url)], [], [new LinkButton(back, "common.close", ButtonKind.Primary) { IconName = Ic.Check }]));
             return;
         }
         page.Title("files.vw.share_title").AddDialog(new ConfirmDialog("files.vw.share_title",

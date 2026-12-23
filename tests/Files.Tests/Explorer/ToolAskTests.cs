@@ -177,15 +177,15 @@ public sealed class ToolAskTests
         await using var _ = h;
         Task<long> QuietAsync() => h.CountAsync("select count(*) from files_ai_releases where no_ask and path = '/open'");
 
-        // the page offers the switch for releases of machines only, with its sentence
+        // the page offers the button for releases of machines only, with its sentence
         var page = await h.GetAsync("/files/ai", h.Admin);
         var keys = System.Text.RegularExpressions.Regex.Matches(page.Body, "/files/ai\\?k=([0-9a-f]{24})").Select(m => m.Groups[1].Value).ToList();
         Assert.Equal(2, keys.Count);          // host1 /open and /quiet; not the release of My files
         Assert.Contains("Without asking", page.Body);
         Assert.Contains("it always asks", page.Body);
 
-        // the row of /open is the one whose switch is off
-        var off = System.Text.RegularExpressions.Regex.Match(page.Body, "/files/ai\\?k=([0-9a-f]{24})\"[^>]*>(?:(?!</form>).)*aria-checked=\"false\"", System.Text.RegularExpressions.RegexOptions.Singleline);
+        // the row of /open is the one that still asks: its button switches to "without asking"
+        var off = System.Text.RegularExpressions.Regex.Match(page.Body, "/files/ai\\?k=([0-9a-f]{24})\"[^>]*>(?:(?!</form>).)*name=\"active\" value=\"1\"", System.Text.RegularExpressions.RegexOptions.Singleline);
         Assert.True(off.Success, page.Body);
         var pressed = await h.PostFormAsync("/files/ai?k=" + off.Groups[1].Value, h.Admin, null, ("active", "1"), ("next", "/files/ai"));
         // PostFormAsync reads the form token from the address it posts to

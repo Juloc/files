@@ -4,6 +4,7 @@
 // A PDF (pdf.js: pages on canvases, zoom, page by page), a Word file (docx-preview, cleaned, shown in the page) and a spreadsheet or csv (read-excel-file, a table per sheet) are drawn by libraries of someone else (decision 23, base
 // decision 420): copied into Vendor/, loaded here only when such a file is opened, nothing from another server. Every file comes from the preview door, which sends only the fixed types with a strict policy. Module (CODE-06); no markup from text (SEC-05).
 import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, fmtCell, dropTag, keepAttr, cleanCss, cssLengthPx } from './ViewOffice.js';
+import { gearLines, hideGears, setLines } from './BarKeys.js';
 
 (() => {
   const root = document.getElementById('vw');
@@ -55,10 +56,8 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   const full = () => (document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen()).catch(() => {});
   const bFull = document.fullscreenEnabled ? el('button', { type: 'button', class: 'btn ghost', title: t('files.vw.full'), text: t('files.vw.full'), onclick: full }) : null;
   const wideTools = el('div', { class: 'line' }, bPrev, bNext, pageTools, zoomTools, bFull);
-  // Share and Download: in the phone's bar (base's "slot-phone": not drawn from 900 px) and in base's pill (drawn from 900 px)
+  // Share and Download: in base's pill (drawn from 900 px); on a phone the first lines of base's "⋮", so the file's name has at least half of the bar (the owner, 22 Dec)
   const dLabel = (ic, label) => [icon(ic), el('span', { class: 'act-label', text: label })];
-  const pShare = btn('share', t('files.vw.share'), () => share());
-  const pDown = el('a', { class: 'btn ghost icon-only', title: t('files.vw.download'), 'aria-label': t('files.vw.download') }, icon('download'));
   const dShare = el('button', { type: 'button', class: 'btn go top-act dock-act top-main', title: t('files.vw.share'), onclick: () => share() }, dLabel('share', t('files.vw.share')));
   const dDown = el('a', { class: 'btn ghost top-act dock-act', title: t('files.vw.download') }, dLabel('download', t('files.vw.download')));
   const dDetails = el('a', { class: 'btn ghost top-act dock-act', href: '#details', title: t('files.vw.details') }, dLabel('info', t('files.vw.details')));
@@ -79,7 +78,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   const openTab = () => window.open(src, '_blank', 'noopener');
   const dMore = btn('more', t('files.vw.more'), null);
   dMore.classList.add('page-more-btn');
-  const moreMenu = popMenu('vw-more', dMore, [...(hasRest ? [['edit', t('files.vw.rename'), () => renameDialog()]] : []), ['external', t('files.vw.open_tab'), openTab], ...(hasRest ? [['trash', t('files.vw.delete'), () => remove(), true]] : [])]);
+  const moreMenu = popMenu('vw-more', dMore, [...(hasRest ? [['edit', t('files.vw.rename'), () => renameDialog()]] : []), ['copy', t('files.fx.copy'), () => carry('copy')], ...(hasRest ? [['scissors', t('files.fx.cut'), () => carry('cut')]] : []), ['external', t('files.vw.open_tab'), openTab], ...(hasRest ? [['trash', t('files.vw.delete'), () => remove(), true]] : [])]);
   const dock = el('div', { class: 'action-bar float-bar action-pill actions-dock', role: 'region', 'aria-label': t('files.vw.more') }, el('div', { class: 'dock-acts' }, dShare, dDown, dDetails, dMore), moreMenu);
   // the hint under the file on a phone, which is also the way there without a swipe
   const pull = el('a', { class: 'vw-tab4', href: '#details' }, icon('up'), el('span', { text: t('files.vw.swipe_hint') }));
@@ -91,7 +90,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
 
   // base's top bar: name and "n of m · folder" in the page's slot, the tools of a wide screen beside them, Share and Download of a phone
   const slot = document.getElementById('vw-slot')?.parentElement;
-  if (slot) slot.append(el('div', { class: 'g' }, title, pos), wideTools, el('div', { class: 'slot-phone line' }, pShare, pDown));
+  if (slot) slot.append(el('div', { class: 'g' }, title, pos), wideTools);
   // base's page head is the heading of a computer (decision 89) and names the file; its copy in the bar is for a phone, and base's own bar title stays empty there
   document.querySelector('.shell-title')?.replaceChildren();
   const heading = document.querySelector('.shell-main .page-head .page-title'), desk = matchMedia('(min-width: 900px)');
@@ -112,13 +111,27 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
 
   // the phone's "⋮" is base's: the lines of this page stand in it
   const headLines = [
+    { icon: 'share', label: t('files.vw.share'), run: () => share() },
+    { icon: 'download', label: t('files.vw.download'), run: () => dDown.click() },
+    ...(bFull ? [{ icon: 'arrows', label: t('files.vw.full'), run: full }] : []),
+    '-',
     { icon: 'info', label: t('files.vw.details'), run: () => openDetails() },
     ...(hasRest ? [{ icon: 'edit', label: t('files.vw.rename'), run: () => renameDialog() }] : []),
+    { icon: 'copy', label: t('files.fx.copy'), run: () => carry('copy') },
+    ...(hasRest ? [{ icon: 'scissors', label: t('files.fx.cut'), run: () => carry('cut') }] : []),
     { icon: 'external', label: t('files.vw.open_tab'), run: openTab },
+    // the settings and the administration of base's bar, for which a phone has no room beside a file's name
+    ...gearLines(narrow),
     ...(hasRest ? ['-', { icon: 'trash', label: t('files.vw.delete'), danger: true, run: () => remove() }] : []),
   ];
-  customElements.whenDefined('b-headlines').then(() => window.baseHeadMenu?.set(headLines.map((l) => (l === '-' ? l : { icon: l.icon, label: l.label, danger: l.danger }))));
-  document.addEventListener('base-head-line', (ev) => headLines[ev.detail?.index]?.run?.());
+  hideGears(narrow);
+  setLines(headLines);
+
+  /** Copy and Cut of the file on the stage: the clipboard is the explorer's, so the file is carried back to its folder and waits there to be pasted. */
+  function carry(mode) {
+    try { sessionStorage.setItem('files.clip', JSON.stringify({ mode, place, path, at: Date.now() })); } catch { return; }
+    location.assign(back);
+  }
 
   // ---------- the neighbours: the files of the same kind in the folder, in the explorer's order ----------
   let siblings = [path];
@@ -220,17 +233,18 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   });
   for (const n of ['pointerup', 'pointercancel']) stage.addEventListener(n, (ev) => { pointers.delete(ev.pointerId); pinch = 0; });
   stage.addEventListener('dblclick', () => (mode === 'fit' ? actual() : fit()));
-  addEventListener('resize', () => { if (!doc && mode === 'fit') fit(); });
+  // the stage itself is watched: full screen, a turned phone and the details change its size without the window's, or after it
+  new ResizeObserver(() => { if (!doc && mode === 'fit') fit(); }).observe(stage);
 
   // ---------- the libraries of someone else (Vendor/, decision 23): each is loaded when the first file that needs it is opened ----------
-  const asset = (p) => new URL(p, import.meta.url).href;       // this file is /a/<build>/p/ViewPage.js, the libraries are /a/<build>/v/...
+  const LIBS = JSON.parse(root.dataset.libs || '{}');       // every file has an address of its own, so the server names them (decision 113)
   const libs = {};
   const lib = (key, load) => (libs[key] ||= load().catch((e) => { delete libs[key]; throw e; }));
-  const loadScript = (p) => new Promise((ok, bad) => { const s = document.createElement('script'); s.src = asset(p); s.onload = ok; s.onerror = bad; document.head.append(s); });
+  const loadScript = (p) => new Promise((ok, bad) => { const s = document.createElement('script'); s.src = LIBS[p]; s.onload = ok; s.onerror = bad; document.head.append(s); });
   // pdf.js and read-excel-file are ES modules; docx-preview (needs the global JSZip) and jszip are plain scripts that set a global
-  const loadPdfjs = () => lib('pdf', async () => { const m = await import(asset('../v/pdfjs/pdf.min.js')); m.GlobalWorkerOptions.workerSrc = asset('../v/pdfjs/pdf.worker.min.js'); return m; });
-  const loadDocx = () => lib('docx', async () => { await loadScript('../v/jszip/jszip.min.js'); await loadScript('../v/docx-preview/docx-preview.min.js'); return globalThis.docx; });
-  const loadXlsx = () => lib('xlsx', async () => (await import(asset('../v/read-excel-file/read-excel-file.js'))).readXlsx);
+  const loadPdfjs = () => lib('pdf', async () => { const m = await import(LIBS.pdf); m.GlobalWorkerOptions.workerSrc = LIBS.pdfWorker; return m; });
+  const loadDocx = () => lib('docx', async () => { await loadScript('zip'); await loadScript('docx'); return globalThis.docx; });
+  const loadXlsx = () => lib('xlsx', async () => (await import(LIBS.xlsx)).readXlsx);
 
   // ---------- documents: what is shown now, and how it is let go ----------
   let seq = 0, ctl = null, cleanup = () => {}, doc = null;      // doc: { zoomBy(f), fit() } of the PDF or Word file on the stage, else null
@@ -254,7 +268,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
   async function showPdf(bytes, stale) {
     const lib = await loadPdfjs();
     // isEvalSupported off (no code from the file), no wasm (the policy has none: pdf.js takes the small JS fallbacks), system fonts instead of font files
-    const task = lib.getDocument({ data: bytes, isEvalSupported: false, useWasm: false, wasmUrl: asset('../v/pdfjs/wasm/'), useSystemFonts: true, verbosity: 0 });
+    const task = lib.getDocument({ data: bytes, isEvalSupported: false, useWasm: false, wasmUrl: new URL(LIBS.decoders, location.href).href, useSystemFonts: true, verbosity: 0 });
     cleanup = () => { task.destroy().catch(() => {}); };
     let pdf;
     try { pdf = await task.promise; } catch (e) { throw fail(e && e.name === 'PasswordException' ? 'files.vw.pdf_password' : 'files.vw.pdf_failed'); }
@@ -448,7 +462,7 @@ import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, 
     title.textContent = name; title.title = name;
     if (heading) heading.textContent = heading.title = name;
     document.title = name;
-    pDown.href = dDown.href = download;
+    dDown.href = download;
     const g = group(name);
     zoomTools.hidden = g === 'media' || g === '' || ['xlsx', 'csv'].includes(extOf(name));
     bActual.hidden = g !== 'image';

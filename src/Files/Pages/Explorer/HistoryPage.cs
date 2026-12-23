@@ -11,18 +11,44 @@ namespace Files.Explorer;
 [Page(FileLinks.Root + "/history", Permissions.Session, MaxBody = 4096)]
 // 100 entries of six columns, each with its phone lines beside the cells: about 1 kB an entry
 [Budget(Calls = 3, Trips = 3, Kb = 110)]
-public sealed class HistoryPage(ReadFilesAudit read) : Page
+public sealed class HistoryPage(ReadFilesAudit read, ReadPlaces places) : Page
 {
     private static readonly HashSet<string> Actions = ["list", "mkdir", "rename", "delete", "copy", "move", "upload", "download", "text", "preview", "save", "link", "unlink", "restore", "purge", "conn_add", "conn_change", "conn_remove", "give", "keep", "ai_release", "ai_end", "ai_noask_on", "ai_noask_off"];
     private static readonly HashSet<string> Results = ["started", "ok", "failed", "denied", "cancelled"];
 
     private IReadOnlyList<FileAuditEntry> _entries = [];
+    private Dictionary<string, string> _names = [];
 
     public override async ValueTask Load(PageContext c)
     {
         var result = await c.Run(read, new AuditInput(100));
         if (!result.Ok) { c.Fail(result.Error!); return; }
-        _entries = result.Value;
+        // "started" is the proof that a step was written down before it ran; once its end is there too, one line says it all
+        var ends = result.Value.Where(e => e.Result != "started").ToLookup(e => (e.Place, e.Action, e.Path), e => e.Id);
+        _entries = result.Value.Where(e => e.Result != "started" || !ends[(e.Place, e.Action, e.Path)].Any(id => id > e.Id)).ToList();
+        if (_entries.Any(e => Guid.TryParse(e.Place, out _)) && await c.Run(places, default) is { Ok: true } all) _names = all.Value.Places.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First().Name);
+    }
+
+    /// <summary>A place's own name; the app's own places are stored by an English one, also in "from → to".</summary>
+    private void Place(ref Html h, string place)
+    {
+        var parts = place.Split(" → ");
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (i > 0) h.Text(" → ");
+            if (parts[i] == PlaceAccess.MineName) h.T(FilePlaces.NameKey(FilePlaces.MineId)!);
+            else if (parts[i] == PlaceAccess.SharedName) h.T(FilePlaces.NameKey(FilePlaces.SharedId)!);
+            else h.Text(_names.GetValueOrDefault(parts[i]) ?? parts[i]);          // a machine that never opened stands there by its id
+        }
+    }
+
+    /// <summary>What the detail says in the person's words: the reason of a failure; the marks of the program itself ("trash", "recursive") say nothing to a person.</summary>
+    private static void Detail(ref Html h, FileAuditEntry e)
+    {
+        if (e.Result is "failed" or "denied" && e.Detail is { Length: > 0 } code && FxTexts.ErrorCodes.Contains(code)) h.T("err.files." + code);
+        else if (e.Action is "give" or "keep") h.Text(e.Detail ?? "");          // the app it went to or came from
+        else if (e.Detail is "overwrite") h.T("files.audit.detail.overwrite");
+        else if (e.Detail is { } left && left.StartsWith("left ", StringComparison.Ordinal)) { h.T("files.job.left"); h.Text(": " + left[5..]); }
     }
 
     public override void Define(PageBody page)
@@ -32,11 +58,11 @@ public sealed class HistoryPage(ReadFilesAudit read) : Page
         {
             new("files.audit.col.at", static (ref Html h, FileAuditEntry e) => h.At(e.At)) { Width = ColumnWidth.Medium },
             new("files.audit.col.action", static (ref Html h, FileAuditEntry e) => { if (Actions.Contains(e.Action)) h.T("files.audit.action." + e.Action); else h.Text(e.Action); }) { Width = ColumnWidth.Medium },
-            new("files.audit.col.place", static (ref Html h, FileAuditEntry e) => h.Text(e.Place)) { From = ColumnFrom.M, Width = ColumnWidth.Narrow },
+            new("files.audit.col.place", (ref Html h, FileAuditEntry e) => Place(ref h, e.Place)) { From = ColumnFrom.M, Width = ColumnWidth.Narrow },
             new("files.audit.col.path", static (ref Html h, FileAuditEntry e) => Files.Drive.DriveShared.WritePath(ref h, e.Place == Files.Drive.DrivePlace.Place.Name, e.Path ?? "")) { Wrap = true, From = ColumnFrom.M, OwnLine = true, PhoneOrder = 9 },
             new("files.audit.col.result", static (ref Html h, FileAuditEntry e) =>
                 StateTag.Write(ref h, e.Result switch { "ok" => "ok", "started" => "waiting", "cancelled" => "hidden", "denied" => "blocked", _ => "warn" }, Results.Contains(e.Result) ? "files.audit.result." + e.Result : "files.audit.result.failed", null, null, true)) { State = true },
-            new("files.audit.col.detail", static (ref Html h, FileAuditEntry e) => h.Text(e.Detail ?? "")) { Wrap = true, PhoneHide = true },
+            new("files.audit.col.detail", static (ref Html h, FileAuditEntry e) => Detail(ref h, e)) { Wrap = true, PhoneHide = true },
         };
         page.Add(new Table<FileAuditEntry>(_entries, columns, "files.audit.empty") { Explorer = true, LabelKey = "files.history", Empty = new EmptyState("list", "files.audit.empty", "files.audit.empty_text") });
     }

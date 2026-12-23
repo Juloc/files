@@ -42,8 +42,9 @@ public sealed class EditorPage(ReadFileText read, SaveText save) : Page
 
     public override void Define(PageBody page)
     {
-        page.Title("files.edit.title").WithoutHead().Layout("stack fx-page");
+        // the file's name is the heading on a computer and the name in a phone's bar, with base's own way back (the owner, 22 Dec: every page has a heading)
         var back = FileLinks.Folder(_place, FileLinks.Up(_path));
+        page.TitleOf(RemotePath.NameOf(_path) is { Length: > 0 } name ? name : _path).Back(back).HeadMenuSlot().Layout("stack fx-page");
         if (_problem is { } problem) { FileProblems.Show(page, problem, back); return; }
         if (_view.Truncated || _view.Place.Root)
         {
@@ -53,7 +54,7 @@ public sealed class EditorPage(ReadFileText read, SaveText save) : Page
         const string id = "edit-form";
         page.Add(new EdRoot(_place, _path, _view.Size, _crlf, FileLinks.Entry(_place, _path), back,
             new Form(FileLinks.At("edit", _place, _path), new ProblemNotice(Form.Problem), new HiddenField("size", _view.Size.ToString(System.Globalization.CultureInfo.InvariantCulture)), new HiddenField("eol", _crlf ? "crlf" : "lf"),
-                new FormControl("text", "files.edit.text", Form, ControlKind.Multiline, maxLength: 1_048_576, start: _text).Hints("off").Raw(), new Button("files.edit.save", ButtonKind.Primary) { IconName = Ic.Check }) { Id = id }));
+                new FormControl("text", "files.edit.text", Form, ControlKind.Multiline, maxLength: 1_048_576, start: _text).Hints("off").Raw(), new Button("files.edit.save", ButtonKind.Primary) { IconName = Ic.Check }) { Guard = true, Id = id }));
     }
 }
 
@@ -62,8 +63,8 @@ internal sealed class EdRoot(string place, string path, long size, bool crlf, st
 {
     private static readonly string[] Keys =
     [
-        "files.edit.back", "files.edit.save", "files.edit.saved_now", "files.edit.undo", "files.edit.redo", "files.edit.find", "files.edit.replace", "files.edit.replace_all", "files.edit.next", "files.edit.previous",
-        "files.edit.wrap", "files.edit.case", "files.edit.find_ph", "files.edit.replace_ph", "files.edit.no_match", "files.edit.n_of", "files.edit.line_col", "files.edit.unsaved", "files.edit.leave", "files.edit.json_ok",
+        "files.edit.save", "files.edit.saved_now", "files.edit.undo", "files.edit.redo", "files.edit.find", "files.edit.replace", "files.edit.replace_all", "files.edit.next", "files.edit.previous",
+        "files.edit.wrap", "files.edit.case", "files.edit.find_ph", "files.edit.replace_ph", "files.edit.no_match", "files.edit.n_of", "files.edit.line_col", "files.edit.unsaved", "files.edit.json_ok",
         "files.edit.json_bad", "files.edit.draft", "files.edit.close_find", "files.edit.confirm_first", "files.edit.n_replaced", "files.edit.bytes", "files.edit.read_only", "files.edit.download",
     ];
 

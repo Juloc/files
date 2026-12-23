@@ -66,6 +66,17 @@ public sealed class LinksTests
         return (token, id.ToString());
     }
 
+    [Fact]
+    public async Task One_press_makes_one_link_and_the_answer_is_a_card_of_the_dialog()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        await File.WriteAllTextAsync(Path.Combine(h.Shared, "a.txt"), "a");
+        var made = await MakeLink(h, "shared", "/a.txt", 7);
+        Assert.Equal(1L, await h.Kit.Data.ScalarAsync<long>("select count(*) from files_links", CancellationToken.None));
+        // base's dialog script sends a post again when its answer holds no card: this one does
+        Assert.Contains("<dialog class=\"sheet as-page", made.Body);
+    }
+
     // ---- thumbnails ----
 
     [Fact]

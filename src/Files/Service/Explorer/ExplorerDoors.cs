@@ -20,6 +20,12 @@ internal static class ExplorerDoors
 
     public static void MapExplorerDoors(this IEndpointRouteBuilder app)
     {
+        app.MapGet(ExplorerPaths.PdfDecoder, ctx => Get(ctx, (_, c) =>
+        {
+            if (ViewLibraries.Decoder(c.GetRequiredService<Base.Ui.Assets>(), ctx.Request.RouteValues["name"] as string) is not { } at) return Fail(ctx, FileErrors.Of("not_found"));
+            ctx.Response.Redirect(at);
+            return Task.CompletedTask;
+        }));
         app.MapGet(ExplorerPaths.Places, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadPlaces>(), default, ctx.RequestAborted), Places)));
         // first=1: the script takes over the page it stands in, whose folder the server has just read (decision 112)
         app.MapGet(ExplorerPaths.List, ctx => Get(ctx, (s, c) => Reply(ctx, Q(ctx, "first") == "1" ? s.Run(c.GetRequiredService<OpenFolder>(), new OpenInput(Q(ctx, "place"), Q(ctx, "path")), ctx.RequestAborted)

@@ -8,8 +8,6 @@
 .ed .ed-bar .btn.icon-only { width: 36px; min-width: 36px; height: 36px; min-height: 36px; padding: 0; }
 .ed-bar .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 .ed-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s2); font-weight: 600; }
-.ed-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ed-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--warn); }
 .ed-tools { display: flex; align-items: center; gap: var(--s1); }
 .ed-flip .icon { transform: scaleX(-1); }
 .ed-find { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; padding: var(--s2); border-radius: var(--r-m); background: var(--surface-1); }

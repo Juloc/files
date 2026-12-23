@@ -17,6 +17,9 @@ public static class ExplorerPaths
     /// <summary>The thumbnail of a picture and the share links of a file (decisions 31, 32): JSON doors of the script over the same session. A link is taken back by <c>DELETE /api/files/links/{id}</c>.</summary>
     public const string Thumb = "/api/files/thumb", Links = "/api/files/links", LinkOne = "/api/files/links/{id}";
 
+    /// <summary>A decoder of the PDF reader, by its name (decision 113): leads to the vendored file, whose address holds its own hash.</summary>
+    public const string PdfDecoder = "/api/files/pdf/{name}";
+
     /// <summary>The recycle bin of the app's own places (decision 47): the list, bringing items back, removing them for good.</summary>
     public const string Trash = "/api/files/trash", TrashRestore = "/api/files/trash/restore", TrashDelete = "/api/files/trash/delete";
 
@@ -39,6 +42,7 @@ public static class ExplorerPaths
     [
         new("GET", Download, DoorProof.Session),
         new("GET", Preview, DoorProof.Session),
+        new("GET", PdfDecoder, DoorProof.Session),
         new("POST", Upload, DoorProof.Session),
         new("GET", Places, DoorProof.Session),
         new("GET", Search, DoorProof.Session),

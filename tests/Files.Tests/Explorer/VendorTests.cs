@@ -1,5 +1,6 @@
 using System.Reflection;
 using Base.Ui;
+using Files.Explorer;
 
 namespace Files.Tests.Explorer;
 
@@ -41,5 +42,30 @@ public sealed class VendorTests
         Assert.DoesNotContain("unsafe-inline", page.Headers["Content-Security-Policy"]);
         Assert.Contains("ViewPage.js", page.Body);
         Assert.DoesNotContain("https://", page.Body);
+    }
+
+    [Fact]
+    public async Task Every_library_the_viewer_is_told_of_answers_with_a_script()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "a.pdf", "%PDF-1.4");
+        var page = await h.GetAsync("/files/view?" + ExplorerHost.Q("mine", "/a.pdf"));
+        var told = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Match(page.Body, "data-libs=\"([^\"]+)\"").Groups[1].Value);
+        var libraries = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(told)!;
+        Assert.Equal(["decoders", "docx", "pdf", "pdfWorker", "xlsx", "zip"], libraries.Keys.Order().ToArray());
+        foreach (var (key, url) in libraries.Where(l => l.Key != "decoders"))
+        {
+            var file = await h.GetAsync(url);
+            Assert.True(file.Status == System.Net.HttpStatusCode.OK && file.Headers["Content-Type"].Contains("javascript"), key + " " + url + " " + (int)file.Status);
+        }
+        // the worker asks for a decoder by a folder and a name: the door leads to the file, for these two names only and never for a stranger
+        foreach (var name in ViewLibraries.Decoders)
+        {
+            var led = await h.GetAsync(libraries["decoders"] + name);
+            Assert.Equal(System.Net.HttpStatusCode.Redirect, led.Status);
+            Assert.Equal(System.Net.HttpStatusCode.OK, (await h.GetAsync(led.Headers["Location"])).Status);
+            Assert.NotEqual(System.Net.HttpStatusCode.Redirect, (await h.GetAsync(libraries["decoders"] + name, "")).Status);
+        }
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await h.GetAsync(libraries["decoders"] + "pdf.min.js")).Status);
     }
 }

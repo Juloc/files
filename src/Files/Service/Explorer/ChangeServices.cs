@@ -289,11 +289,38 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, AiReleases re
 }
 
 /// <summary>
+/// Replacing a file in an own place keeps the former one in the recycle bin (the plan's "Alte Fassung beim Überschreiben in den Papierkorb", decision 113). The new one is written whole beside it first; only then the former one goes to the bin and the new one gets
+/// the name, so there is no moment with half a file, and when the name cannot be given the former one comes back. A machine has no bin, and a bin on another disk cannot take it by a rename: there the file is replaced as before.
+/// </summary>
+internal static class FormerVersion
+{
+    public static async Task<long> ReplaceAsync(TrashBin bin, IFileSession session, Guid user, string placeId, string path, Stream body, long maxBytes, CancellationToken ct)
+    {
+        Guid? kept = null;
+        var local = session as ILocalFiles;
+        try
+        {
+            return await FileTransfer.WriteAtomicAsync(session, path, body, overwrite: true, maxBytes, FileLimits.Default.BufferSize, null, ct, local is null ? null : async _ =>
+            {
+                if (await session.StatAsync(path, follow: false, ct) is not { Kind: RemoteKind.File } former) return;
+                try { kept = await bin.TrashAsync(local, user, placeId, path, former, ct); }
+                catch (RemoteFileException e) when (e.Error == RemoteFileError.OtherDevice) { /* replaced as before */ }
+            });
+        }
+        catch when (kept is not null)
+        {
+            if ((await bin.FindAsync(user, [kept.Value], CancellationToken.None)).FirstOrDefault() is { } row) await bin.RestoreAsync(local!, user, row, CancellationToken.None);
+            throw;
+        }
+    }
+}
+
+/// <summary>
 /// An upload: the raw body is streamed under a temporary name (<c>.files-….part</c>) next to the target and renamed when all of it arrived; a failure or too large a body removes the temporary file. An existing target only with <c>Overwrite</c>
 /// (the page asks). At most 3 transfers at once per person, 60 per minute. The body is limited to the setting <c>files.max_mb</c> by the door before anything is read.
 /// </summary>
 [NoTool("the explorer is the person's own window on machines, not a tool (decision 9)")]
-public sealed class UploadFile(PlaceAccess access) : Service<UploadInput, UploadedView>
+public sealed class UploadFile(PlaceAccess access, TrashBin bin) : Service<UploadInput, UploadedView>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
@@ -321,7 +348,8 @@ public sealed class UploadFile(PlaceAccess access) : Service<UploadInput, Upload
             if (there.Kind != RemoteKind.Directory) return FileErrors.Of("not_a_directory");
             var existed = await session.StatAsync(target, follow: false, c.Ct) is not null;
             if (await access.StartedAsync(c.UserId, place, "upload", target, 1, Changes.Level(place)) is { } stopped) return stopped;
-            var bytes = await FileTransfer.WriteAtomicAsync(session, target, c.In.Body, c.In.Overwrite, config.MaxBytes, FileLimits.Default.BufferSize, null, c.Ct);
+            var bytes = existed && c.In.Overwrite ? await FormerVersion.ReplaceAsync(bin, session, c.UserId, place.Id, target, c.In.Body, config.MaxBytes, c.Ct)
+                : await FileTransfer.WriteAtomicAsync(session, target, c.In.Body, c.In.Overwrite, config.MaxBytes, FileLimits.Default.BufferSize, null, c.Ct);
             await access.AuditAsync(c.UserId, place, "upload", target, "ok", existed ? "overwrite" : null, 1);
             return new UploadedView(target, bytes, existed);
         }
@@ -340,7 +368,7 @@ public sealed class UploadFile(PlaceAccess access) : Service<UploadInput, Upload
 /// (<c>changed</c>: somebody changed it meanwhile). The bytes go under a temporary name and are renamed when all arrived, as an upload does, so a failure never leaves half a file.
 /// </summary>
 [NoTool("the AI's tools are Files.Tools.SaveText and SaveTextOnMachine, which ask for the version that was read (decision 92)")]
-public sealed class SaveText(PlaceAccess access) : Service<SaveTextInput, UploadedView>
+public sealed class SaveText(PlaceAccess access, TrashBin bin) : Service<SaveTextInput, UploadedView>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
@@ -368,7 +396,7 @@ public sealed class SaveText(PlaceAccess access) : Service<SaveTextInput, Upload
             if (there.Size != c.In.Size) return FileErrors.Of("changed");
             if (await access.StartedAsync(c.UserId, place, "save", target, 1, Changes.Level(place)) is { } stopped) return stopped;
             await using var body = new MemoryStream(bytes);
-            var written = await FileTransfer.WriteAtomicAsync(session, target, body, overwrite: true, FileLimits.Default.MaxPreview, FileLimits.Default.BufferSize, null, c.Ct);
+            var written = await FormerVersion.ReplaceAsync(bin, session, c.UserId, place.Id, target, body, FileLimits.Default.MaxPreview, c.Ct);
             await access.AuditAsync(c.UserId, place, "save", target, "ok", null, 1);
             return new UploadedView(target, written, true);
         }

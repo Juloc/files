@@ -48,7 +48,7 @@ internal sealed class TextBlock(string text) : IComponent
 /// </summary>
 [Page(FileLinks.Root + "/view", Permissions.Session, Workspace = Workspace.Files, MaxBody = 4096, StyleNonce = true)]
 [Budget(Calls = 3, Trips = 3, Kb = 100)]
-public sealed class ViewPage(ReadEntry read) : Page
+public sealed class ViewPage(ReadEntry read, Assets assets) : Page
 {
     private EntryView _view = default!;
     private string? _ticket;
@@ -78,14 +78,30 @@ public sealed class ViewPage(ReadEntry read) : Page
         IComponent first = type.Kind == PreviewKind.Image
             ? new PreviewImage(src, entry.Name)
             : new Muted("files.view_hint");
-        page.Add(new VwRoot(place.Id, entry.Path, entry.Name, type.Kind.ToString().ToLowerInvariant(), src, FileLinks.Folder(place.Id, parent), FileLinks.Download(place.Id, entry.Path, _ticket), place.Root,
+        page.Add(new VwRoot(ViewLibraries.Of(assets), place.Id, entry.Path, entry.Name, type.Kind.ToString().ToLowerInvariant(), src, FileLinks.Folder(place.Id, parent), FileLinks.Download(place.Id, entry.Path, _ticket), place.Root,
             new ActionRow(new LinkButton(FileLinks.Folder(place.Id, parent), "files.vw.back", ButtonKind.Quiet) { IconName = Ic.Left }, new LinkButton(src, "files.view_open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }), first));
         page.Add(new BottomSheet("details", "files.vw.details", new VwDetails()));
     }
 }
 
+/// <summary>
+/// The addresses of the vendored libraries the viewer loads when a file needs one (decision 113). Every file has an address of its own (base's <see cref="Assets"/>), so the script is told them and never makes one up; the two decoders pdf.js's worker asks for by
+/// a folder and a name are answered by a door that leads to them (<see cref="ExplorerPaths.PdfDecoder"/>).
+/// </summary>
+public static class ViewLibraries
+{
+    public static readonly string[] Decoders = ["jbig2_nowasm_fallback.js", "openjpeg_nowasm_fallback.js"];
+
+    private static readonly (string Key, string File)[] Files =
+        [("pdf", "v/pdfjs/pdf.min.js"), ("pdfWorker", "v/pdfjs/pdf.worker.min.js"), ("zip", "v/jszip/jszip.min.js"), ("docx", "v/docx-preview/docx-preview.min.js"), ("xlsx", "v/read-excel-file/read-excel-file.js")];
+
+    public static string Of(Assets assets) => System.Text.Json.JsonSerializer.Serialize(Files.ToDictionary(f => f.Key, f => assets.Url(f.File)).Append(new("decoders", ExplorerPaths.PdfDecoder[..^"{name}".Length])).ToDictionary());
+
+    public static string? Decoder(Assets assets, string? name) => Decoders.Contains(name) ? assets.Url("v/pdfjs/wasm/" + name) : null;
+}
+
 /// <summary>The root of the viewer: the first state inside it and, as attributes, what the script needs (where the file is, what it is, the folder to go back to, the words).</summary>
-internal sealed class VwRoot(string place, string path, string name, string kind, string src, string back, string download, bool root, params IComponent[] first) : IComponent
+internal sealed class VwRoot(string libraries, string place, string path, string name, string kind, string src, string back, string download, bool root, params IComponent[] first) : IComponent
 {
     private static readonly string[] Keys =
     [
@@ -95,13 +111,13 @@ internal sealed class VwRoot(string place, string path, string name, string kind
         "files.vw.unpacked", "files.vw.zip_invalid", "files.vw.sheets", "files.vw.sheet_info", "files.vw.sheet_cut", "files.vw.sheet_empty",
         "files.vw.share", "files.vw.more", "files.vw.close", "files.vw.sharing", "files.vw.share_title", "files.vw.share_text", "files.vw.share_days", "files.vw.share_day", "files.vw.share_week", "files.vw.share_month",
         "files.vw.share_create", "files.vw.share_ready", "files.vw.share_copy", "files.vw.share_copied", "files.vw.share_copy_failed",
-        "files.vw.share_file", "files.vw.full", "files.vw.details", "files.vw.swipe_hint", "files.vw.no_links", "files.fx.links_until", "files.fx.links_dl_n", "files.fx.links_dl_none", "files.fx.links_end", "files.fx.links_ended", "files.fx.nav_links", "files.vw.rename", "files.vw.delete", "files.vw.f_name", "files.vw.f_type", "files.vw.f_size", "files.vw.f_modified", "files.vw.f_dims", "files.vw.f_place", "files.vw.place_mine", "files.vw.place_shared", "files.drive.shared_with_me",
+        "files.vw.share_file", "files.fx.copy", "files.fx.cut", "files.vw.full", "files.vw.details", "files.vw.swipe_hint", "files.vw.no_links", "files.fx.links_until", "files.fx.links_dl_n", "files.fx.links_dl_none", "files.fx.links_end", "files.fx.links_ended", "files.fx.nav_links", "files.vw.rename", "files.vw.delete", "files.vw.f_name", "files.vw.f_type", "files.vw.f_size", "files.vw.f_modified", "files.vw.f_dims", "files.vw.f_place", "files.vw.place_mine", "files.vw.place_shared", "files.drive.shared_with_me",
         "files.vw.name_required", "files.vw.delete_ask", "files.vw.delete_forever", "files.vw.trashed_n", "files.vw.undo", "files.vw.restored_n",
     ];
 
     public void Write(ref Html h)
     {
-        h.Open(Tag.Div); h.Set(Attr.Id, "vw"); h.Class("vw"u8); h.Set(Attr.Data("vw"), "1"); h.Set(Attr.Data("icons"), h.Icons.File);
+        h.Open(Tag.Div); h.Set(Attr.Id, "vw"); h.Class("vw"u8); h.Set(Attr.Data("vw"), "1"); h.Set(Attr.Data("icons"), h.Icons.File); h.Set(Attr.Data("libs"), libraries);
         h.Set(Attr.Data("place"), place); h.Set(Attr.Data("path"), path); h.Set(Attr.Data("name"), name); h.Set(Attr.Data("kind"), kind); h.Set(Attr.Data("src"), src); h.Set(Attr.Data("back"), back); h.Set(Attr.Data("download"), download);
         if (root) h.Set(Attr.Data("root"), "1");
         FxTexts.Write(ref h, Keys);

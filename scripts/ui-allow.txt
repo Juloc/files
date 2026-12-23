@@ -23,7 +23,6 @@ css	src/Files/Pages/Explorer/EditorPage.css	.ed-bar
 css	src/Files/Pages/Explorer/EditorPage.css	.ed-bar .btn[aria-pressed="true"]
 css	src/Files/Pages/Explorer/EditorPage.css	.ed-case
 css	src/Files/Pages/Explorer/EditorPage.css	.ed-count
-css	src/Files/Pages/Explorer/EditorPage.css	.ed-dot
 css	src/Files/Pages/Explorer/EditorPage.css	.ed-find
 css	src/Files/Pages/Explorer/EditorPage.css	.ed-find .input
 css	src/Files/Pages/Explorer/EditorPage.css	.ed-find .input
@@ -35,7 +34,6 @@ css	src/Files/Pages/Explorer/EditorPage.css	.ed-note.info
 css	src/Files/Pages/Explorer/EditorPage.css	.ed-status
 css	src/Files/Pages/Explorer/EditorPage.css	.ed-status-r
 css	src/Files/Pages/Explorer/EditorPage.css	.ed-status.bad .ed-json
-css	src/Files/Pages/Explorer/EditorPage.css	.ed-title
 css	src/Files/Pages/Explorer/EditorPage.css	.ed-tools
 css	src/Files/Pages/Explorer/EditorPage.css	.ed-tools .btn:not(.go)
 css	src/Files/Pages/Explorer/EditorPage.css	.ed-view

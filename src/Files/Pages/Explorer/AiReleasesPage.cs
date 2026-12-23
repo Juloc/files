@@ -29,7 +29,7 @@ public sealed class AiReleasesPage(ReadAiReleases releases, ReadPlaces places, S
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        // the switch of a row posts "active" to the row's key; the button "End" posts the place and the folder
+        // the button of a machine's row posts "active" to the row's key; the button "End" posts the place and the folder
         if (form.Get("active") is { Length: > 0 } wanted)
         {
             var mine = await c.Run(releases, default);
@@ -49,17 +49,19 @@ public sealed class AiReleasesPage(ReadAiReleases releases, ReadPlaces places, S
         {
             new("files.ai.col.place", static (ref Html h, Row r) => { if (FilePlaces.NameKey(r.Release.Place) is { } key) h.T(key); else h.Text(r.Name); }) { Width = ColumnWidth.Medium },
             new("files.ai.col.folder", static (ref Html h, Row r) => { if (r.Release.Path == "/") h.T("files.ai.whole"); else Files.Drive.DriveShared.WritePath(ref h, r.Release.Place == FilePlaces.DriveId, r.Release.Path); }) { Wrap = true },
+            new("files.ai.col.asks", static (ref Html h, Row r) => h.T(!PlaceAccess.IsMachine(r.Release.Place) ? "files.ai.asks.loss" : r.Release.NoAsk ? "files.ai.noask" : "files.ai.asks.always")) { Width = ColumnWidth.Medium },
         };
         var machines = _rows.Any(r => PlaceAccess.IsMachine(r.Release.Place));
         page.Add(new Table<Row>(_rows, columns, "files.ai.empty")
         {
-            // not the explorer's look: its switch column is too narrow for the switch's name (the base's plain table takes the width it needs)
-            LabelKey = "files.ai.title", Empty = new EmptyState("bot", "files.ai.empty", "files.ai.empty_text"),
+            Explorer = true, LabelKey = "files.ai.title", Empty = new EmptyState("bot", "files.ai.empty", "files.ai.empty_text"),
             ShowActionsOnPhone = true,
-            Actions = static (ref Html h, Row r) => new PostButton(FileLinks.Root + "/ai", "files.ai.end") { Fields = [("place", r.Release.Place), ("path", r.Release.Path)] }.Write(ref h),
-            Active = machines
-                ? TableActive<Row>.ByKey("files.ai.noask", static r => r.Release.NoAsk, static r => r.Key, FileLinks.Root + "/ai?k=", "", FileLinks.Root + "/ai") with { Has = static r => PlaceAccess.IsMachine(r.Release.Place) }
-                : null,
+            // no row switch of base's: a row whose switch is off is greyed as if it did not hold, and a phone shows the switch without a word (decision 113)
+            Actions = static (ref Html h, Row r) =>
+            {
+                if (PlaceAccess.IsMachine(r.Release.Place)) new PostButton(FileLinks.Root + "/ai?k=" + r.Key, r.Release.NoAsk ? "files.ai.ask" : "files.ai.noask") { Fields = [("active", r.Release.NoAsk ? "0" : "1")] }.Write(ref h);
+                new PostButton(FileLinks.Root + "/ai", "files.ai.end") { Fields = [("place", r.Release.Place), ("path", r.Release.Path)] }.Write(ref h);
+            },
         });
         if (machines) page.Add(new Muted("files.ai.noask.text"));
     }

@@ -297,6 +297,7 @@ public class FilesTests
         var history = await h.GetAsync("/files/history");
         Assert.Contains("Machine host1", history.Body);
         Assert.Contains("/stuff", history.Body);
+        Assert.DoesNotContain("Started", history.Body);          // a step that has ended is one line
     }
 
     [Theory]

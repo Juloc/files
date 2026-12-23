@@ -67,6 +67,35 @@ public sealed class TrashTests
     }
 
     [Fact]
+    public async Task What_a_save_or_an_upload_replaces_goes_to_the_bin_and_comes_back_beside_the_new_one()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        var file = h.MineFile(h.AdminId, "n.txt", "old");
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/save", new { place = "mine", path = "/n.txt", text = "second", size = 3 })).Status);
+        Assert.Equal("second", File.ReadAllText(file));
+        var kept = Assert.Single(await ItemsAsync(h, "mine"));
+        Assert.Equal("/n.txt", kept.GetProperty("path").GetString());
+        Assert.Equal(3, kept.GetProperty("size").GetInt64());
+        // an upload that may replace does the same, one that may not leaves everything
+        Assert.NotEqual(HttpStatusCode.OK, (await h.UploadAsync("mine", "/", "n.txt", "third"u8.ToArray())).Status);
+        Assert.Single(await ItemsAsync(h, "mine"));
+        Assert.Equal(HttpStatusCode.OK, (await h.UploadAsync("mine", "/", "n.txt", "third"u8.ToArray(), overwrite: true)).Status);
+        Assert.Equal("third", File.ReadAllText(file));
+        Assert.Equal(2, (await ItemsAsync(h, "mine")).Length);
+        // a new file has no former one
+        Assert.Equal(HttpStatusCode.OK, (await h.UploadAsync("mine", "/", "new.txt", "x"u8.ToArray(), overwrite: true)).Status);
+        Assert.Equal(2, (await ItemsAsync(h, "mine")).Length);
+        // a save that is refused keeps the file where it is and puts nothing into the bin
+        Assert.NotEqual(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/save", new { place = "mine", path = "/n.txt", text = "late", size = 3 })).Status);
+        Assert.Equal("third", File.ReadAllText(file));
+        Assert.Equal(2, (await ItemsAsync(h, "mine")).Length);
+        // the former one comes back beside the new one
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/trash/restore", new { ids = new[] { kept.GetProperty("id").GetGuid() } })).Status);
+        Assert.Equal("old", File.ReadAllText(Path.Combine(h.Mine(h.AdminId), "n (2).txt")));
+        Assert.Equal("third", File.ReadAllText(file));
+    }
+
+    [Fact]
     public async Task A_machine_keeps_the_permanent_delete_and_has_no_bin()
     {
         await using var h = await ExplorerHost.StartAsync();

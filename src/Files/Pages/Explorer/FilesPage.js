@@ -41,6 +41,7 @@
   const pref = (k, d) => { try { return localStorage.getItem('files.' + k) ?? d; } catch { return d; } };
   const setPref = (k, v) => { try { localStorage.setItem('files.' + k, v); } catch { /* storage may be off: the choice then lasts until reload */ } };
   const DRIVE = 'drive';      // a person's Google Drive: a place of its own that can only be read, no machine (decision 78)
+  const [KEY_CTRL, KEY_DEL] = lang.startsWith('de') ? ['Strg', 'Entf'] : ['Ctrl', 'Del'];          // as they stand on the person's keyboard
   const MANAGE = '/drive/connect?manage=1';
   // Google is never shown in a frame, and this page often stands in one (a window of the JulOS desk): connecting and managing always run in a window of their own (decision 108), which says on the channel when something changed
   const driveWindow = () => { S.drivePending = true; window.open(MANAGE, '_blank'); };
@@ -206,6 +207,7 @@
     oninput: () => { filterIn.value = pFilter.value; onFilter(pFilter.value); } });
   const pSearch = btn('search', t('files.fx.search_start'), () => {
     S.searching = !S.searching; root.classList.toggle('fx-searching', S.searching); ptop.classList.toggle('fx-searching', S.searching);
+    fitBar();
     if (S.searching) pFilter.focus(); else resetFilter(); renderList();
   }, 'fx-psearch');
   // Stopgap (C-14): base will let a page add its items as the first group of the bar's one ⋮ after dev.71; switch then.
@@ -310,10 +312,28 @@
     ]),
     { sep: true },
     { label: t('files.fx.comfy'), checked: S.comfy, run: () => { S.comfy = !S.comfy; setPref('comfy', S.comfy ? '1' : '0'); paintChrome(); renderList(); } },
-    { label: t('files.fx.hidden_show'), checked: S.hidden, run: () => { S.hidden = !S.hidden; setPref('hidden', S.hidden ? '1' : '0'); renderList(); } },
+    { label: t('files.fx.hidden_show'), checked: S.hidden, run: () => { S.hidden = !S.hidden; setPref('hidden', S.hidden ? '1' : '0'); renderTree(); renderList(); } },
   ];
   // what the navigation pane holds on a wide screen (a phone has no pane) stands in base's own "⋮" (HeadMenuSlot) on every page of the explorer; in a folder on a phone the order and the view stand there too (a key of their own left no room for the folder's name)
+  /**
+   * The phone's bar (the owner, 22 Dec): the name gets the room it needs, at least half of the bar. A key that would cut it leaves the bar, first the search, then the "+", and is the first line of the "⋮"; while searching the field has the whole bar.
+   */
+  const moved = { search: false, add: false };
+  function fitBar() {
+    if (!phone()) return;
+    const keys = document.querySelectorAll('.shell-head > :is(.head-more, .mb-bell, .mb-av)');
+    for (const k of keys) k.style.display = S.searching ? 'none' : '';
+    const was = JSON.stringify(moved), cut = () => pName.scrollWidth > pName.clientWidth + 1;
+    moved.search = moved.add = false;
+    pSearch.style.display = pNew.style.display = '';
+    if (S.searching) { pNew.style.display = 'none'; if (JSON.stringify(moved) !== was) paintHeadLines(); return; }
+    if (!pSearch.hidden && cut()) { moved.search = true; pSearch.style.display = 'none'; }
+    if (!pNew.hidden && cut()) { moved.add = true; pNew.style.display = 'none'; }
+    if (JSON.stringify(moved) !== was) paintHeadLines();
+  }
   const headLines = () => [
+    ...(phone() && moved.search ? [{ label: t('files.fx.filter_name'), icon: 'search', run: () => pSearch.click() }] : []),
+    ...(phone() && moved.add ? [{ label: t('files.fx.new'), icon: 'plus', run: () => newSheet() }] : []),
     ...(phone() && !atHome() && !viewNow() ? [{ label: t('files.fx.sort_view'), icon: 'sort', run: () => openMenu(phoneItems(), 0, 0, null) }] : []),
     { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
     { label: t('files.fx.nav_links'), icon: 'globe', run: () => go(LINKS, '') }, { label: t('files.fx.nav_trash'), icon: 'trash', run: () => go(BIN, '') },
@@ -662,7 +682,7 @@
   function renderCrumbs() {
     const line = (...items) => crumbs.replaceChildren(el('ol', {}, items.map((c) => el('li', {}, c))));
     const here = (ic, label) => el('span', { class: 'fx-crumb line', 'aria-current': 'page' }, icon(ic), label);
-    if (viewNow()) { line(crumb(t('files.fx.tab_start'), '', '', false, 'home'), here(viewNow() === 'trash' ? 'trash' : 'globe', t('files.fx.nav_' + viewNow()))); return; }
+    if (viewNow()) { line(crumb(t('files.fx.tab_start'), '', '', false, 'home'), el('span', { class: 'fx-crumb', 'aria-current': 'page', text: t('files.fx.nav_' + viewNow()) })); return; }
     if (atStart()) { line(here('home', t('files.fx.tab_start'))); return; }
     const parts = S.path.split('/').filter(Boolean), labels = partsOf(S.place, S.path);
     const items = [crumb(placeName(S.place), S.place, '/', true)];
@@ -732,9 +752,12 @@
     out.push(node(place, path, label, depth, true, path === '/' ? placeIcon(place) : 'folder', open));
     if (!open || !kids) return;
     // a folder with thousands of folders: the tree names the first ones and those on the way to where the person is; the list holds them all
-    const many = kids.length > TREE_SHOWN, shown = many ? kids.filter((c, i) => i < TREE_SHOWN || (place === S.place && (S.path + '/').startsWith(c.path + '/'))) : kids;
+    // a hidden folder is in the tree when the list shows hidden ones, or when the person is in it
+    const onWay = (c) => place === S.place && (S.path + '/').startsWith(c.path + '/');
+    const seen = kids.filter((c) => S.hidden || !c.name.startsWith('.') || onWay(c));
+    const many = seen.length > TREE_SHOWN, shown = many ? seen.filter((c, i) => i < TREE_SHOWN || onWay(c)) : seen;
     for (const c of shown) walk(out, place, c.path, depth + 1, c.name);
-    if (many) out.push(el('div', { class: 'fx-tree-none', text: t('files.fx.tree_more', (kids.length - shown.length).toLocaleString(lang)) }));
+    if (many) out.push(el('div', { class: 'fx-tree-none', text: t('files.fx.tree_more', (seen.length - shown.length).toLocaleString(lang)) }));
   }
   function node(place, path, label, depth, fold, ic, open = false) {
     const here = !atStart() && place === S.place && path === S.path;
@@ -895,7 +918,8 @@
     const note = S.truncated || S.found?.truncated ? el('div', { class: 'fx-note', text: t('files.fx.truncated') }) : null;
     if (none) {
       bodyBox.replaceChildren(el('div', { class: 'empty' }, el('span', { class: 'empty-mark' }, icon(S.filter ? 'search' : 'folder')),
-        el('p', { class: 'empty-title', text: waiting ? t('files.fx.searching') : S.found ? t('files.fx.no_found', S.found.query) : S.filter ? t(canSearch() ? 'files.fx.no_match' : 'files.fx.no_match_here') : t('files.fx.empty') })));
+        el('p', { class: 'empty-title', text: waiting ? t('files.fx.searching') : S.found ? t('files.fx.no_found', S.found.query) : S.filter ? t(canSearch() ? 'files.fx.no_match' : 'files.fx.no_match_here') : t('files.fx.empty') }),
+        S.filter && !waiting ? el('button', { type: 'button', class: 'btn', onclick: () => { resetFilter(); renderList(); } }, icon('x'), el('span', { text: t('files.fx.filter_reset') })) : null));
       listBox.append(status);
     } else if (mode === 'table') {
       panel.append(status);
@@ -1051,6 +1075,7 @@
     pLeft.replaceChildren(icon(n ? 'x' : 'left')); pLeft.hidden = atHome() && !n;
     pLeft.title = pLeft.ariaLabel = n ? t('files.fx.clear') : t('files.fx.back');
     pSearch.hidden = !!n || atStart();
+    fitBar();
     paintPill(sel, size);
     paintClip();
     paintDetails();
@@ -1080,7 +1105,7 @@
     // base's card with the picture, the name and base's facts (draft 2A); no buttons: opening, sharing and the rest are the click, the pill and the menu
     const facts = (rows) => el('div', { class: 'block vals' }, rows.filter((r) => r[1]).map(([a, b]) => el('div', { class: 'kv' }, el('span', { class: 'k', text: a }), el('span', { class: 'v', text: b }))));
     const title = (text) => el('h2', { class: 'ct fx-d-name', text });
-    const figure = (node, folder) => el('span', { class: 'ft-pic' + (folder ? ' folder' : '') }, node);
+    const figure = (node) => el('span', { class: 'ft-pic' }, node);       // without base's folder colour (violet), which is not the app's
     const none = () => el('p', { class: 'rm', text: t('files.fx.details_none') });
     let body;
     if (kind === 'preview') { detailsBox.replaceChildren(...previewOf(sel)); return; }
@@ -1391,10 +1416,10 @@
   function entryItems() {
     const sel = chosen(), one = sel.length === 1 ? sel[0] : null, w = canWrite(), any = sel.length > 0;
     const items = [];
-    if (one) { items.push({ label: t('files.fx.open'), icon: one.openable ? 'folder' : 'eye', key: 'Enter', run: () => open(one) }); items.push({ label: t('files.fx.open_tab'), icon: 'external', key: 'Ctrl+Enter', run: () => openInTab(one) }); items.push({ sep: true }); }
-    items.push({ label: t('files.fx.cut'), icon: 'scissors', disabled: !w || !any, key: 'Ctrl+X', run: () => clipSet('cut') });
-    items.push({ label: t('files.fx.copy'), icon: 'copy', disabled: !any, key: 'Ctrl+C', run: () => clipSet('copy') });
-    items.push({ label: t('files.fx.paste'), icon: 'inbox', disabled: !w || !S.clip, key: 'Ctrl+V', run: () => paste(one?.openable ? one.path : S.path) });
+    if (one) { items.push({ label: t('files.fx.open'), icon: one.openable ? 'folder' : 'eye', key: 'Enter', run: () => open(one) }); items.push({ label: t('files.fx.open_tab'), icon: 'external', key: KEY_CTRL + '+Enter', run: () => openInTab(one) }); items.push({ sep: true }); }
+    items.push({ label: t('files.fx.cut'), icon: 'scissors', disabled: !w || !any, key: KEY_CTRL + '+X', run: () => clipSet('cut') });
+    items.push({ label: t('files.fx.copy'), icon: 'copy', disabled: !any, key: KEY_CTRL + '+C', run: () => clipSet('copy') });
+    items.push({ label: t('files.fx.paste'), icon: 'inbox', disabled: !w || !S.clip, key: KEY_CTRL + '+V', run: () => paste(one?.openable ? one.path : S.path) });
     items.push({ label: t('files.fx.rename'), icon: 'edit', disabled: !w || !one, key: 'F2', run: () => rename(one) });
     items.push({ sep: true });
     if (one?.openable) { const p = S.pins.some((x) => x.place === S.place && x.path === one.path); items.push({ label: p ? t('files.fx.unpin') : t('files.fx.pin'), icon: 'star', run: () => pin(S.place, one.path, !p) }); items.push(...aiItems(S.place, one.path)); }
@@ -1405,7 +1430,7 @@
     }
     items.push({ label: t('files.fx.copy_path'), icon: 'copy', disabled: !one, run: () => copyPath(one) });
     items.push({ sep: true });
-    items.push({ label: t('files.fx.delete'), icon: 'trash', disabled: !w || !any, danger: true, key: 'Del', run: () => remove(sel) });
+    items.push({ label: t('files.fx.delete'), icon: 'trash', disabled: !w || !any, danger: true, key: KEY_DEL, run: () => remove(sel) });
     items.push({ sep: true });
     items.push({ label: t('files.fx.properties'), icon: 'info', disabled: !any, key: 'Alt+Enter', run: () => showDetails() });
     return items;   // New and Upload are in the menu on empty space and the "New" button only (one way per thing)
@@ -1848,6 +1873,12 @@
       const gone = JSON.parse(sessionStorage.getItem('files.undo') || 'null');
       sessionStorage.removeItem('files.undo');
       if (gone?.ids?.length && Date.now() - gone.at < 60000) undoNote(gone.ids);
+    } catch { /* nothing stored */ }
+    // "Copy" and "Cut" of the viewer: it came back to the folder with the file on the clipboard, which only this page holds
+    try {
+      const clip = JSON.parse(sessionStorage.getItem('files.clip') || 'null');
+      sessionStorage.removeItem('files.clip');
+      if (clip?.path && clip.place === S.place && Date.now() - clip.at < 60000) { S.sel = new Set([clip.path]); clipSet(clip.mode === 'cut' ? 'cut' : 'copy'); paintSel(); }
     } catch { /* nothing stored */ }
     listBox.focus({ preventScroll: true });
     takeScroll();
