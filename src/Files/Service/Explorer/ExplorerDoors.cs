@@ -21,7 +21,9 @@ internal static class ExplorerDoors
     public static void MapExplorerDoors(this IEndpointRouteBuilder app)
     {
         app.MapGet(ExplorerPaths.Places, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadPlaces>(), default, ctx.RequestAborted), Places)));
-        app.MapGet(ExplorerPaths.List, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ListFolder>(), new ListInput(Q(ctx, "place"), Q(ctx, "path")), ctx.RequestAborted), Folder)));
+        // first=1: the script takes over the page it stands in, whose folder the server has just read (decision 112)
+        app.MapGet(ExplorerPaths.List, ctx => Get(ctx, (s, c) => Reply(ctx, Q(ctx, "first") == "1" ? s.Run(c.GetRequiredService<OpenFolder>(), new OpenInput(Q(ctx, "place"), Q(ctx, "path")), ctx.RequestAborted)
+            : s.Run(c.GetRequiredService<ListFolder>(), new ListInput(Q(ctx, "place"), Q(ctx, "path")), ctx.RequestAborted), Folder)));
         app.MapGet(ExplorerPaths.Search, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<SearchFiles>(), new SearchInput(Q(ctx, "place"), Q(ctx, "path"), Q(ctx, "q")), ctx.RequestAborted), Found)));
         app.MapGet(ExplorerPaths.Text, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadFileText>(), new FileInput(Q(ctx, "place"), Q(ctx, "path"), Q(ctx, "ticket")), ctx.RequestAborted),
             t => new { text = t.Text, truncated = t.Truncated, size = t.Size, path = t.Path })));

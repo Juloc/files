@@ -48,15 +48,16 @@ public sealed class LocalFixesTests : IDisposable
     }
 
     [Fact]
-    public async Task An_operation_lists_up_to_its_own_limit_while_the_page_list_stays_at_2000()
+    public async Task A_page_and_an_operation_list_a_big_folder_up_to_their_own_limits()
     {
         Directory.CreateDirectory(P("src", "big"));
         Directory.CreateDirectory(P("dst", "big"));
         for (var i = 0; i < 2500; i++) { File.WriteAllText(P("src", "big", $"n{i}.txt"), "new"); File.WriteAllText(P("dst", "big", $"n{i}.txt"), "old"); }
         await using var s = new LocalFiles(new FileBrowser(P()));
         var page = await s.ListAsync("/src/big", 10_000, default);
-        Assert.Equal(2000, page.Entries.Count);
-        Assert.True(page.Truncated);
+        Assert.Equal(2500, page.Entries.Count);          // all of it (decision 112)
+        Assert.False(page.Truncated);
+        Assert.True((await s.ListAsync("/src/big", 2000, default)).Truncated);
         Assert.Equal(2500, (await s.ListForOperationAsync("/src/big", 10_000, default)).Entries.Count);
         Assert.Equal(2500, (await FileTransfer.CountAsync(s, ["/src/big"], FileLimits.Default, default)).Files);
         // a copy into the existing big folder: every file that is already there is skipped and counted, none is mistaken for absent

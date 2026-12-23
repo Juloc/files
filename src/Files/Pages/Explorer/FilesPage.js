@@ -122,14 +122,15 @@
   const viewNow = () => specialOf(S.tabs[S.tab] ?? START);
 
   // ---------- the doors ----------
-  async function api(path, body, method) {
+  async function api(path, body, method, signal) {
     const post = body !== undefined;
     const init = { method: method ?? (post ? 'POST' : 'GET'), credentials: 'same-origin', headers: post ? { 'X-Base': '1', 'Content-Type': 'application/json' } : method ? { 'X-Base': '1' } : {} };
     if (post) init.body = JSON.stringify(body);
+    if (signal) init.signal = signal;
     let r;
-    try { r = await fetch(path, init); } catch { throw { code: 'files.connection_lost' }; }
+    try { r = await fetch(path, init); } catch { throw { code: signal?.aborted ? 'files.left' : 'files.connection_lost' }; }
     let data = null;
-    try { data = await r.json(); } catch { /* an answer without JSON body */ }
+    try { data = await r.json(); } catch { if (signal?.aborted) throw { code: 'files.left' }; /* else an answer without JSON body */ }
     if (!r.ok) {
       const code = data?.error ?? 'files.failed';
       throw { code, status: r.status, fields: data?.fields };
@@ -308,7 +309,7 @@
       { label: t('files.fx.pane_preview'), checked: paneKind() === 'preview', run: () => { setPane(paneKind() === 'preview' ? 'none' : 'preview'); paintChrome(); paintDetails(); } },
     ]),
     { sep: true },
-    { label: t('files.fx.comfy'), checked: S.comfy, run: () => { S.comfy = !S.comfy; setPref('comfy', S.comfy ? '1' : '0'); paintChrome(); } },
+    { label: t('files.fx.comfy'), checked: S.comfy, run: () => { S.comfy = !S.comfy; setPref('comfy', S.comfy ? '1' : '0'); paintChrome(); renderList(); } },
     { label: t('files.fx.hidden_show'), checked: S.hidden, run: () => { S.hidden = !S.hidden; setPref('hidden', S.hidden ? '1' : '0'); renderList(); } },
   ];
   // what the navigation pane holds on a wide screen (a phone has no pane) stands in base's own "⋮" (HeadMenuSlot) on every page of the explorer; in a folder on a phone the order and the view stand there too (a key of their own left no room for the folder's name)
@@ -537,10 +538,21 @@
   document.addEventListener('visibilitychange', keepNasAwake);
 
   // ---------- loading and moving about ----------
-  let loadToken = 0;
+  let loadToken = 0, opening = null;
+  /** A place that has not answered yet says so in the list, in words and not at once (most answer before). */
+  const WAIT_MS = 400;
+  function waiting() {
+    win = null;
+    bodyBox.className = 'fx-tbody fx-tbody-empty';
+    bodyBox.replaceChildren(el('div', { class: 'empty' }, el('p', { class: 'empty-title', text: t('files.fx.loading') })));
+    statusRow.replaceChildren();
+  }
   /** Opens a place and a folder in the ACTIVE tab (an empty place is the start page). A move is remembered for the tab's back button unless it is the back or forward itself. */
   async function go(place, path, { push = true, hist = push ? 'push' : 'replace', select = null } = {}) {
     const tab = S.tabs[S.tab], token = ++loadToken;
+    // what the last folder still asks for is given up: a machine answers one question after the other, and the next folder would wait for it
+    opening?.abort();
+    const mine = opening = new AbortController();
     if (!place || specialOf({ place })) {
       const view = specialOf({ place });
       if (push && tab.place !== place) { tab.back.push({ place: tab.place, path: tab.path }); tab.fwd.length = 0; }
@@ -553,9 +565,13 @@
       return render();
     }
     S.loading++;
+    const slow = setTimeout(() => { if (token === loadToken) { S.waits = true; root.classList.remove('fx-at-start'); waiting(); } }, WAIT_MS);
     try {
       let d;
-      try { d = await api(`/api/files/list?${q(place, path)}`); } catch (e) {
+      // the page this script took over has just read its folder: that listing is handed over (decision 112)
+      try { d = await api(`/api/files/list?${q(place, path)}${S.ready ? '' : '&first=1'}`, undefined, undefined, mine.signal); } catch (e) {
+        clearTimeout(slow);
+        if (token !== loadToken) return;
         // the family NAS that sleeps cannot be reached: the question "wake it?" (decision 71) instead of the error; the wake page decides (an awake NAS comes back with nowake=1, so there is no circle)
         if (wakeNeeded(place, e)) { location.assign(`/files/wake?place=${encodeURIComponent(place)}`); return; }
         if (!ASKS.includes(e.code)) throw e;
@@ -572,17 +588,24 @@
       if (select) S.sel = new Set(select.filter((p) => d.entries.some((x) => x.path === p)));
       setAddress(url(S.place, S.path), hist);
       S.kids.set(key(S.place, S.path), dirsOf(S.entries));
-      await openAncestors();
+      clearTimeout(slow); S.waits = false;
       render();
       if (S.sel.size) showChosen();
       loadLinkMap();
+      // the folders above, for the tree at the left: after the list, so nobody waits for them
+      await openAncestors(mine.signal);
+      if (token === loadToken) renderTree();
     } catch (e) {
       if (token !== loadToken) return;
       // a tab that never loaded (its folder or place is gone) falls back to the start page, quietly when the reason is that it is not there (user test F01)
       const gone = ['files.not_found', 'files.invalid_path'].includes(e.code);
       if (!S.ready) { if (!gone) fail(e); tab.place = tab.path = ''; await go('', '', { push: false }); return; }
       fail(e);
-    } finally { S.loading--; S.ready = true; }
+    } finally {
+      clearTimeout(slow);
+      if (token === loadToken && S.waits) { S.waits = false; render(); }          // the folder did not open: what was there stands again
+      S.loading--; S.ready = true;
+    }
   }
   /** The browser's history (user test F22): every folder change is an entry of its own ('push'), so Back goes one step back in the explorer and the first entry leaves the app; a tab switch, a reload and the first load only replace the address ('replace'); a popstate has its entry already ('none'). */
   function setAddress(href, hist) {
@@ -601,18 +624,20 @@
   async function navBack() { const tab = S.tabs[S.tab], to = tab.back.pop(); if (!to) return; tab.fwd.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false, hist: 'push' }); }
   async function navForward() { const tab = S.tabs[S.tab], to = tab.fwd.pop(); if (!to) return; tab.back.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false, hist: 'push' }); }
 
-  async function openAncestors() {
-    S.expanded.add(key(S.place, '/'));
+  async function openAncestors(signal) {
+    const place = S.place;
+    S.expanded.add(key(place, '/'));
     let built = '';
     for (const part of S.path.split('/').filter(Boolean)) {
-      S.expanded.add(key(S.place, built || '/'));
+      S.expanded.add(key(place, built || '/'));
       built += '/' + part;
-      if (!S.kids.has(key(S.place, built))) await loadKids(S.place, built);
+      if (!S.kids.has(key(place, built))) await loadKids(place, built, signal);
+      if (signal?.aborted) return;
     }
-    if (!S.kids.has(key(S.place, '/'))) await loadKids(S.place, '/');
+    if (!S.kids.has(key(place, '/'))) await loadKids(place, '/', signal);
   }
-  async function loadKids(place, path) {
-    try { S.kids.set(key(place, path), dirsOf(named(place, (await api(`/api/files/list?${q(place, path)}`)).entries))); } catch { S.kids.set(key(place, path), []); }
+  async function loadKids(place, path, signal) {
+    try { S.kids.set(key(place, path), dirsOf(named(place, (await api(`/api/files/list?${q(place, path)}`, undefined, undefined, signal)).entries))); } catch { if (!signal?.aborted) S.kids.set(key(place, path), []); }
   }
   async function loadStart() {
     S.usage.clear(); S.asking.clear();      // what a machine said last time may be old (a logon since then): the start page asks again
@@ -696,10 +721,15 @@
     return row;
   }
   function toggleFav() { S.favOpen = !S.favOpen; setPref('fav', S.favOpen ? '1' : '0'); renderTree(); }
+  const TREE_SHOWN = 200;
   function walk(out, place, path, depth, label) {
     const k = key(place, path), open = S.expanded.has(k), kids = S.kids.get(k);
     out.push(node(place, path, label, depth, true, path === '/' ? placeIcon(place) : 'folder', open));
-    if (open && kids) for (const c of kids) walk(out, place, c.path, depth + 1, c.name);
+    if (!open || !kids) return;
+    // a folder with thousands of folders: the tree names the first ones and those on the way to where the person is; the list holds them all
+    const many = kids.length > TREE_SHOWN, shown = many ? kids.filter((c, i) => i < TREE_SHOWN || (place === S.place && (S.path + '/').startsWith(c.path + '/'))) : kids;
+    for (const c of shown) walk(out, place, c.path, depth + 1, c.name);
+    if (many) out.push(el('div', { class: 'fx-tree-none', text: t('files.fx.tree_more', (kids.length - shown.length).toLocaleString(lang)) }));
   }
   function node(place, path, label, depth, fold, ic, open = false) {
     const here = !atStart() && place === S.place && path === S.path;
@@ -768,6 +798,82 @@
   }
   const typeLabel = (e) => (e.openable ? t('files.fx.type_folder') : extOf(e.name) ? t('files.fx.type_file', extOf(e.name).toUpperCase()) : t('files.fx.type_plain'));
 
+  // ---------- a big folder is drawn as a window (decision 112): only the lines in sight and some around them are in the page, and gaps hold the place of the others, so the scroll bar is true and a jump to the end is one step ----------
+  const DRAW = 300, AHEAD = 40;
+  let win = null;
+  function gap(mode) {
+    const bare = (n) => { for (const [k, v] of [['padding', '0'], ['border', '0'], ['background', 'none'], ['box-shadow', 'none']]) n.style.setProperty(k, v, 'important'); return n; };
+    if (mode === 'table') return bare(el('tr', { 'aria-hidden': 'true' }, bare(el('td', { colspan: '6' }))));
+    const n = el('div', { 'aria-hidden': 'true' });
+    if (mode === 'tiles') n.style.gridColumn = '1 / -1'; else n.style.flex = '0 0 100%';
+    return n;
+  }
+  const stretch = (node, px) => { (win.mode === 'table' ? node.firstChild : node).style[win.mode === 'list' ? 'width' : 'height'] = Math.max(0, Math.round(px)) + 'px'; };
+  function draw(box, make, mode) {
+    win = null;
+    if (S.rows.length <= DRAW) { box.replaceChildren(...S.rows.map(make)); return; }
+    // two gaps above in a table: the rows keep their shade (every second one), whichever is the first drawn
+    win = { box, make, mode, nodes: new Map(), above: mode === 'table' ? [gap(mode), gap(mode)] : [gap(mode)], below: gap(mode), per: 1, pitch: 0, from: 0, to: 0 };
+    put(0, DRAW);
+    measure();
+    if (listBox.scrollTop || listBox.scrollLeft) sync();
+  }
+  function put(from, to) {
+    const old = win.nodes, nodes = win.nodes = new Map();
+    for (let i = from; i < to; i++) nodes.set(i, old.get(i) ?? dress(win.make(S.rows[i], i)));
+    win.from = from; win.to = to;
+    size();
+    win.box.replaceChildren(...win.above, ...nodes.values(), win.below);
+  }
+  function size() {
+    const lines = Math.ceil(S.rows.length / win.per);
+    stretch(win.above[0], (win.from / win.per) * win.pitch);
+    stretch(win.below, (lines - Math.ceil(win.to / win.per)) * win.pitch);
+  }
+  /** How many entries a line holds and how far one line is from the next, from what is drawn (a line is a column in the compact list, which runs to the right). */
+  function measure() {
+    if (!win) return;
+    const start = (n) => { const b = n.getBoundingClientRect(); return win.mode === 'list' ? b.left : b.top; };
+    const at = [...win.nodes.values()].map(start), per = at.filter((x) => Math.abs(x - at[0]) < 2).length, lines = Math.floor((at.length - 1) / per);
+    if (!lines || !(at.at(-1) > at[0])) return;          // not laid out (hidden): measured when it shows
+    win.per = per; win.pitch = (at.at(-1) - at[0]) / lines;
+    size();
+  }
+  function sync() {
+    if (!win) return;
+    if (!win.pitch) measure();
+    if (!win.pitch) return;
+    const side = win.mode === 'list', n = S.rows.length, box = listBox.getBoundingClientRect(), top = win.above[0].getBoundingClientRect();
+    const past = side ? box.left - top.left : box.top - top.top, view = side ? listBox.clientWidth : listBox.clientHeight;
+    const a = Math.max(0, Math.floor(past / win.pitch)), z = Math.ceil((past + view) / win.pitch), first = win.from / win.per, last = win.to / win.per;
+    if ((win.from === 0 || a >= first + 5) && (win.to >= n || z <= last - 5)) return;
+    const from = Math.max(0, Math.min(a - AHEAD, Math.ceil(n / win.per) - AHEAD)) * win.per;
+    put(from - (win.per === 1 ? from % 2 : 0), Math.min(n, (z + AHEAD) * win.per));
+  }
+  let syncing = 0;
+  listBox.addEventListener('scroll', () => { if (win && !syncing) syncing = requestAnimationFrame(() => { syncing = 0; sync(); }); }, { passive: true });
+  new ResizeObserver(() => { if (win) requestAnimationFrame(() => { measure(); sync(); }); }).observe(listBox);
+  /** Brings an entry into sight, also one that is not drawn. */
+  function reveal(i) {
+    if (win && !win.nodes.has(i) && win.pitch) {
+      const top = win.above[0].getBoundingClientRect(), box = listBox.getBoundingClientRect(), to = Math.floor(i / win.per) * win.pitch;
+      if (win.mode === 'list') listBox.scrollLeft += top.left - box.left + to - listBox.clientWidth / 2; else listBox.scrollTop += top.top - box.top + to - listBox.clientHeight / 2;
+      sync();
+    }
+    bodyBox.querySelector(`[data-i="${i}"]`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  /** How a drawn entry looks: chosen, under the keys, cut. */
+  function dress(r) {
+    const path = S.rows[r.dataset.i]?.path, on = S.sel.has(path), box = r.querySelector('.t-check');
+    if (box) box.checked = on;
+    r.classList.toggle('sel', on);
+    r.classList.toggle('selected', on);
+    r.setAttribute('aria-selected', String(on));
+    r.classList.toggle('cur', Number(r.dataset.i) === S.cursor);
+    r.classList.toggle('cut', S.clip?.mode === 'cut' && S.clip.place === S.place && S.clip.paths.includes(path));
+    return r;
+  }
+
   function renderList() {
     if (atStart()) return;
     S.rows = visible();
@@ -786,12 +892,12 @@
         el('p', { class: 'empty-title', text: waiting ? t('files.fx.searching') : S.found ? t('files.fx.no_found', S.found.query) : S.filter ? t('files.fx.no_match') : t('files.fx.empty') })));
       listBox.append(status);
     } else if (mode === 'table') {
-      tbody.replaceChildren(...S.rows.map(row));
       panel.append(status);
       bodyBox.replaceChildren(panel);
+      draw(tbody, row, mode);
     } else {
-      bodyBox.replaceChildren(...S.rows.map(mode === 'tiles' ? tile : listRow));
       listBox.append(status);
+      draw(bodyBox, mode === 'tiles' ? tile : listRow, mode);
     }
     if (note) bodyBox.append(note);
     paintSel();
@@ -909,14 +1015,7 @@
   function selectAll() { S.sel = S.sel.size === S.rows.length ? new Set() : new Set(S.rows.map((e) => e.path)); S.anchor = 0; paintSel(); }
 
   function paintSel() {
-    for (const r of rowsOf()) {
-      const on = S.sel.has(S.rows[r.dataset.i]?.path), box = r.querySelector('.t-check');
-      if (box) box.checked = on;
-      r.classList.toggle('sel', on);
-      r.classList.toggle('selected', on);
-      r.setAttribute('aria-selected', String(on));
-      r.classList.toggle('cur', Number(r.dataset.i) === S.cursor);
-    }
+    for (const r of rowsOf()) dress(r);
     const sel = chosen(), n = sel.length;
     root.classList.toggle('fx-picking', n > 0);
     ptop.classList.toggle('fx-picking', n > 0);
@@ -1276,6 +1375,7 @@
     try { kept = JSON.parse(sessionStorage.getItem('files.back') || 'null'); sessionStorage.removeItem('files.back'); } catch { return; }
     if (!kept || kept.place !== S.place || kept.path !== S.path || Date.now() - kept.at > PLACE_KEPT_MS) return;
     listBox.scrollTop = kept.top; scrollTo(0, kept.y);
+    sync();
   }
   /** A folder in a new tab of the explorer, a file in a new browser tab. */
   function openInTab(e) {
@@ -1361,7 +1461,7 @@
   function linkDialog(e) { location.assign(`/files/link?place=${encodeURIComponent(S.place)}&path=${encodeURIComponent(e.path)}`); }
   function clipSet(mode) {
     S.clip = { mode, place: S.place, paths: [...S.sel] };
-    for (const r of rowsOf()) r.classList.toggle('cut', mode === 'cut' && S.sel.has(S.rows[r.dataset.i]?.path));
+    for (const r of rowsOf()) dress(r);
     if (phone()) { S.sel.clear(); S.anchor = S.cursor = -1; paintChrome(); paintSel(); } else toast(t(mode === 'cut' ? 'files.fx.cut_n' : 'files.fx.copied_n', S.clip.paths.length));
     paintClip();
   }
@@ -1421,7 +1521,7 @@
     const first = S.rows.findIndex((e) => S.sel.has(e.path));
     if (first < 0) return;
     S.anchor = S.cursor = first; paintSel();
-    bodyBox.querySelector(`[data-i="${first}"]`)?.scrollIntoView({ block: 'nearest' });
+    reveal(first);
   }
 
   async function rename(e) {
@@ -1662,7 +1762,7 @@
       i = Math.max(0, Math.min(n - 1, i));
       if (ev.shiftKey) { if (S.anchor < 0) S.anchor = Math.max(S.cursor, 0); range(i); } else { S.sel = new Set([S.rows[i].path]); S.anchor = i; }
       S.cursor = i; paintSel();
-      bodyBox.querySelector(`[data-i="${i}"]`)?.scrollIntoView({ block: 'nearest' });
+      reveal(i);
     };
     const sel = chosen();
     switch (true) {

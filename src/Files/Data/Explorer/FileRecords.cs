@@ -8,6 +8,9 @@ public sealed record ListInput(string? Place, string? Path, string? Password = n
 
 public sealed record PlacesView(IReadOnlyList<FilePlace> Places, FilesConfig Config);
 
+/// <summary>A folder the explorer opens; <see cref="Page"/>: for the page itself, not for its script.</summary>
+public sealed record OpenInput(string? Place, string? Path, bool Page = false);
+
 /// <summary>A folder as the page shows it: the place, the absolute path, the entries (folders first, natural order), whether the list was cut and how many names were hidden.</summary>
 public sealed record FolderView(FilePlace Place, string Path, IReadOnlyList<RemoteEntry> Entries, bool Truncated, int Hidden, bool Shared, bool Writable, bool Searchable, FilesConfig Config, int? Next = null);
 

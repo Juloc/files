@@ -22,7 +22,7 @@ public sealed record FileSearchResult(FileItem[] Results, bool Truncated);
 /// </summary>
 public sealed partial class FileBrowser
 {
-    public const int MaxEntries = 2000, MaxResults = 200, MaxVisited = 50_000, MaxDepth = 16, MaxSegments = 64, MaxPathLength = 4096, MaxLinkHops = 40;
+    public const int MaxEntries = 50_000, MaxResults = 200, MaxVisited = 50_000, MaxDepth = 16, MaxSegments = 64, MaxPathLength = 4096, MaxLinkHops = 40;
 
     private readonly string? _root;
 

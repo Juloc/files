@@ -13,7 +13,7 @@ namespace Files.Explorer;
 [Page(FileLinks.Root, Permissions.Session, Workspace = Workspace.Files, MaxBody = 8192)]
 // the explorer's services are Execute services that open their own connections (a transfer holds no transaction): the places and the settings, the listing's settings, the history line of a refusal, and the second round of a retry (password, host key)
 [Budget(Calls = 3, Trips = 8, Kb = 100)]
-public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles search) : Page
+public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder open, SearchFiles search) : Page
 {
     private const int PageRows = 100;
 
@@ -25,6 +25,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
     private FolderView? _folder;
     private SearchView? _found;
     private Error? _error;
+    private bool _slow;
     private bool _plain;
     private readonly List<IComponent> _actions = [];
 
@@ -53,7 +54,10 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
             _error = found.Error;
             return;
         }
-        var result = await c.Run(list, new ListInput(_place, _path, password, acceptKey, login, remember));
+        // without script (?plain=1) and with something typed the page waits for the place; else the script reads on, so a slow place does not hold the page (decision 112)
+        var result = _plain || password is not null || acceptKey is not null || login is not null
+            ? await c.Run(list, new ListInput(_place, _path, password, acceptKey, login, remember)) : await c.Run(open, new OpenInput(_place, _path, Page: true));
+        if (!result.Ok && result.Error!.Code == "files.slow") { _slow = true; return; }
         if (result.Ok) { _folder = result.Value; _error = null; return; }
         if (result.Error!.Kind == ErrorKind.Unauthorized || result.Error.Code.StartsWith("stepup", StringComparison.Ordinal)) { c.Fail(result.Error); return; }
         _error = result.Error;
@@ -89,6 +93,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, SearchFiles se
             if (_error is { } error) first.Add(ProblemCard(error));
             else if (_found is { } found) SearchResults(first, found);
             else if (_folder is { } folder) Folder(first, folder);
+            else if (_slow) first.Add(new Card(null, new Muted("files.slow"), new LinkButton(FileLinks.Folder(_place, _path) + "&plain=1", "files.slow_go", ButtonKind.Quiet)));
         }
         // the actions of the page stand in the first state itself, not in the frame's action bar: the frame would write them into the top bar as well, beside the explorer's own pill and "+"
         // (the script replaces the whole first state; without script these links and the table's own bulk buttons are the way, PAGE-01)

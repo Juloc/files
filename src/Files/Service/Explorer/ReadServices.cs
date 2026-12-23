@@ -17,45 +17,48 @@ public sealed class ReadPlaces(PlaceAccess access, Files.Nas.NasPlaces nas) : Se
 }
 
 /// <summary>
-/// A folder of a place: the entries, folders (and links to folders) first (before them Drive's "Shared with me"), then by name in natural order. At most 10 000 entries (the place lists in its own order, so a rest is missing at random: generous, and the page says so). A path that is a file is
+/// A folder of a place: the entries, folders (and links to folders) first (before them Drive's "Shared with me"), then by name in natural order. At most <see cref="FileBrowser.MaxEntries"/> entries (the place lists in its own order, so a rest is missing at random: generous, and the page says so). A path that is a file is
 /// <c>not_a_directory</c>. Counted per person and minute (240). A failure is written to the history (the old JulOS did); a listing is not.
 /// </summary>
 [Tool(Main = true)]
 public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderView>
 {
-    private const int ListLimit = 10_000;
+    internal const int ListLimit = FileBrowser.MaxEntries;
 
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ForeignText = true, GoesOut = false, ReadsOnly = true };          // "host key" is the person's own step: no address of the caller's
 
-    protected override async ValueTask<Result<FolderView>> Run(Call<ListInput> c)
+    protected override async ValueTask<Result<FolderView>> Run(Call<ListInput> c) => await ForAsync(c.Caller, c.In, c.Ct);
+
+    /// <summary>The same listing for the explorer's own opening of a folder (<see cref="OpenFolder"/>), which may end it earlier.</summary>
+    internal async Task<Result<FolderView>> ForAsync(Caller caller, ListInput i, CancellationToken ct)
     {
-        using var person = PlaceAccess.PersonWrites(c.Caller);
-        if (!access.Within(c.UserId, "list", 240)) return FileErrors.Of("rate_limited");
+        using var person = PlaceAccess.PersonWrites(caller);
+        if (!access.Within(caller.UserId, "list", 240)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
-        try { opened = await access.OpenForAsync(c.Caller, c.In.Place, LogonOf(c.In), c.In.AcceptHostKey, c.Ct); }
-        catch (Exception e) when (e is not OperationCanceledException) { await Failed(c, new FilePlace(c.In.Place ?? "", c.In.Place ?? ""), e); return FileErrors.Of(e); }
+        try { opened = await access.OpenForAsync(caller, i.Place, LogonOf(i), i.AcceptHostKey, ct); }
+        catch (Exception e) when (e is not OperationCanceledException) { await Failed(caller.UserId, i, new FilePlace(i.Place ?? "", i.Place ?? ""), e); return FileErrors.Of(e); }
         await using var session = opened.Session;
         try
         {
-            var dir = RemotePath.Normalize(c.In.Path, session.HomeDirectory);
+            var dir = RemotePath.Normalize(i.Path, session.HomeDirectory);
             if (dir is null) return FileErrors.Of("invalid_path");
             RemoteListing listing;
-            try { listing = await session.ListAsync(dir, ListLimit, c.Ct); }
+            try { listing = await session.ListAsync(dir, ListLimit, ct); }
             catch (RemoteFileException ex) when (ex.Error == RemoteFileError.NotFound)
             {
                 // a place says "not found" for a file; for the page it is a path that is no folder
-                if (await session.StatAsync(dir, follow: true, c.Ct) is { Kind: not RemoteKind.Directory }) throw new RemoteFileException(RemoteFileError.NotADirectory, "This is not a folder.");
+                if (await session.StatAsync(dir, follow: true, ct) is { Kind: not RemoteKind.Directory }) throw new RemoteFileException(RemoteFileError.NotADirectory, "This is not a folder.");
                 throw;
             }
             var sorted = listing.Entries.OrderBy(e => Files.Drive.DriveShared.NameKey(opened.Place.Id, e.Path) is null ? 1 : 0).ThenBy(e => e.IsOpenable ? 0 : 1).ThenBy(e => e.Name, Comparer<string>.Create(RemotePath.NaturalCompare)).ToList();
-            var config = await access.Settings.ReadAsync(c.Ct);
+            var config = await access.Settings.ReadAsync(ct);
             var local = FilePlaces.IsLocal(opened.Place.Id);
-            var (page, next) = PlaceAccess.IsAi(c.Caller) ? Files.Tools.AiAnswer.Page(sorted, c.In.From) : (sorted, null);
+            var (page, next) = PlaceAccess.IsAi(caller) ? Files.Tools.AiAnswer.Page(sorted, i.From) : (sorted, null);
             return new FolderView(opened.Place, dir, page, listing.Truncated, listing.Hidden, local, local || (config.Write && !FilePlaces.IsReadOnly(opened.Place.Id)), local, config, next);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
-            await Failed(c, opened.Place, e);
+            await Failed(caller.UserId, i, opened.Place, e);
             return FileErrors.Of(e);
         }
     }
@@ -64,7 +67,52 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
     private static PlaceLogon? LogonOf(ListInput i) =>
         string.IsNullOrEmpty(i.Login) && string.IsNullOrEmpty(i.Password) ? null : new PlaceLogon(string.IsNullOrEmpty(i.Login) ? null : i.Login, string.IsNullOrEmpty(i.Password) ? null : i.Password, i.Remember);
 
-    private Task Failed(Call<ListInput> c, FilePlace place, Exception e) => access.AuditAsync(c.UserId, place, "list", c.In.Path, "failed", FileErrors.Code(e));
+    private Task Failed(Guid user, ListInput i, FilePlace place, Exception e) => access.AuditAsync(user, place, "list", i.Path, "failed", FileErrors.Code(e));
+}
+
+/// <summary>
+/// The explorer opens a folder (decision 112). The page is written by the server first and taken over by the script, which asks for the same folder at once: the listing the page already has is handed to it (<see cref="LastListing"/>, once), so a folder with
+/// thousands of entries on a slow machine is read one time. <see cref="OpenInput.Page"/>: the page waits only <see cref="PageWait"/> for a place; then it goes out without the list (<c>slow</c>) and the script reads on.
+/// </summary>
+[NoTool("the explorer's own opening of a folder; the AI's tool is ListFolder")]
+public sealed class OpenFolder(ListFolder list, LastListing last) : Service<OpenInput, FolderView>
+{
+    public static readonly TimeSpan PageWait = TimeSpan.FromSeconds(1.5);
+
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+
+    protected override async ValueTask<Result<FolderView>> Run(Call<OpenInput> c)
+    {
+        var folder = new ListInput(c.In.Place, c.In.Path);
+        if (!c.In.Page) return last.Take(c.UserId, c.In.Place, c.In.Path) is { } kept ? kept : await list.ForAsync(c.Caller, folder, c.Ct);
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(c.Ct);
+        limit.CancelAfter(PageWait);
+        try
+        {
+            var opened = await list.ForAsync(c.Caller, folder, limit.Token);
+            if (opened.Ok) last.Keep(c.UserId, opened.Value);
+            return opened;
+        }
+        catch (OperationCanceledException) when (!c.Ct.IsCancellationRequested) { return FileErrors.Of("slow"); }
+    }
+}
+
+/// <summary>The listing the explorer's page was written with, kept for the script that takes the page over a moment later (decision 112): in memory, the latest of each person only, given out once and for <see cref="Kept"/> at most.</summary>
+public sealed class LastListing(TimeProvider clock)
+{
+    public static readonly TimeSpan Kept = TimeSpan.FromSeconds(20);
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (DateTimeOffset At, FolderView View)> _last = new();
+
+    public void Keep(Guid person, FolderView view)
+    {
+        var now = clock.GetUtcNow();
+        foreach (var (who, old) in _last) if (now - old.At >= Kept) _last.TryRemove(who, out _);
+        _last[person] = (now, view);
+    }
+
+    public FolderView? Take(Guid person, string? place, string? path) =>
+        _last.TryGetValue(person, out var kept) && kept.View.Place.Id == place && kept.View.Path == RemotePath.Normalize(path, null) && _last.TryRemove(person, out kept) && clock.GetUtcNow() - kept.At < Kept ? kept.View : null;
 }
 
 /// <summary>One entry of a place (what "lstat" says: a link is a link): for the page of one file or folder. A path that is not there is <c>not_found</c>. Counted with the listings (240 per minute).</summary>
