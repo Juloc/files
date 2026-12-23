@@ -42,9 +42,11 @@ public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = nul
     /// <summary>The list for an operation: as many as the operation's limit says (decision 2: 10 000 entries), not the page's.</summary>
     public Task<RemoteListing> ListForOperationAsync(string directory, int limit, CancellationToken ct) => List(directory, limit, limit);
 
-    private Task<RemoteListing> List(string directory, int limit, int max)
+    public Task<RemoteListing> ListHeadAsync(string directory, int count, CancellationToken ct) => List(directory, count, count, head: true);
+
+    private Task<RemoteListing> List(string directory, int limit, int max, bool head = false)
     {
-        var l = browser.List(Relative(directory), max);
+        var l = browser.List(Relative(directory), max, head);
         if (l is null)
         {
             // a file is no folder; anything else (outside the root, hidden, there is nothing) is just "not found"

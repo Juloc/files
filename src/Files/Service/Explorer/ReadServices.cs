@@ -25,12 +25,15 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
 {
     internal const int ListLimit = FileBrowser.MaxEntries;
 
+    /// <summary>How many entries a folder shows while the rest is read: more than the tallest window holds.</summary>
+    internal const int HeadCount = 200;
+
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session) { ForeignText = true, GoesOut = false, ReadsOnly = true };          // "host key" is the person's own step: no address of the caller's
 
     protected override async ValueTask<Result<FolderView>> Run(Call<ListInput> c) => await ForAsync(c.Caller, c.In, c.Ct);
 
     /// <summary>The same listing for the explorer's own opening of a folder (<see cref="OpenFolder"/>), which may end it earlier.</summary>
-    internal async Task<Result<FolderView>> ForAsync(Caller caller, ListInput i, CancellationToken ct)
+    internal async Task<Result<FolderView>> ForAsync(Caller caller, ListInput i, CancellationToken ct, bool head = false)
     {
         using var person = PlaceAccess.PersonWrites(caller);
         if (!access.Within(caller.UserId, "list", 240)) return FileErrors.Of("rate_limited");
@@ -43,7 +46,7 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
             var dir = RemotePath.Normalize(i.Path, session.HomeDirectory);
             if (dir is null) return FileErrors.Of("invalid_path");
             RemoteListing listing;
-            try { listing = await session.ListAsync(dir, ListLimit, ct); }
+            try { listing = head ? await session.ListHeadAsync(dir, HeadCount, ct) : await session.ListAsync(dir, ListLimit, ct); }
             catch (RemoteFileException ex) when (ex.Error == RemoteFileError.NotFound)
             {
                 // a place says "not found" for a file; for the page it is a path that is no folder
@@ -54,7 +57,7 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
             var config = await access.Settings.ReadAsync(ct);
             var local = FilePlaces.IsLocal(opened.Place.Id);
             var (page, next) = PlaceAccess.IsAi(caller) ? Files.Tools.AiAnswer.Page(sorted, i.From) : (sorted, null);
-            return new FolderView(opened.Place, dir, page, listing.Truncated, listing.Hidden, local, local || (config.Write && !FilePlaces.IsReadOnly(opened.Place.Id)), local, config, next);
+            return new FolderView(opened.Place, dir, page, listing.Truncated && !head, listing.Hidden, local, local || (config.Write && !FilePlaces.IsReadOnly(opened.Place.Id)), local, config, next, Partial: listing.Truncated && head);
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -72,7 +75,7 @@ public sealed class ListFolder(PlaceAccess access) : Service<ListInput, FolderVi
 
 /// <summary>
 /// The explorer opens a folder (decision 112). The page is written by the server first and taken over by the script, which asks for the same folder at once: the listing the page already has is handed to it (<see cref="LastListing"/>, once), so a folder with
-/// thousands of entries on a slow machine is read one time. <see cref="OpenInput.Page"/>: the page waits only <see cref="PageWait"/> for a place; then it goes out without the list (<c>slow</c>) and the script reads on.
+/// thousands of entries on a slow machine is read one time. <see cref="OpenInput.Page"/>: the page waits only <see cref="PageWait"/> for a place; then it goes out without the list (<c>slow</c>) and the script reads on. The page and the script's first question take the first entries only (decision 118); the script then asks for all of them.
 /// </summary>
 [NoTool("the explorer's own opening of a folder; the AI's tool is ListFolder")]
 public sealed class OpenFolder(ListFolder list, LastListing last) : Service<OpenInput, FolderView>
@@ -84,12 +87,12 @@ public sealed class OpenFolder(ListFolder list, LastListing last) : Service<Open
     protected override async ValueTask<Result<FolderView>> Run(Call<OpenInput> c)
     {
         var folder = new ListInput(c.In.Place, c.In.Path);
-        if (!c.In.Page) return last.Take(c.UserId, c.In.Place, c.In.Path) is { } kept ? kept : await list.ForAsync(c.Caller, folder, c.Ct);
+        if (!c.In.Page) return last.Take(c.UserId, c.In.Place, c.In.Path) is { } kept ? kept : await list.ForAsync(c.Caller, folder, c.Ct, c.In.Head);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(c.Ct);
         limit.CancelAfter(PageWait);
         try
         {
-            var opened = await list.ForAsync(c.Caller, folder, limit.Token);
+            var opened = await list.ForAsync(c.Caller, folder, limit.Token, head: true);
             if (opened.Ok) last.Keep(c.UserId, opened.Value);
             return opened;
         }

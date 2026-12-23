@@ -595,8 +595,12 @@
     const slow = setTimeout(() => { if (token === loadToken) { S.waits = true; root.classList.remove('fx-at-start'); waiting(); } }, WAIT_MS);
     try {
       let d;
-      // the page this script took over has just read its folder: that listing is handed over (decision 112)
-      try { d = await api(`/api/files/list?${q(place, path)}${S.ready ? '' : '&first=1'}`, undefined, undefined, mine.signal); } catch (e) {
+      // the first entries are asked for alone and shown at once, the whole folder follows (decision 118); not where the first ones by name would be the wrong ones: another order, an entry to be marked, the way back to a place far down
+      const head = S.sort.key === 'name' && S.sort.dir > 0 && !select && !sessionStorage.getItem('files.back');
+      try {
+        d = await api(`/api/files/list?${q(place, path)}${head || !S.ready ? '&head=1' : ''}`, undefined, undefined, mine.signal);
+        if (d.partial && !head) d = await api(`/api/files/list?${q(place, path)}`, undefined, undefined, mine.signal);
+      } catch (e) {
         clearTimeout(slow);
         if (token !== loadToken) return;
         // the family NAS that sleeps cannot be reached: the question "wake it?" (decision 71) instead of the error; the wake page decides (an awake NAS comes back with nowake=1, so there is no circle)
@@ -610,7 +614,7 @@
       if (tab.place !== d.place || tab.path !== d.path) S.detOver = false;
       tab.place = S.place = d.place; tab.path = S.path = d.path;
       keepNasAwake();
-      S.entries = named(d.place, d.entries); S.writable = d.writable; S.truncated = d.truncated;
+      S.entries = named(d.place, d.entries); S.writable = d.writable; S.truncated = d.truncated; S.partial = !!d.partial;
       S.sel.clear(); S.anchor = S.cursor = -1; resetFilter();
       if (select) S.sel = new Set(select.filter((p) => d.entries.some((x) => x.path === p)));
       setAddress(url(S.place, S.path), hist);
@@ -620,6 +624,8 @@
       render();
       if (S.sel.size) showChosen();
       loadLinkMap();
+      if (S.partial) await readOn(mine.signal, token);
+      if (token !== loadToken) return;
       // the folders above, for the tree at the left: after the list, so nobody waits for them
       await openAncestors(mine.signal);
       if (token === loadToken) renderTree();
@@ -634,6 +640,15 @@
       if (token === loadToken && S.waits) { S.waits = false; render(); }          // the folder did not open: what was there stands again
       S.loading--; S.ready = true;
     }
+  }
+  /** The rest of a big folder behind its first entries: the list keeps where it stands and what is chosen; "select all" waits for it. */
+  async function readOn(signal, token) {
+    const d = await api(`/api/files/list?${q(S.place, S.path)}`, undefined, undefined, signal);
+    if (token !== loadToken) return;
+    S.entries = named(d.place, d.entries); S.truncated = d.truncated; S.partial = false;
+    S.kids.set(key(S.place, S.path), dirsOf(S.entries));
+    renderList();
+    if (S.wantsAll) { S.wantsAll = false; selectAll(); }
   }
   /** The browser's history (user test F22): every folder change is an entry of its own ('push'), so Back goes one step back in the explorer and the first entry leaves the app; a tab switch, a reload and the first load only replace the address ('replace'); a popstate has its entry already ('none'). */
   function setAddress(href, hist) {
@@ -1059,7 +1074,7 @@
   }
   const chosen = () => S.rows.filter((e) => S.sel.has(e.path));
   const clearSel = () => { S.sel.clear(); paintSel(); };
-  function selectAll() { S.sel = S.sel.size === S.rows.length ? new Set() : new Set(S.rows.map((e) => e.path)); S.anchor = 0; paintSel(); }
+  function selectAll() { if (S.partial) { S.wantsAll = true; headCheck.checked = false; return; } S.sel = S.sel.size === S.rows.length ? new Set() : new Set(S.rows.map((e) => e.path)); S.anchor = 0; paintSel(); }
 
   function paintSel() {
     for (const r of rowsOf()) dress(r);
@@ -1084,7 +1099,7 @@
     if (!atStart()) {
       const count = (n, one, many) => (n === 1 ? t(one) : t(many, n));
       const shown = S.rows.length, all = S.found ? shown : S.entries.length;
-      statusRow.replaceChildren(el('span', { text: [count(shown, 'files.fx.n_item_one', 'files.fx.n_items') + (shown < all ? ` (${t('files.fx.of_n', all)})` : ''), n ? t('files.fx.n_selected', n) : '', size, S.writable ? '' : t('files.fx.read_only')].filter(Boolean).join(' · ') }));
+      statusRow.replaceChildren(el('span', { text: [count(shown, 'files.fx.n_item_one', 'files.fx.n_items') + (shown < all ? ` (${t('files.fx.of_n', all)})` : ''), n ? t('files.fx.n_selected', n) : '', size, S.partial ? t('files.fx.loading') : '', S.writable ? '' : t('files.fx.read_only')].filter(Boolean).join(' · ') }));
     }
     // the phone's top bar and pill
     pOver.textContent = n ? size : t('files.fx.phone_title');

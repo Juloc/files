@@ -40,8 +40,8 @@ internal static class ExplorerDoors
             await zip.WriteAsync(ctx.Response.Body, ctx.Abort, ctx.RequestAborted);
         }));
         app.MapGet(ExplorerPaths.Places, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadPlaces>(), default, ctx.RequestAborted), Places)));
-        // first=1: the script takes over the page it stands in, whose folder the server has just read (decision 112)
-        app.MapGet(ExplorerPaths.List, ctx => Get(ctx, (s, c) => Reply(ctx, Q(ctx, "first") == "1" ? s.Run(c.GetRequiredService<OpenFolder>(), new OpenInput(Q(ctx, "place"), Q(ctx, "path")), ctx.RequestAborted)
+        // head=1: the first entries, or what the server has just read for the page the script stands in (decisions 112 and 118)
+        app.MapGet(ExplorerPaths.List, ctx => Get(ctx, (s, c) => Reply(ctx, Q(ctx, "head") == "1" ? s.Run(c.GetRequiredService<OpenFolder>(), new OpenInput(Q(ctx, "place"), Q(ctx, "path"), Head: true), ctx.RequestAborted)
             : s.Run(c.GetRequiredService<ListFolder>(), new ListInput(Q(ctx, "place"), Q(ctx, "path")), ctx.RequestAborted), Folder)));
         app.MapGet(ExplorerPaths.Search, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<SearchFiles>(), new SearchInput(Q(ctx, "place"), Q(ctx, "path"), Q(ctx, "q")), ctx.RequestAborted), Found)));
         app.MapGet(ExplorerPaths.Text, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadFileText>(), new FileInput(Q(ctx, "place"), Q(ctx, "path"), Q(ctx, "ticket")), ctx.RequestAborted),
@@ -123,7 +123,7 @@ internal static class ExplorerDoors
 
     private static object Folder(FolderView v) => new
     {
-        place = v.Place.Id, path = v.Path, writable = v.Writable, truncated = v.Truncated, hidden = v.Hidden,
+        place = v.Place.Id, path = v.Path, writable = v.Writable, truncated = v.Truncated, partial = v.Partial, hidden = v.Hidden,
         entries = v.Entries.Select(e => new { name = e.Name, path = e.Path, kind = e.Kind.ToString().ToLowerInvariant(), openable = e.IsOpenable, size = e.Size, modified = e.Modified }),
     };
 }

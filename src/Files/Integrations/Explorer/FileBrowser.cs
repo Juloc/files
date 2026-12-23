@@ -207,7 +207,7 @@ public sealed partial class FileBrowser
     }
 
     /// <summary>The content of a folder: folders first, then by name. null when it does not exist or is not allowed.</summary>
-    public FileListing? List(string? relative, int max = MaxEntries)
+    public FileListing? List(string? relative, int max = MaxEntries, bool head = false)
     {
         var root = RealRoot();
         var parts = Segments(relative);
@@ -222,7 +222,10 @@ public sealed partial class FileBrowser
             using Held? held = _allowed is null ? null : Hold(dir);
             if (held is { } h && !(Inside(h.Real, root) && Allows(h.Real, root))) throw NotAllowed();
             var parent = held?.Real ?? dir;
-            foreach (var entry in new DirectoryInfo(held is { } open ? $"/proc/self/fd/{open.Fd}/" : dir).EnumerateFileSystemInfos())
+            var all = new DirectoryInfo(held is { } open ? $"/proc/self/fd/{open.Fd}/" : dir).EnumerateFileSystemInfos();
+            // the first ones by name (decision 118): the names alone are read and put in order, and only the asked ones are looked at, so a folder of many thousands answers at once
+            if (head) all = all.OrderBy(e => e is DirectoryInfo ? 0 : 1).ThenBy(e => e.Name, Comparer<string>.Create(RemotePath.NaturalCompare));
+            foreach (var entry in all)
             {
                 if (entry.Name.StartsWith('.')) continue;
                 if (Safe(entry, parent, root) is not { } real) continue;     // a symlink to the outside, a loop or to nothing: invisible

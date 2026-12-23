@@ -23,10 +23,10 @@ public sealed class ExplorerDoorsTests
         Assert.Equal(HttpStatusCode.OK, (await h.GetAsync("/files?" + ExplorerHost.Q("host1", "/docs"), h.Admin)).Status);
         h.HostFile("host1", "docs/b.txt", "two");
         // another folder and another person get nothing of it; the script of this page gets it, once, and every later question reads the folder
-        Assert.DoesNotContain("a.txt", Names(await h.GetAsync("/api/files/list?" + ExplorerHost.Q("host1", "/") + "&first=1", h.Admin)));
-        Assert.Equal(["a.txt", "b.txt"], Names(await h.GetAsync(list + "&first=1", h.Member)));
-        Assert.Equal(["a.txt"], Names(await h.GetAsync(list + "&first=1", h.Admin)));
-        Assert.Equal(["a.txt", "b.txt"], Names(await h.GetAsync(list + "&first=1", h.Admin)));
+        Assert.DoesNotContain("a.txt", Names(await h.GetAsync("/api/files/list?" + ExplorerHost.Q("host1", "/") + "&head=1", h.Admin)));
+        Assert.Equal(["a.txt", "b.txt"], Names(await h.GetAsync(list + "&head=1", h.Member)));
+        Assert.Equal(["a.txt"], Names(await h.GetAsync(list + "&head=1", h.Admin)));
+        Assert.Equal(["a.txt", "b.txt"], Names(await h.GetAsync(list + "&head=1", h.Admin)));
         Assert.Equal(["a.txt", "b.txt"], Names(await h.GetAsync(list, h.Admin)));
     }
 
@@ -176,6 +176,27 @@ public sealed class ExplorerDoorsTests
     }
 
     [Fact]
+    public async Task A_big_folder_gives_its_first_entries_by_name_and_says_that_there_are_more()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        for (var i = 1; i <= 230; i++) h.MineFile(h.AdminId, $"many/datei-{i}.txt", "x");
+        h.MineFile(h.AdminId, "many/zz/inside.txt", "x");
+        h.MineFile(h.AdminId, "few/a.txt", "x");
+        var head = J(await h.GetAsync("/api/files/list?place=mine&path=%2Fmany&head=1"));
+        Assert.True(head.GetProperty("partial").GetBoolean());
+        Assert.False(head.GetProperty("truncated").GetBoolean());
+        var names = head.GetProperty("entries").EnumerateArray().Select(e => e.GetProperty("name").GetString()!).ToArray();
+        Assert.Equal(200, names.Length);
+        Assert.Equal(["zz", "datei-1.txt", "datei-2.txt", "datei-3.txt"], names[..4]);
+        // the same entries stand first in the whole folder, so nothing moves when it arrives
+        var all = J(await h.GetAsync("/api/files/list?place=mine&path=%2Fmany"));
+        Assert.False(all.GetProperty("partial").GetBoolean());
+        Assert.Equal(names, all.GetProperty("entries").EnumerateArray().Select(e => e.GetProperty("name").GetString()!).Take(200).ToArray());
+        Assert.Equal(231, all.GetProperty("entries").GetArrayLength());
+        Assert.False(J(await h.GetAsync("/api/files/list?place=mine&path=%2Ffew&head=1")).GetProperty("partial").GetBoolean());
+    }
+
+    [Fact]
     public async Task How_a_person_looks_at_their_files_is_kept_with_the_account_and_only_known_values()
     {
         await using var h = await ExplorerHost.StartAsync();
@@ -192,12 +213,13 @@ public sealed class ExplorerDoorsTests
         await using var h = await ExplorerHost.StartAsync();
         h.MineFile(h.AdminId, "trip/a.txt", "one");
         h.MineFile(h.AdminId, "trip/deep/ä.txt", "two");
+        h.MineFile(h.AdminId, "trip/empty.txt", "");
         h.MineFile(h.AdminId, "b.txt", "three");
         h.MineFile(h.AdminId, "secret.txt", "no");
         File.CreateSymbolicLink(Path.Combine(h.Mine(h.AdminId), "trip", "out"), "/etc/passwd");
         var ready = await h.PostJsonAsync("/api/files/zip", new { place = "mine", paths = new[] { "/trip", "/b.txt" } });
         Assert.Equal(HttpStatusCode.OK, ready.Status);
-        Assert.Equal(3, J(ready).GetProperty("files").GetInt32());
+        Assert.Equal(4, J(ready).GetProperty("files").GetInt32());
         Assert.Equal(11, J(ready).GetProperty("bytes").GetInt64());
         var url = "/api/files/zip?ticket=" + J(ready).GetProperty("ticket").GetString();
         // the ticket is this person's, and trying it does not use it up
@@ -207,7 +229,7 @@ public sealed class ExplorerDoorsTests
         Assert.Contains("attachment", zip.Headers["Content-Disposition"]);
         using (var a = new System.IO.Compression.ZipArchive(new MemoryStream(zip.Bytes)))
         {
-            Assert.Equal(["b.txt", "trip/", "trip/a.txt", "trip/deep/", "trip/deep/ä.txt"], a.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal).ToArray());      // the link stays out
+            Assert.Equal(["b.txt", "trip/", "trip/a.txt", "trip/deep/", "trip/deep/ä.txt", "trip/empty.txt"], a.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal).ToArray());      // the link stays out
             using var text = new StreamReader(a.GetEntry("trip/deep/ä.txt")!.Open());
             Assert.Equal("two", await text.ReadToEndAsync());
         }

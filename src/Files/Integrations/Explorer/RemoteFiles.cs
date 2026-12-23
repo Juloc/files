@@ -55,6 +55,11 @@ public interface IFileSession : IAsyncDisposable
     /// </summary>
     Task<RemoteListing> ListForOperationAsync(string directory, int limit, CancellationToken ct) => ListAsync(directory, limit, ct);
 
+    /// <summary>
+    /// The first <paramref name="count"/> entries, quickly, to show while the whole folder is still being read (decision 118); truncated when there are more. An own place answers those that stand first by name; a machine lists in its own order and answers what it says first.
+    /// </summary>
+    Task<RemoteListing> ListHeadAsync(string directory, int count, CancellationToken ct) => ListAsync(directory, count, ct);
+
     /// <summary>Like "lstat" (<paramref name="follow"/> false) or "stat" (true); null when there is nothing.</summary>
     Task<RemoteEntry?> StatAsync(string path, bool follow, CancellationToken ct);
 
