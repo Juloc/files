@@ -35,8 +35,7 @@ public static class FilesHost
         Description = new Localized("Your files: browse, upload, download and preview, on this server.", "Deine Dateien: durchsuchen, hochladen, herunterladen und ansehen, auf diesem Server."),
         Icon = "folder",
         AppIcon = "files",                       // the approved picture of the app (base decision 843): the tab, the installed app and the brand
-        // no side menu and no phone tab bar (decision 438, UI-RULES E3): one bar at the top; the settings are behind its gear
-        Frame = AppFrame.TopBar,
+        // base's menu frame (draft 2A; the owner, 21 Dec: no bar at the top of a computer; decision 130): "Start" is the one place, the person's own places and folders stand under it (FxSide), the settings and the person at the foot
         Embeddable = true,                       // opens as a window of the JulOS desk (the hub frames it, SEC-01; owner 10 Dec)
         // a file manager is dense on a desktop (the owner's rule): compact rows, all of one kind as in draft 2A (no tinted second row, decision 126)
         Look = new Look(Radius.Round, Density.Compact, Elevation.Soft, Font.InterTight),
@@ -62,7 +61,7 @@ public static class FilesHost
         // the menu: the explorer, and the settings at the foot (and in the person menu)
         Places =
         [
-            new("/files", "nav.files", "folder", Permissions.Session),
+            new("/files", "files.fx.nav_start", "home", Permissions.Session),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
             // the settings areas sit in base's two groups (decision 488): Personal first (the history), then Administration (the explorer's own settings, People)
             new("/files/history", "files.history", "list", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "files.history_sub"),

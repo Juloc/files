@@ -4,7 +4,7 @@
 /* the explorer fills the window under the top bar and the page itself never scrolls (user test F02): the base keeps room for a bottom bar at the foot of the main area, the explorer has its own status bar and
  * needs none. 84 px = the top bar (68) and the main area's top padding (16); the foot keeps one step. Stopgap until the base has a "fills the window" page option (C-14). */
 .fx-page { --fx-h: calc(100dvh - 84px - var(--s4)); }
-@media (min-width: 721px) { .shell.topbar .shell-main:has(.fx-page) { padding-bottom: var(--s4) !important; } }
+@media (min-width: 900px) { .shell .shell-main:has(.fx-page) { padding-bottom: var(--s4) !important; } }
 .fx { display: flex; flex-direction: column; gap: var(--s3); min-height: 320px; height: var(--fx-h); }
 /* the first state has the room of the script state, so nothing moves when the script takes over; a longer first state scrolls inside */
 .fx:not(.fx-on) { overflow: auto; gap: var(--s4); }
@@ -162,13 +162,13 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-tabsheet-go .icon { width: 18px; height: 18px; }
 
 /* a tablet or a small window: the details open over the list, never beside it, so the list always keeps its width */
-@media (max-width: 1100px) and (min-width: 721px) {
+@media (max-width: 1100px) and (min-width: 900px) {
   .fx-body { position: relative; }
   .fx-details { position: absolute; top: 0; right: 0; bottom: 0; z-index: 5; width: min(320px, 100%); box-shadow: var(--shadow-float); }
 }
 
 /* a phone (E3, E4): the top bar with the place, the path and the tabs chip, the list, and the actions of a selection in the pill at the bottom */
-@media (max-width: 720px) {
+@media (max-width: 899px) {
   .fx-page { --fx-h: calc(100dvh - 110px - env(safe-area-inset-bottom)); }
   .fx-tabs, .fx-cmd, .fx-tree, .fx-nav, .fx-thead, .fx-c-mod, .fx-c-type, .fx-c-size, .fx-sorticon, .fx-status, .fx-refresh,
   .fx-addrrow, .fx-pmeta, .fx-pover { display: none; }
@@ -224,18 +224,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
   .fx-dialog.fx-sheet { width: 100%; max-width: none; margin: auto 0 0; padding: var(--s3) var(--s4) calc(var(--s4) + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; }
 }
 
-/* stopgap until base offers the calm phone bar (owner 2026-12-11, C-14): on a phone the base's bar carries only the explorer's own controls (back, name, search, menu), and the bell, the gear and the account
- * move into the menu (FilesPage.js, phoneItems). A browser without script keeps the base's bar whole (scripting: none). The first state already hides them, so nothing jumps when the script takes over. */
-@media (max-width: 720px) and (scripting: enabled) {
-  /* stopgap until base offers the calm phone bar (owner 2026-12-11, C-14) */
-  .shell.topbar > .shell-head:has(#fx-tabs-slot) > :is(.head-bell, .top-gear, .person-button, .shell-title) { display: none; }
-}
-@media (max-width: 720px) {
-  /* stopgap until base offers the calm phone bar (owner 2026-12-11, C-14) */
-  .shell.topbar > .shell-head:has(.fx-ptop) { padding-left: var(--s2); }
-  .shell.topbar > .shell-head:has(.fx-ptop:not(.fx-at-start)) .top-slot { margin-left: 0; }
-}
-@media (min-width: 721px) { .fx-pill, .fx-clipbar { display: none; } }
+@media (min-width: 900px) { .fx-pill, .fx-clipbar { display: none; } }
 
 /* the recycle bin and the list of shared links (decision 51): a page inside the explorer, drawn in the place of the start page */
 .fx-view-page .fx-start { gap: var(--s3); }
@@ -256,7 +245,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-v-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s2); min-height: 240px; color: var(--text-2); text-align: center; }
 .fx-v-empty .icon { width: 40px; height: 40px; }
 .fx-v-empty p { margin: 0; }
-@media (max-width: 720px) {
+@media (max-width: 899px) {
   .fx-v-row { grid-template-columns: 40px minmax(0, 1fr) auto; min-height: 60px; }
   .fx-v-row .fx-check { display: none; }
   .fx-v-list { padding: 0; background: transparent; box-shadow: none; }
@@ -272,7 +261,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-d-links { display: flex; align-items: center; gap: var(--s2); margin: var(--s3) 0 0; padding: var(--s2) var(--s3); border-radius: var(--r-m); background: var(--surface-1); font-size: var(--text-s); }
 .fx-d-links .icon { width: 16px; height: 16px; flex: none; color: var(--text-2); }
 .fx-d-links-t { flex: 1; min-width: 0; }
-@media (max-width: 720px) {
+@media (max-width: 899px) {
   .fx-v-link { grid-template-columns: 0 40px minmax(0, 1fr) auto; }
   .fx-v-link .fx-sub { white-space: normal; }
   .fx-v-btns { flex-direction: column; align-items: stretch; }
@@ -281,7 +270,7 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 /* panes and view modes (the owner's exception, decision 60): the navigation pane can be hidden, the list mode is compact names in columns, the preview pane shows the chosen file large */
 .fx-nonav .fx-tree { display: none; }
 .fx-menu-h { padding: var(--s2) var(--s2) var(--s1); font-size: var(--text-xs); color: var(--text-3); }
-@media (min-width: 721px) {
+@media (min-width: 900px) {
   .fx-lst .fx-list > .fx-tbody { flex: 1 1 0; min-height: 0; display: flex; flex-flow: column wrap; align-content: flex-start; padding: var(--s3); }   /* the same inner padding as the tiles, so no entry touches the edge of the box */
   .fx-lst .fx-row { flex: none; width: 260px; grid-template-columns: 24px minmax(0, 1fr); display: grid; align-items: center; column-gap: var(--s3); min-height: 34px; padding: 0 var(--s2); border-radius: var(--r-s); font-size: var(--text-s); }
 }

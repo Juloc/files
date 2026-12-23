@@ -82,7 +82,7 @@ import { gearLines, hideGears, setLines } from './BarKeys.js';
   const dock = el('div', { class: 'action-bar float-bar action-pill actions-dock', role: 'region', 'aria-label': t('files.vw.more') }, el('div', { class: 'dock-acts' }, dShare, dDown, dDetails, dMore), moreMenu);
   // the hint under the file on a phone, which is also the way there without a swipe
   const pull = el('a', { class: 'vw-tab4', href: '#details' }, icon('up'), el('span', { text: t('files.vw.swipe_hint') }));
-  const narrow = matchMedia('(max-width: 720px)');
+  const narrow = matchMedia('(max-width: 899px)');
   const toasts = el('div', { class: 'toasts', 'aria-live': 'polite' });
   root.replaceChildren(el('div', { class: 'vw-view' }, stage, pull), toasts);
   document.body.append(dock);
@@ -92,10 +92,12 @@ import { gearLines, hideGears, setLines } from './BarKeys.js';
   const slot = document.getElementById('vw-slot')?.parentElement;
   if (slot) slot.append(el('div', { class: 'g' }, title, pos), wideTools);
   // base's page head is the heading of a computer (decision 89) and names the file; its copy in the bar is for a phone, and base's own bar title stays empty there
-  document.querySelector('.shell-title')?.replaceChildren();
-  const heading = document.querySelector('.shell-main .page-head .page-title'), desk = matchMedia('(min-width: 900px)');
+  // (decision 130: in base's menu frame that heading is the title of its first row)
+  const rowTitle = document.querySelector('.shell:not(.topbar) > .shell-body > .shell-head > .shell-title');
+  if (!rowTitle) document.querySelector('.shell-title')?.replaceChildren();
+  const pageHead = document.querySelector('.shell-main .page-head'), heading = rowTitle ?? pageHead?.querySelector('.page-title'), desk = matchMedia('(min-width: 900px)');
   const barBack = document.querySelector('.shell-head.has-back > a.icon-only');      // the head brings its own way back on a computer: one arrow, not two
-  const paintWidth = () => { wideTools.hidden = narrow.matches; pull.hidden = !narrow.matches; title.hidden = desk.matches && !!heading; if (heading) heading.closest('.page-head').hidden = !desk.matches; if (heading && barBack) barBack.style.display = desk.matches ? 'none' : ''; };
+  const paintWidth = () => { wideTools.hidden = narrow.matches; pull.hidden = !narrow.matches; title.hidden = desk.matches && !!heading; if (pageHead) pageHead.hidden = !!rowTitle || !desk.matches; if (heading && barBack) barBack.style.display = desk.matches ? 'none' : ''; };
   narrow.addEventListener('change', paintWidth);
   desk.addEventListener('change', paintWidth);
   paintWidth();

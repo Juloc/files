@@ -53,7 +53,14 @@ internal static class FxTexts
 /// <summary>The place in the top bar (decision 438) that the explorer's script fills with its tabs; empty (and flat) without script.</summary>
 internal sealed class FxTabsSlot : IComponent
 {
-    public void Write(ref Html h) { h.Open(Tag.Div); h.Set(Attr.Id, "fx-tabs-slot"); h.Class("fx-tabs-slot"u8); h.Close(Tag.Div); }
+    // a phone's only (base's slot-phone): a computer has the side menu and no bar
+    public void Write(ref Html h) { h.Open(Tag.Div); h.Set(Attr.Id, "fx-tabs-slot"); h.Class("slot-phone"u8); h.Close(Tag.Div); }
+}
+
+/// <summary>The part of base's side menu that the explorer's script fills with the places and their folders (decision 130). Without script it is empty: the bar of places on the page is the way then.</summary>
+internal sealed class FxSide : IComponent
+{
+    public void Write(ref Html h) { h.Open(Tag.Div); h.Set(Attr.Id, "fx-side"); h.Close(Tag.Div); }
 }
 
 internal sealed class FxRoot(bool plain, string look, params IComponent[] first) : IComponent

@@ -108,7 +108,7 @@
   // touch is decided per input, not by the media query: a browser may report (hover: none) while a mouse is used (user test F04)
   const isTouchPointer = (type) => type === 'touch';
   document.addEventListener('pointerdown', (ev) => { if (ev.pointerType) S.touch = isTouchPointer(ev.pointerType); }, true);
-  const phone = () => matchMedia('(max-width: 720px)').matches;
+  const phone = () => matchMedia('(max-width: 899px)').matches;          // where base's side menu ends (decision 130)
   // below 1100 px the details are an overlay: they open only by the button or Properties and close with the folder; the saved choice (S.details) is for the wide screen alone (decision 55)
   const overlay = () => !phone() && matchMedia('(max-width: 1100px)').matches;
   // the pane of the wide screen: 'none', 'details' or 'preview'; a phone has none (its Properties is a small dialog, decision 61)
@@ -268,9 +268,23 @@
   listBox.append(bodyBox);
   // the tabs stand in the top bar (decision 438, E3) when the server wrote its slot; else (no top bar) they stay the first row of the view
   const tabsSlot = document.getElementById('fx-tabs-slot');
-  // the phone's controls (back, name, search, menu) stand in the same slot, so a phone has one bar; the slot's CSS shows the tabs on a wide screen and these on a phone
-  if (tabsSlot) tabsSlot.replaceChildren(tabsRow, ptop);
-  const view = el('div', { class: 'fx-view' }, ...(tabsSlot ? [] : [tabsRow, ptop]), addrRow, el('div', { class: 'fx-body' }, treeBox, mainBox, detailsBox));
+  // the phone's controls (back, name, search, menu) stand in the slot of base's bar; a computer has no bar (decision 130): its tabs are the first row of the view, there once a second one is open
+  if (tabsSlot) tabsSlot.replaceChildren(ptop);
+  const fxBody = el('div', { class: 'fx-body' }, treeBox, mainBox, detailsBox);
+  const view = el('div', { class: 'fx-view' }, tabsRow, ...(tabsSlot ? [] : [ptop]), addrRow, fxBody);
+  // the places and folders stand in base's side menu where there is one; a window of the desk has none, so they stay beside the list there
+  const side = document.getElementById('fx-side');
+  if (side) { side.append(treeBox); Object.assign(treeBox.style, { width: 'auto', overflow: 'visible', padding: '0' }); }
+  const startPlace = side?.closest('.side')?.querySelector('.nav:not(.nav-foot) > .nav-item');
+  startPlace?.addEventListener('click', (ev) => { if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button) return; ev.preventDefault(); go('', ''); });
+  /** A row of the side menu looks like base's own; its indent is the depth. */
+  const seat = (row, depth, here) => {
+    if (!side) return row;
+    row.classList.add('nav-item');
+    row.style.paddingLeft = `calc(var(--s2) + ${depth} * var(--s4))`; row.style.gap = 'var(--s2)';
+    if (here) row.setAttribute('aria-current', 'page');
+    return row;
+  };
   root.replaceChildren(view, fileIn, toasts, pill, clipbar);
   document.body.append(dock);      // the pill floats over the page, so it stands outside the explorer's box (and its button sizes)
   root.classList.add('fx-on');
@@ -368,7 +382,7 @@
     ...(S.julos || !atHome() ? [] : [{ label: t('files.fx.machine_add'), icon: 'plus', run: () => location.assign(ADD_MACHINE) }]),
     ...(isDrive(S.place) ? [manageItem()] : []),
     // the settings and the administration: base's own keys of the bar, for which a phone has no room beside the explorer's (they are not drawn there); who may see one is base's word, so the lines are read from them
-    ...(phone() ? [...document.querySelectorAll('.shell-head > .top-gear:not(.wide-only)')].map((a, i) => ({ label: a.title, icon: i ? 'shield' : 'sliders', run: () => location.assign(a.href) })) : []),
+    ...(phone() ? footPlaces : []),
   ];
   const paintHeadLines = () => window.baseHeadMenu?.set(headLines().map(({ label, icon: name }) => ({ label, icon: name })));
   customElements.whenDefined('b-headlines').then(paintHeadLines);
@@ -414,6 +428,7 @@
   const persistTabs = () => setPref('tabs', JSON.stringify({ i: S.tab, tabs: S.tabs.map(({ place, path }) => ({ place, path })) }));
 
   function renderTabs() {
+    tabsRow.hidden = S.tabs.length < 2;
     const items = S.tabs.map((tab, i) => {
       const on = i === S.tab, name = tabTitle(tab);
       const x = el('button', { type: 'button', class: 'fx-tab-x', tabindex: '-1', title: t('files.fx.tab_close'), 'aria-label': t('files.fx.tab_close'), onclick: (ev) => { ev.stopPropagation(); closeTab(i); } }, icon('x'));
@@ -763,7 +778,8 @@
   // the navigation pane (E2): Start, the favourites (the pins), the own places with their folders, and the machines
   function renderTree() {
     const out = [];
-    out.push(item('home', t('files.fx.nav_start'), () => go('', ''), atHome()));
+    if (startPlace) { if (atHome()) startPlace.setAttribute('aria-current', 'page'); else startPlace.removeAttribute('aria-current'); }
+    else out.push(item('home', t('files.fx.nav_start'), () => go('', ''), atHome()));
     out.push(foldHead('star', t('files.fx.nav_favorites')));
     if (S.favOpen) for (const p of S.pins) out.push(node(p.place, p.path, titleOf(p.place, p.path) || placeName(p.place), 1, false, 'folder'));
     out.push(el('div', { class: 'fx-tree-h', text: t('files.fx.nav_places') }));
@@ -777,13 +793,13 @@
     if (!machines.length && S.julos) out.push(el('div', { class: 'fx-tree-none' }, icon('monitor'), t('files.fx.nav_no_machines')));
     if (!S.julos) out.push(item('plus', t('files.fx.machine_add'), () => location.assign(ADD_MACHINE), false));
     treeBox.replaceChildren(...out);
-    treeBox.querySelector('[aria-current="true"]')?.scrollIntoView({ block: 'nearest' });
+    treeBox.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
   }
   function item(ic, label, run, here) {
     const row = el('div', { class: 'fx-node', role: 'treeitem', 'aria-current': here ? 'true' : false, tabindex: '-1' }, el('span', { class: 'fx-fold' }), icon(ic), el('span', { class: 'fx-node-name', text: label }));
     row.style.setProperty('--d', 0);
     row.addEventListener('click', run);
-    return row;
+    return seat(row, 0, here);
   }
   function foldHead(ic, label) {
     const row = el('div', { class: 'fx-node', role: 'treeitem', 'aria-expanded': String(S.favOpen) },
@@ -791,7 +807,7 @@
       icon(ic), el('span', { class: 'fx-node-name', text: label }));
     row.style.setProperty('--d', 0);
     row.addEventListener('click', toggleFav);
-    return row;
+    return seat(row, 0, false);
   }
   function toggleFav() { S.favOpen = !S.favOpen; setPref('fav', S.favOpen ? '1' : '0'); renderTree(); }
   const TREE_SHOWN = 200;
@@ -820,7 +836,7 @@
     row.addEventListener('auxclick', (ev) => { if (ev.button === 1) { ev.preventDefault(); newTab({ place, path }); } });
     holdable(row, (x, y) => openMenu(nodeItems(place, path), x, y, row));
     dropTarget(row, () => ({ place, path }));
-    return row;
+    return seat(row, depth, here);
   }
   function nodeItems(place, path) {
     const pinned = S.pins.some((p) => p.place === place && p.path === path);
@@ -1143,8 +1159,10 @@
   /**
    * The bar of places at the bottom of a phone (draft 1A, decision 114), in base's markup: Start, the person's own files, Shared, the NAS (else the first computer) and the bin. It makes room for the actions of a selection and for what waits to be pasted.
    */
-  const bar = el('div', { class: 'pill' });
-  document.querySelector('.shell')?.append(bar);
+  let bar = document.querySelector('.shell > .pill');
+  // what base's own bar leads to besides the files, for the "⋮": the administration, where the person has one, and the settings
+  const footPlaces = [...(bar?.querySelectorAll('.shell-tabs a.tab') ?? [])].filter((a) => !a.getAttribute('href').startsWith('/files')).map((a) => ({ label: a.textContent.trim(), icon: a.getAttribute('href').startsWith('/settings') ? 'sliders' : 'shield', run: () => location.assign(a.href) }));
+  if (!bar) { bar = el('div', { class: 'pill' }); document.querySelector('.shell')?.append(bar); }
   function paintBar(n) {
     const show = phone() && !n && !S.clip;
     bar.style.display = show ? '' : 'none';
@@ -1289,7 +1307,7 @@
     grid.style.gridAutoRows = '1fr';          // every tile as high as the highest, in every row (the owner: all the same size)
     return grid;
   }
-  matchMedia('(max-width: 720px)').addEventListener('change', () => { if (startBox.querySelector('[data-place]')) renderStart(); });          // only the start page itself, never the bin or the links in its box
+  matchMedia('(max-width: 899px)').addEventListener('change', () => { if (startBox.querySelector('[data-place]')) renderStart(); });          // only the start page itself, never the bin or the links in its box
   /**
    * One place as a tile (base's card with one row, the whole tile one link). Every tile has the same three lines: the name with its tag, the meter and one line of words. The meter and the line keep their place when nothing is known, so the tiles are
    * all as high and nothing moves when the answer of a machine arrives (SHELL-02). The icon stands on the app's colour; on the pale plate when the place rests and a tap wakes or connects it first (`rests`).
@@ -1941,8 +1959,10 @@
 
   // ---------- start ----------
   // base's page head is the heading of a computer (decision 89): the name of what is shown, its height the same for every folder; a phone keeps the name in its bar, so the head is not drawn and base's title stays empty there
-  document.querySelector('.shell-title')?.replaceChildren();
-  const headTitle = document.querySelector('.shell-main .page-head .page-title'), startTitle = headTitle?.textContent ?? '';
+  // (decision 130: in base's menu frame that heading is the title of its first row)
+  const rowTitle = document.querySelector('.shell:not(.topbar) > .shell-body > .shell-head > .shell-title');
+  if (!rowTitle) document.querySelector('.shell-title')?.replaceChildren();
+  const headTitle = rowTitle ?? document.querySelector('.shell-main .page-head .page-title'), startTitle = headTitle?.textContent ?? '';
   const frame = root.closest('.fx-page');
   /** The explorer fills the window under whatever base draws above it (bar, head): measured, so it is as high as the window at every size, on a phone too. */
   function fitFrame() {
@@ -1950,10 +1970,11 @@
     const above = frame.getBoundingClientRect().top + scrollY, below = parseFloat(getComputedStyle(frame.parentElement).paddingBottom) || 0;
     frame.style.setProperty('--fx-h', `calc(100dvh - ${Math.ceil(above + below)}px)`);
   }
-  if (headTitle) headTitle.closest('.page-head').hidden = !wide.matches;
+  const pageHead = document.querySelector('.shell-main .page-head');
+  if (pageHead) pageHead.hidden = !!rowTitle || !wide.matches;
   function paintHead() {
     if (!headTitle) return;
-    headTitle.closest('.page-head').hidden = !wide.matches;
+    if (pageHead) pageHead.hidden = !!rowTitle || !wide.matches;
     const view = viewNow();
     headTitle.textContent = view ? t('files.fx.nav_' + view) : atStart() ? startTitle : titleOf(S.place, S.path) || placeName(S.place);
     headTitle.title = headTitle.textContent;

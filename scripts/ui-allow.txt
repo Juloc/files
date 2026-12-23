@@ -7,7 +7,7 @@ class	src/Files/Pages/Explorer/FileParts.cs	swipe
 class	src/Files/Pages/Explorer/FilesPage.cs	ct
 class	src/Files/Pages/Explorer/FilesPage.cs	form-actions
 class	src/Files/Pages/Explorer/FxParts.cs	fx
-class	src/Files/Pages/Explorer/FxParts.cs	fx-tabs-slot
+class	src/Files/Pages/Explorer/FxParts.cs	slot-phone
 class	src/Files/Pages/Explorer/JobPage.cs	job-watch
 class	src/Files/Pages/Explorer/MachinePages.cs	form-actions
 class	src/Files/Pages/Explorer/ReadPages.cs	file-image
@@ -40,7 +40,7 @@ css	src/Files/Pages/Explorer/EditorPage.css	.ed-view
 css	src/Files/Pages/Explorer/EditorPage.css	.ed:not(.ed-on)
 css	src/Files/Pages/Explorer/EditorPage.css	.fx-page
 css	src/Files/Pages/Explorer/EditorPage.css	.fx-page
-css	src/Files/Pages/Explorer/EditorPage.css	@media (max-width: 720px)
+css	src/Files/Pages/Explorer/EditorPage.css	@media (max-width: 899px)
 css	src/Files/Pages/Explorer/FilesPage.css	#fx-tabs-slot
 css	src/Files/Pages/Explorer/FilesPage.css	.fx
 css	src/Files/Pages/Explorer/FilesPage.css	.fx .btn .icon, .fx-ptop .btn .icon
@@ -267,19 +267,14 @@ css	src/Files/Pages/Explorer/FilesPage.css	.fx-view
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-view-page .fx-start
 css	src/Files/Pages/Explorer/FilesPage.css	.fx:not(.fx-on)
 css	src/Files/Pages/Explorer/FilesPage.css	.sel > .fx-check, .fx-check.on
-css	src/Files/Pages/Explorer/FilesPage.css	.shell.topbar .shell-main:has(.fx-page)
-css	src/Files/Pages/Explorer/FilesPage.css	.shell.topbar > .shell-head:has(#fx-tabs-slot) > :is(.head-bell, .top-gear, .person-button, .shell-title)
-css	src/Files/Pages/Explorer/FilesPage.css	.shell.topbar > .shell-head:has(.fx-ptop)
-css	src/Files/Pages/Explorer/FilesPage.css	.shell.topbar > .shell-head:has(.fx-ptop:not(.fx-at-start)) .top-slot
-css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 1100px) and (min-width: 721px)
-css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 720px)
-css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 720px)
-css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 720px)
-css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 720px)
-css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 720px) and (scripting: enabled)
-css	src/Files/Pages/Explorer/FilesPage.css	@media (min-width: 721px)
-css	src/Files/Pages/Explorer/FilesPage.css	@media (min-width: 721px)
-css	src/Files/Pages/Explorer/FilesPage.css	@media (min-width: 721px)
+css	src/Files/Pages/Explorer/FilesPage.css	.shell .shell-main:has(.fx-page)
+css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 1100px) and (min-width: 900px)
+css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 899px)
+css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 899px)
+css	src/Files/Pages/Explorer/FilesPage.css	@media (max-width: 899px)
+css	src/Files/Pages/Explorer/FilesPage.css	@media (min-width: 900px)
+css	src/Files/Pages/Explorer/FilesPage.css	@media (min-width: 900px)
+css	src/Files/Pages/Explorer/FilesPage.css	@media (min-width: 900px)
 css	src/Files/Pages/Explorer/FilesPage.css	button.fx-fold
 css	src/Files/Pages/Explorer/FilesPage.css	button.fx-fold:hover
 css	src/Files/Pages/Explorer/ViewPage.css	.fx-page
@@ -317,5 +312,5 @@ css	src/Files/Pages/Explorer/ViewPage.css	.vw-word
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-word .docx-wrapper
 css	src/Files/Pages/Explorer/ViewPage.css	.vw-word .docx-wrapper > section.docx
 css	src/Files/Pages/Explorer/ViewPage.css	.vw:not(.vw-on)
-css	src/Files/Pages/Explorer/ViewPage.css	@media (max-width: 720px)
+css	src/Files/Pages/Explorer/ViewPage.css	@media (max-width: 899px)
 css	src/Files/Pages/Explorer/ViewPage.css	@media (min-width: 900px)

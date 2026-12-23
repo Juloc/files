@@ -175,7 +175,7 @@ public sealed partial class ExplorerScriptTests
     {
         var css = Source("FilesPage.css");
         Assert.Contains(".fx-page { --fx-h: calc(100dvh - 84px - var(--s4)); }", css);
-        Assert.Contains(".shell.topbar .shell-main:has(.fx-page) { padding-bottom: var(--s4) !important; }", css);
+        Assert.Contains(".shell .shell-main:has(.fx-page) { padding-bottom: var(--s4) !important; }", css);
     }
 
     [Fact]

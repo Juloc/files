@@ -15,7 +15,7 @@ What the app holds: My files and Shared, machines and the NAS by SFTP (with JulO
 
 ## Waits in base
 
-- The new symbols (`feat/icons-relief`), several Google accounts for one person, thumbnails by path (then `ThumbCache` goes), a frame with places at the bottom of a phone (the explorer writes base's bar itself).
+- "Page x of y" for long lists (`feat/endless-list`), thumbnails by path (then `ThumbCache` goes), a frame with places at the bottom of a phone (the explorer writes base's bar itself).
 - `Base.Ocr` finds its models only when the app starts in its own folder (the image does).
 
 ## Later (the owner knows)

@@ -35,7 +35,7 @@
 /* the black stage in both themes (decisions 54 and 88) */
 .vw-stage.vw-black { background: oklch(0 0 0); }
 .vw-stage.vw-black .vw-error { color: oklch(0.85 0 0); }
-@media (max-width: 720px) {
+@media (max-width: 899px) {
   /* the way to the details under the file; on a black stage it stands on black like the stage */
   .vw-tab4 { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; min-width: 44px; padding: var(--s1) 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--text-xs); text-decoration: none; cursor: pointer; }
   .vw-tab4 .icon { width: 22px; height: 22px; }

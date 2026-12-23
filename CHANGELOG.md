@@ -4,6 +4,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- **The places stand in the menu at the left, as in every app;** the bar at the top of a computer is gone, and the settings open with their own menu. Tabs show once a second one is open.
+- **New symbols** in every place (base).
 - **Several Google accounts:** each connected Google Drive is a place of its own; "Connect another Google account" stands where the connection is managed.
 - **Replacing loses nothing:** what a paste, a move or a rename replaces in your files or in Shared lies in the recycle bin, and the question says how many files it is. On the NAS and on computers it says that the old ones are gone for good.
 - **No loose buttons:** the actions of the recycle bin and "Save" of the editor stand in the pill, on a phone in the bar.
