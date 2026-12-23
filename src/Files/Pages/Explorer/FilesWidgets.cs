@@ -61,8 +61,12 @@ public sealed class StorageWidget(ReadUsage read) : Widget
             foreach (var u in usage)
             {
                 if (u.UsedBytes is not { } used || FilePlaces.NameKey(u.Place) is not { } name) continue;
-                h.Open(Tag.P); h.Class("muted"u8); h.Class("small"u8); h.T(name); h.Text(": "); h.Bytes(used); h.Close(Tag.P);
+                new Muted(new Taken(name, used)).Write(ref h);
             }
         }
+    }
+    private sealed class Taken(string nameKey, long bytes) : IComponent
+    {
+        public void Write(ref Html h) { h.T(nameKey); h.Text(": "); h.Bytes(bytes); }
     }
 }
