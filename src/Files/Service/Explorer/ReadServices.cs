@@ -22,7 +22,7 @@ public sealed class ReadPlaces(PlaceAccess access, Files.Nas.NasPlaces nas) : Se
 /// <c>not_a_directory</c>. Counted per person and minute (240). A failure is written to the history (the old JulOS did); a listing is not.
 /// </summary>
 [Tool(Main = true)]
-public sealed class ListFolder(PlaceAccess access, Npgsql.NpgsqlDataSource db) : Service<ListInput, FolderView>
+public sealed class ListFolder(PlaceAccess access, Npgsql.NpgsqlDataSource db, UsageCache? usage = null) : Service<ListInput, FolderView>
 {
     internal const int ListLimit = FileBrowser.MaxEntries;
 
@@ -44,6 +44,7 @@ public sealed class ListFolder(PlaceAccess access, Npgsql.NpgsqlDataSource db) :
         await using var session = opened.Session;
         try
         {
+            if (LogonOf(i) is not null) usage?.Forget(caller.UserId, i.Place ?? "");          // the logon just worked: the start page asks for the space again instead of saying "log on" for a minute
             var dir = RemotePath.Normalize(i.Path, session.HomeDirectory);
             if (dir is null) return FileErrors.Of("invalid_path");
             RemoteListing listing;

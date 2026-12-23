@@ -2,6 +2,7 @@ using Base.Core;
 using Base.Service;
 using Base.Ui;
 using Base.Web;
+using Files.Explorer;
 
 namespace Files.Drive;
 
@@ -90,10 +91,14 @@ public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect f
         // each account by its address with its own way back and its own end (decision 128); one more below them
         foreach (var account in _state?.Accounts ?? [])
         {
-            parts.Add(new El(Tag.P, new Say("files.drive.account", ("name", account.Name))));
-            if (!account.Connected && _step != Step.Manage) parts.Add(Notice.Warn("files.drive.ended"));
-            if (_step != Step.NoClient) parts.Add(Connect("files.drive.reconnect", account.Connected ? ButtonKind.Outline : ButtonKind.Primary, ("account", account.Id.ToString())));
-            parts.Add(new PostButton(DriveGoogle.ConnectRoute, "files.drive.disconnect") { Kind = ButtonKind.QuietDanger, Mini = false, IconName = Ic.X, Fields = [("do", "disconnect"), ("account", account.Id.ToString())] });
+            // connecting again is offered only where the connection ended: one key less for each account that works
+            var keys = new List<IComponent>();
+            if (!account.Connected && _step != Step.NoClient) keys.Add(Connect("files.drive.reconnect", ButtonKind.Primary, ("account", account.Id.ToString())));
+            keys.Add(new PostButton(DriveGoogle.ConnectRoute, "files.drive.disconnect") { Kind = ButtonKind.QuietDanger, Mini = false, IconName = Ic.X, Fields = [("do", "disconnect"), ("account", account.Id.ToString())] });
+            var line = new List<IComponent> { new El(Tag.P, new Say("files.drive.account", ("name", account.Name))) };
+            if (!account.Connected && _step != Step.Manage) line.Add(Notice.Warn("files.drive.ended"));
+            line.Add(new ActionRow([.. keys]));
+            parts.Add(new Card(null, [.. line]));
         }
         if (_state is { Accounts: { Count: > 0 } accounts })
         {

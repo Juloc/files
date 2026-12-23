@@ -140,6 +140,9 @@ public sealed class UsageCache(TimeProvider? time = null)
         return true;
     }
 
+    /// <summary>After a logon: what was answered before it no longer holds.</summary>
+    public void Forget(Guid user, string place) => _items.TryRemove((user, place), out _);
+
     public void Set(Guid user, string place, UsageView? view)
     {
         var now = Now;

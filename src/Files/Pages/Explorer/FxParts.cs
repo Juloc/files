@@ -73,17 +73,20 @@ internal sealed class SidePlaces(IReadOnlyList<FilePlace> places, string current
 
     public void Write(ref Html h)
     {
-        var machine = places.FirstOrDefault(p => p.Nas) ?? places.FirstOrDefault(p => !FilePlaces.IsLocal(p.Id) && !FilePlaces.IsDrive(p.Id));
+        var machine = places.FirstOrDefault(IsNas) ?? places.FirstOrDefault(p => !FilePlaces.IsLocal(p.Id) && !FilePlaces.IsDrive(p.Id));
         h.Open(Tag.Div); h.Set(Attr.Id, "fx-side"); h.Flag(Attr.Hidden);          // the script gives the rows the look of base's menu and shows them; without it the way back in the head is the way
         foreach (var p in places)
         {
-            var icon = p.Id == FilePlaces.SharedId ? "user" : FilePlaces.IsLocal(p.Id) ? "folder" : FilePlaces.IsDrive(p.Id) ? "cloud" : p.Nas ? "database" : Ic.Monitor;
+            var icon = p.Id == FilePlaces.SharedId ? "user" : FilePlaces.IsLocal(p.Id) ? "folder" : FilePlaces.IsDrive(p.Id) ? "cloud" : IsNas(p) ? "database" : Ic.Monitor;
             Row(ref h, p.Asleep ? "/files/wake?place=" + Uri.EscapeDataString(p.Id) : FileLinks.Folder(p.Id), icon, FilePlaces.NameKey(p.Id), p.Name, p.Id == current, FilePlaces.IsLocal(p.Id) || p == machine);
         }
         Row(ref h, "/files?view=links", "globe", "files.fx.nav_links", "", false, false);
         Row(ref h, "/files?view=trash", Ic.Trash, "files.fx.nav_trash", "", false, true);
         h.Close(Tag.Div);
     }
+
+    /// <summary>A NAS as the explorer's script knows one: said so, or by what JulOS says of its system.</summary>
+    private static bool IsNas(FilePlace p) => p.Nas || p.Sub is { } sub && (sub.Contains("synology", StringComparison.OrdinalIgnoreCase) || sub.Contains("nas", StringComparison.OrdinalIgnoreCase));
 
     private static void Row(ref Html h, string href, string icon, string? key, string name, bool here, bool bar)
     {

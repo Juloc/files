@@ -306,6 +306,7 @@ class BPager extends HTMLElement {
 
   #jump(value) {
     const page = Math.min(this.#pages, Math.max(1, Math.round(Number(value)) || 1));
+    for (const field of this.querySelectorAll('.pg-card input[type=number]')) field.value = page;          // what was typed may lie past the end
     if (page === this.#current) return;
     if (!this.#held) { this.#open(page); return; }
     this.show(page);

@@ -89,7 +89,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
         // a refusal of the place (a password, a key), a plain page asked for (?plain=1) and no place at all are the server's own page: no slot for the explorer's bar, else a phone's bar would stand empty
         var plain = _error is not null || _plain || _places.Places.Count == 0;
         page.Title("files.title").Layout(plain ? _error is not null ? "narrow stack" : "stack" : "stack fx-page");
-        page.SideSlot(new FxSide());
+        page.SideSlot(plain ? new SidePlaces(_places.Places, _place) : new FxSide());
         if (!plain) page.TopBarSlot(new FxTabsSlot()).HeadMenuSlot();      // base's page head is the heading of a computer (decision 89); the script names it after the folder
         var first = new List<IComponent>();
         if (_places.Places.Count == 0) first.Add(new Card(null, new EmptyState("folder", "files.no_places", "files.no_places_text")));

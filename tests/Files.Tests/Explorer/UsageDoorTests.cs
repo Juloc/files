@@ -35,6 +35,19 @@ public sealed class UsageDoorTests
     }
 
     [Fact]
+    public async Task A_logon_makes_the_kept_answer_of_that_place_old_so_the_start_page_does_not_ask_to_log_on_again()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.Hosts.UsageFault = new InvalidOperationException("not logged on yet");
+        Assert.Equal(JsonValueKind.Null, J(await h.GetAsync("/api/files/usage?place=host1", h.Admin)).ValueKind);
+        h.Hosts.UsageFault = null;
+        await h.PostJsonAsync("/api/files/list", new { place = "host1", path = "/home/pia" }, h.Admin);          // opening alone is no logon
+        Assert.Equal(JsonValueKind.Null, J(await h.GetAsync("/api/files/usage?place=host1", h.Admin)).ValueKind);
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/list", new { place = "host1", path = "/home/pia", login = "pia", password = "made-up", remember = true }, h.Admin)).Status);
+        Assert.Equal("host1", J(await h.GetAsync("/api/files/usage?place=host1", h.Admin)).GetProperty("place").GetString());
+    }
+
+    [Fact]
     public async Task The_answer_is_kept_for_a_minute_per_person_and_place_and_the_start_list_is_unchanged()
     {
         await using var h = await ExplorerHost.StartAsync();

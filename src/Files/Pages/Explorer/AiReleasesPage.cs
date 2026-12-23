@@ -61,7 +61,7 @@ public sealed class AiReleasesPage(ReadAiReleases releases, ReadPlaces places, S
             Actions = static (ref Html h, Row r) =>
             {
                 if (PlaceAccess.IsMachine(r.Release.Place)) new PostButton(FileLinks.Root + "/ai?k=" + r.Key, r.Release.NoAsk ? "files.ai.ask" : "files.ai.noask") { Fields = [("active", r.Release.NoAsk ? "0" : "1")] }.Write(ref h);
-                new PostButton(FileLinks.Root + "/ai", "files.ai.end") { Fields = [("place", r.Release.Place), ("path", r.Release.Path)] }.Write(ref h);
+                new PostButton(FileLinks.Root + "/ai", "files.ai.end") { IconName = Ic.X, IconOnly = true, Fields = [("place", r.Release.Place), ("path", r.Release.Path)] }.Write(ref h);
             },
         });
         if (machines) page.Add(new Muted("files.ai.noask.text"));

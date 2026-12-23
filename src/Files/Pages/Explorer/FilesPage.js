@@ -2,8 +2,11 @@
 // pages and forms; this script takes the page over when it runs and builds the explorer of UI rules E2 to E5: tabs, a command bar, the address bar, a navigation pane, the details view, a details pane,
 // a status bar and the start page, with the action pill and bottom sheet on a phone. Selection, context menu, keys, drag and drop, upload with progress and the jobs of copy, move and delete are as before. Every change goes through the JSON doors of ExplorerDoors, which ask the same services as the pages (step-up, the switch, the history, the limits are theirs).
 // Plain module, no library (CODE-06). No markup is ever made from text (SEC-05): nodes are built with createElement and textContent only. Words come from data-t-* attributes the server wrote (I18N-01).
+import { placeBar } from './BarKeys.js';
+
 (() => {
   const root = document.getElementById('fx');
+  if (root?.dataset.plain) placeBar();
   if (!root || root.dataset.fx !== '1' || root.dataset.plain) return;     // a refusal of the place (no logon yet, a changed key, a place that does not exist) is shown by the server's own card; the script asks for a logon in a dialog
 
   const lang = document.documentElement.lang || 'en';
@@ -1211,7 +1214,7 @@
     const show = phone() && !n && !S.clip;
     bar.style.display = show ? '' : 'none';
     if (!show) return;
-    const machine = S.places.find((p) => p.nas) ?? S.places.find((p) => !p.local && !isDrive(p.id));
+    const machine = S.places.find((p) => placeIcon(p.id) === 'database') ?? S.places.find((p) => !p.local && !isDrive(p.id));
     const tab = (ic, label, place, here) => {
       const asleep = S.places.find((p) => p.id === place)?.asleep;
       const href = !place ? '/files?view=start' : place === BIN ? '/files?view=trash' : asleep ? `/files/wake?place=${encodeURIComponent(place)}` : url(place, '/');
