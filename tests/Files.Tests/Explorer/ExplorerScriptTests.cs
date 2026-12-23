@@ -116,6 +116,9 @@ public sealed partial class ExplorerScriptTests
         Assert.Contains("S.writable && !atStart() && !S.waits", script);
         Assert.Contains("if (atStart() || S.waits) return;", script);
         Assert.DoesNotContain("sendFile(f, S.place", script);
+        // "select all" waits for the rest of the folder it was said in, never for the next one
+        Assert.Contains("token = ++loadToken;\n    S.wantsAll = false;", script);
+        Assert.Contains("if (S.sel.size) S.wantsAll = false;", script);
         // what is replaced for good is said before
         Assert.Contains("own ? t('files.fx.replace_text', f.name) : gone", script);
         Assert.Contains("own ? '1' : 'final'", script);

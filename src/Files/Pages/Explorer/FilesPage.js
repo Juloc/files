@@ -585,6 +585,7 @@
   /** Opens a place and a folder in the ACTIVE tab (an empty place is the start page). A move is remembered for the tab's back button unless it is the back or forward itself. */
   async function go(place, path, { push = true, hist = push ? 'push' : 'replace', select = null } = {}) {
     const tab = S.tabs[S.tab], token = ++loadToken;
+    S.wantsAll = false;          // "select all" was said of the folder that is left
     // what the last folder still asks for is given up: a machine answers one question after the other, and the next folder would wait for it
     opening?.abort();
     const mine = opening = new AbortController();
@@ -1087,6 +1088,7 @@
   function selectAll() { if (S.partial) { S.wantsAll = true; headCheck.checked = false; return; } S.sel = S.sel.size === S.rows.length ? new Set() : new Set(S.rows.map((e) => e.path)); S.anchor = 0; paintSel(); }
 
   function paintSel() {
+    if (S.sel.size) S.wantsAll = false;          // something else was chosen meanwhile
     for (const r of rowsOf()) dress(r);
     const sel = chosen(), n = sel.length;
     root.classList.toggle('fx-picking', n > 0);
