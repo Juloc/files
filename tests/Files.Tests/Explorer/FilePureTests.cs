@@ -328,4 +328,14 @@ public sealed class FilePureTests : IDisposable
         Assert.Equal([2, 1], Shown(Line(2, "ok", "/b"), Line(1, "started")));
         Assert.Equal([2, 1], Shown(Line(2, "started"), Line(1, "ok")));
     }
+
+    [Fact]
+    public void A_large_photo_may_be_shrunk_and_a_large_picture_of_another_kind_may_not()
+    {
+        Assert.True(Files.Thumbs.ThumbCache.Allows(16_000, 12_000, "jpegload"));
+        Assert.False(Files.Thumbs.ThumbCache.Allows(20_000, 12_000, "jpegload"));
+        Assert.True(Files.Thumbs.ThumbCache.Allows(8_000, 5_000, "pngload"));
+        Assert.False(Files.Thumbs.ThumbCache.Allows(16_000, 12_000, "pngload"));
+        Assert.False(Files.Thumbs.ThumbCache.Allows(16_000, 12_000, null));
+    }
 }

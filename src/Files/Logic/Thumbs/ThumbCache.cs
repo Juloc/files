@@ -16,8 +16,11 @@ public sealed class ThumbCache(string dataDirectory, ILogger<ThumbCache> log, Ti
 {
     public const int Side = 256, Quality = 80, Parallel = 2;
 
-    /// <summary>40 megapixels, as the base (FILE-06).</summary>
-    public const long MaxPixels = 40_000_000;
+    /// <summary>40 megapixels, and 200 for a JPEG, which libvips shrinks while it loads: the base's own numbers (FILE-06, its <c>PictureLimits</c>, which no app can read yet).</summary>
+    public const long MaxPixels = 40_000_000, MaxJpegPixels = 200_000_000;
+
+    /// <summary>Whether a picture of this size, opened by this loader of libvips, may be decoded.</summary>
+    public static bool Allows(int width, int height, string? loader) => width > 0 && height > 0 && (long)width * height <= (loader?.StartsWith("jpegload", StringComparison.Ordinal) == true ? MaxJpegPixels : MaxPixels);
 
     public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20), Wait = TimeSpan.FromSeconds(10), MaxAge = TimeSpan.FromDays(30);
 
@@ -85,7 +88,7 @@ public sealed class ThumbCache(string dataDirectory, ILogger<ThumbCache> log, Ti
     private static byte[]? Render(string path, CancellationToken ct)
     {
         using (var head = Image.NewFromFile(path, access: Enums.Access.Sequential, failOn: Enums.FailOn.Error))
-            if ((long)head.Width * head.Height > MaxPixels) return null;
+            if (!Allows(head.Width, head.Height, head.Get("vips-loader") as string)) return null;
         using var thumb = Image.Thumbnail(path, Side, Side, Enums.Size.Down, failOn: Enums.FailOn.Error);
         thumb.SetProgress(new Progress<int>(), ct);
         using var flat = thumb.HasAlpha() ? thumb.Flatten(background: [255.0, 255.0, 255.0]) : null;
