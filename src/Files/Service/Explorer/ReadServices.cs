@@ -82,7 +82,7 @@ public sealed class ListFolder(PlaceAccess access, Npgsql.NpgsqlDataSource db, U
 
     /// <summary>What the person typed, or null when nothing was typed (the remembered logon is then used).</summary>
     private static PlaceLogon? LogonOf(ListInput i) =>
-        string.IsNullOrEmpty(i.Login) && string.IsNullOrEmpty(i.Password) ? null : new PlaceLogon(string.IsNullOrEmpty(i.Login) ? null : i.Login, string.IsNullOrEmpty(i.Password) ? null : i.Password, i.Remember);
+        string.IsNullOrEmpty(i.Login) && string.IsNullOrEmpty(i.Password) ? null : new PlaceLogon(string.IsNullOrEmpty(i.Login) ? null : i.Login, string.IsNullOrEmpty(i.Password) ? null : i.Password, i.Remember, string.IsNullOrWhiteSpace(i.Address) ? null : i.Address.Trim());
 
     private Task Failed(Guid user, ListInput i, FilePlace place, Exception e) => access.AuditAsync(user, place, "list", i.Path, "failed", FileErrors.Code(e));
 }

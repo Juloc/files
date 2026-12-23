@@ -6,7 +6,7 @@ using Npgsql;
 
 namespace Files.Connections;
 
-/// <summary>Whether this person's machines are JulOS's hosts (JulOS mode: the scope <c>hosts</c> opens for them) or their own added machines. The same test the list of machines makes, so the page never offers the form where it would be refused.</summary>
+/// <summary>Whether this person's machines are JulOS's hosts (JulOS mode: the scope <c>hosts</c> opens for them) or their own added machines. The same test the list of machines makes.</summary>
 [Tool]
 public sealed class ReadMachineMode(IJulosLink link, PlaceAccess access) : Service<None, MachineMode>
 {
@@ -20,11 +20,10 @@ public sealed class ReadMachineMode(IJulosLink link, PlaceAccess access) : Servi
 }
 
 /// <summary>
-/// Adds a machine by its address and a name, for a person WITHOUT JulOS (decision 69): port 22, no user name yet (the first opening asks for it and may remember it, sealed in Files). With JulOS the machines are JulOS's hosts and this is refused
-/// (<c>julos_mode</c>). It is no critical step (decision 72), at most <see cref="ConnectionStore.MaxPerPerson"/> machines, and writes a history line with the name, never the address.
+/// Adds a machine by its address and a name, for any person, also beside the machines of JulOS (decisions 69 and 137: a NAS has no agent and so does not stand in JulOS's list): port 22, no user name yet (the first opening asks for it and may remember it, sealed in Files). It is no critical step (decision 72), at most <see cref="ConnectionStore.MaxPerPerson"/> machines, and writes a history line with the name, never the address.
 /// </summary>
 [NoTool("adding a machine is the person's own step, confirmed by them")]
-public sealed class AddMachine(NpgsqlDataSource db, IJulosLink link, ConnectionAudit audit, TimeProvider clock) : Service<MachineInput, ConnectionView>
+public sealed class AddMachine(NpgsqlDataSource db, ConnectionAudit audit, TimeProvider clock) : Service<MachineInput, ConnectionView>
 {
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
@@ -32,7 +31,6 @@ public sealed class AddMachine(NpgsqlDataSource db, IJulosLink link, ConnectionA
 
     protected override async ValueTask<Result<ConnectionView>> Run(Call<MachineInput> c)
     {
-        if ((await link.OpenAsync(c.UserId, JulosScopes.Hosts, c.Ct)).Ok) return FileErrors.Of("julos_mode");
         var (_, address, name, port) = c.In.Parse();
         var id = Guid.NewGuid();
         if (await audit.StartedAsync(c.UserId, id, name, ConnectionAudit.Add) is { } stopped) return stopped;

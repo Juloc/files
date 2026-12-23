@@ -7,10 +7,13 @@ public enum ConnectionAuth { Password, Key }
 /// What the explorer may know about a machine of a person, WITHOUT its secret: <see cref="Id"/> (the id of the row, or for a JulOS host that has no row yet the id of the host), the name a person sees, the address and port of the SSH server, the login ("" while none
 /// is known), how it logs on, and the host key saved earlier (its algorithm, e.g. <c>ssh-ed25519</c>, and its fingerprint as <c>SHA256:...</c>; both null before the first use). <see cref="RowId"/> is the row of the connection when there is one; <see cref="HostId"/>
 /// is the JulOS host (decision 69: with JulOS the machines are its hosts, the row is made at the first logon). <see cref="Sub"/> is the one fact the page shows under the name: the system of a JulOS host or the address of an own machine (data; the words around it
-/// are texts, see <see cref="FilePlaces.SubKey"/>).
+/// are texts, see <see cref="FilePlaces.SubKey"/>). <see cref="AddressTyped"/>: the person typed the address of this JulOS host, because its name is not found (decision 137).
 /// </summary>
-public sealed record ConnectionMeta(Guid Id, string Name, string Address, int Port, string Login, ConnectionAuth AuthKind, string? HostKeyAlgorithm = null, string? HostKeyFingerprint = null, Guid? RowId = null, Guid? HostId = null, string? Sub = null)
+public sealed record ConnectionMeta(Guid Id, string Name, string Address, int Port, string Login, ConnectionAuth AuthKind, string? HostKeyAlgorithm = null, string? HostKeyFingerprint = null, Guid? RowId = null, Guid? HostId = null, string? Sub = null, bool AddressTyped = false)
 {
+    /// <summary>The address was typed for this very opening and is not kept yet (decision 137).</summary>
+    public bool NewAddress { get; init; }
+
     /// <summary>The id of the place in the explorer's addresses: <c>h-&lt;hostGuidN&gt;</c> for a JulOS host, the id of the row (format D) for an own machine.</summary>
     public string PlaceId => HostId is { } host ? "h-" + host.ToString("N") : Id.ToString("D");
 
@@ -40,7 +43,7 @@ public interface IFileConnections
     Task<ConnectionSecret?> SecretAsync(Guid user, Guid connectionId, CancellationToken ct);
 
     /// <summary>
-    /// After a successful logon: makes the row of a JulOS host that has none (host id, address, port 22, <paramref name="login"/>, kind password) with the host key, changes the login of a row when it differs, and, with <paramref name="rememberPassword"/> not null,
+    /// After a successful logon: keeps a newly typed address, makes the row of a JulOS host that has none (host id, address, port, <paramref name="login"/>, kind password) with the host key, changes the login of a row when it differs, and, with <paramref name="rememberPassword"/> not null,
     /// keeps that password (the JulOS vault for a JulOS host, a sealed column of Files for an own machine; never both). Returns the id of the row. Never logs a secret.
     /// </summary>
     Task<Guid> SaveLogonAsync(Guid user, ConnectionMeta meta, string login, string? rememberPassword, string? hostKeyAlgorithm, string? hostKeyFingerprint, CancellationToken ct);

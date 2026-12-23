@@ -10,8 +10,9 @@ public sealed record FilePlace(string Id, string Name, bool Root = false, string
 /// <summary>
 /// What a person typed to log on to a machine for this opening (decision 69): the user name and the password, and whether Files may remember them (<see cref="Remember"/>: the JulOS vault with JulOS, a sealed column without it). Never logged, never shown again;
 /// <see cref="ToString"/> hides everything. A null <see cref="Login"/> or <see cref="Password"/> means "not typed": the remembered ones are used.
+/// <see cref="Address"/> is the address of a JulOS host whose name is not found (decision 137); it counts only together with a typed password, so a remembered one is never sent to a new address.
 /// </summary>
-public sealed record PlaceLogon(string? Login, string? Password, bool Remember)
+public sealed record PlaceLogon(string? Login, string? Password, bool Remember, string? Address = null)
 {
     public override string ToString() => nameof(PlaceLogon) + " { hidden }";
 }

@@ -49,7 +49,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
     }
 
     /// <summary>Lists the folder (or searches it); a refusal of the place (a password, a key, an unknown place) is shown on the page, not as an error page.</summary>
-    private async Task Open(PageContext c, string? password, string? acceptKey, string? login = null, bool remember = false)
+    private async Task Open(PageContext c, string? password, string? acceptKey, string? login = null, bool remember = false, string? address = null)
     {
         if (_query.Length > 0 && FilePlaces.IsLocal(_place))
         {
@@ -60,7 +60,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
         }
         // without script (?plain=1) and with something typed the page waits for the place; else the script reads on, so a slow place does not hold the page (decision 112)
         var result = _plain || password is not null || acceptKey is not null || login is not null
-            ? await c.Run(list, new ListInput(_place, _path, password, acceptKey, login, remember)) : await c.Run(open, new OpenInput(_place, _path, Page: true));
+            ? await c.Run(list, new ListInput(_place, _path, password, acceptKey, login, remember, Address: address)) : await c.Run(open, new OpenInput(_place, _path, Page: true));
         if (!result.Ok && result.Error!.Code == "files.slow") { _slow = true; return; }
         if (result.Ok) { _folder = result.Value; _error = null; return; }
         if (result.Error!.Kind == ErrorKind.Unauthorized || result.Error.Code.StartsWith("stepup", StringComparison.Ordinal)) { c.Fail(result.Error); return; }
@@ -72,7 +72,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
     {
         _place = c.Query("place") ?? "";
         _path = c.Query("path") ?? "";
-        await Open(c, form.Get("password") is { Length: > 0 } p ? p : null, form.Get("accept") is { Length: > 0 } k ? k : null, form.Get("login") is { Length: > 0 } l ? l.Trim() : null, form.Get("remember") == "1");
+        await Open(c, form.Get("password") is { Length: > 0 } p ? p : null, form.Get("accept") is { Length: > 0 } k ? k : null, form.Get("login") is { Length: > 0 } l ? l.Trim() : null, form.Get("remember") == "1", form.Get("address"));
         if (_error is not null) return PageResult.Again(_error);
         var all = await c.Run(places, default);
         if (!all.Ok) return PageResult.Again(all.Error!);
@@ -117,6 +117,8 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
         var code = error.Code.StartsWith("files.", StringComparison.Ordinal) ? error.Code[6..] : error.Code;
         var name = _places.Places.FirstOrDefault(p => p.Id == _place)?.Name ?? "";
         IComponent Heading(string key) => new El(Tag.H2, new Say(key, ("name", name))).Class("ct");
+        var where = error.Fields?.ContainsKey("address") == true;          // the name of the machine is not found: the card asks for its address too (decision 137)
+        if (where && code is ("unreachable" or "timeout")) code = "login_required";
         switch (code)
         {
             case "login_required" or "password_required" or "logon_failed":
@@ -126,6 +128,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
                     new ProblemNotice(Form.Problem),
                     new Muted(first ? "files.login_text" : "files.password_text"),
                     new Form(here,
+                        where ? new FormControl("address", "files.machine_address", Form, maxLength: 260).Hint("files.login_address_hint").Hints("off").Raw().Required() : new Nothing(),
                         first ? new FormControl("login", "files.login", Form, maxLength: 128).Hints("username").Raw().Required() : new Nothing(),
                         new FormControl("password", "files.password", Form, ControlKind.Password, maxLength: 256).Hints("current-password").NoEcho().Required(),
                         new FormCheck("remember", "files.remember", Form, start: true),

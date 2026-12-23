@@ -172,15 +172,16 @@ public sealed class VaultFileConnectionsTests
         env.Julos.HostsOf(env.Alice).AddRange([new HostRow(withName, "Server", "srv.example.com", "Debian", true), new HostRow(noName, "Router", null, null, false), new HostRow(badName, "Odd", "-oProxy=x", null, false)]);
         env.Julos.HostsOf(env.Bob).Add(new HostRow(withName, "Server", "srv.example.com", "Debian", true));      // the same JulOS host for Bob
         var bobs = await env.AddAsync(env.Bob, "Bobs", "password", Pw, host: withName);
-        var ownRow = await env.AddOwnAsync(env.Alice, "Typed NAS");                                                // an own machine is not a JulOS host: not listed with JulOS
+        var ownRow = await env.AddOwnAsync(env.Alice, "Typed NAS");                                                // an own machine is no JulOS host: it stands beside them, last (decision 137)
 
         var list = await env.Seam.ListAsync(env.Alice, CancellationToken.None);
-        var one = Assert.Single(list);
+        Assert.Equal((2, ownRow, null), (list.Count, list[1].Id, list[1].HostId));
+        var one = list[0];
         Assert.Equal(("Server", "srv.example.com", 22, "Debian", withName), (one.Name, one.Address, one.Port, one.Sub, one.HostId));
         Assert.Equal("h-" + withName.ToString("N"), one.PlaceId);
         Assert.False(one.HasRow);                           // no logon yet: no row, no login, so the page asks for both
         Assert.Equal("", one.Login);
-        Assert.DoesNotContain(list, c => c.Id == bobs || c.Id == ownRow);
+        Assert.DoesNotContain(list, c => c.Id == bobs);
         // Bob's own row for the same host is Bob's: his login, his id
         var bob = Assert.Single(await env.Seam.ListAsync(env.Bob, CancellationToken.None));
         Assert.Equal((bobs, "login", true), (bob.RowId, bob.Login, bob.HasRow));
@@ -229,6 +230,34 @@ public sealed class VaultFileConnectionsTests
         Assert.Equal(row, Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None)).Id);
         env.Julos.Fail.Clear();
         Assert.Equal(2, (await env.Seam.ListAsync(env.Alice, CancellationToken.None)).Count);
+    }
+
+    [Fact]
+    public async Task A_typed_address_of_a_JulOS_host_is_kept_after_a_good_logon_and_needs_a_typed_password()
+    {
+        await using var env = await StartAsync();
+        var host = Guid.NewGuid();
+        env.Julos.HostsOf(env.Alice).Add(new HostRow(host, "Server", "srv", "Debian", true));
+        var meta = Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None));
+        var moved = SftpHostFiles.AtTyped(meta, new PlaceLogon("alice", "typed", false, "192.0.2.20:2222"));
+        Assert.Equal(("192.0.2.20", 2222, true, true), (moved.Address, moved.Port, moved.AddressTyped, moved.NewAddress));
+        var id = await env.Seam.SaveLogonAsync(env.Alice, moved, "alice", null, "ssh-ed25519", "SHA256:made-up-first", CancellationToken.None);
+        var kept = Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None));
+        Assert.Equal(("192.0.2.20", 2222, true, false, "SHA256:made-up-first"), (kept.Address, kept.Port, kept.AddressTyped, kept.NewAddress, kept.HostKeyFingerprint));
+        // another address of a known machine: the known key does not count there, and it is kept only on the own row
+        var again = SftpHostFiles.AtTyped(kept, new PlaceLogon("alice", "typed", false, "192.0.2.21"));
+        Assert.Null(again.HostKeyFingerprint);
+        await env.Seam.SaveLogonAsync(env.Bob, again, "alice", null, null, null, CancellationToken.None);
+        Assert.Equal("192.0.2.20", Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None)).Address);
+        await env.Seam.SaveLogonAsync(env.Alice, again, "alice", null, null, null, CancellationToken.None);
+        var last = Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None));
+        Assert.Equal((id, "192.0.2.21", 22, null), (last.RowId!.Value, last.Address, last.Port, last.HostKeyFingerprint));
+        // a remembered password is never sent to a new address, and an own machine has no second address
+        Assert.Equal("login_required", Assert.Throws<PlaceProblem>(() => SftpHostFiles.AtTyped(last, new PlaceLogon("alice", null, false, "192.0.2.66"))).Code);
+        Assert.Equal("unreachable", Assert.Throws<PlaceProblem>(() => SftpHostFiles.AtTyped(last, new PlaceLogon("alice", "typed", false, "-oProxyCommand=x"))).Code);
+        var own = await env.AddOwnAsync(env.Alice, "NAS");
+        var nas = (await env.Seam.ListAsync(env.Alice, CancellationToken.None)).Single(c => c.Id == own);
+        Assert.Equal(nas, SftpHostFiles.AtTyped(nas, new PlaceLogon("alice", "typed", false, "192.0.2.66")));
     }
 
     [Fact]

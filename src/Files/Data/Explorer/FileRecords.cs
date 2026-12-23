@@ -3,8 +3,8 @@ namespace Files.Explorer;
 // The inputs and outputs of the services of the explorer (SVC-01). Paths are checked by RemotePath in the logic, never trusted here.
 
 /// <summary>A place and, inside it, a path (a folder to list). <see cref="Login"/> and <see cref="Password"/> are typed for this opening and never logged (<see cref="Remember"/>: keep them, decision 69); <see cref="AcceptHostKey"/> is the id of the key the person confirmed after a change.
-/// (Login and Remember stand after AcceptHostKey so the positional callers keep their meaning.)</summary>
-public sealed record ListInput(string? Place, string? Path, string? Password = null, string? AcceptHostKey = null, string? Login = null, bool Remember = false, int From = 0);
+/// <see cref="Address"/>: where a JulOS machine is, when its name is not found (decision 137). (Login and Remember stand after AcceptHostKey so the positional callers keep their meaning.)</summary>
+public sealed record ListInput(string? Place, string? Path, string? Password = null, string? AcceptHostKey = null, string? Login = null, bool Remember = false, int From = 0, string? Address = null);
 
 public sealed record PlacesView(IReadOnlyList<FilePlace> Places, FilesConfig Config);
 

@@ -113,13 +113,15 @@ public sealed class MachineTests
     }
 
     [Fact]
-    public async Task With_JulOS_adding_a_machine_is_refused_and_nothing_is_stored()
+    public async Task With_JulOS_a_machine_without_an_agent_is_added_beside_its_machines()
     {
         await using var env = await StartAsync(julos: true);
-        var refused = await env.Add("nas.example.com", "NAS");
-        Assert.Equal("files.julos_mode", refused.Error!.Code);
-        Assert.Equal(0, await env.Count("select count(*) from files_connections"));
-        Assert.Equal(0, await env.Count("select count(*) from files_audit where action = 'conn_add'"));
+        var made = await env.Add("nas.example.com", "NAS");
+        Assert.True(made.Ok, made.Error?.Code);
+        Assert.Null(made.Value.HostId);
+        Assert.Contains(await env.Kit.App.Services.GetRequiredService<IHostFiles>().PlacesAsync(env.Alice, CancellationToken.None), p => p.Id == made.Value.Id.ToString("D"));
+        Assert.DoesNotContain(await env.Kit.App.Services.GetRequiredService<IHostFiles>().PlacesAsync(env.Bob, CancellationToken.None), p => p.Id == made.Value.Id.ToString("D"));
+        Assert.Empty(env.Julos.Vault);
     }
 
     [Fact]

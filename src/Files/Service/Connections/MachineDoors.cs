@@ -5,7 +5,7 @@ namespace Files.Connections;
 
 /// <summary>
 /// The JSON doors of the machines (decision 69), over the guard and helpers of <see cref="ExplorerDoors"/>; they hold no rule, the services do. <c>GET /api/files/machines/mode</c> answers {julos}; <c>POST /api/files/machines</c> {address, name} adds an own machine
-/// (refused with <c>julos_mode</c> when JulOS decides) and answers {id, name}; Removing one is the page /files/machines/remove (a critical step with a press, decision 72).
+/// and answers {id, name}; Removing one is the page /files/machines/remove (a critical step with a press, decision 72).
 /// </summary>
 internal static class MachineDoors
 {

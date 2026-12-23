@@ -2,6 +2,11 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.2.0-dev.7 (2026-12-24, pre-release)
+
+- **The NAS can be added with JulOS connected too:** "Add a machine" stands below the computers of JulOS.
+- **A computer whose name is not found on the network** asks for its address when you sign in, once.
+
 ## 0.2.0-dev.6 (2026-12-23, pre-release)
 
 - **One click in the store links everything:** the install block names the rights Files needs in JulOS (computers, vault, the Google client), so nobody has to connect it by hand.

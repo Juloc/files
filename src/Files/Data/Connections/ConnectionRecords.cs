@@ -23,7 +23,7 @@ public static partial class ConnectionInput
 }
 
 /// <summary>
-/// A machine a person adds without JulOS (decision 69): its address and the name they give it, nothing else. The port is 22 unless the address ends in one (<c>nas.local:2222</c>, <c>192.0.2.20:2222</c>, <c>[2001:db8::1]:2222</c>);
+/// A machine a person adds by hand (decision 69; beside JulOS's own list since decision 137): its address and the name they give it, nothing else. The port is 22 unless the address ends in one (<c>nas.local:2222</c>, <c>192.0.2.20:2222</c>, <c>[2001:db8::1]:2222</c>);
 /// the user name and the password are asked for at the first opening. The address is checked as for <see cref="ConnectionInput"/>.
 /// </summary>
 public sealed record MachineInput(string? Address, string? Name)
@@ -56,11 +56,11 @@ public sealed record MachineInput(string? Address, string? Name)
     private static int? PortOf(string text) => text.Length is > 0 and <= 5 && text.All(char.IsAsciiDigit) && int.Parse(text) is var p and >= 1 and <= 65535 ? p : null;
 }
 
-/// <summary>Whether the person's machines are JulOS's hosts (<see cref="Julos"/>: JulOS mode, no typed form) or their own added machines.</summary>
+/// <summary>Whether the person's machines are JulOS's hosts (<see cref="Julos"/>: JulOS mode); machines they added by hand stand beside them in either mode (decision 137).</summary>
 public sealed record MachineMode(bool Julos);
 
 /// <summary>A connection as the person sees it: no secret, ever (it is in the vault, or sealed in the row of an own machine). <see cref="HostKeyFingerprint"/> is null until the person confirmed the key of the machine.</summary>
-public sealed record ConnectionView(Guid Id, string Name, Guid? HostId, string Address, int Port, string Login, string AuthKind, string? HostKeyAlgorithm, string? HostKeyFingerprint, DateTimeOffset Created, DateTimeOffset Changed);
+public sealed record ConnectionView(Guid Id, string Name, Guid? HostId, string Address, int Port, string Login, string AuthKind, string? HostKeyAlgorithm, string? HostKeyFingerprint, DateTimeOffset Created, DateTimeOffset Changed, bool AddressTyped = false);
 
 /// <summary>The password or the key of a connection, as the vault holds it. For one logon of the engine only: never stored, never logged, <see cref="ToString"/> shows no part of it.</summary>
 public sealed class ConnectionSecret(string kind, string secret, string? passphrase)

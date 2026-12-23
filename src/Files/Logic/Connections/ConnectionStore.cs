@@ -10,10 +10,10 @@ public static class ConnectionStore
 {
     public const int MaxPerPerson = 50;
 
-    private const string Columns = "id, name, host_id, address, port, login, auth_kind, host_key_algorithm, host_key_fingerprint, created_at, changed_at";
+    private const string Columns = "id, name, host_id, address, port, login, auth_kind, host_key_algorithm, host_key_fingerprint, created_at, changed_at, address_typed";
 
     private static ConnectionView Read(NpgsqlDataReader r) =>
-        new(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.GetString(3), r.GetInt32(4), r.GetString(5), r.GetString(6), r.TextOrNull(7), r.TextOrNull(8), r.GetFieldValue<DateTimeOffset>(9), r.GetFieldValue<DateTimeOffset>(10));
+        new(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.GetString(3), r.GetInt32(4), r.GetString(5), r.GetString(6), r.TextOrNull(7), r.TextOrNull(8), r.GetFieldValue<DateTimeOffset>(9), r.GetFieldValue<DateTimeOffset>(10), r.GetBoolean(11));
 
     public static Task<List<ConnectionView>> ListAsync(NpgsqlDataSource db, Guid person, CancellationToken ct) =>
         db.QueryAsync($"select {Columns} from files_connections where user_id = $1 order by name, id limit {2 * MaxPerPerson}", Read, ct, person);
@@ -33,14 +33,18 @@ public static class ConnectionStore
     /// <summary>
     /// Makes the row of a JulOS host at its first logon (decision 69), once per person and host: null when the person has one for this host already (a second logon at the same moment) or has <see cref="MaxPerPerson"/> JulOS rows.
     /// </summary>
-    public static async Task<ConnectionView?> AddForHostAsync(NpgsqlDataSource db, Guid person, Guid id, string name, Guid host, string address, int port, string login, DateTimeOffset now, CancellationToken ct) =>
+    public static async Task<ConnectionView?> AddForHostAsync(NpgsqlDataSource db, Guid person, Guid id, string name, Guid host, string address, int port, string login, DateTimeOffset now, CancellationToken ct, bool typed = false) =>
         (await db.QueryAsync($"""
-            insert into files_connections (id, user_id, name, host_id, address, port, login, auth_kind, created_at, changed_at)
-            select $1, $2, $3, $4, $5, $6, $7, 'password', $8, $8
+            insert into files_connections (id, user_id, name, host_id, address, port, login, auth_kind, created_at, changed_at, address_typed)
+            select $1, $2, $3, $4, $5, $6, $7, 'password', $8, $8, $10
             where (select count(*) from files_connections where user_id = $2 and host_id is not null) < $9
               and not exists (select 1 from files_connections where user_id = $2 and host_id = $4)
             returning {Columns}
-            """, Read, ct, id, person, name, host, address, port, login, now, MaxPerPerson)).FirstOrDefault();
+            """, Read, ct, id, person, name, host, address, port, login, now, MaxPerPerson, typed)).FirstOrDefault();
+
+    /// <summary>The address the person typed for a JulOS host, after a logon there worked (decision 137). The key of the machine at the old address goes with it.</summary>
+    public static async Task<bool> SetAddressAsync(NpgsqlDataSource db, Guid person, Guid id, string address, int port, DateTimeOffset now, CancellationToken ct) =>
+        await db.ExecAsync("update files_connections set address = $3, port = $4, address_typed = true, host_key_algorithm = null, host_key_fingerprint = null, changed_at = $5 where user_id = $1 and id = $2 and host_id is not null", ct, person, id, address, port, now) == 1;
 
     /// <summary>The login of a row, after a logon with another one (or the first one of an own machine).</summary>
     public static async Task<bool> SetLoginAsync(NpgsqlDataSource db, Guid person, Guid id, string login, DateTimeOffset now, CancellationToken ct) =>

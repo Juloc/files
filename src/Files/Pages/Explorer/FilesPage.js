@@ -400,7 +400,7 @@ import { isCut, placeBar } from './BarKeys.js';
     ...(phone() && moved.bell ? [{ label: bell.title || bell.ariaLabel, icon: 'bell', run: () => bell.click() }] : []),
     { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
     { label: t('files.fx.nav_links'), icon: 'globe', run: () => go(LINKS, '') }, { label: t('files.fx.nav_trash'), icon: 'trash', run: () => go(BIN, '') },
-    ...(S.julos || !atHome() ? [] : [{ label: t('files.fx.machine_add'), icon: 'plus', run: () => location.assign(ADD_MACHINE) }]),
+    ...(!atHome() ? [] : [{ label: t('files.fx.machine_add'), icon: 'plus', run: () => location.assign(ADD_MACHINE) }]),
     ...(isDrive(S.place) ? [manageItem()] : []),
     // the settings and the administration: base's own keys of the bar, for which a phone has no room beside the explorer's (they are not drawn there); who may see one is base's word, so the lines are read from them
     ...(phone() ? footPlaces : []),
@@ -551,6 +551,8 @@ import { isCut, placeBar } from './BarKeys.js';
 
   // ---------- a machine that asks (decisions 69 and 70) ----------
   const ASKS = ['files.login_required', 'files.password_required', 'files.host_key_changed'];
+  // the name of a JulOS machine is not found: the dialog asks where it is, too (decision 137)
+  const asksWhere = (e) => !!e.fields?.address;
   /**
    * The same content as the server's card, in a dialog over the page: the first opening asks once for a user name and a password ("remember" keeps them), a known login asks for the password, a changed key asks whether to open it anyway.
    * The typed values go to the list door in a POST body (never an address) and are not kept here. Resolves with the folder, or null when the person cancels.
@@ -560,17 +562,20 @@ import { isCut, placeBar } from './BarKeys.js';
       const name = placeName(place);
       const dlg = el('dialog', { class: 'fx-dialog', 'aria-labelledby': 'fx-dlg-title' });
       const msg = el('p', { class: 'fx-dlg-error', role: 'alert', hidden: true });
-      let kind = first.code, keyId = first.fields?.key ?? '', login, pass, remember;
+      let kind = first.code, keyId = first.fields?.key ?? '', where = asksWhere(first), at, login, pass, remember;
+      if (where && !ASKS.includes(kind)) kind = 'files.login_required';
       const form = el('form', { method: 'dialog' });
       const submit = el('button', { type: 'submit', class: 'btn go' });
       const build = () => {
         const changed = kind === 'files.host_key_changed';
-        login = pass = remember = null;
+        const typed = { at: at?.value ?? '', login: login?.value ?? '' };
+        at = login = pass = remember = null;
         const kids = [el('h2', { id: 'fx-dlg-title', text: changed ? t('files.fx.changed_title', name) : t('files.fx.login_title', name) })];
         if (changed) kids.push(el('p', { class: 'fx-dlg-text', text: t('files.fx.changed_text', name) }));
         else {
           kids.push(el('p', { class: 'fx-dlg-text', text: t(kind === 'files.login_required' ? 'files.fx.login_text' : 'files.fx.password_text') }));
-          if (kind === 'files.login_required') { login = el('input', { class: 'input', type: 'text', 'aria-label': t('files.fx.login'), autocomplete: 'username', spellcheck: 'false', maxlength: '128' }); kids.push(el('label', { class: 'fx-dlg-label', text: t('files.fx.login') }, login)); }
+          if (where) { at = el('input', { class: 'input', type: 'text', value: typed.at, 'aria-label': t('files.machine_address'), autocomplete: 'off', spellcheck: 'false', maxlength: '260' }); kids.push(el('label', { class: 'fx-dlg-label', text: t('files.machine_address') }, at), el('p', { class: 'fx-dlg-text', text: t('files.login_address_hint') })); }
+          if (kind === 'files.login_required') { login = el('input', { class: 'input', type: 'text', value: typed.login, 'aria-label': t('files.fx.login'), autocomplete: 'username', spellcheck: 'false', maxlength: '128' }); kids.push(el('label', { class: 'fx-dlg-label', text: t('files.fx.login') }, login)); }
           pass = el('input', { class: 'input', type: 'password', 'aria-label': t('files.fx.password'), autocomplete: 'current-password', maxlength: '256' });
           remember = el('input', { type: 'checkbox', checked: true });
           kids.push(el('label', { class: 'fx-dlg-label', text: t('files.fx.password') }, pass), el('label', { class: 'check' }, remember, el('span', { text: t('files.fx.remember') })));
@@ -579,15 +584,15 @@ import { isCut, placeBar } from './BarKeys.js';
         submit.textContent = changed ? t('files.fx.changed_go') : t('files.fx.login_go');
         kids.push(msg, el('div', { class: 'fx-dlg-actions' }, el('button', { type: 'button', class: 'btn ghost', text: changed ? t('files.fx.changed_no') : t('files.fx.cancel'), onclick: () => dlg.close('') }), submit));
         form.replaceChildren(...kids);
-        (login ?? pass)?.focus();
+        (at ?? login ?? pass)?.focus();
       };
       form.addEventListener('submit', async (ev) => {
         ev.preventDefault();
         const changed = kind === 'files.host_key_changed';
-        if (!changed && (!pass.value || (login && !login.value.trim()))) { msg.textContent = errText({ code: kind }); msg.hidden = false; return; }
+        if (!changed && (!pass.value || (login && !login.value.trim()) || (at && !at.value.trim()))) { msg.textContent = errText({ code: kind }); msg.hidden = false; return; }
         submit.disabled = true;
         try {
-          const body = { place, path, acceptHostKey: changed ? keyId : null, login: login?.value.trim() || null, password: pass?.value || null, remember: !!remember?.checked };
+          const body = { place, path, acceptHostKey: changed ? keyId : null, login: login?.value.trim() || null, password: pass?.value || null, remember: !!remember?.checked, address: at?.value.trim() || null };
           const d = await api('/api/files/list', body);
           if (pass) pass.value = '';
           dlg.dataset.done = '1';
@@ -595,6 +600,7 @@ import { isCut, placeBar } from './BarKeys.js';
         } catch (e) {
           submit.disabled = false;
           if (pass) pass.value = '';
+          if (asksWhere(e) && !where) { where = true; build(); msg.textContent = errText(e); msg.hidden = false; return; }
           if (ASKS.includes(e.code) && e.code !== kind) { kind = e.code; keyId = e.fields?.key ?? keyId; msg.hidden = true; build(); return; }
           msg.textContent = errText(e); msg.hidden = false;
         }
@@ -604,7 +610,7 @@ import { isCut, placeBar } from './BarKeys.js';
       build();
       root.append(dlg);
       dlg.showModal();
-      (login ?? pass)?.focus();
+      (at ?? login ?? pass)?.focus();
     });
   }
 
@@ -667,7 +673,7 @@ import { isCut, placeBar } from './BarKeys.js';
         if (token !== loadToken) return;
         // the family NAS that sleeps cannot be reached: the question "wake it?" (decision 71) instead of the error; the wake page decides (an awake NAS comes back with nowake=1, so there is no circle)
         if (wakeNeeded(place, e)) { location.assign(`/files/wake?place=${encodeURIComponent(place)}`); return; }
-        if (!ASKS.includes(e.code)) throw e;
+        if (!ASKS.includes(e.code) && !asksWhere(e)) throw e;
         d = await logon(place, path, e);
       }
       if (token !== loadToken) return;
@@ -797,8 +803,8 @@ import { isCut, placeBar } from './BarKeys.js';
     input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') finish(true); else if (ev.key === 'Escape') finish(false); });
     input.addEventListener('blur', () => finish(false));
   }
-  // a machine is a monitor, unless what is known of it says Synology or NAS (a drive of its own); an address is never guessed at
-  const placeIcon = (id) => { if (id === 'mine') return 'folder'; if (id === 'shared') return 'user'; if (isDrive(id)) return 'cloud'; const p = S.places.find((x) => x.id === id); return p?.nas || /synology|nas/i.test(p?.subArg ?? '') ? 'database' : 'monitor'; };
+  // a machine is a monitor, unless what is known of it or the name the person gave it says Synology or NAS (a drive of its own); an address is never guessed at
+  const placeIcon = (id) => { if (id === 'mine') return 'folder'; if (id === 'shared') return 'user'; if (isDrive(id)) return 'cloud'; const p = S.places.find((x) => x.id === id); return p?.nas || /synology|nas/i.test(p?.subArg ?? '') || /\b(nas|synology)\b/i.test(p?.name ?? '') ? 'database' : 'monitor'; };
 
   // the navigation pane (E2): Start, the favourites (the pins), the own places with their folders, and the machines
   function renderTree() {
@@ -815,8 +821,7 @@ import { isCut, placeBar } from './BarKeys.js';
     out.push(el('div', { class: 'fx-tree-h', text: t('files.fx.nav_machines') }));
     const machines = S.places.filter((x) => !x.local && !isDrive(x.id));
     for (const pl of machines) walk(out, pl.id, '/', 0, placeName(pl.id));
-    if (!machines.length && S.julos) out.push(el('div', { class: 'fx-tree-none' }, icon('monitor'), t('files.fx.nav_no_machines')));
-    if (!S.julos) out.push(item('plus', t('files.fx.machine_add'), () => location.assign(ADD_MACHINE), false));
+    out.push(item('plus', t('files.fx.machine_add'), () => location.assign(ADD_MACHINE), false));
     treeBox.replaceChildren(...out);
     treeBox.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
   }
@@ -2057,9 +2062,8 @@ import { isCut, placeBar } from './BarKeys.js';
   });
   (async () => {
     try {
-      // the mode is asked with the places, so the card "add a machine" is there from the first paint (SHELL-02); when it cannot be told, nothing is offered
-      const [pl, pins, mode, released] = await Promise.all([api('/api/files/places'), api('/api/files/pins'), api('/api/files/machines/mode').catch(() => ({ julos: true })), api('/api/files/ai').catch(() => [])]);
-      S.places = pl.places; S.write = pl.write; S.previewMb = pl.previewMb; S.pins = pins; S.julos = mode.julos !== false; S.released = released;
+      const [pl, pins, released] = await Promise.all([api('/api/files/places'), api('/api/files/pins'), api('/api/files/ai').catch(() => [])]);
+      S.places = pl.places; S.write = pl.write; S.previewMb = pl.previewMb; S.pins = pins; S.released = released;
     } catch (e) { fail(e); return; }
     // the tabs of this browser; an address with a place (the way back from the viewer or the editor) takes over the open one
     const known = (l) => l && typeof l.place === 'string' && typeof l.path === 'string' && (!l.place || specialOf(l) || S.places.some((p) => p.id === l.place));

@@ -6,19 +6,13 @@ using Files.Connections;
 namespace Files.Explorer;
 
 /// <summary>
-/// "Add a machine" for a person WITHOUT JulOS (decision 69, picture g2): the address and a name, nothing else; the first opening asks once for a user name and a password (the logon card). With JulOS the machines are JulOS's hosts and this page is refused
-/// (<c>julos_mode</c>), as the service refuses too. Adding asks nothing more than the form (decision 72). After success the person is back at the start page with the new drive.
+/// "Add a machine" (decision 69, picture g2; beside JulOS's machines since decision 137): the address and a name, nothing else; the first opening asks once for a user name and a password (the logon card).  Adding asks nothing more than the form (decision 72). After success the person is back at the start page with the new drive.
 /// </summary>
 [Page(FileLinks.Root + "/machines/add", Permissions.Session, MaxBody = 8192)]
 [Budget(Calls = 3, Trips = 3, Kb = 100)]
-public sealed class AddMachinePage(ReadMachineMode mode, AddMachine add) : Page
+public sealed class AddMachinePage(AddMachine add) : Page
 {
-    public override async ValueTask Load(PageContext c)
-    {
-        var m = await c.Run(mode, default);
-        if (!m.Ok) { c.Fail(m.Error!); return; }
-        if (m.Value.Julos) c.Fail(FileErrors.Of("julos_mode"));
-    }
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {

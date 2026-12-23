@@ -55,7 +55,7 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
 
     public async Task<OpenedPlace> OpenAsync(Guid userId, string placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
     {
-        var meta = await FindAsync(userId, placeId, ct);
+        var meta = AtTyped(await FindAsync(userId, placeId, ct), logon);
         var place = PlaceOf(meta);
         // the user name typed for this opening wins over the one known (a session is pooled under the one it logged on with)
         var login = !string.IsNullOrEmpty(logon?.Login) ? logon.Login : meta.Login;
@@ -127,6 +127,34 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
         return meta ?? throw new PlaceProblem("connection_not_found", "No such place.");
     }
 
+    /// <summary>
+    /// The machine at the address the person typed for it (decision 137): only a JulOS host, only with a typed password (a remembered one is never sent to a new address), and with no known key, because it is another machine for all we know (its first key is trusted, decision 70).
+    /// </summary>
+    public static ConnectionMeta AtTyped(ConnectionMeta meta, PlaceLogon? logon)
+    {
+        if (meta.HostId is null || string.IsNullOrEmpty(logon?.Address)) return meta;
+        var (host, port) = Files.Connections.MachineInput.SplitPort(logon.Address);
+        if (port is null || !Files.Connections.ConnectionInput.ValidAddress(host)) throw new PlaceProblem("unreachable", "The address is not usable.", AskAddress);
+        if (string.Equals(host, meta.Address, StringComparison.OrdinalIgnoreCase) && port == meta.Port) return meta;
+        if (string.IsNullOrEmpty(logon.Password)) throw new PlaceProblem("login_required", "A new address needs a typed password.", AskAddress);
+        return meta with { Address = host, Port = port.Value, AddressTyped = true, NewAddress = true, HostKeyAlgorithm = null, HostKeyFingerprint = null };
+    }
+
+    /// <summary>What a problem carries when the page should ask for the address too. It names no address.</summary>
+    private static readonly IReadOnlyDictionary<string, string> AskAddress = new Dictionary<string, string> { ["address"] = "ask" };
+
+    /// <summary>Whether the page should ask where a JulOS host is: its name is not found on Files' network, or the address was typed before. An own machine has nothing but its typed address.</summary>
+    private static async Task<IReadOnlyDictionary<string, string>?> AddressAsync(ConnectionMeta meta, CancellationToken ct)
+    {
+        if (meta.HostId is null) return null;
+        if (meta.AddressTyped) return AskAddress;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(TimeSpan.FromSeconds(3));
+        try { return (await System.Net.Dns.GetHostAddressesAsync(meta.Address, limit.Token)).Length > 0 ? null : AskAddress; }
+        catch (SocketException) { return AskAddress; }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return AskAddress; }
+    }
+
     /// <summary>A connection whose address, port, login or kind of logon was edited is another connection for the pool: its old session is not reused. The place id is stable from the first logon on (a JulOS host gets its row then).</summary>
     private static string PoolKey(ConnectionMeta m, string login) => string.Join('|', m.PlaceId, m.Address, m.Port, login, m.AuthKind);
 
@@ -136,7 +164,7 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
             throw new PlaceProblem("unreachable", "The address of the machine is not usable.");
         // the user name typed for this opening wins over the one of the connection; with neither the page asks for user name and password (decision 69)
         var login = !string.IsNullOrEmpty(logon?.Login) ? logon.Login : meta.Login;
-        if (string.IsNullOrEmpty(login)) throw new PlaceProblem("login_required", "A user name and a password are needed.");
+        if (string.IsNullOrEmpty(login)) throw new PlaceProblem("login_required", "A user name and a password are needed.", meta.AddressTyped ? null : await AddressAsync(meta, ct));
         if (login.Length > 64 || login.StartsWith('-') || login.Any(char.IsControl)) throw new PlaceProblem("logon_failed", "The logon failed.");
 
         // a JulOS host that was never logged on to has no row and so no secret
@@ -198,14 +226,16 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
                 // the machine refused the password that was REMEMBERED: it is not sent again until the person types one (the stored one is never deleted)
                 if (e is SshAuthenticationException && decision?.Problem is null && meta.AuthKind == ConnectionAuth.Password && !typed) _failedSecrets[(userId, meta.PlaceId)] = true;
                 // a key that was just saved or confirmed is kept even when the logon then fails: the person is not asked about it twice (a JulOS host without a row waits for its first logon)
-                if (meta.HasRow) await SaveKeyAsync(userId, meta, decision, ct);
-                throw Problem(meta, decision, e, rememberedPassword: meta.AuthKind == ConnectionAuth.Password && !typed);
+                if (meta is { HasRow: true, NewAddress: false }) await SaveKeyAsync(userId, meta, decision, ct);
+                var problem = Problem(meta, decision, e, rememberedPassword: meta.AuthKind == ConnectionAuth.Password && !typed);
+                throw problem.Code is "unreachable" or "timeout" && await AddressAsync(meta, ct) is { } ask ? new PlaceProblem(problem.Code, problem.Message, ask) : problem;
             }
             // from here on the connection is made and logged on: whatever goes wrong now (the store failing, the request being cancelled) closes it before the exception leaves, or nobody would
             try
             {
-                if (meta.HasRow) await SaveKeyAsync(userId, meta, decision, ct);
+                // a new address is kept first (it drops the key of the old one), then the key found there
                 await SaveLogonAsync(userId, meta, login, logon, typed, decision, ct);
+                if (meta.HasRow) await SaveKeyAsync(userId, meta, decision, ct);
                 var home = RemotePath.Normalize(client.WorkingDirectory, null) is { Length: > 0 } h ? h : "/";
                 if (typed) _failedSecrets.TryRemove((userId, meta.PlaceId), out _);
                 var link = new SftpLink(client, home, keyFile);
@@ -232,7 +262,7 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
     {
         var remember = meta.AuthKind == ConnectionAuth.Password && typedPassword && logon is { Remember: true } ? logon.Password : null;
         var key = decision is { Trust: true, Save: true } && !meta.HasRow ? decision : null;
-        if (meta.HasRow && remember is null && string.Equals(login, meta.Login, StringComparison.Ordinal)) return;
+        if (meta.HasRow && !meta.NewAddress && remember is null && string.Equals(login, meta.Login, StringComparison.Ordinal)) return;
         try { await connections.SaveLogonAsync(userId, meta, login, remember, key?.Algorithm, key?.Fingerprint, ct); }
         catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("The logon of {Place} could not be kept ({Type})", meta.PlaceId, e.GetType().Name); }
     }
