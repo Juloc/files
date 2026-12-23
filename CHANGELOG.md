@@ -4,6 +4,12 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+## 0.2.0-dev.3 (on dev, pre-release)
+
+- **Phone:** a bar at the bottom with the places: Start, your files, Shared, the NAS and the recycle bin.
+- **The app has its new icon.** The settings save each change at once; there is no Save button.
+- Base 2.0.1-dev.73.
+
 ## 0.2.0-dev.2 (2026-12-23, pre-release)
 
 - Base 2.0.1-dev.72: the new look; the sign-in and connect windows open with base's own link button; with JulOS's Google client, disconnecting in Files only forgets the account here, and the page says so.

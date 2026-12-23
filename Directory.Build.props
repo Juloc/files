@@ -1,13 +1,15 @@
 <Project>
   <!-- The version of the app, in exactly this one place. /api/health and "About" show it. -->
   <PropertyGroup>
-    <Version>0.2.0-dev.2</Version>
+    <Version>0.2.0-dev.3</Version>
     <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Deterministic>true</Deterministic>
+    <!-- the designed icon of this app, out of the base's sets (base decision 843) -->
+    <BaseAppIcon>files</BaseAppIcon>
     <InvariantGlobalization>true</InvariantGlobalization>
     <!-- Windows (a developer's PC) knows the IANA time zones ("Europe/Berlin") only through ICU; the container (Linux) reads them from tzdata and stays invariant -->
     <InvariantGlobalization Condition="'$(OS)' == 'Windows_NT'">false</InvariantGlobalization>

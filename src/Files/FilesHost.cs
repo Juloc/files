@@ -34,6 +34,7 @@ public static class FilesHost
         Migrations = [Migrations],
         Description = new Localized("Your files: browse, upload, download and preview, on this server.", "Deine Dateien: durchsuchen, hochladen, herunterladen und ansehen, auf diesem Server."),
         Icon = "folder",
+        AppIcon = "files",                       // the approved picture of the app (base decision 843): the tab, the installed app and the brand
         // no side menu and no phone tab bar (decision 438, UI-RULES E3): one bar at the top; the settings are behind its gear
         Frame = AppFrame.TopBar,
         Embeddable = true,                       // opens as a window of the JulOS desk (the hub frames it, SEC-01; owner 10 Dec)
