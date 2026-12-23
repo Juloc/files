@@ -182,7 +182,7 @@ public sealed partial class ExplorerScriptTests
     public void Below_1100_px_the_details_open_over_the_list()
     {
         var css = Source("FilesPage.css");
-        Assert.Contains("@media (max-width: 1100px) and (min-width: 721px)", css);
+        Assert.Contains("@media (max-width: 1100px) and (min-width: 900px)", css);
         Assert.Contains(".fx-details { position: absolute;", css);
         // a button without its word keeps its name for screen readers and as a title
         Assert.Contains("title: label, 'aria-label': label, onclick }, icon(ic), el('span', { text: label }), after)", Source("FilesPage.js"));
