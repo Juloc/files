@@ -14,10 +14,10 @@ internal static class TrashDoors
     {
         app.MapGet(ExplorerPaths.Trash, ctx => ExplorerDoors.Get(ctx, (s, c) => ExplorerDoors.Reply(ctx, s.Run(c.GetRequiredService<ListTrash>(), new TrashQuery(ExplorerDoors.Q(ctx, "place")), ctx.RequestAborted),
             list => new { place = ExplorerDoors.Q(ctx, "place"), items = list.Select(t => new { id = t.Id, name = t.Name, path = t.Path, dir = t.IsDir, size = t.Size, deleted = t.Deleted, purge = t.Purge }) }))).ExcludeFromDescription();
-        app.MapPost(ExplorerPaths.TrashRestore, ctx => ExplorerDoors.Post<TrashIds>(ctx, ExplorerDoors.SmallBody, (s, c, i) =>
+        app.MapPost(ExplorerPaths.TrashRestore, ctx => ExplorerDoors.Post<TrashIds>(ctx, ExplorerDoors.NamesBody, (s, c, i) =>
             ExplorerDoors.Reply(ctx, s.Run(c.GetRequiredService<RestoreTrash>(), i, ctx.RequestAborted),
                 r => new { restored = r.Restored.Select(x => new { id = x.Id, place = x.Place, path = x.Path }), missing = r.Missing, error = r.Error }))).ExcludeFromDescription();
-        app.MapPost(ExplorerPaths.TrashDelete, ctx => ExplorerDoors.Post<TrashPurge>(ctx, ExplorerDoors.SmallBody, (s, c, i) =>
+        app.MapPost(ExplorerPaths.TrashDelete, ctx => ExplorerDoors.Post<TrashPurge>(ctx, ExplorerDoors.NamesBody, (s, c, i) =>
             ExplorerDoors.Reply(ctx, s.Run(c.GetRequiredService<DeleteForever>(), i, ctx.RequestAborted), n => new { deleted = n }))).ExcludeFromDescription();
     }
 }

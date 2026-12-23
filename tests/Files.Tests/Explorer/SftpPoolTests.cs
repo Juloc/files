@@ -89,6 +89,26 @@ public class SftpPoolTests
     }
 
     [Fact]
+    public async Task A_free_connection_is_taken_in_the_order_of_the_keys_and_never_one_in_use_or_of_another_person()
+    {
+        using var pool = new SessionPool(new Clock());
+        var u = Guid.NewGuid();
+        var first = await Open(pool, u, "k");
+        Assert.Null(pool.TryFree(u, ["k", "k|2"]));                 // the first is in use, the second is not there: nobody waits and nothing is made
+        Assert.True(pool.Has(u, "k"));
+        Assert.False(pool.Has(u, "k|2"));
+        var second = await Open(pool, u, "k|2");
+        pool.Return(second);
+        Assert.Null(pool.TryFree(Guid.NewGuid(), ["k", "k|2"]));
+        Assert.Same(second, pool.TryFree(u, ["k", "k|2"])!.Session);
+        Assert.Null(pool.TryFree(u, ["k", "k|2"]));
+        pool.Return(second);
+        pool.Return(first);
+        Assert.Same(first, pool.TryFree(u, ["k", "k|2"])!.Session);
+        Assert.Equal(2, pool.Count(u, M));
+    }
+
+    [Fact]
     public async Task The_connection_goes_idle_when_the_last_lease_is_given_back_and_closes_60_seconds_later()
     {
         var clock = new Clock();

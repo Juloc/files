@@ -62,7 +62,7 @@ public sealed class PrepareZip(PlaceAccess access, ZipOrders orders, Zones zones
     protected override async ValueTask<Result<ZipReady>> Run(Call<ZipInput> c)
     {
         if (!access.Within(c.UserId, "transfer", 60)) return FileErrors.Of("rate_limited");
-        if (c.In.Paths is not { Length: > 0 and <= 2000 } asked) return FileErrors.Of("invalid_path");
+        if (c.In.Paths is not { Length: > 0 and <= FileLimits.MaxNames } asked) return FileErrors.Of("invalid_path");
         try
         {
             var opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct);

@@ -2,7 +2,7 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
-## Unreleased
+## 0.2.0-dev.5 (2026-12-23, pre-release)
 
 - **"Page 3 of 28" in long folders:** it stands in the pill, on a phone in the three dots, and jumps; 25, 50 or 100 per page.
 - **The places stand in the menu at the left, as in every app;** the bar at the top of a computer is gone, and the settings open with their own menu. Tabs show once a second one is open.
@@ -11,6 +11,10 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - **Replacing loses nothing:** what a paste, a move or a rename replaces in your files or in Shared lies in the recycle bin, and the question says how many files it is. On the NAS and on computers it says that the old ones are gone for good.
 - **A file keeps the menu:** beside an open file stand your places and the way back, on a phone the same bar at the bottom as in the folders.
 - **No loose buttons:** the actions of the recycle bin and "Save" of the editor stand in the pill, on a phone in the bar.
+- **"Choose all" works in big folders:** copying, deleting, downloading and restoring take up to 50,000 entries at once (they failed from 501 on).
+- **The NAS stays usable while a copy runs;** before, it was "busy" until the copy was done.
+- **The bin, the shared links and what the AI may see** look like the folders. Shift and a click on a box choose the range.
+- **Fixed:** after logging on to a computer the start page no longer asks to log on for another minute; a long folder name has more than half of a phone's bar.
 
 ## 0.2.0-dev.4 (2026-12-23, pre-release)
 

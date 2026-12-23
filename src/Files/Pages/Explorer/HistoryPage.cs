@@ -25,7 +25,7 @@ public sealed class HistoryPage(ReadFilesAudit read, ReadPlaces places) : Page
         if (!result.Ok) { c.Fail(result.Error!); return; }
         // "started" is the proof that a step was written down before it ran; once its end is there too, one line says it all
         _entries = WithoutEnded(result.Value);
-        if (_entries.Any(e => Guid.TryParse(e.Place, out _)) && await c.Run(places, default) is { Ok: true } all) _names = all.Value.Places.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First().Name);
+        if (_entries.Any(e => Guid.TryParse(e.Place, out _) || e.Place.StartsWith("h-", StringComparison.Ordinal)) && await c.Run(places, default) is { Ok: true } all) _names = all.Value.Places.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First().Name);
     }
 
     /// <summary>
@@ -76,7 +76,7 @@ public sealed class HistoryPage(ReadFilesAudit read, ReadPlaces places) : Page
             new("files.audit.col.place", (ref Html h, FileAuditEntry e) => Place(ref h, e.Place)) { From = ColumnFrom.M, Width = ColumnWidth.Narrow },
             new("files.audit.col.path", static (ref Html h, FileAuditEntry e) => Files.Drive.DriveShared.WritePath(ref h, e.Place.StartsWith(Files.Drive.DrivePlace.Name, StringComparison.Ordinal), e.Path ?? "")) { Wrap = true, From = ColumnFrom.M, OwnLine = true, PhoneOrder = 9 },
             new("files.audit.col.result", static (ref Html h, FileAuditEntry e) =>
-                StateTag.Write(ref h, e.Result switch { "ok" => "ok", "started" => "waiting", "cancelled" => "hidden", "denied" => "blocked", _ => "warn" }, Results.Contains(e.Result) ? "files.audit.result." + e.Result : "files.audit.result.failed", null, null, true)) { State = true },
+                StateTag.Write(ref h, e.Result switch { "ok" => "ok", "started" => "waiting", "cancelled" => "hidden", "denied" => "blocked", _ => "warn" }, Results.Contains(e.Result) ? "files.audit.result." + e.Result : "files.audit.result.failed", null, null, true)) { State = true, Width = ColumnWidth.Medium },
             new("files.audit.col.detail", static (ref Html h, FileAuditEntry e) => Detail(ref h, e)) { Wrap = true, PhoneHide = true },
         };
         page.Add(new Table<FileAuditEntry>(_entries, columns, "files.audit.empty") { Explorer = true, LabelKey = "files.history", Empty = new EmptyState("list", "files.audit.empty", "files.audit.empty_text") });

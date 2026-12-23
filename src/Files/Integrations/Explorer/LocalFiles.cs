@@ -43,7 +43,7 @@ public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = nul
     /// <summary>The page list: at most <see cref="FileBrowser.MaxEntries"/> entries.</summary>
     public Task<RemoteListing> ListAsync(string directory, int limit, CancellationToken ct) => List(directory, limit, FileBrowser.MaxEntries);
 
-    /// <summary>The list for an operation: as many as the operation's limit says (decision 2: 10 000 entries), not the page's.</summary>
+    /// <summary>The list for an operation: as many as the operation's limit says (decision 134: 50 000 entries), not the page's.</summary>
     public Task<RemoteListing> ListForOperationAsync(string directory, int limit, CancellationToken ct) => List(directory, limit, limit);
 
     public Task<RemoteListing> ListHeadAsync(string directory, int count, CancellationToken ct) => List(directory, count, count, head: true);

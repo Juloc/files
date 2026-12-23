@@ -16,7 +16,7 @@ internal static class ExplorerDoors
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <summary>The largest body of a post: a list of paths or a few names; the save of a text may carry up to 1 MiB of text (escaped, so twice that).</summary>
-    internal const int SmallBody = 256 * 1024, TextBody = 2 * 1024 * 1024 + 4096;
+    internal const int SmallBody = 256 * 1024, NamesBody = 24 * 1024 * 1024, TextBody = 2 * 1024 * 1024 + 4096;
 
     public static void MapExplorerDoors(this IEndpointRouteBuilder app)
     {
@@ -28,7 +28,7 @@ internal static class ExplorerDoors
         }));
         app.MapPost(ExplorerPaths.Look, ctx => Post<LookInput>(ctx, 1024, (s, c, i) => FilesLook.Change(i.Key, i.Value) is { } change
             ? Reply(ctx, s.Run(c.GetRequiredService<Base.Web.Settings.SaveSettings>(), new([change]), ctx.RequestAborted), _ => new { ok = true }) : Fail(ctx, FileErrors.Of("invalid_request"))));
-        app.MapPost(ExplorerPaths.Zip, ctx => Post<ZipInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<PrepareZip>(), i, ctx.RequestAborted), z => new { ticket = z.Ticket, name = z.Name, files = z.Files, bytes = z.Bytes, left = z.LeftOut })));
+        app.MapPost(ExplorerPaths.Zip, ctx => Post<ZipInput>(ctx, NamesBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<PrepareZip>(), i, ctx.RequestAborted), z => new { ticket = z.Ticket, name = z.Name, files = z.Files, bytes = z.Bytes, left = z.LeftOut })));
         app.MapGet(ExplorerPaths.Zip, ctx => Get(ctx, async (s, c) =>
         {
             var result = Guid.TryParse(Q(ctx, "ticket"), out var ticket) ? await s.Run(c.GetRequiredService<OpenZip>(), ticket, ctx.RequestAborted) : FileErrors.Of("not_found");
@@ -68,9 +68,9 @@ internal static class ExplorerDoors
         app.MapPost(ExplorerPaths.List, ctx => Post<ListInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<ListFolder>(), i, ctx.RequestAborted), Folder)));
         app.MapPost(ExplorerPaths.MakeFolder, ctx => Post<MakeFolderInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<MakeFolder>(), i, ctx.RequestAborted), path => new { path })));
         app.MapPost(ExplorerPaths.Rename, ctx => Post<RenameInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<RenameEntry>(), i, ctx.RequestAborted), path => new { path })));
-        app.MapPost(ExplorerPaths.Delete, ctx => Post<DeleteInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<DeleteEntries>(), i, ctx.RequestAborted), started => new { job = started.Job, trash = started.Trash })));
-        app.MapPost(ExplorerPaths.Copy, ctx => Post<CopyInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<CopyEntries>(), i, ctx.RequestAborted), job => new { job })));
-        app.MapPost(ExplorerPaths.Taken, ctx => Post<CopyInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<ReadTaken>(), i, ctx.RequestAborted), t => t)));
+        app.MapPost(ExplorerPaths.Delete, ctx => Post<DeleteInput>(ctx, NamesBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<DeleteEntries>(), i, ctx.RequestAborted), started => new { job = started.Job, trash = started.Trash })));
+        app.MapPost(ExplorerPaths.Copy, ctx => Post<CopyInput>(ctx, NamesBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<CopyEntries>(), i, ctx.RequestAborted), job => new { job })));
+        app.MapPost(ExplorerPaths.Taken, ctx => Post<CopyInput>(ctx, NamesBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<ReadTaken>(), i, ctx.RequestAborted), t => t)));
         app.MapPost(ExplorerPaths.Save, ctx => Post<SaveTextInput>(ctx, TextBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<SaveText>(), i, ctx.RequestAborted), u => new { size = u.Bytes })));
         app.MapPost(ExplorerPaths.CancelJob, ctx => Post<JobId>(ctx, SmallBody, (s, c, i) => Guid.TryParse(i.Id, out var id)
             ? Reply(ctx, s.Run(c.GetRequiredService<CancelJob>(), id, ctx.RequestAborted), _ => new { ok = true }) : Fail(ctx, FileErrors.Of("job_not_found"))));

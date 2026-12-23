@@ -234,37 +234,18 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-v-hint { margin: 0 0 0 var(--s1); font-size: var(--text-s); color: var(--text-2); }
 .fx-v-actions { display: flex; align-items: center; gap: var(--s2); }
 .fx-v-actions .btn.danger { color: var(--danger); }
-.fx-v-list { padding: var(--s2); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--shadow-card); }
-.fx-v-row { display: grid; grid-template-columns: 24px 32px minmax(0, 1fr) auto; align-items: center; column-gap: var(--s3); min-height: 52px; padding: var(--s1) var(--s2); border-radius: var(--r-s); cursor: pointer; }
-.fx-v-row:hover { background: var(--surface-1); }
-.fx-v-row.sel { background: var(--surface-2); }
-.fx-v-row .fx-check { position: static; }
-.fx-v-n { display: flex; flex-direction: column; min-width: 0; }
-.fx-v-n .fx-sub { display: block; }
-.fx-v-btn { flex: none; }
 .fx-v-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s2); min-height: 240px; color: var(--text-2); text-align: center; }
 .fx-v-empty .icon { width: 40px; height: 40px; }
 .fx-v-empty p { margin: 0; }
 @media (max-width: 899px) {
-  .fx-v-row { grid-template-columns: 40px minmax(0, 1fr) auto; min-height: 60px; }
-  .fx-v-row .fx-check { display: none; }
-  .fx-v-list { padding: 0; background: transparent; box-shadow: none; }
-  .fx-v-btn { min-height: 44px; }
   .fx-v-head { padding: 0 var(--s2); }
   /* the bar already names the view: the heading under it stays for a screen reader only */
   .fx-v-title .fx-s-h { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 }
-.fx-v-link { grid-template-columns: 0 32px minmax(0, 1fr) auto; column-gap: var(--s2); }
-.fx-v-link { cursor: default; }
-.fx-v-btns { display: flex; align-items: center; gap: var(--s1); }
-.fx-v-btns .btn.danger { color: var(--danger); }
 .fx-d-links { display: flex; align-items: center; gap: var(--s2); margin: var(--s3) 0 0; padding: var(--s2) var(--s3); border-radius: var(--r-m); background: var(--surface-1); font-size: var(--text-s); }
 .fx-d-links .icon { width: 16px; height: 16px; flex: none; color: var(--text-2); }
 .fx-d-links-t { flex: 1; min-width: 0; }
 @media (max-width: 899px) {
-  .fx-v-link { grid-template-columns: 0 40px minmax(0, 1fr) auto; }
-  .fx-v-link .fx-sub { white-space: normal; }
-  .fx-v-btns { flex-direction: column; align-items: stretch; }
 }
 
 /* panes and view modes (the owner's exception, decision 60): the navigation pane can be hidden, the list mode is compact names in columns, the preview pane shows the chosen file large */

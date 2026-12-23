@@ -42,7 +42,6 @@ import { gearLines, headBack, placeBar, setLines } from './BarKeys.js';
   const bRedo = btn('redo', t('files.edit.redo'), () => { area.focus(); document.execCommand('redo'); });
   const bFind = btn('search', t('files.edit.find'), () => toggleFind(true));
   const bWrap = btn('list', t('files.edit.wrap'), () => { wrap = !wrap; paintWrap(); }, '');
-  const bDownload = el('a', { class: 'btn ghost icon-only', href: `/api/files/download?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}`, title: t('files.edit.download'), 'aria-label': t('files.edit.download') }, icon('download'));
   // "Save" is the page's action, written by base: in the pill on a computer, in the bar on a phone
   const bSaves = [...document.querySelectorAll('button[form="edit-form"]')];
   form.addEventListener('submit', (ev) => { ev.preventDefault(); ev.stopImmediatePropagation(); save(); }, true);
@@ -64,7 +63,7 @@ import { gearLines, headBack, placeBar, setLines } from './BarKeys.js';
   area.classList.add('ed-area');
   area.setAttribute('spellcheck', 'false');
   area.removeAttribute('maxlength');
-  const bar = el('div', { class: 'ed-bar' }, el('div', { class: 'ed-tools' }, bUndo, bRedo, bFind, bWrap, bDownload), el('div', { class: 'ed-name' }));
+  const bar = el('div', { class: 'ed-bar' }, el('div', { class: 'ed-tools' }, bUndo, bRedo, bFind, bWrap), el('div', { class: 'ed-name' }));
   form.hidden = true;                       // the form stays for a person without script; the editor posts through its own door
   root.replaceChildren(el('div', { class: 'ed-view' }, bar, findBar, note, area, status), form);
   root.classList.add('ed-on');

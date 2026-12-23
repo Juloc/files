@@ -7,7 +7,7 @@ namespace Files.Trash;
 /// <summary>What the three services of the recycle bin share: the place must be one of the app's own, and the session of it is a <see cref="LocalFiles"/>.</summary>
 internal static class TrashPlaces
 {
-    public const int MaxIds = 500;
+    public const int MaxIds = FileLimits.MaxNames;
 
     public static bool Bad(string? place) => !FilePlaces.IsLocal(place);
 

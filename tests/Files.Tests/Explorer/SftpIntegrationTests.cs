@@ -443,6 +443,22 @@ public class SftpIntegrationTests(SshServerFixture fx) : IClassFixture<SshServer
     }
 
     [Fact]
+    public async Task A_place_stays_usable_while_a_long_job_holds_its_first_connection()
+    {
+        var (vault, user, meta, hosts) = await SetupAsync();
+        using var _h = hosts;
+        var id = meta.Id.ToString();
+        await using var job = (await hosts.OpenAsync(user, id, null, null, default)).Session;          // held to the end, as by a copy of thousands of files
+        var started = System.Diagnostics.Stopwatch.StartNew();
+        await using (var look = (await hosts.OpenAsync(user, id, null, null, default)).Session) Assert.NotNull(await look.StatAsync("/", true, default));
+        Assert.True(started.Elapsed < TimeSpan.FromSeconds(20), started.Elapsed.ToString());
+        var reads = vault.SecretReads;
+        for (var i = 0; i < 3; i++) await using (var look = (await hosts.OpenAsync(user, id, null, null, default)).Session) Assert.NotNull(await look.StatAsync("/", true, default));
+        Assert.Equal(reads, vault.SecretReads);                       // the second connection is kept and taken at once, no logon for each step
+        Assert.NotNull(await job.StatAsync("/", true, default));
+    }
+
+    [Fact]
     public async Task A_typed_password_that_was_not_remembered_serves_the_requests_that_overlap_it()
     {
         Assert.SkipWhen(fx.Server is null, "no Docker");

@@ -116,7 +116,7 @@ public sealed class RenameEntry(PlaceAccess access, TrashBin bin) : Service<Rena
 /// <summary>
 /// Deletes entries as a JOB (at most two running per person; the page follows it and can cancel). In the app's own places (My files, Shared) nothing is removed: every named entry moves to the recycle bin (decision 47, <see cref="TrashBin"/>), a rename that costs
 /// nothing, and the answer carries the ids it has there (<c>Trash</c>; "Undo" restores them); a folder with content still needs <c>Recursive</c>. On a machine the delete stays permanent: links go as links, never their target, "/" is never deleted, everything is counted BEFORE
-/// anything goes (at most 10 000 entries and 20 levels). Answers with the id of the job. When the bin cannot take the item because it lies on another disk the answer is <c>trash_other_disk</c> (nothing is removed); <c>Permanent</c> then deletes for good.
+/// anything goes (at most 50 000 entries and 20 levels). Answers with the id of the job. When the bin cannot take the item because it lies on another disk the answer is <c>trash_other_disk</c> (nothing is removed); <c>Permanent</c> then deletes for good.
 /// </summary>
 [NoTool("the AI's tool is Files.Tools.Delete, which asks the person each time and never deletes for good in an own place (decision 92)")]
 public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bin) : Service<DeleteInput, DeleteStarted>
@@ -139,7 +139,7 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
         var place = opened.Place;
         var config = await access.Settings.ReadAsync(ct);
         if (await access.WriteGateAsync(user, place, config, "delete", PlaceAccess.Describe(i.Paths)) is { } denied) { await opened.Session.DisposeAsync(); return denied; }
-        if (i.Paths is not { Length: > 0 and <= 500 }) { await opened.Session.DisposeAsync(); return FileErrors.Of("invalid_request"); }
+        if (i.Paths is not { Length: > 0 and <= FileLimits.MaxNames }) { await opened.Session.DisposeAsync(); return FileErrors.Of("invalid_request"); }
         var paths = PlaceAccess.NormalizeAll(i.Paths);
         if (paths is null) { await opened.Session.DisposeAsync(); return FileErrors.Of("invalid_path"); }
         if (await access.ReleaseRefusalAsync(caller, ct, [.. paths.Select(x => ((string?)place.Id, (string?)x))]) is { } closed) { await opened.Session.DisposeAsync(); return closed; }          // decision 93
@@ -234,7 +234,7 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, TrashBin bin,
         OpenedPlace? dst = null;
         async Task<Result<Guid>> Fail(Error e) { await src.Session.DisposeAsync(); if (dst is not null) await dst.Session.DisposeAsync(); return e; }
         if (await access.WriteGateAsync(user, src.Place, config, action, PlaceAccess.Describe(i.Paths)) is { } denied) return await Fail(denied);
-        if (i.Paths is not { Length: > 0 and <= 500 }) return await Fail(FileErrors.Of("invalid_request"));
+        if (i.Paths is not { Length: > 0 and <= FileLimits.MaxNames }) return await Fail(FileErrors.Of("invalid_request"));
         var paths = PlaceAccess.NormalizeAll(i.Paths);
         if (paths is null) return await Fail(FileErrors.Of("invalid_path"));
         if (!same)
@@ -300,7 +300,7 @@ public sealed class ReadTaken(PlaceAccess access) : Service<CopyInput, TakenView
     {
         if (PlaceAccess.IsAi(c.Caller)) return FileErrors.Of("not_released");
         if (!access.Within(c.UserId, "write", 120)) return FileErrors.Of("rate_limited");
-        if (c.In.Paths is not { Length: > 0 and <= 500 }) return FileErrors.Of("invalid_request");
+        if (c.In.Paths is not { Length: > 0 and <= FileLimits.MaxNames }) return FileErrors.Of("invalid_request");
         if (PlaceAccess.NormalizeAll(c.In.Paths) is not { } paths) return FileErrors.Of("invalid_path");
         var same = string.IsNullOrEmpty(c.In.TargetPlace) || c.In.TargetPlace == c.In.Place;
         try

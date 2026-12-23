@@ -2,9 +2,12 @@ using System.Text;
 
 namespace Files.Explorer;
 
-/// <summary>The limits of an operation (default: lists 2000 entries, depth 20, 10 000 entries per copy or delete, 2 GiB per file and per operation).</summary>
-public sealed record FileLimits(int MaxEntries = 2000, int MaxDepth = 20, int MaxItems = 10_000, long MaxBytes = 2L * 1024 * 1024 * 1024, int BufferSize = 128 * 1024, long MaxPreview = 1024 * 1024)
+/// <summary>The limits of an operation (default: lists 2000 entries, depth 20, 50 000 entries per copy or delete, 2 GiB per file and per operation).</summary>
+public sealed record FileLimits(int MaxEntries = 2000, int MaxDepth = 20, int MaxItems = FileLimits.MaxNames, long MaxBytes = 2L * 1024 * 1024 * 1024, int BufferSize = 128 * 1024, long MaxPreview = 1024 * 1024)
 {
+    /// <summary>How many names one step takes: as many as a folder shows (<see cref="FileBrowser.MaxEntries"/>), so "choose all" and then copy, delete or download works in every folder a person can open (decision 134).</summary>
+    public const int MaxNames = FileBrowser.MaxEntries;
+
     public static readonly FileLimits Default = new();
 }
 

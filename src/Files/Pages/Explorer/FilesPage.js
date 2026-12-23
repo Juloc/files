@@ -2,7 +2,7 @@
 // pages and forms; this script takes the page over when it runs and builds the explorer of UI rules E2 to E5: tabs, a command bar, the address bar, a navigation pane, the details view, a details pane,
 // a status bar and the start page, with the action pill and bottom sheet on a phone. Selection, context menu, keys, drag and drop, upload with progress and the jobs of copy, move and delete are as before. Every change goes through the JSON doors of ExplorerDoors, which ask the same services as the pages (step-up, the switch, the history, the limits are theirs).
 // Plain module, no library (CODE-06). No markup is ever made from text (SEC-05): nodes are built with createElement and textContent only. Words come from data-t-* attributes the server wrote (I18N-01).
-import { placeBar } from './BarKeys.js';
+import { isCut, placeBar } from './BarKeys.js';
 
 (() => {
   const root = document.getElementById('fx');
@@ -217,12 +217,21 @@ import { placeBar } from './BarKeys.js';
   const pages = document.querySelector('#fx-pages b-pager'), pageKey = document.querySelector('#fx-pages .pg-key');
   if (pageKey) { pageKey.classList.replace('sm', 'top-act'); pageKey.classList.add('dock-act'); pageKey.hidden = true; dMore.before(pageKey); }
   const pageWords = () => pageKey?.querySelector('.pg-text').textContent ?? '';
+  dock.style.maxWidth = '760px';          // room for "Paste" and the page number beside the other keys (base's own 560 px are for three)
+  /** base fits the pill to the window when that changes; here its keys change. And on a computer the notes stand above it, never over its keys. */
+  let fitted = '';
+  function fitPill() {
+    const now = [...dock.querySelectorAll('.dock-act')].filter((k) => !k.hidden).map((k) => k.textContent.length).join();
+    if (wide.matches && !dock.hidden) document.documentElement.style.setProperty('--fx-low', '76px'); else document.documentElement.style.removeProperty('--fx-low');
+    if (now !== fitted) { fitted = now; dispatchEvent(new Event('resize')); }
+  }
   function paintDock() {
     const bin = viewNow() === 'trash', some = S.bin.sel.size > 0;
     dock.hidden = atStart() && !(bin && S.bin.items.length);
     for (const k of [dNew, dUpload, dShare, dPaste, dMore]) k.hidden = bin;
     dBack.hidden = dGone.hidden = !bin || !some; dEmpty.hidden = !bin || some;
     if (atStart() && pageKey) pageKey.hidden = true;
+    fitPill();
   }
 
   // the phone's top bar (E3, E4): back, the name of the place, search and the menu; a selection turns it into "N selected" with its size
@@ -372,7 +381,7 @@ import { placeBar } from './BarKeys.js';
     if (!phone()) return;
     const keys = document.querySelectorAll('.shell-head > :is(.head-more, .mb-bell, .mb-av)');
     for (const k of keys) k.style.display = S.searching ? 'none' : '';
-    const was = JSON.stringify(moved), cut = () => pName.scrollWidth > pName.clientWidth;
+    const was = JSON.stringify(moved), cut = () => isCut(pName);
     moved.search = moved.add = moved.bell = false;
     pSearch.style.display = pNew.style.display = '';
     if (S.searching) { pNew.style.display = 'none'; if (JSON.stringify(moved) !== was) paintHeadLines(); return; }
@@ -912,7 +921,7 @@ import { placeBar } from './BarKeys.js';
   let win = null;
   function gap(mode) {
     const bare = (n) => { for (const [k, v] of [['padding', '0'], ['border', '0'], ['background', 'none'], ['box-shadow', 'none']]) n.style.setProperty(k, v, 'important'); return n; };
-    if (mode === 'table') return bare(el('tr', { 'aria-hidden': 'true' }, bare(el('td', { colspan: '6' }))));
+    if (mode === 'table') return bare(el('tr', { 'aria-hidden': 'true' }, bare(el('td', { colspan: [...headRow.children].filter((h) => !h.hidden).length }))));
     const n = el('div', { 'aria-hidden': 'true' });
     if (mode === 'tiles') n.style.gridColumn = '1 / -1'; else n.style.flex = '0 0 100%';
     return n;
@@ -977,7 +986,7 @@ import { placeBar } from './BarKeys.js';
     const n = atStart() ? 0 : S.rows.length, size = Number(pages.dataset.size), was = pageKey.hidden + pageWords();
     pageKey.hidden = n <= size;
     if (!pageKey.hidden) pages.show(Math.floor(firstSeen() / size) + 1, n);
-    if (phone() && was !== pageKey.hidden + pageWords()) paintHeadLines();
+    if (was !== pageKey.hidden + pageWords()) { if (phone()) paintHeadLines(); fitPill(); }
   }
   customElements.whenDefined('b-pager').then(paintPages);
   pages?.addEventListener('b-size', paintPages);
@@ -1118,7 +1127,7 @@ import { placeBar } from './BarKeys.js';
     if (e.openable) dropTarget(r, () => ({ place: S.place, path: e.path }));
     // a click opens (the owner, 22 Dec); choosing is the box, Ctrl or Shift with a click as in Windows, the keys, or "Choose" in the menu of a long press; in a selection a tap chooses and unchooses
     r.addEventListener('click', (ev) => {
-      if (ev.target.closest('.t-check, .fx-check')) { toggle(e, i); return; }
+      if (ev.target.closest('.t-check, .fx-check')) { if (ev.shiftKey && S.anchor >= 0) { range(i, true); paintSel(); } else toggle(e, i); return; }
       const more = ev.target.closest('.t-more');
       if (more) { pick(); const at = more.getBoundingClientRect(); openMenu(entryItems(), at.right, at.bottom + 4, more.firstChild); return; }
       if (ev.shiftKey) { if (S.anchor < 0) S.anchor = Math.max(S.cursor, 0); range(i, ev.ctrlKey || ev.metaKey); }
@@ -1439,23 +1448,30 @@ import { placeBar } from './BarKeys.js';
   /** The picture of a bin entry: the folder, a badge with the type; a thumbnail is not offered for what is in the bin. */
   const binIco = (it) => (it.dir ? plainIco({ openable: true }) : typeBadge({ name: it.name }, badgeOf(it.name) || 'txt'));
   const viewHead = (title, hint, ...actions) => el('div', { class: 'fx-v-head' }, el('div', { class: 'fx-v-title' }, title ? el('h2', { class: 'fx-s-h', text: title }) : null, hint ? el('p', { class: 'fx-v-hint', text: hint }) : null), el('div', { class: 'fx-v-actions' }, actions));
+  /** A list of the bin's or the links' kind in base's explorer table, as the folders have it: raised rows, the second line on a phone. `heads`: the columns between the name and the keys. */
+  const sheet = (label, choose, heads, rows) => el('div', { class: 'panel table-panel t-explorer' + (choose ? ' has-select' : '') }, el('div', { class: 'table-wrap' }, el('table', { class: 'table rich', 'aria-label': label },
+    el('thead', {}, el('tr', {}, choose ? el('th', { scope: 'col', class: 'c-sel' }, el('span', { class: 'sr-only', text: t('files.fx.select') })) : null, el('th', { scope: 'col', class: 'c-title', text: t('files.fx.col_name') }), heads.map((h) => el('th', { scope: 'col', class: 'c-col m-hide', text: h })),
+      el('th', { scope: 'col', class: 'c-act' }, el('span', { class: 'sr-only', text: t('files.fx.more') })))),
+    el('tbody', {}, rows))));
+  const sheetRow = (box, ico, name, title, facts, keys, on = false) => el('tr', { class: 't-row' + (on ? ' sel selected' : ''), 'aria-selected': box ? String(on) : false }, box ? el('td', { class: 'c-sel' }, box) : null,
+    el('td', { class: 'c-title' }, el('div', { class: 't-name line' }, ico, el('span', { class: 't-text fx-nm', text: name, title })), el('div', { class: 't-sub-m' }, facts.map((x) => el('span', { text: x })))),
+    facts.map((x) => el('td', { class: 'c-col m-hide', text: x, title: x })), el('td', { class: 'c-act' }, el('div', { class: 't-acts' }, el('span', { class: 't-more line' }, keys))));
+  const sheetKey = (ic, label, run, danger = false) => { const b = btn(ic, label, (ev) => { ev.stopPropagation(); run(); }); b.className = 'btn tbl ghost icon-only' + (danger ? ' danger' : ''); return b; };
   function renderBin() {
     const items = S.bin.items, sel = S.bin.sel;
     for (const id of [...sel]) if (!items.some((i) => i.id === id)) sel.delete(id);
     const rows = items.map((it) => {
-      const on = sel.has(it.id);
-      const r = el('div', { class: 'fx-v-row' + (on ? ' sel' : ''), role: 'row', 'aria-selected': String(on) },
-        el('span', { class: 'fx-check' + (on ? ' on' : ''), 'aria-hidden': 'true' }, icon('check')), binIco(it),
-        el('span', { class: 'fx-v-n' }, el('span', { class: 'fx-nm', text: it.name, title: it.name }), el('span', { class: 'fx-sub', text: t('files.fx.bin_from', fromName(it.place, it.path), ago(it.deleted)) })),
-        btn('undo', t('files.fx.bin_restore'), (ev) => { ev.stopPropagation(); restoreBin([it.id]); }, 'fx-v-btn'));
+      const on = sel.has(it.id), box = el('input', { class: 't-check', type: 'checkbox', 'aria-label': it.name });
+      box.checked = on;
+      const r = sheetRow(box, binIco(it), it.name, it.name, [fromName(it.place, it.path), ago(it.deleted)], [sheetKey('undo', t('files.fx.bin_restore'), () => restoreBin([it.id]))], on);
       r.addEventListener('click', () => { if (sel.has(it.id)) sel.delete(it.id); else sel.add(it.id); renderBin(); });
       return r;
     });
-    const n = sel.size;
+    pName.textContent = sel.size ? t('files.fx.n_selected', num(sel.size)) : t('files.fx.nav_trash');
     paintHeadLines(); paintDock();
     startBox.replaceChildren(
       viewHead(side ? null : t('files.fx.nav_trash'), t('files.fx.bin_hint')),
-      items.length ? el('div', { class: 'fx-v-list', role: 'grid' }, rows) : el('div', { class: 'fx-v-empty' }, icon('trash'), el('p', { text: t('files.fx.bin_none') })));
+      items.length ? sheet(t('files.fx.nav_trash'), true, [t('files.fx.place'), t('files.fx.col_deleted')], rows) : el('div', { class: 'fx-v-empty' }, icon('trash'), el('p', { text: t('files.fx.bin_none') })));
   }
   /** On a phone it stands in the bar's menu (a page's actions are up there), on a computer over the list. */
   const purgeSome = () => purgeBin({ ids: [...S.bin.sel] }, S.bin.sel.size === 1 ? t('files.fx.bin_purge_one') : t('files.fx.bin_purge_ask', num(S.bin.sel.size)));
@@ -1499,18 +1515,16 @@ import { placeBar } from './BarKeys.js';
     } catch { S.linkMap = new Map(); /* no line about links then */ }
   }
   const dayFmt = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'numeric' });
-  const linkSub = (l) => [fromName(l.place, l.path), t('files.fx.links_until', dayFmt.format(new Date(l.expires))), l.downloads ? t('files.fx.links_dl_n', l.downloads) : t('files.fx.links_dl_none')].join(' · ');
+  const linkFacts = (l) => [fromName(l.place, l.path), t('files.fx.links_until', dayFmt.format(new Date(l.expires))), l.downloads ? t('files.fx.links_dl_n', l.downloads) : t('files.fx.links_dl_none')];
   function renderLinks() {
     const rows = S.links.map((l) => {
       const href = linkUrlOf(l.id);
-      return el('div', { class: 'fx-v-row fx-v-link', role: 'row' }, el('span'), fileIco({ name: l.name, path: l.path, openable: false }, l.place),
-        el('span', { class: 'fx-v-n' }, el('span', { class: 'fx-nm', text: l.name, title: l.path }), el('span', { class: 'fx-sub', text: linkSub(l) })),
-        el('span', { class: 'fx-v-btns' },
-          href ? btn('copy', t('files.vw.share_copy'), async () => { try { await navigator.clipboard.writeText(href); toast(t('files.vw.share_copied')); } catch { toast(href, '', 8000); } }, 'fx-v-btn') : null,
-          btn('x', t('files.fx.links_end'), () => endLinks([l]), 'danger fx-v-btn')));
+      return sheetRow(null, fileIco({ name: l.name, path: l.path, openable: false }, l.place), l.name, l.path, linkFacts(l), [
+        href ? sheetKey('copy', t('files.vw.share_copy'), async () => { try { await navigator.clipboard.writeText(href); toast(t('files.vw.share_copied')); } catch { toast(href, '', 8000); } }) : null,
+        sheetKey('x', t('files.fx.links_end'), () => endLinks([l]), true)]);
     });
     startBox.replaceChildren(side ? '' : viewHead(t('files.fx.nav_links'), null),
-      rows.length ? el('div', { class: 'fx-v-list', role: 'grid' }, rows) : el('div', { class: 'fx-v-empty' }, icon('globe'), el('p', { text: t('files.fx.links_none' ) })),
+      rows.length ? sheet(t('files.fx.nav_links'), false, [t('files.fx.place'), t('files.fx.links_col_until'), t('files.fx.links_col_loads')], rows) : el('div', { class: 'fx-v-empty' }, icon('globe'), el('p', { text: t('files.fx.links_none' ) })),
       ...(rows.length ? [el('p', { class: 'fx-v-hint', text: t('files.fx.links_hint') })] : []));   // replaceChildren(null) writes the text "null"
   }
   /** Ends links (the address stops opening at once); several at once are asked first. The change asks for the proof like making one. */

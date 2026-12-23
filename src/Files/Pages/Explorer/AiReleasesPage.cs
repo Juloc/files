@@ -50,17 +50,20 @@ public sealed class AiReleasesPage(ReadAiReleases releases, ReadPlaces places, S
             new("files.ai.col.place", static (ref Html h, Row r) => { if (FilePlaces.NameKey(r.Release.Place) is { } key) h.T(key); else h.Text(r.Name); }) { Width = ColumnWidth.Medium },
             new("files.ai.col.folder", static (ref Html h, Row r) => { if (r.Release.Path == "/") h.T("files.ai.whole"); else Files.Drive.DriveShared.WritePath(ref h, FilePlaces.IsDrive(r.Release.Place), r.Release.Path); }) { Wrap = true },
             new("files.ai.col.asks", static (ref Html h, Row r) => h.T(!PlaceAccess.IsMachine(r.Release.Place) ? "files.ai.asks.loss" : r.Release.NoAsk ? "files.ai.noask" : "files.ai.asks.always")) { Width = ColumnWidth.Medium },
+            // the choice of a machine stands beside what it is now, in words: no symbol says "without questions"
+            new("files.ai.col.change", static (ref Html h, Row r) =>
+            {
+                if (PlaceAccess.IsMachine(r.Release.Place)) new PostButton(FileLinks.Root + "/ai?k=" + r.Key, r.Release.NoAsk ? "files.ai.ask" : "files.ai.noask") { Fields = [("active", r.Release.NoAsk ? "0" : "1")] }.Write(ref h);
+            }) { Width = ColumnWidth.Medium },
         };
         var machines = _rows.Any(r => PlaceAccess.IsMachine(r.Release.Place));
         page.Add(new Table<Row>(_rows, columns, "files.ai.empty")
         {
-            // not the explorer's look: its last column is as wide as one button, and a machine's row has two
-            LabelKey = "files.ai.title", Empty = new EmptyState("bot", "files.ai.empty", "files.ai.empty_text"),
+            Explorer = true, LabelKey = "files.ai.title", Empty = new EmptyState("bot", "files.ai.empty", "files.ai.empty_text"),
             ShowActionsOnPhone = true,
             // no row switch of base's: a row whose switch is off is greyed as if it did not hold, and a phone shows the switch without a word (decision 113)
             Actions = static (ref Html h, Row r) =>
             {
-                if (PlaceAccess.IsMachine(r.Release.Place)) new PostButton(FileLinks.Root + "/ai?k=" + r.Key, r.Release.NoAsk ? "files.ai.ask" : "files.ai.noask") { Fields = [("active", r.Release.NoAsk ? "0" : "1")] }.Write(ref h);
                 new PostButton(FileLinks.Root + "/ai", "files.ai.end") { IconName = Ic.X, IconOnly = true, Fields = [("place", r.Release.Place), ("path", r.Release.Path)] }.Write(ref h);
             },
         });

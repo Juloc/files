@@ -4,7 +4,7 @@
 // A PDF (pdf.js: pages on canvases, zoom, page by page), a Word file (docx-preview, cleaned, shown in the page) and a spreadsheet or csv (read-excel-file, a table per sheet) are drawn by libraries of someone else (decision 23, base
 // decision 420): copied into Vendor/, loaded here only when such a file is opened, nothing from another server. Every file comes from the preview door, which sends only the fixed types with a strict policy. Module (CODE-06); no markup from text (SEC-05).
 import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, fmtCell, dropTag, keepAttr, cleanCss, cssLengthPx } from './ViewOffice.js';
-import { gearLines, headBack, placeBar, setLines } from './BarKeys.js';
+import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js';
 
 (() => {
   const root = document.getElementById('vw');
@@ -113,7 +113,7 @@ import { gearLines, headBack, placeBar, setLines } from './BarKeys.js';
   addEventListener('resize', fitFrame);
 
   // the phone's "⋮" is base's: the lines of this page stand in it
-  const headLines = [
+  const headLines = () => [
     { icon: 'share', label: t('files.vw.share'), run: () => share() },
     { icon: 'download', label: t('files.vw.download'), run: () => dDown.click() },
     ...(bFull ? [{ icon: 'monitor', label: t('files.vw.full'), run: full }] : []),
@@ -124,11 +124,14 @@ import { gearLines, headBack, placeBar, setLines } from './BarKeys.js';
     ...(hasRest ? [{ icon: 'scissors', label: t('files.fx.cut'), run: () => carry('cut') }] : []),
     { icon: 'external', label: t('files.vw.open_tab'), run: openTab },
     // the settings and the administration of base's bar, for which a phone has no room beside a file's name
+    ...[bellRoom(title, narrow)].filter(Boolean),
     ...gearLines(narrow),
     ...(hasRest ? ['-', { icon: 'trash', label: t('files.vw.delete'), danger: true, run: () => remove() }] : []),
   ];
   placeBar();
-  setLines(headLines);
+  const fitName = () => setLines(headLines());
+  fitName();
+  narrow.addEventListener('change', fitName);
 
   /** Copy and Cut of the file on the stage: the clipboard is the explorer's, so the file is carried back to its folder and waits there to be pasted. */
   function carry(mode) {
@@ -462,7 +465,7 @@ import { gearLines, headBack, placeBar, setLines } from './BarKeys.js';
   function show() {
     release();
     img = null;
-    title.textContent = name; title.title = name;
+    title.textContent = name; title.title = name; fitName();
     if (heading) heading.textContent = heading.title = name;
     document.title = name;
     dDown.href = download;

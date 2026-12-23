@@ -33,7 +33,7 @@ public static class SftpHostKeys
 /// <summary>
 /// THE ENGINE of the machine places (decisions 7, 64 and 67): <see cref="IHostFiles"/> over SFTP with SSH.NET. The connections of a person come from <see cref="IFileConnections"/> (the JulOS vault for JulOS hosts; an own machine's password is sealed in Files' own column, decision 69). <see cref="OpenAsync"/> checks that the
 /// connection is the CALLER's (a connection of another person is <c>connection_not_found</c>), checks the host key before any password leaves (trust on first use, decision 70), logs on with the secret of the vault or with the password typed for this one attempt (never kept: not in a field,
-/// a log, an exception or the history), and keeps the connection in a pool (<see cref="SessionPool"/>: ONE connection per person, place and logon that overlapping requests take in turn, at most four per person and machine, 60 seconds idle).
+/// a log, an exception or the history), and keeps the connection in a pool (<see cref="SessionPool"/>: ONE connection per person, place and logon that overlapping requests take in turn, a second and a third while something long holds it, at most four per person and machine, 60 seconds idle).
 /// Used space only where the server offers statvfs@openssh.com.
 /// </summary>
 public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHostFiles> log, TimeProvider? time = null) : IHostFiles, IDisposable
@@ -61,21 +61,50 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
         var login = !string.IsNullOrEmpty(logon?.Login) ? logon.Login : meta.Login;
         var key = PoolKey(meta, login);
         var typed = !string.IsNullOrEmpty(logon?.Password);
-        // overlapping requests of one person and place take the one connection in turn: no second logon while it lives (decision 68 g)
-        var ticket = await _pool.AcquireAsync(userId, meta.PlaceId, key, ct);
+        var (ticket, spare) = await TurnAsync(userId, meta.PlaceId, key, logon, ct);
+        if (spare)
+        {
+            try { return new(place, new SftpFileSession(await MakeAsync(ticket), _pool)); }
+            catch (PlaceProblem) { /* no second connection (the password was not remembered, or the machine takes only one): the turn at the first one is waited for, as ever */ }
+            ticket = await _pool.AcquireAsync(userId, meta.PlaceId, key, ct);
+        }
         // a password typed for this attempt is always checked by a fresh logon (it must be right, and "remember" must be honoured); the fresh connection then replaces the idle one
         if (ticket.Session is SftpLink pooled && !typed) return new(place, new SftpFileSession(pooled, _pool));
+        return new(place, new SftpFileSession(await MakeAsync(ticket), _pool));
 
-        SftpLink link;
-        try
+        async Task<SftpLink> MakeAsync(SessionPool.Ticket turn)
         {
-            // a remembered password that has just failed is not sent again until the person types one that works (decision 68 h)
-            if (logon is null && _failedSecrets.ContainsKey((userId, meta.PlaceId))) throw new PlaceProblem("password_required", "A password is needed.");
-            link = await ConnectAsync(userId, meta, logon, acceptHostKey, ct);
+            SftpLink link;
+            try
+            {
+                // a remembered password that has just failed is not sent again until the person types one that works (decision 68 h)
+                if (logon is null && _failedSecrets.ContainsKey((userId, meta.PlaceId))) throw new PlaceProblem("password_required", "A password is needed.");
+                link = await ConnectAsync(userId, meta, logon, acceptHostKey, ct);
+            }
+            catch { _pool.Cancel(turn); throw; }
+            _pool.Add(turn, link);
+            return link;
         }
-        catch { _pool.Cancel(ticket); throw; }
-        _pool.Add(ticket, link);
-        return new(place, new SftpFileSession(link, _pool));
+    }
+
+    /// <summary>How long a request waits for the first connection before a second one is made: longer than any listing, shorter than a person's patience.</summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(1.5);
+
+    /// <summary>
+    /// The turn at a connection. Overlapping requests of one person and place take the first connection in turn, without a second logon (decision 68 g); but what holds it for long (a copy of thousands of files, a large download, a film) must not
+    /// block the place until it is done: then a second and a third connection serve the rest (decision 134), logged on with what is remembered. Never for a logon typed just now.
+    /// </summary>
+    private async Task<(SessionPool.Ticket Ticket, bool Spare)> TurnAsync(Guid userId, string machine, string key, PlaceLogon? logon, CancellationToken ct)
+    {
+        if (logon is not null) return (await _pool.AcquireAsync(userId, machine, key, ct), false);
+        string[] keys = [key, key + "|2", key + "|3"];
+        if (_pool.TryFree(userId, keys) is { } free) return (free, false);
+        try { return (await _pool.AcquireAsync(userId, machine, key, ct, Patience), false); }
+        catch (PlaceProblem e) when (e.Code == "too_many_sessions") { /* something long holds it */ }
+        if (_pool.TryFree(userId, keys) is { } now) return (now, false);
+        foreach (var other in keys[1..])
+            if (!_pool.Has(userId, other)) return (await _pool.AcquireAsync(userId, machine, other, ct), true);
+        return (await _pool.AcquireAsync(userId, machine, key, ct), false);
     }
 
     public async Task<PlaceUsage?> UsageAsync(Guid userId, string placeId, CancellationToken ct)

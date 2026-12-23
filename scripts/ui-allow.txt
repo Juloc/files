@@ -235,31 +235,12 @@ css	src/Files/Pages/Explorer/FilesPage.css	.fx-tree-none
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-tree-none .icon
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-actions
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-actions .btn.danger
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-btn
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-btn
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-btns
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-btns
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-btns .btn.danger
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-empty
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-empty .icon
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-empty p
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-head
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-head
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-hint
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-link
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-link
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-link
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-link .fx-sub
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-list
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-list
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-n
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-n .fx-sub
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-row
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-row
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-row .fx-check
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-row .fx-check
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-row.sel
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-row:hover
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-title .fx-s-h
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-v-title .fx-s-h
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-view

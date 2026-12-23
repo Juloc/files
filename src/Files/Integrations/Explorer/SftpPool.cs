@@ -78,7 +78,7 @@ public sealed class SessionPool : IDisposable
     /// The turn at the connection of this person for this key. Waits while another request holds it. The ticket says whether a live connection is there (use it) or none (make it). A new key of a machine at its limit makes the oldest idle connection of that
     /// machine close; when all are in use: <c>too_many_sessions</c>, as after <see cref="WaitLimit"/> of waiting.
     /// </summary>
-    public async Task<Ticket> AcquireAsync(Guid user, string machine, string key, CancellationToken ct)
+    public async Task<Ticket> AcquireAsync(Guid user, string machine, string key, CancellationToken ct, TimeSpan? wait = null)
     {
         while (true)
         {
@@ -109,7 +109,7 @@ public sealed class SessionPool : IDisposable
             finally { CloseInBackground(close); }
 
             bool got;
-            try { got = await slot.Gate.WaitAsync(_waitLimit, ct); }
+            try { got = await slot.Gate.WaitAsync(wait ?? _waitLimit, ct); }
             catch { Leave(slot, holder: false); throw; }
             if (!got)
             {
@@ -132,6 +132,23 @@ public sealed class SessionPool : IDisposable
             }
             slot.Gate.Release();
         }
+    }
+
+    /// <summary>The turn at a live connection of one of these keys that nobody uses at this moment, the first in this order; null when there is none (nothing is made and nobody waits).</summary>
+    public Ticket? TryFree(Guid user, IReadOnlyList<string> keys)
+    {
+        lock (_lock)
+        {
+            foreach (var key in keys)
+                if (_slots.FirstOrDefault(s => s.User == user && s.Key == key) is { Users: 0, Session.IsAlive: true } slot && slot.Gate.Wait(0)) { slot.Users++; return new Ticket(slot, slot.Session); }
+        }
+        return null;
+    }
+
+    /// <summary>Whether a connection of this key is open or being made.</summary>
+    public bool Has(Guid user, string key)
+    {
+        lock (_lock) return _slots.Any(s => s.User == user && s.Key == key);
     }
 
     /// <summary>The connection is made (or made fresh): it is held by the caller until <see cref="Return"/> or <see cref="Discard"/>. A connection that was there is closed.</summary>

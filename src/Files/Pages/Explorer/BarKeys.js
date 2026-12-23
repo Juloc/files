@@ -33,8 +33,27 @@ export function placeBar() {
   home.parentElement.replaceChildren(home, ...tabs);
 }
 
-/** Puts the page's lines ({ icon, label, danger?, run } or '-') into base's "⋮". */
+/** Whether a name is cut, to the fraction of a pixel (scrollWidth is rounded: a name cut by half a pixel already ends in dots). */
+export function isCut(node) {
+  const all = document.createRange(), style = getComputedStyle(node);
+  all.selectNodeContents(node);
+  return node.clientWidth > 0 && all.getBoundingClientRect().width > node.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 0.05;
+}
+
+/** On a phone a cut name gets the room of the bell too, unless the bell has something new to say; answers the line that stands for it in the "⋮", else null. */
+export function bellRoom(name, narrow) {
+  const bell = document.querySelector('.shell-head > .mb-bell');
+  if (!bell) return null;
+  bell.style.display = '';
+  if (!narrow.matches || bell.textContent.trim() || !isCut(name)) return null;
+  bell.style.display = 'none';
+  return { icon: 'bell', label: bell.title || bell.ariaLabel, run: () => bell.click() };
+}
+
+let shown = [];
+document.addEventListener('base-head-line', (ev) => shown[ev.detail?.index]?.run?.());
+/** Puts the page's lines ({ icon, label, danger?, run } or '-') into base's "⋮", in place of those before. */
 export function setLines(lines) {
+  shown = lines;
   customElements.whenDefined('b-headlines').then(() => window.baseHeadMenu?.set(lines.map((l) => (l === '-' ? l : { icon: l.icon, label: l.label, danger: l.danger }))));
-  document.addEventListener('base-head-line', (ev) => lines[ev.detail?.index]?.run?.());
 }
