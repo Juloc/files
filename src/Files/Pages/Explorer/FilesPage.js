@@ -353,7 +353,7 @@
     bUp.disabled = start;
     bRefresh.disabled = false;
     filterIn.disabled = start;
-    filterIn.placeholder = start ? t('files.fx.search_start') : t('files.fx.search_in', titleOf(S.place, S.path) || placeName(S.place));
+    filterIn.placeholder = start ? t('files.fx.search_start') : t(canSearch() ? 'files.fx.search_in' : 'files.fx.filter_in', titleOf(S.place, S.path) || placeName(S.place));          // a machine and Drive: the field only filters the open folder, and says so
     tabChip.replaceChildren(icon('copy'), el('span', { text: S.tabs.length === 1 ? t('files.fx.tab_one') : t('files.fx.tabs_n', S.tabs.length) }));
     pLeft.hidden = atHome() && !S.sel.size;
     paintHead();
@@ -589,6 +589,7 @@
       setAddress(url(S.place, S.path), hist);
       S.kids.set(key(S.place, S.path), dirsOf(S.entries));
       clearTimeout(slow); S.waits = false;
+      expandPath();
       render();
       if (S.sel.size) showChosen();
       loadLinkMap();
@@ -624,12 +625,16 @@
   async function navBack() { const tab = S.tabs[S.tab], to = tab.back.pop(); if (!to) return; tab.fwd.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false, hist: 'push' }); }
   async function navForward() { const tab = S.tabs[S.tab], to = tab.fwd.pop(); if (!to) return; tab.back.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false, hist: 'push' }); }
 
+  /** The tree is open down to the folder at once, as far as it knows the folders; what it does not know is asked for afterwards (openAncestors). */
+  function expandPath() {
+    let built = '';
+    S.expanded.add(key(S.place, '/'));
+    for (const part of S.path.split('/').filter(Boolean)) { S.expanded.add(key(S.place, built || '/')); built += '/' + part; }
+  }
   async function openAncestors(signal) {
     const place = S.place;
-    S.expanded.add(key(place, '/'));
     let built = '';
     for (const part of S.path.split('/').filter(Boolean)) {
-      S.expanded.add(key(place, built || '/'));
       built += '/' + part;
       if (!S.kids.has(key(place, built))) await loadKids(place, built, signal);
       if (signal?.aborted) return;
@@ -799,11 +804,11 @@
   const typeLabel = (e) => (e.openable ? t('files.fx.type_folder') : extOf(e.name) ? t('files.fx.type_file', extOf(e.name).toUpperCase()) : t('files.fx.type_plain'));
 
   // ---------- a big folder is drawn as a window (decision 112): only the lines in sight and some around them are in the page, and gaps hold the place of the others, so the scroll bar is true and a jump to the end is one step ----------
-  const DRAW = 300, AHEAD = 40;
+  const DRAW = 300, AHEAD = 40;          // entries: from how many on, and how many before and after what is in sight (at least four lines)
   let win = null;
   function gap(mode) {
     const bare = (n) => { for (const [k, v] of [['padding', '0'], ['border', '0'], ['background', 'none'], ['box-shadow', 'none']]) n.style.setProperty(k, v, 'important'); return n; };
-    if (mode === 'table') return bare(el('tr', { 'aria-hidden': 'true' }, bare(el('td', { colspan: '6' }))));
+    if (mode === 'table') return bare(el('tr', { 'aria-hidden': 'true' }, bare(el('td', { colspan: '5' }))));
     const n = el('div', { 'aria-hidden': 'true' });
     if (mode === 'tiles') n.style.gridColumn = '1 / -1'; else n.style.flex = '0 0 100%';
     return n;
@@ -845,10 +850,11 @@
     if (!win.pitch) return;
     const side = win.mode === 'list', n = S.rows.length, box = listBox.getBoundingClientRect(), top = win.above[0].getBoundingClientRect();
     const past = side ? box.left - top.left : box.top - top.top, view = side ? listBox.clientWidth : listBox.clientHeight;
+    const ahead = Math.max(4, Math.ceil(AHEAD / win.per)), near = Math.min(5, ahead - 2);
     const a = Math.max(0, Math.floor(past / win.pitch)), z = Math.ceil((past + view) / win.pitch), first = win.from / win.per, last = win.to / win.per;
-    if ((win.from === 0 || a >= first + 5) && (win.to >= n || z <= last - 5)) return;
-    const from = Math.max(0, Math.min(a - AHEAD, Math.ceil(n / win.per) - AHEAD)) * win.per;
-    put(from - (win.per === 1 ? from % 2 : 0), Math.min(n, (z + AHEAD) * win.per));
+    if ((win.from === 0 || a >= first + near) && (win.to >= n || z <= last - near)) return;
+    const from = Math.max(0, Math.min(a - ahead, Math.ceil(n / win.per) - ahead)) * win.per;
+    put(from - (win.per === 1 ? from % 2 : 0), Math.min(n, (z + ahead) * win.per));
   }
   let syncing = 0;
   listBox.addEventListener('scroll', () => { if (win && !syncing) syncing = requestAnimationFrame(() => { syncing = 0; sync(); }); }, { passive: true });
@@ -889,7 +895,7 @@
     const note = S.truncated || S.found?.truncated ? el('div', { class: 'fx-note', text: t('files.fx.truncated') }) : null;
     if (none) {
       bodyBox.replaceChildren(el('div', { class: 'empty' }, el('span', { class: 'empty-mark' }, icon(S.filter ? 'search' : 'folder')),
-        el('p', { class: 'empty-title', text: waiting ? t('files.fx.searching') : S.found ? t('files.fx.no_found', S.found.query) : S.filter ? t('files.fx.no_match') : t('files.fx.empty') })));
+        el('p', { class: 'empty-title', text: waiting ? t('files.fx.searching') : S.found ? t('files.fx.no_found', S.found.query) : S.filter ? t(canSearch() ? 'files.fx.no_match' : 'files.fx.no_match_here') : t('files.fx.empty') })));
       listBox.append(status);
     } else if (mode === 'table') {
       panel.append(status);
