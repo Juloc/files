@@ -1077,8 +1077,30 @@
     pSearch.hidden = !!n || atStart();
     fitBar();
     paintPill(sel, size);
+    paintBar(n);
     paintClip();
     paintDetails();
+  }
+  /**
+   * The bar of places at the bottom of a phone (draft 1A, decision 114), in base's markup: Start, the person's own files, Shared, the NAS (else the first computer) and the bin. It makes room for the actions of a selection and for what waits to be pasted.
+   */
+  const bar = el('div', { class: 'pill' });
+  document.querySelector('.shell')?.append(bar);
+  function paintBar(n) {
+    const show = phone() && !n && !S.clip;
+    bar.style.display = show ? '' : 'none';
+    if (!show) return;
+    const machine = S.places.find((p) => p.nas) ?? S.places.find((p) => !p.local && p.id !== DRIVE);
+    const tab = (ic, label, place, here) => {
+      const asleep = S.places.find((p) => p.id === place)?.asleep;
+      const href = !place ? '/files?view=start' : place === BIN ? '/files?view=trash' : asleep ? `/files/wake?place=${encodeURIComponent(place)}` : url(place, '/');
+      return el('a', { class: 'tab', href, 'aria-current': here ? 'page' : false, onclick: (ev) => { if (asleep) return; ev.preventDefault(); go(place, place && place !== BIN ? '/' : ''); } },
+        el('span', { class: 'tab-pill' }, icon(ic)), el('span', { text: label }));
+    };
+    const at = (id) => !atStart() && S.place === id;
+    bar.replaceChildren(el('nav', { class: 'shell-tabs', 'aria-label': t('files.fx.nav_places') }, el('div', { class: 'tabs-scroll' },
+      tab('home', t('files.fx.tab_start'), '', atHome()), tab('folder', t('files.fx.tab_mine'), 'mine', at('mine')), tab(placeIcon('shared'), placeName('shared'), 'shared', at('shared')),
+      machine ? tab(placeIcon(machine.id), placeName(machine.id), machine.id, at(machine.id)) : null, tab('trash', t('files.fx.nav_trash'), BIN, viewNow() === 'trash'))));
   }
   function paintPill(sel, size) {
     const n = sel.length;

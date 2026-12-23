@@ -452,6 +452,7 @@ files.fx.no_found = Nothing found for “{0}”
 files.fx.search_in = Search {0}
 files.fx.filter_name = Search and filter
 files.fx.filter_reset = Reset the filter
+files.fx.tab_mine = Mine
 files.fx.filter_in = Filter {0}
 files.fx.no_match_here = Nothing in this folder is called that. Folders below are not searched here.
 files.fx.search_start = Search files

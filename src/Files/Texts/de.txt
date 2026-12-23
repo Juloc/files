@@ -452,6 +452,7 @@ files.fx.no_found = Nichts gefunden für „{0}“
 files.fx.search_in = {0} durchsuchen
 files.fx.filter_name = Suchen und filtern
 files.fx.filter_reset = Filter zurücksetzen
+files.fx.tab_mine = Meine
 files.fx.filter_in = {0} filtern
 files.fx.no_match_here = In diesem Ordner heißt nichts so. Unterordner werden hier nicht durchsucht.
 files.fx.search_start = Dateien durchsuchen

@@ -15,7 +15,7 @@ internal static class FxTexts
         "files.fx.list", "files.fx.modified", "files.fx.more", "files.fx.moving", "files.fx.n_items", "files.fx.n_item_one", "files.fx.n_links", "files.fx.n_link_one", "files.fx.n_selected", "files.fx.name", "files.fx.name_required", "files.fx.new",
         "files.fx.new_file", "files.fx.new_folder", "files.fx.no_match", "files.fx.of_n", "files.fx.ok", "files.fx.open", "files.fx.paste", "files.fx.path", "files.fx.path_copied", "files.fx.pin",
         "files.fx.pinned", "files.fx.place", "files.fx.places", "files.fx.properties", "files.fx.read_only", "files.fx.refresh", "files.fx.rename", "files.fx.replace", "files.fx.replace_text",
-        "files.fx.replace_title", "files.fx.retry", "files.fx.same_name", "files.fx.size", "files.fx.loading", "files.fx.tree_more", "files.fx.filter_in", "files.fx.filter_name", "files.fx.filter_reset", "files.fx.no_match_here", "files.fx.skipped", "files.fx.sort", "files.fx.tree", "files.fx.truncated",
+        "files.fx.replace_title", "files.fx.retry", "files.fx.same_name", "files.fx.size", "files.fx.loading", "files.fx.tree_more", "files.fx.filter_in", "files.fx.tab_mine", "files.fx.filter_name", "files.fx.filter_reset", "files.fx.no_match_here", "files.fx.skipped", "files.fx.sort", "files.fx.tree", "files.fx.truncated",
         "files.fx.type", "files.fx.type_file", "files.fx.type_folder", "files.fx.type_plain", "files.fx.unpin", "files.fx.up", "files.fx.upload", "files.fx.uploaded", "files.fx.uploading",
         "files.fx.view_list", "files.fx.view_tiles",
         "files.fx.share", "files.fx.link_create", "files.fx.share_file",
@@ -60,6 +60,7 @@ internal sealed class FxRoot(bool plain, params IComponent[] first) : IComponent
 {
     public void Write(ref Html h)
     {
+        h.Use("c/Dock.css");           // base's bar of places at the bottom of a phone (decision 114): its frame without a menu has none, so the script writes it
         h.Use("c/Meter.css");          // the script writes the bars of the places itself, and a page only gets the looks of the parts the server wrote
         h.Open(Tag.Div); h.Set(Attr.Id, "fx"); h.Class("fx"u8); h.Set(Attr.Data("fx"), "1"); h.Set(Attr.Data("icons"), h.Icons.File);
         if (plain) h.Set(Attr.Data("plain"), "1");
