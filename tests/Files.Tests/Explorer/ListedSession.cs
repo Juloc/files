@@ -75,8 +75,8 @@ internal sealed class ListedSession : IFileSession
     {
         var real = Real(directory) ?? throw new RemoteFileException(RemoteFileError.NotFound, "no folder");
         if (Unlistable.Contains(real)) throw new RemoteFileException(RemoteFileError.Denied, "not allowed");
-        var all = Children(real).ToList();
-        return Task.FromResult(new RemoteListing(all.Take(Math.Min(limit, Limit)).Select(k => Entry(k, RemotePath.Join(directory, RemotePath.NameOf(k)))).ToList(), all.Count > Math.Min(limit, Limit), 0));
+        var all = _order.Count(k => k != "/" && RemotePath.Parent(k) == real);
+        return Task.FromResult(new RemoteListing(Children(real).Take(limit).Select(k => Entry(k, RemotePath.Join(directory, RemotePath.NameOf(k)))).ToList(), all > Math.Min(limit, Limit), 0));
     }
 
     public Task<Stream> OpenReadAsync(string path, CancellationToken ct)
