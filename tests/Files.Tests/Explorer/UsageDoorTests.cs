@@ -41,9 +41,9 @@ public sealed class UsageDoorTests
         h.Hosts.UsageFault = new InvalidOperationException("not logged on yet");
         Assert.Equal(JsonValueKind.Null, J(await h.GetAsync("/api/files/usage?place=host1", h.Admin)).ValueKind);
         h.Hosts.UsageFault = null;
-        await h.PostJsonAsync("/api/files/list", new { place = "host1", path = "/home/pia" }, h.Admin);          // opening alone is no logon
+        await h.PostJsonAsync("/api/files/list", new { place = "host1", path = "/" }, h.Admin);          // opening alone is no logon
         Assert.Equal(JsonValueKind.Null, J(await h.GetAsync("/api/files/usage?place=host1", h.Admin)).ValueKind);
-        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/list", new { place = "host1", path = "/home/pia", login = "pia", password = "made-up", remember = true }, h.Admin)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/list", new { place = "host1", path = "/", login = "pia", password = "made-up", remember = true }, h.Admin)).Status);
         Assert.Equal("host1", J(await h.GetAsync("/api/files/usage?place=host1", h.Admin)).GetProperty("place").GetString());
     }
 

@@ -287,7 +287,8 @@ public sealed class DrivePickTests
         var managed = (await h.GetAsync("/drive/connect", h.Member)).Body;
         Assert.Contains("data-drive-done=\"stay\"", managed);
         Assert.Contains("account-made-up@example.com", managed);
-        Assert.Contains("Disconnect Google Drive", managed);
+        Assert.Contains("Disconnect<", managed);
+        Assert.DoesNotContain("Connect again", managed);          // offered only where the connection ended
         Assert.Contains("Disconnecting changes nothing in your Google Drive.", managed);
         Assert.DoesNotContain("<b-autostart", managed);
     }
