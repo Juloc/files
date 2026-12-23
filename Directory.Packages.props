@@ -20,6 +20,14 @@
     <PackageVersion Include="NetVips.Native" Version="8.18.8" />
     <!-- SFTP to the machines (decision 67, the owner's yes): SSH.NET (MIT) does SSH, host keys and ciphers; it brings BouncyCastle.Cryptography with it, which Files never calls. Exactly 2026.0.1. -->
     <PackageVersion Include="SSH.NET" Version="2026.0.1" />
+    <!-- Base.Ocr's packages (OCR-01, the owner's yes of 13 December 2026, that module only), the same versions as in base. -->
+    <PackageVersion Include="RapidOcrNet" Version="4.2.0" />
+    <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+    <PackageVersion Include="SkiaSharp" Version="3.119.4" />
+    <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="3.119.4" />
+    <PackageVersion Include="PdfPig" Version="0.1.16" />
+    <!-- PDFtoImage (MIT, PDFium inside) draws a PDF page for Base.Ocr's PdfRender (decision 740, the owner's yes in the base chat); same version as base/build/Packages.props. -->
+    <PackageVersion Include="PDFtoImage" Version="5.2.1" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
   </ItemGroup>

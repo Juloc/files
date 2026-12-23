@@ -26,5 +26,7 @@
     <!-- the accounts (people and sessions) and the settings tables of the base -->
     <ProjectReference Include="..\..\base\src\Base.Accounts\Base.Accounts.csproj" />
     <ProjectReference Include="..\..\base\src\Base.Web\Base.Web.csproj" />
+    <!-- the text of PDF files and scans for the AI (decision 123) -->
+    <ProjectReference Include="..\..\base\src\Base.Ocr\Base.Ocr.csproj" />
   </ItemGroup>
 </Project>

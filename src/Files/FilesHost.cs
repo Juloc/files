@@ -125,6 +125,8 @@ public static class FilesHost
         services.AddSingleton<FileJobs>();
         services.AddSingleton<RootTickets>();
         services.AddSingleton<ZipOrders>();
+        Base.Ocr.OcrServices.AddBaseOcr(services);          // the text of a PDF or a picture for the AI (decision 123); the engine is loaded with the first scan and released when idle
+        services.AddSingleton<Files.Documents.DocumentReads>();
         services.AddSingleton<Base.Accounts.IPersonDeleting, FormerPeople>();          // what becomes of the files of a deleted person (decision 121)
         services.AddSingleton<LinkEnder>();           // ends the share links of what is removed or replaced (decision 32)
         services.AddSingleton<AiReleases>();          // what a person has released for the AI (decision 93)

@@ -88,3 +88,9 @@ public sealed record UndoItem(string Path, string? From = null, bool IsDir = fal
 
 /// <summary>What one undo needs, kept as JSON: the place (and the other one of a move or copy), the things, the job that did it, and for a pin how it was before.</summary>
 public sealed record UndoData(string? Place = null, string? TargetPlace = null, IReadOnlyList<UndoItem>? Items = null, Guid? Job = null, bool? Before = null);
+
+/// <summary>A document to read; <see cref="Page"/> counts from 1.</summary>
+public sealed record DocumentArgs(string? Place, string? Path, int Page = 1);
+
+/// <summary>What <c>read_document_text</c> answers: <see cref="State"/> is <c>ready</c> or <c>reading</c> (ask again with the same values). <see cref="Recognised"/>: the text was read from a picture and may hold mistakes.</summary>
+public sealed record DocumentText(string Place, string Path, string State, int Page, int? Pages = null, string? Text = null, bool Truncated = false, bool Recognised = false);

@@ -13,6 +13,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - **Deleting a person** asks what becomes of their files and their recycle bin: you alone get them, in your own files, or they are deleted for good.
 - **Widgets for the JulOS desk:** the files you opened last, and how full the storage is.
 - **Large photos** (JPEG up to 200 megapixels) have a preview picture, too.
+- **The AI can read documents** in released folders: PDF (scans, too), Word, Excel and pictures with text.
 - **Safer:** while a folder loads, Delete and the other keys do nothing; "Replace?" says when the old file is gone for good; an upload stays in the folder it began in.
 - **Big folders show their first entries at once;** the rest follows by itself.
 - **The same view everywhere:** view, order and panes belong to your account now, not to the browser.
