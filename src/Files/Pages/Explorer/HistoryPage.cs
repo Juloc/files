@@ -24,9 +24,24 @@ public sealed class HistoryPage(ReadFilesAudit read, ReadPlaces places) : Page
         var result = await c.Run(read, new AuditInput(100));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         // "started" is the proof that a step was written down before it ran; once its end is there too, one line says it all
-        var ends = result.Value.Where(e => e.Result != "started").ToLookup(e => (e.Place, e.Action, e.Path), e => e.Id);
-        _entries = result.Value.Where(e => e.Result != "started" || !ends[(e.Place, e.Action, e.Path)].Any(id => id > e.Id)).ToList();
+        _entries = WithoutEnded(result.Value);
         if (_entries.Any(e => Guid.TryParse(e.Place, out _)) && await c.Run(places, default) is { Ok: true } all) _names = all.Value.Places.GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First().Name);
+    }
+
+    /// <summary>
+    /// The lines without the "started" ones whose own end is there. An end belongs to the last start of the same step before it, once: a run that was cut off has no end and stays to be seen, also when the same step succeeds later.
+    /// </summary>
+    public static IReadOnlyList<FileAuditEntry> WithoutEnded(IReadOnlyList<FileAuditEntry> lines)
+    {
+        var open = new Dictionary<(string, string, string?), Stack<long>>();
+        var ended = new HashSet<long>();
+        foreach (var e in lines.OrderBy(e => e.Id))
+        {
+            var step = (e.Place, e.Action, e.Path);
+            if (e.Result == "started") { if (!open.TryGetValue(step, out var starts)) open[step] = starts = new(); starts.Push(e.Id); }
+            else if (open.TryGetValue(step, out var starts) && starts.TryPop(out var id)) ended.Add(id);
+        }
+        return lines.Where(e => !ended.Contains(e.Id)).ToList();
     }
 
     /// <summary>A place's own name; the app's own places are stored by an English one, also in "from → to".</summary>

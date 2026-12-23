@@ -109,6 +109,19 @@ public sealed partial class ExplorerScriptTests
     }
 
     [Fact]
+    public void While_a_folder_is_awaited_nothing_is_chosen_and_no_key_acts_and_an_upload_keeps_its_place()
+    {
+        var script = Source("FilesPage.js");
+        Assert.Contains("S.rows = []; S.sel.clear(); S.bin.sel.clear(); S.anchor = S.cursor = -1;", script);
+        Assert.Contains("S.writable && !atStart() && !S.waits", script);
+        Assert.Contains("if (atStart() || S.waits) return;", script);
+        Assert.DoesNotContain("sendFile(f, S.place", script);
+        // what is replaced for good is said before
+        Assert.Contains("own ? t('files.fx.replace_text', f.name) : gone", script);
+        Assert.Contains("own ? '1' : 'final'", script);
+    }
+
+    [Fact]
     public void The_search_field_asks_the_search_door_a_moment_later_from_two_characters_and_never_in_Drive()
     {
         var script = Source("FilesPage.js");

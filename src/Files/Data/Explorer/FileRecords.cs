@@ -57,7 +57,8 @@ public sealed class OpenedFile(Stream stream, long length, string name, IAsyncDi
 }
 
 /// <summary>An upload: the raw body streamed to <see cref="Dir"/>/<see cref="Name"/>. <see cref="Length"/> is the announced length when there is one.</summary>
-public sealed record UploadInput(string? Place, string? Dir, string? Name, bool Overwrite, Stream Body, long? Length);
+/// <summary>An upload. <see cref="Final"/>: the person was told that the replaced file is gone for good, so it is replaced also where the bin cannot take it.</summary>
+public sealed record UploadInput(string? Place, string? Dir, string? Name, bool Overwrite, Stream Body, long? Length, bool Final = false);
 
 public sealed record UploadedView(string Path, long Bytes, bool Replaced);
 

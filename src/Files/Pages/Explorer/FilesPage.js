@@ -121,7 +121,7 @@
   const partsOf = (place, path) => path.split('/').filter(Boolean).map((p, i) => (i === 0 && place === DRIVE && '/' + p === SHARED ? t('files.drive.shared_with_me') : p));
   const titleOf = (place, path) => partsOf(place, path).at(-1) ?? '';
   const named = (place, entries) => (place === DRIVE ? entries.map((e) => (e.path === SHARED ? { ...e, name: titleOf(place, e.path) } : e)) : entries);
-  const canWrite = () => S.writable && !atStart();
+  const canWrite = () => S.writable && !atStart() && !S.waits;
   // "no folder is open": the start page and the two views; atHome is the start page alone
   const atStart = () => { const l = S.tabs[S.tab] ?? START; return isStart(l) || !!specialOf(l); };
   const atHome = () => isStart(S.tabs[S.tab] ?? START);
@@ -569,6 +569,9 @@
   /** A place that has not answered yet says so in the list, in words and not at once (most answer before). */
   const WAIT_MS = 400;
   function waiting() {
+    // nothing of the folder that is left can be acted on any more: what is not to be seen must not be chosen, or a key would delete it unseen
+    S.rows = []; S.sel.clear(); S.bin.sel.clear(); S.anchor = S.cursor = -1;
+    paintSel();
     win = null;
     bodyBox.className = 'fx-tbody fx-tbody-empty';
     bodyBox.replaceChildren(el('div', { class: 'empty' }, el('p', { class: 'empty-title', text: t('files.fx.loading') })));
@@ -588,6 +591,7 @@
       S.sel.clear(); S.anchor = S.cursor = -1; resetFilter();
       await (view === 'trash' ? loadBin() : view === 'links' ? loadLinks() : loadStart());
       if (token !== loadToken) return;
+      S.waits = false;
       setAddress(view ? `/files?view=${view}` : '/files', hist);
       return render();
     }
@@ -1748,7 +1752,7 @@
   function sendFile(file, place, dir, overwrite, onProgress) {
     return new Promise((resolve, reject) => {
       const x = new XMLHttpRequest();
-      x.open('POST', `/api/files/upload?place=${encodeURIComponent(place)}&dir=${encodeURIComponent(dir)}&name=${encodeURIComponent(file.name)}${overwrite ? '&overwrite=1' : ''}`);
+      x.open('POST', `/api/files/upload?place=${encodeURIComponent(place)}&dir=${encodeURIComponent(dir)}&name=${encodeURIComponent(file.name)}${overwrite ? '&overwrite=' + overwrite : ''}`);
       x.setRequestHeader('X-Base', '1');
       if (onProgress) x.upload.addEventListener('progress', (ev) => ev.lengthComputable && onProgress(ev.loaded / ev.total));
       x.addEventListener('load', () => {
@@ -1765,7 +1769,7 @@
     if (!files.length || !canWrite()) return;
     const guard = (ev) => { ev.preventDefault(); ev.returnValue = ''; };
     addEventListener('beforeunload', guard);
-    const n = toast('', '', 0);
+    const n = toast('', '', 0), place = S.place, own = ownPlace();          // the place the upload began in: the person may open another one meanwhile
     let done = 0;
     const made = [];
     try {
@@ -1773,15 +1777,23 @@
         const label = t('files.fx.uploading', f.name);
         const show = (p) => { n.textContent = `${label} ${Math.round(p * 100)}% (${done + 1}/${files.length})`; };
         show(0);
-        try { await sendFile(f, S.place, dir, false, show); done++; made.push(join(dir, f.name)); } catch (e) {
+        try { await sendFile(f, place, dir, false, show); done++; made.push(join(dir, f.name)); } catch (e) {
           if (e.code === 'files.exists') {
-            if (await ask({ title: t('files.fx.replace_title'), text: t('files.fx.replace_text', f.name), ok: t('files.fx.replace') })) { try { await sendFile(f, S.place, dir, true, show); done++; made.push(join(dir, f.name)); } catch (x) { fail(x); } }
+            // an own place keeps the former file in the bin; a machine has none, and a bin on another disk cannot take it (the server says so then): the question tells that the file is gone
+            const gone = `${t('files.fx.replace_text', f.name)} ${t('files.fx.replace_gone')}`, sure = (text) => ask({ title: t('files.fx.replace_title'), text, ok: t('files.fx.replace'), danger: text === gone });
+            const replace = async () => {
+              try { await sendFile(f, place, dir, own ? '1' : 'final', show); return true; } catch (x) { if (x.code !== 'files.trash_other_disk') throw x; }
+              if (!await sure(gone)) return false;
+              await sendFile(f, place, dir, 'final', show);
+              return true;
+            };
+            if (await sure(own ? t('files.fx.replace_text', f.name) : gone)) { try { if (!await replace()) continue; done++; made.push(join(dir, f.name)); } catch (x) { fail(x); } }
           } else { fail(e); }
         }
       }
     } finally { n.remove(); removeEventListener('beforeunload', guard); }
     if (done) toast(t('files.fx.uploaded', done));
-    await refreshAfter(dir === S.path ? made : null);
+    await refreshAfter(place === S.place && dir === S.path ? made : null);
   }
 
   // ---------- drag and drop ----------
@@ -1853,7 +1865,7 @@
       if (ev.target === filterIn && ev.key === 'Escape') { resetFilter(); renderList(); listBox.focus(); }
       return;
     }
-    if (atStart()) return;
+    if (atStart() || S.waits) return;
     const mod = ev.ctrlKey || ev.metaKey, n = S.rows.length;
     const moveTo = (i) => {
       i = Math.max(0, Math.min(n - 1, i));

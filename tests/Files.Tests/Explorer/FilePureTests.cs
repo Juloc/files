@@ -314,4 +314,18 @@ public sealed class FilePureTests : IDisposable
 
         public override DateTimeOffset GetUtcNow() => Now;
     }
+
+    // ---- the history ----
+
+    [Fact]
+    public void A_run_that_was_cut_off_stays_in_the_history_when_the_same_step_succeeds_later()
+    {
+        FileAuditEntry Line(long id, string result, string path = "/a") => new(id, DateTimeOffset.UnixEpoch.AddMinutes(id), "NAS", "delete", path, result, null, null);
+        long[] Shown(params FileAuditEntry[] lines) => [.. HistoryPage.WithoutEnded(lines).Select(e => e.Id)];
+        Assert.Equal([2], Shown(Line(2, "ok"), Line(1, "started")));
+        Assert.Equal([3, 1], Shown(Line(3, "ok"), Line(2, "started"), Line(1, "started")));          // 1 was cut off, 3 is the end of 2
+        Assert.Equal([4, 2], Shown(Line(4, "failed"), Line(3, "started"), Line(2, "ok"), Line(1, "started")));
+        Assert.Equal([2, 1], Shown(Line(2, "ok", "/b"), Line(1, "started")));
+        Assert.Equal([2, 1], Shown(Line(2, "started"), Line(1, "ok")));
+    }
 }

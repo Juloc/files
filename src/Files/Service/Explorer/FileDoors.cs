@@ -152,7 +152,7 @@ internal static class FileDoors
         if (ctx.Request.ContentLength > config.MaxBytes) { await HttpErrors.WriteAsync(ctx, FileErrors.Of("too_large")); return; }
         if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit) limit.MaxRequestBodySize = config.MaxBytes;
         ctx.Request.Body = new LimitedBody(ctx.Request.Body, config.MaxBytes);
-        var input = new UploadInput(Q(ctx, "place"), Q(ctx, "dir"), Q(ctx, "name"), Q(ctx, "overwrite") == "1", ctx.Request.Body, ctx.Request.ContentLength);
+        var input = new UploadInput(Q(ctx, "place"), Q(ctx, "dir"), Q(ctx, "name"), Q(ctx, "overwrite") is "1" or "final", ctx.Request.Body, ctx.Request.ContentLength, Final: Q(ctx, "overwrite") == "final");
         var result = await scope.Run(ctx.RequestServices.GetRequiredService<UploadFile>(), input, ctx.RequestAborted);
         if (!result.Ok) { await HttpErrors.WriteAsync(ctx, result.Error!); return; }
         ctx.Response.ContentType = "application/json; charset=utf-8";
