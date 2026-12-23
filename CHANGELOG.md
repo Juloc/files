@@ -21,6 +21,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - **You decide what the AI may see:** nothing at first. In the menu of a place or folder choose "Release for the AI" (German "Für die KI freigeben"); it then reaches that folder and everything below, nothing else. "End AI release" takes it back, and the settings list every release.
 - **Fixed:** PDF, Word and Excel files open again; one press makes one share link, not two; the bars of how full a place is show again; full screen makes a picture larger on a computer.
 - **Replacing keeps the former file:** saving a text or uploading over a file in your own places puts the former one into the recycle bin.
+- **Installing from the store:** the app trusts the proxy in front of it (`BASE_PROXY_TRUSTED: caddy`), as the sign-in through JulOS needs.
 - **Phone:** the name of a folder or file has the room of the top bar; what does not fit is in the "⋮". The search field takes the whole bar.
 - The text editor has a heading and asks once before it drops changes; the history shows each step once; Copy and Cut stand in the file view; the app is called "Dateien" in German everywhere.
 - **Big folders:** a folder with tens of thousands of entries opens whole (up to 50,000) and stays quick: only the lines in sight are drawn, a folder is read once instead of twice, and leaving a slow folder does not hold up the next one.

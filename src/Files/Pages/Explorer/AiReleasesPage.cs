@@ -54,7 +54,8 @@ public sealed class AiReleasesPage(ReadAiReleases releases, ReadPlaces places, S
         var machines = _rows.Any(r => PlaceAccess.IsMachine(r.Release.Place));
         page.Add(new Table<Row>(_rows, columns, "files.ai.empty")
         {
-            Explorer = true, LabelKey = "files.ai.title", Empty = new EmptyState("bot", "files.ai.empty", "files.ai.empty_text"),
+            // not the explorer's look: its last column is as wide as one button, and a machine's row has two
+            LabelKey = "files.ai.title", Empty = new EmptyState("bot", "files.ai.empty", "files.ai.empty_text"),
             ShowActionsOnPhone = true,
             // no row switch of base's: a row whose switch is off is greyed as if it did not hold, and a phone shows the switch without a word (decision 113)
             Actions = static (ref Html h, Row r) =>
