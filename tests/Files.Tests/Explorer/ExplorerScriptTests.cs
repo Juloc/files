@@ -143,7 +143,7 @@ public sealed partial class ExplorerScriptTests
         // rename, new folder, new file, upload and paste hand the paths of the new or changed items to the reload
         Assert.Contains("refreshAfter([join(parentOf(e.path), name.trim())])", script);
         Assert.Equal(2, Regex.Matches(script, Regex.Escape("refreshAfter([join(S.path, name.trim())])")).Count);
-        Assert.Contains("refreshAfter(dir === S.path ? made : null)", script);
+        Assert.Contains("refreshAfter(place === S.place && dir === S.path ? made : null)", script);
         Assert.Contains("refreshAfter(here ? paths.map((p) => join(toDir, nameOf(p))) : null)", script);
         Assert.Contains("if (S.sel.size) showChosen();", script);
         Assert.Contains("scrollIntoView({ block: 'nearest', inline: 'nearest' })", script);
