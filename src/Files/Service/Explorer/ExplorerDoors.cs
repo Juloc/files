@@ -26,6 +26,17 @@ internal static class ExplorerDoors
             ctx.Response.Redirect(at);
             return Task.CompletedTask;
         }));
+        app.MapPost(ExplorerPaths.Zip, ctx => Post<ZipInput>(ctx, SmallBody, (s, c, i) => Reply(ctx, s.Run(c.GetRequiredService<PrepareZip>(), i, ctx.RequestAborted), z => new { ticket = z.Ticket, name = z.Name, files = z.Files, bytes = z.Bytes })));
+        app.MapGet(ExplorerPaths.Zip, ctx => Get(ctx, async (s, c) =>
+        {
+            var result = Guid.TryParse(Q(ctx, "ticket"), out var ticket) ? await s.Run(c.GetRequiredService<OpenZip>(), ticket, ctx.RequestAborted) : FileErrors.Of("not_found");
+            if (!result.Ok) { await Fail(ctx, result.Error!); return; }
+            await using var zip = result.Value;
+            ctx.Response.ContentType = "application/zip";
+            ctx.Response.Headers.ContentDisposition = FilePreview.ContentDisposition(zip.Name);
+            ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            await zip.WriteAsync(ctx.Response.Body, ctx.Abort, ctx.RequestAborted);
+        }));
         app.MapGet(ExplorerPaths.Places, ctx => Get(ctx, (s, c) => Reply(ctx, s.Run(c.GetRequiredService<ReadPlaces>(), default, ctx.RequestAborted), Places)));
         // first=1: the script takes over the page it stands in, whose folder the server has just read (decision 112)
         app.MapGet(ExplorerPaths.List, ctx => Get(ctx, (s, c) => Reply(ctx, Q(ctx, "first") == "1" ? s.Run(c.GetRequiredService<OpenFolder>(), new OpenInput(Q(ctx, "place"), Q(ctx, "path")), ctx.RequestAborted)

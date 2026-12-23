@@ -118,6 +118,7 @@ public static class FilesHost
         services.AddSingleton<FolderSize>();         // the used bytes of the own places for the start page (decision 65)
         services.AddSingleton<FileJobs>();
         services.AddSingleton<RootTickets>();
+        services.AddSingleton<ZipOrders>();
         services.AddSingleton<LinkEnder>();           // ends the share links of what is removed or replaced (decision 32)
         services.AddSingleton<AiReleases>();          // what a person has released for the AI (decision 93)
         services.AddSingleton<Files.Tools.AiMarks>();          // the fingerprints of what an AI's copy or move made (decision 98)

@@ -961,9 +961,19 @@
         el('div', { class: 't-sub-m' }, (S.found ? [where] : [size, when(e.modified)]).map((x) => el('span', { text: x })))),
       S.found ? el('td', { class: 'c-col m-hide', text: where, title: where }) : el('td', { class: 'c-col m-hide', text: when(e.modified) }),
       el('td', { class: 'c-col m-hide', text: size }),
-      el('td', { class: 'c-act' }, el('div', { class: 't-acts' }, el('span', { class: 't-more' }, more))));
+      el('td', { class: 'c-act' }, el('div', { class: 't-acts' }, ...rowKeys(e), el('span', { class: 't-more' }, more))));
     wireEntry(r, e, i);
     return r;
+  }
+  /** The actions of a row as symbols where there is room (the owner, 22 Dec: a table on a computer), the rest behind its "⋮"; a phone has the "⋮" alone. */
+  const roomy = matchMedia('(min-width: 1100px)');
+  roomy.addEventListener('change', () => { if (!atStart()) renderList(); });
+  function rowKeys(e) {
+    if (!roomy.matches) return [];
+    const k = (ic, label, run, can = true) => el('button', { type: 'button', class: 'btn tbl ghost icon-only' + (ic === 'trash' ? ' danger' : ''), title: label, 'aria-label': `${label}: ${e.name}`, disabled: !can, tabindex: '-1',
+      onclick: (ev) => { ev.stopPropagation(); run(); } }, icon(ic));
+    return [k('download', t(e.openable ? 'files.fx.download_zip' : 'files.fx.download'), () => fetchFiles([e]), !(e.openable && isRootPlace(S.place))),
+      k('edit', t('files.fx.rename'), () => { S.sel = new Set([e.path]); paintSel(); rename(e); }, canWrite()), k('trash', t('files.fx.delete'), () => remove([e]), canWrite())];
   }
   /** The compact list (decision 60): names in columns. */
   function listRow(e, i) {
@@ -1445,7 +1455,8 @@
     items.push({ label: t('files.fx.rename'), icon: 'edit', disabled: !w || !one, key: 'F2', run: () => rename(one) });
     items.push({ sep: true });
     if (one?.openable) { const p = S.pins.some((x) => x.place === S.place && x.path === one.path); items.push({ label: p ? t('files.fx.unpin') : t('files.fx.pin'), icon: 'star', run: () => pin(S.place, one.path, !p) }); items.push(...aiItems(S.place, one.path)); }
-    if (one && !one.openable) items.push({ label: t('files.fx.download'), icon: 'download', run: () => download(one) });
+    if (any && !isRootPlace(S.place)) items.push({ label: t(one && !one.openable ? 'files.fx.download' : 'files.fx.download_zip'), icon: 'download', run: () => fetchFiles(sel) });
+    else if (one && !one.openable) items.push({ label: t('files.fx.download'), icon: 'download', run: () => download(one) });
     // sharing is for one file of an own place (the links door is theirs)
     if (one && !one.openable && S.places.find((x) => x.id === S.place)?.local) {
       items.push({ label: t('files.fx.share'), icon: 'upload', run: () => share(one) });
@@ -1485,6 +1496,17 @@
   function download(e, place = S.place) {
     const a = el('a', { href: `/api/files/download?${q(place, e.path)}`, download: e.name });
     document.body.append(a); a.click(); a.remove();
+  }
+  /** Download of what is chosen: one file as it is, a folder or several things as one ZIP (decision 115): the server looks through them first, so a problem is a message and not a broken file. */
+  async function fetchFiles(sel) {
+    if (sel.length === 1 && !sel[0].openable) { download(sel[0]); return; }
+    toast(t('files.fx.zip_making'));
+    try {
+      const z = await api('/api/files/zip', { place: S.place, paths: sel.map((e) => e.path) });
+      const a = el('a', { href: `/api/files/zip?ticket=${encodeURIComponent(z.ticket)}`, download: z.name });
+      document.body.append(a); a.click(); a.remove();
+      toast(t('files.fx.zip_ready', z.name, z.files.toLocaleString(lang), bytes(z.bytes)));
+    } catch (e) { fail(e); }
   }
   async function copyPath(e) {
     try { await navigator.clipboard.writeText(e.path); toast(t('files.fx.path_copied')); } catch { toast(e.path, '', 8000); }

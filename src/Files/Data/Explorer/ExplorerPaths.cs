@@ -20,6 +20,9 @@ public static class ExplorerPaths
     /// <summary>A decoder of the PDF reader, by its name (decision 113): leads to the vendored file, whose address holds its own hash.</summary>
     public const string PdfDecoder = "/api/files/pdf/{name}";
 
+    /// <summary>Several files or a folder as one ZIP (decision 115): the post looks through them and answers a ticket, the get with it streams the ZIP, once.</summary>
+    public const string Zip = "/api/files/zip";
+
     /// <summary>The recycle bin of the app's own places (decision 47): the list, bringing items back, removing them for good.</summary>
     public const string Trash = "/api/files/trash", TrashRestore = "/api/files/trash/restore", TrashDelete = "/api/files/trash/delete";
 
@@ -43,6 +46,8 @@ public static class ExplorerPaths
         new("GET", Download, DoorProof.Session),
         new("GET", Preview, DoorProof.Session),
         new("GET", PdfDecoder, DoorProof.Session),
+        new("GET", Zip, DoorProof.Session),
+        new("POST", Zip, DoorProof.Session),
         new("POST", Upload, DoorProof.Session),
         new("GET", Places, DoorProof.Session),
         new("GET", Search, DoorProof.Session),

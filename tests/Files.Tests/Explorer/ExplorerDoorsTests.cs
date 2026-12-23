@@ -172,6 +172,39 @@ public sealed class ExplorerDoorsTests
     }
 
     [Fact]
+    public async Task A_folder_and_files_come_as_one_zip_once_and_only_to_the_person_who_asked()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "trip/a.txt", "one");
+        h.MineFile(h.AdminId, "trip/deep/ä.txt", "two");
+        h.MineFile(h.AdminId, "b.txt", "three");
+        h.MineFile(h.AdminId, "secret.txt", "no");
+        File.CreateSymbolicLink(Path.Combine(h.Mine(h.AdminId), "trip", "out"), "/etc/passwd");
+        var ready = await h.PostJsonAsync("/api/files/zip", new { place = "mine", paths = new[] { "/trip", "/b.txt" } });
+        Assert.Equal(HttpStatusCode.OK, ready.Status);
+        Assert.Equal(3, J(ready).GetProperty("files").GetInt32());
+        Assert.Equal(11, J(ready).GetProperty("bytes").GetInt64());
+        var url = "/api/files/zip?ticket=" + J(ready).GetProperty("ticket").GetString();
+        // the ticket is this person's, and trying it does not use it up
+        Assert.Equal(HttpStatusCode.NotFound, (await h.GetAsync(url, h.Member)).Status);
+        var zip = await h.GetAsync(url);
+        Assert.Equal(HttpStatusCode.OK, zip.Status);
+        Assert.Contains("attachment", zip.Headers["Content-Disposition"]);
+        using (var a = new System.IO.Compression.ZipArchive(new MemoryStream(zip.Bytes)))
+        {
+            Assert.Equal(["b.txt", "trip/", "trip/a.txt", "trip/deep/", "trip/deep/ä.txt"], a.Entries.Select(e => e.FullName).Order(StringComparer.Ordinal).ToArray());      // the link stays out
+            using var text = new StreamReader(a.GetEntry("trip/deep/ä.txt")!.Open());
+            Assert.Equal("two", await text.ReadToEndAsync());
+        }
+        // once
+        Assert.Equal(HttpStatusCode.NotFound, (await h.GetAsync(url)).Status);
+        // another person's path, a path out of the place, nothing chosen
+        Assert.NotEqual(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/zip", new { place = "mine", paths = new[] { "/b.txt" } }, h.Member)).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/zip", new { place = "mine", paths = new[] { "/../secret.key" } })).Status);
+        Assert.NotEqual(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/zip", new { place = "mine", paths = Array.Empty<string>() })).Status);
+    }
+
+    [Fact]
     public async Task Save_refuses_an_existing_file_over_1_MiB_even_when_the_size_matches()
     {
         await using var h = await ExplorerHost.StartAsync();
