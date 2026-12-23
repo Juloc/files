@@ -82,7 +82,7 @@ public sealed partial class ExplorerScriptTests
         Assert.Contains("if (clip.mode === 'cut' && S.clip === clip) S.clip = null;", script);
         Assert.Contains("const clipCancel = () => { S.clip = null;", script);
         // the bar's button pastes into the open folder and waits where nothing can be pasted
-        Assert.Contains("dPaste.hidden = !S.clip;", script);
+        Assert.Contains("dPaste.hidden = !S.clip || viewNow() === 'trash';", script);
         Assert.Contains("disabled: !canWrite(), onclick: () => paste(S.path)", script);
         Assert.Contains("paintClip();\n    paintDetails();", script);
     }
