@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.2.0-dev.6 (2026-12-23, pre-release)
+
+- **One click in the store links everything:** the install block names the rights Files needs in JulOS (computers, vault, the Google client), so nobody has to connect it by hand.
+
 ## 0.2.0-dev.5 (2026-12-23, pre-release)
 
 - **"Page 3 of 28" in long folders:** it stands in the pill, on a phone in the three dots, and jumps; 25, 50 or 100 per page.

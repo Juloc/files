@@ -2,7 +2,7 @@
 
 ## Now (23 Dec 2026)
 
-**0.2.0-dev.5 on base 2.0.1-dev.81.** What came before, branch by branch, is in [history/STATE-until-0.2.0-dev.3.md](history/STATE-until-0.2.0-dev.3.md); why things are as they are in [DECISIONS.md](DECISIONS.md). The last release is 0.1.1.
+**0.2.0-dev.6 on base 2.0.1-dev.81.** What came before, branch by branch, is in [history/STATE-until-0.2.0-dev.3.md](history/STATE-until-0.2.0-dev.3.md); why things are as they are in [DECISIONS.md](DECISIONS.md). The last release is 0.1.1.
 
 What the app holds: My files and Shared, machines and the NAS by SFTP (with JulOS its machines come by themselves), several Google Drives read only, each a place of its own; start page, folder view, file view and editor after the owner's drafts, phone and wide; recycle bin, share links, ZIP download, search below folders, big folders (first entries at once, "page x of y"), who made and changed a file; the windows with which other apps pick and save files; the AI's tools in released folders, documents and scans included; two widgets; notices for long jobs and for the files of a deleted person.
 

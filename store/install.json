@@ -9,5 +9,15 @@
   "protected": false,
   "exceptions": [],
   "data_volume": "data",
-  "data_user": 1654
+  "data_user": 1654,
+  "summary": {
+    "de": "Deine Dateien, das NAS, deine Rechner und Google Drive an einem Ort",
+    "en": "Your files, the NAS, your computers and Google Drive in one place"
+  },
+  "symbol": "folder",
+  "hub_scopes": [
+    "hosts",
+    "vault",
+    "google"
+  ]
 }
