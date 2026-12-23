@@ -113,7 +113,7 @@ import { gearLines, hideGears, setLines } from './BarKeys.js';
   const headLines = [
     { icon: 'share', label: t('files.vw.share'), run: () => share() },
     { icon: 'download', label: t('files.vw.download'), run: () => dDown.click() },
-    ...(bFull ? [{ icon: 'arrows', label: t('files.vw.full'), run: full }] : []),
+    ...(bFull ? [{ icon: 'monitor', label: t('files.vw.full'), run: full }] : []),
     '-',
     { icon: 'info', label: t('files.vw.details'), run: () => openDetails() },
     ...(hasRest ? [{ icon: 'edit', label: t('files.vw.rename'), run: () => renameDialog() }] : []),

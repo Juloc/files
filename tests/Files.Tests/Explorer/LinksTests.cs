@@ -73,6 +73,8 @@ public sealed class LinksTests
         await File.WriteAllTextAsync(Path.Combine(h.Shared, "a.txt"), "a");
         var made = await MakeLink(h, "shared", "/a.txt", 7);
         Assert.Equal(1L, await h.Kit.Data.ScalarAsync<long>("select count(*) from files_links", CancellationToken.None));
+        // the question brings the script of the answer's copy button
+        Assert.Contains("Copy.js", (await h.GetAsync("/files/link?" + ExplorerHost.Q("shared", "/a.txt"))).Body);
         // base's dialog script sends a post again when its answer holds no card: this one does
         Assert.Contains("<dialog class=\"sheet as-page", made.Body);
     }

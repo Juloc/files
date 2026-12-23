@@ -44,8 +44,14 @@ public sealed class LinkPage(CreateLink create) : Page
             return;
         }
         page.Title("files.vw.share_title").AddDialog(new ConfirmDialog("files.vw.share_title",
-            [new Muted(new Text(RemotePath.Shorten(_path, 200))), new Muted("files.vw.share_text")],
+            [new Muted(new Text(RemotePath.Shorten(_path, 200))), new Muted("files.vw.share_text"), new CopyScript()],
             "files.vw.share_create", FileLinks.At("link", _place, _path), back, danger: false, icon: Ic.Check, problem: Form.Problem)
         { Confirms = CreateLink.Purpose, Fields = [new FormSegmented("days", "files.vw.share_days", Form, Days, "7")] });
+    }
+
+    /// <summary>The script of base's <see cref="CopyText"/> with the question already: the answer comes into this page as a card, and base brings along a card's looks but not its scripts, so its copy button would never show.</summary>
+    private sealed class CopyScript : IComponent
+    {
+        public void Write(ref Html h) => h.Use("c/Copy.js");
     }
 }
