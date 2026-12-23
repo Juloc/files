@@ -95,6 +95,74 @@ public sealed class TrashTests
         Assert.Equal("third", File.ReadAllText(file));
     }
 
+    private static async Task PasteAsync(ExplorerHost h, object what, string? session = null)
+    {
+        var started = await h.PostJsonAsync("/api/files/copy", what, session);
+        Assert.Equal(HttpStatusCode.OK, started.Status);
+        for (var i = 0; i < 200; i++)
+        {
+            var job = J(await h.GetAsync("/api/files/job?id=" + J(started).GetProperty("job").GetString(), session));
+            if (job.GetProperty("state").GetString() != "running") { Assert.Equal("done", job.GetProperty("state").GetString()); return; }
+            await Task.Delay(50);
+        }
+        Assert.Fail("the job did not end");
+    }
+
+    /// <summary>A folder pasted onto a folder of the same name is merged, and every file it replaces is counted before and lies in the bin after (decision 127).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_folder_pasted_onto_its_namesake_keeps_every_replaced_file_in_the_bin(bool move)
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        string Mine(string path) => Path.Combine(h.Mine(h.AdminId), path);
+        h.MineFile(h.AdminId, "from/Fotos/a.jpg", "new a"); h.MineFile(h.AdminId, "from/Fotos/deep/b.jpg", "new b"); h.MineFile(h.AdminId, "from/Fotos/c.jpg", "new c");
+        h.MineFile(h.AdminId, "Fotos/a.jpg", "old a"); h.MineFile(h.AdminId, "Fotos/deep/b.jpg", "old b"); h.MineFile(h.AdminId, "Fotos/d.jpg", "stays");
+        var what = new { place = "mine", paths = new[] { "/from/Fotos" }, targetPlace = "mine", targetDir = "/", move };
+        var taken = J(await h.PostJsonAsync("/api/files/taken", what));
+        Assert.Equal((2, true, true), (taken.GetProperty("files").GetInt32(), taken.GetProperty("merges").GetBoolean(), taken.GetProperty("bin").GetBoolean()));
+        Assert.Empty(await ItemsAsync(h, "mine"));          // the question alone changes nothing
+        await PasteAsync(h, new { what.place, what.paths, what.targetPlace, what.targetDir, move, overwrite = true });
+        Assert.Equal(["new a", "new b", "new c", "stays"], new[] { "Fotos/a.jpg", "Fotos/deep/b.jpg", "Fotos/c.jpg", "Fotos/d.jpg" }.Select(x => File.ReadAllText(Mine(x))));
+        Assert.Equal(!move, File.Exists(Mine("from/Fotos/a.jpg")));
+        var kept = await ItemsAsync(h, "mine");
+        Assert.Equal(["/Fotos/a.jpg", "/Fotos/deep/b.jpg"], kept.Select(k => k.GetProperty("path").GetString()!).Order(StringComparer.Ordinal));
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/trash/restore", new { ids = kept.Select(k => k.GetProperty("id").GetGuid()).ToArray() })).Status);
+        Assert.Equal(["old a", "old b"], new[] { "Fotos/a (2).jpg", "Fotos/deep/b (2).jpg" }.Select(x => File.ReadAllText(Mine(x))));
+    }
+
+    /// <summary>In Shared the replaced file may be another person's: it lies in the bin of Shared, where its owner finds it too.</summary>
+    [Fact]
+    public async Task A_paste_in_shared_keeps_the_file_of_another_person_in_the_bin()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/mkdir", new { place = "shared", dir = "/", name = "Fotos" }, h.Member)).Status);
+        Assert.Equal(HttpStatusCode.OK, (await h.UploadAsync("shared", "/Fotos", "a.jpg", "of the member"u8.ToArray(), token: h.Member)).Status);
+        h.MineFile(h.AdminId, "Fotos/a.jpg", "of the admin"); h.MineFile(h.AdminId, "one.txt", "one");
+        await PasteAsync(h, new { place = "mine", paths = new[] { "/Fotos", "/one.txt" }, targetPlace = "shared", targetDir = "/", move = false, overwrite = true });
+        Assert.Equal("of the admin", File.ReadAllText(Path.Combine(h.Shared, "Fotos", "a.jpg")));
+        var kept = Assert.Single(await ItemsAsync(h, "shared", h.Member));
+        Assert.Equal("/Fotos/a.jpg", kept.GetProperty("path").GetString());
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/trash/restore", new { ids = new[] { kept.GetProperty("id").GetGuid() } }, h.Member)).Status);
+        Assert.Equal("of the member", File.ReadAllText(Path.Combine(h.Shared, "Fotos", "a (2).jpg")));
+    }
+
+    /// <summary>One file cut onto its namesake is a rename on the disk, and a rename onto a taken name may replace too: both keep the former file.</summary>
+    [Fact]
+    public async Task A_move_and_a_rename_onto_a_taken_name_keep_the_former_file_in_the_bin()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "from/n.txt", "new"); var file = h.MineFile(h.AdminId, "n.txt", "old"); h.MineFile(h.AdminId, "m.txt", "third");
+        var what = new { place = "mine", paths = new[] { "/from/n.txt" }, targetPlace = "mine", targetDir = "/", move = true, overwrite = true };
+        var taken = J(await h.PostJsonAsync("/api/files/taken", what));
+        Assert.Equal((1, "n.txt", false), (taken.GetProperty("files").GetInt32(), taken.GetProperty("first").GetString(), taken.GetProperty("merges").GetBoolean()));
+        await PasteAsync(h, what);
+        Assert.Equal("new", File.ReadAllText(file));
+        Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/rename", new { place = "mine", path = "/m.txt", name = "n.txt", overwrite = true })).Status);
+        Assert.Equal("third", File.ReadAllText(file));
+        Assert.Equal([3L, 3L], (await ItemsAsync(h, "mine")).Select(k => k.GetProperty("size").GetInt64()));
+    }
+
     [Fact]
     public async Task A_machine_keeps_the_permanent_delete_and_has_no_bin()
     {

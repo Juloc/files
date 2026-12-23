@@ -1584,7 +1584,7 @@
   async function paste(dir) {
     if (!S.clip) return;
     const clip = S.clip;
-    await transfer(clip.place, clip.paths, S.place, dir, clip.mode === 'cut');
+    if (await transfer(clip.place, clip.paths, S.place, dir, clip.mode === 'cut') === false) return;          // not replaced after all: what was cut waits on
     if (clip.mode === 'cut' && S.clip === clip) S.clip = null;
     paintClip(); paintChrome();
   }
@@ -1604,17 +1604,17 @@
   /** Copy or move: the server makes a job; it is followed here until it ends. */
   async function transfer(fromPlace, paths, toPlace, toDir, move) {
     if (move && fromPlace === toPlace && paths.every((p) => parentOf(p) === toDir)) return;
-    const run = async (overwrite) => {
-      const { job } = await api('/api/files/copy', { place: fromPlace, paths, targetPlace: toPlace, targetDir: toDir, move, overwrite });
-      await follow(job, JOB_WORDS[move ? 'move' : 'copy']);
-    };
+    const what = { place: fromPlace, paths, targetPlace: toPlace, targetDir: toDir, move }, label = JOB_WORDS[move ? 'move' : 'copy'];
     try {
-      await run(false).catch(async (e) => {
-        if (e.code !== 'files.exists') throw e;
-        // the former file does not go to the bin here (only an upload and the editor keep it), so the question says that it is gone
-        const text = `${paths.length === 1 ? t('files.fx.replace_text', nameOf(paths[0])) : t('files.fx.replace_some')} ${t('files.fx.replace_gone')}`;
-        if (await ask({ title: t('files.fx.replace_title'), text, ok: t('files.fx.replace'), danger: true })) await run(true);
-      });
+      // what would be replaced is counted first, also inside folders that are merged, so the question says it (decision 127)
+      const looking = toast(label, '', 0), taken = await api('/api/files/taken', what).finally(() => looking.remove());
+      if (taken.files) {
+        const one = taken.files === 1, text = (one ? t('files.fx.replace_text', taken.first) : t('files.fx.replace_n', num(taken.files))) + ' '
+          + t(taken.bin ? (one ? 'files.fx.replace_bin' : 'files.fx.replace_bin_n') : one ? 'files.fx.replace_gone' : 'files.fx.replace_gone_n');
+        if (!await ask({ title: t(one ? 'files.fx.replace_title' : 'files.fx.replace_title_n'), text, ok: t('files.fx.replace'), danger: !taken.bin })) return false;
+      }
+      const { job } = await api('/api/files/copy', { ...what, overwrite: taken.files > 0 || taken.merges });
+      await follow(job, label);
     } catch (e) { fail(e); }
     // what arrived in the open folder is chosen; a copy into its own folder makes other names, so nothing is chosen then
     const here = toPlace === S.place && toDir === S.path && (fromPlace !== toPlace || paths.some((p) => parentOf(p) !== toDir));

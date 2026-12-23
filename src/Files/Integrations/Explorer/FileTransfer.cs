@@ -48,6 +48,12 @@ public sealed record TransferResult(int Files, int Directories, int Skipped, int
 public sealed record TextPreview(string Text, bool Truncated, long Size);
 
 /// <summary>
+/// Keeps the file that has the name a new one is about to get (in the recycle bin, decision 127), then lets the new one take it: <paramref name="take"/> with false when the name is free now, with true when the former file is still there and the person knows that it goes.
+/// When the name cannot be taken, the former file comes back.
+/// </summary>
+public delegate Task KeepFormer(RemoteEntry former, Func<bool, Task> take);
+
+/// <summary>
 /// The logic of the file operations on <see cref="IFileSession"/>, testable without a network (moved from the old JulOS). Promises: a link is never followed in a recursion (it is counted, removed as a link when deleting, skipped when copying);
 /// depth and count are limited before anything happens; a file is written under a temporary name first and then renamed, a cancel or failure removes the temporary name; on a cancel what was already copied stays.
 /// </summary>
@@ -110,12 +116,12 @@ public static class FileTransfer
     /// name: when it throws, the target stays as it is.
     /// </summary>
     public static Task<long> WriteAtomicAsync(IFileSession dst, string finalPath, Stream source, bool overwrite, long maxBytes, int bufferSize, Action<long>? onBytes, CancellationToken ct,
-        Func<long, Task>? last = null) =>
-        WriteAtomicAsync(dst, finalPath, source, overwrite, maxBytes, bufferSize, onBytes, existingKnown: false, existing: null, ct, last);
+        Func<long, Task>? last = null, KeepFormer? keep = null) =>
+        WriteAtomicAsync(dst, finalPath, source, overwrite, maxBytes, bufferSize, onBytes, existingKnown: false, existing: null, ct, last, keep);
 
     /// <summary>As above; with <paramref name="existingKnown"/> the caller already knows whether the target exists (<paramref name="existing"/>, from a folder list) and it is not looked up again.</summary>
     internal static async Task<long> WriteAtomicAsync(IFileSession dst, string finalPath, Stream source, bool overwrite, long maxBytes, int bufferSize, Action<long>? onBytes, bool existingKnown, RemoteEntry? existing, CancellationToken ct,
-        Func<long, Task>? last = null)
+        Func<long, Task>? last = null, KeepFormer? keep = null)
     {
         if (!existingKnown) existing = await dst.StatAsync(finalPath, follow: false, ct);
         if (existing is not null)
@@ -144,7 +150,8 @@ public static class FileTransfer
             // Did everything arrive? A place that silently writes less must not replace the file
             if ((await dst.StatAsync(temp, follow: false, ct))?.Size != written) throw new RemoteFileException(RemoteFileError.Failed, "The file arrived incomplete.");
             if (last is not null) await last(written);
-            await dst.RenameAsync(temp, finalPath, overwrite, fromIsLink: false, ct);
+            if (overwrite && keep is not null) await TakeNameAsync(dst, finalPath, keep, over => dst.RenameAsync(temp, finalPath, over, fromIsLink: false, ct), ct);
+            else await dst.RenameAsync(temp, finalPath, overwrite, fromIsLink: false, ct);
             return written;
         }
         catch
@@ -152,6 +159,43 @@ public static class FileTransfer
             await CleanUpAsync(dst, temp);
             throw;
         }
+    }
+
+    /// <summary>Gives a new file a name that another one may have: that one is looked at now, not as an older list saw it, and kept first (<paramref name="keep"/>); a name that is free is taken without replacing, so nothing that comes in between is lost.</summary>
+    private static async Task TakeNameAsync(IFileSession dst, string path, KeepFormer keep, Func<bool, Task> take, CancellationToken ct)
+    {
+        switch (await dst.StatAsync(path, follow: false, ct))
+        {
+            case null: await take(false); break;
+            case { Kind: RemoteKind.File } former: await keep(former, take); break;
+            case { Kind: RemoteKind.Directory }: throw new FileRuleException("type_mismatch", "There is a folder with this name at the target.");
+            default: throw new FileRuleException("target_is_link", "There is a link with this name at the target; it is never replaced.");
+        }
+    }
+
+    /// <summary>
+    /// What a copy or a move of <paramref name="sources"/> into <paramref name="dstDir"/> would replace, for the question before it (decision 127): the files with a taken name, also inside folders that are merged, the first of them by name, and whether a folder is merged at all.
+    /// </summary>
+    public static async Task<(int Files, string? First, bool Merges)> TakenAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, FileLimits limits, CancellationToken ct)
+    {
+        int files = 0, seen = 0;
+        string? first = null;
+        var merges = false;
+        async Task<Dictionary<string, RemoteEntry>> Names(string dir) => Safe(await dst.ListForOperationAsync(dir, limits.MaxItems, ct), out _).DistinctBy(x => x.Name).ToDictionary(x => x.Name);
+        async Task Look(RemoteEntry e, RemoteEntry there, int depth)
+        {
+            if (++seen > limits.MaxItems) throw new FileRuleException("too_many_items", "Too many entries.");
+            if (e.Kind == RemoteKind.File || (depth == 0 && e.Kind == RemoteKind.Link && e.Resolved == RemoteKind.File)) { if (there.Kind == RemoteKind.File) { files++; first ??= e.Name; } return; }
+            if (e.Kind != RemoteKind.Directory || there.Kind != RemoteKind.Directory || depth > limits.MaxDepth) return;
+            merges = true;
+            var names = await Names(there.Path);
+            if (names.Count == 0) return;
+            foreach (var c in Safe(await src.ListForOperationAsync(e.Path, limits.MaxItems, ct), out _)) if (names.TryGetValue(c.Name, out var t)) await Look(c, t, depth + 1);
+        }
+        var top = await Names(dstDir);
+        foreach (var p in sources)
+            if (!(sameHost && RemotePath.Parent(p) == dstDir) && top.TryGetValue(RemotePath.NameOf(p), out var there) && await src.StatAsync(p, follow: false, ct) is { } e) await Look(e, there, 0);
+        return (files, first, merges);
     }
 
     private static async Task CleanUpAsync(IFileSession s, string path)
@@ -172,10 +216,10 @@ public static class FileTransfer
     /// <paramref name="approve"/> (decision 110): the last look at each source, right before it; it throws when it is not what the person approved, and then only what it saw is copied: anything else is <c>changed</c> and ends the copy.
     /// </summary>
     public static Task<TransferResult> CopyAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, CancellationToken ct,
-        Func<RemoteEntry, Task<Approved>>? approve = null) =>
-        RunCopyAsync(src, dst, sources, dstDir, sameHost, overwrite, limits, progress, null, approve, ct);
+        Func<RemoteEntry, Task<Approved>>? approve = null, KeepFormer? keep = null) =>
+        RunCopyAsync(src, dst, sources, dstDir, sameHost, overwrite, limits, progress, null, approve, keep, ct);
 
-    private static async Task<TransferResult> RunCopyAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, Tracker? track, Func<RemoteEntry, Task<Approved>>? approve, CancellationToken ct)
+    private static async Task<TransferResult> RunCopyAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, Tracker? track, Func<RemoteEntry, Task<Approved>>? approve, KeepFormer? keep, CancellationToken ct)
     {
         var target = await dst.StatAsync(dstDir, follow: true, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "The target folder does not exist.");
         if (target.Kind != RemoteKind.Directory) throw new RemoteFileException(RemoteFileError.NotADirectory, "The target is not a folder.");
@@ -230,7 +274,7 @@ public static class FileTransfer
                         }, existingKnown: true, existing, ct, held is null ? null : async written =>
                         {
                             if (!held.Fits(e, written) || !await held.StillAsync(src, e.Path, ct)) throw Approved.Changed();
-                        });
+                        }, keep);
                     files++; progress.ItemDone(); track?.Files.Add((e.Path, e.Kind == RemoteKind.Link));
                     break;
                 default:
@@ -257,7 +301,7 @@ public static class FileTransfer
     /// (its folder too). <paramref name="approve"/> as for a copy, looked right before the rename too; a source that changed after it was copied stays where it is and is counted as left.
     /// </summary>
     public static async Task<TransferResult> MoveAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, CancellationToken ct,
-        Func<RemoteEntry, Task<Approved>>? approve = null)
+        Func<RemoteEntry, Task<Approved>>? approve = null, KeepFormer? keep = null)
     {
         var target = await dst.StatAsync(dstDir, follow: true, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "The target folder does not exist.");
         if (target.Kind != RemoteKind.Directory) throw new RemoteFileException(RemoteFileError.NotADirectory, "The target is not a folder.");
@@ -290,12 +334,17 @@ public static class FileTransfer
                         e = await src.StatAsync(p, follow: false, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
                         await approve(e);
                     }
-                    try { await src.RenameAsync(p, dest, overwrite && there is not null, e.Kind == RemoteKind.Link, ct); if (e.Kind == RemoteKind.Directory) dirs++; else files++; progress.ItemDone(); continue; }
+                    try
+                    {
+                        if (there is not null && keep is not null) await TakeNameAsync(dst, dest, keep, over => src.RenameAsync(p, dest, over, fromIsLink: false, ct), ct);
+                        else await src.RenameAsync(p, dest, overwrite && there is not null, e.Kind == RemoteKind.Link, ct);
+                        if (e.Kind == RemoteKind.Directory) dirs++; else files++; progress.ItemDone(); continue;
+                    }
                     catch (RemoteFileException x) when (x.Error is RemoteFileError.Failed or RemoteFileError.OtherDevice) { /* for example another file system (a mount inside the place): copy, then delete the source after it arrived */ }
                 }
             }
             var track = new Tracker();
-            var r = await RunCopyAsync(src, dst, [p], dstDir, sameHost, overwrite, limits, progress, track, approve, ct);
+            var r = await RunCopyAsync(src, dst, [p], dstDir, sameHost, overwrite, limits, progress, track, approve, keep, ct);
             files += r.Files; dirs += r.Directories;
             foreach (var f in track.Files)
             {

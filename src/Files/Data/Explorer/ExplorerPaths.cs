@@ -9,7 +9,7 @@ public static class ExplorerPaths
 
     /// <summary>The JSON doors of the explorer's script (decision 16): they ask the same services as the pages.</summary>
     public const string Places = "/api/files/places", List = "/api/files/list", Text = "/api/files/text", Job = "/api/files/job", Pins = "/api/files/pins", Start = "/api/files/start",
-        MakeFolder = "/api/files/mkdir", Rename = "/api/files/rename", Delete = "/api/files/delete", Copy = "/api/files/copy", Save = "/api/files/save", CancelJob = "/api/files/job-cancel", Pin = "/api/files/pin", Opened = "/api/files/opened", Search = "/api/files/search";
+        MakeFolder = "/api/files/mkdir", Rename = "/api/files/rename", Delete = "/api/files/delete", Copy = "/api/files/copy", Taken = "/api/files/taken", Save = "/api/files/save", CancelJob = "/api/files/job-cancel", Pin = "/api/files/pin", Opened = "/api/files/opened", Search = "/api/files/search";
 
     /// <summary>What the person released for the AI (decision 93): the list, and releasing or ending a release (<c>POST</c>). For the browser only; the services refuse anything else.</summary>
     public const string Ai = "/api/files/ai";
@@ -65,6 +65,7 @@ public static class ExplorerPaths
         new("POST", Rename, DoorProof.Session),
         new("POST", Delete, DoorProof.Session),
         new("POST", Copy, DoorProof.Session),
+        new("POST", Taken, DoorProof.Session),
         new("POST", Save, DoorProof.Session),
         new("POST", CancelJob, DoorProof.Session),
         new("POST", Pin, DoorProof.Session),
