@@ -17,7 +17,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - **Big folders show their first entries at once;** the rest follows by itself.
 - **The same view everywhere:** view, order and panes belong to your account now, not to the browser.
 - **The app has its new icon.** The settings save each change at once; there is no Save button.
-- Base 2.0.1-dev.73.
+- Base 2.0.1-dev.74.
 
 ## 0.2.0-dev.2 (2026-12-23, pre-release)
 
