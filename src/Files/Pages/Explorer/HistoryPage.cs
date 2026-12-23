@@ -13,7 +13,7 @@ namespace Files.Explorer;
 [Budget(Calls = 3, Trips = 3, Kb = 110)]
 public sealed class HistoryPage(ReadFilesAudit read, ReadPlaces places) : Page
 {
-    private static readonly HashSet<string> Actions = ["list", "mkdir", "rename", "delete", "copy", "move", "upload", "download", "text", "preview", "save", "link", "unlink", "restore", "purge", "conn_add", "conn_change", "conn_remove", "give", "keep", "ai_release", "ai_end", "ai_noask_on", "ai_noask_off"];
+    private static readonly HashSet<string> Actions = ["list", "mkdir", "rename", "delete", "copy", "move", "upload", "download", "text", "preview", "save", "link", "unlink", "restore", "purge", "conn_add", "conn_change", "conn_remove", "give", "keep", "ai_release", "ai_end", "ai_noask_on", "ai_noask_off", "former_keep", "former_delete"];
     private static readonly HashSet<string> Results = ["started", "ok", "failed", "denied", "cancelled"];
 
     private IReadOnlyList<FileAuditEntry> _entries = [];
