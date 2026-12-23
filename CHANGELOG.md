@@ -6,6 +6,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 - **The NAS can be added with JulOS connected too:** "Add a machine" stands below the computers of JulOS.
 - **A computer whose name is not found on the network** asks for its address when you sign in, once.
+- **"Upload" on the start page:** the files go to My files, which open.
 
 ## 0.2.0-dev.6 (2026-12-23, pre-release)
 

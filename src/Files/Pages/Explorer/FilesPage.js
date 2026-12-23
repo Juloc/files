@@ -176,7 +176,7 @@ import { isCut, placeBar } from './BarKeys.js';
   const filterX = btn('x', t('files.fx.filter_reset'), () => { resetFilter(); renderList(); filterIn.focus(); });
   filterX.hidden = true;
   filterX.style.marginLeft = '-44px';          // inside the field, at its end
-  const fileIn = el('input', { type: 'file', multiple: true, hidden: true, onchange: () => { upload([...fileIn.files]); fileIn.value = ''; } });
+  const fileIn = el('input', { type: 'file', multiple: true, hidden: true, onchange: async () => { const files = [...fileIn.files]; fileIn.value = ''; if (atHome()) await go('mine', '/'); upload(files); } });          // chosen on the start page they go to the person's own files, which open
   const tbtn = (ic, label, onclick, cls = '', after = null) => el('button', { type: 'button', class: `btn ${cls}`.trim(), title: label, 'aria-label': label, onclick }, icon(ic), el('span', { text: label }), after);
   const menuAt = (ev, items) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(items, r.left, r.bottom + 4, ev.currentTarget); };
 
@@ -204,6 +204,7 @@ import { isCut, placeBar } from './BarKeys.js';
   const menuUp = (ev, items) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(items, r.left, r.top - 8, ev.currentTarget, true); };
   const dockKey = (ic, label, onclick, cls = 'ghost') => el('button', { type: 'button', class: `btn ${cls} top-act dock-act`, title: label, 'aria-label': label, onclick }, icon(ic), el('span', { class: 'act-label', text: label }));
   const dNew = dockKey('plus', t('files.fx.new'), (ev) => menuUp(ev, newItems()), 'go top-main');
+  const dHome = dockKey('upload', t('files.fx.upload'), () => fileIn.click(), 'go top-main');          // the start page's one action (draft 1A)
   const dUpload = dockKey('upload', t('files.fx.upload'), () => fileIn.click());
   const dShare = dockKey('share', t('files.fx.share'), () => share(chosen()[0]));
   const dPaste = dockKey('inbox', t('files.fx.paste'), () => paste(S.path));
@@ -212,7 +213,7 @@ import { isCut, placeBar } from './BarKeys.js';
   const dBack = dockKey('undo', t('files.fx.bin_restore'), () => restoreBin([...S.bin.sel]), 'go top-main');
   const dGone = dockKey('trash', t('files.fx.delete_forever'), () => purgeSome(), 'ghost danger');
   const dEmpty = dockKey('trash', t('files.fx.bin_empty_btn'), () => emptyBin(), 'ghost danger');
-  const dock = el('div', { class: 'action-bar float-bar action-pill actions-dock', role: 'region', 'aria-label': t('files.fx.more'), hidden: true }, el('div', { class: 'dock-acts' }, dNew, dUpload, dShare, dPaste, dMore, dBack, dGone, dEmpty));
+  const dock = el('div', { class: 'action-bar float-bar action-pill actions-dock', role: 'region', 'aria-label': t('files.fx.more'), hidden: true }, el('div', { class: 'dock-acts' }, dHome, dNew, dUpload, dShare, dPaste, dMore, dBack, dGone, dEmpty));
   // "Page x of y" (decision 131): base's key and card (Pager.Held); this script says which page is in sight and goes to the one asked for
   const pages = document.querySelector('#fx-pages b-pager'), pageKey = document.querySelector('#fx-pages .pg-key');
   if (pageKey) { pageKey.classList.replace('sm', 'top-act'); pageKey.classList.add('dock-act'); pageKey.hidden = true; dMore.before(pageKey); }
@@ -227,8 +228,9 @@ import { isCut, placeBar } from './BarKeys.js';
   }
   function paintDock() {
     const bin = viewNow() === 'trash', some = S.bin.sel.size > 0;
-    dock.hidden = atStart() && !(bin && S.bin.items.length);
-    for (const k of [dNew, dUpload, dShare, dPaste, dMore]) k.hidden = bin;
+    dock.hidden = atStart() && !atHome() && !(bin && S.bin.items.length);
+    dHome.hidden = !atHome();
+    for (const k of [dNew, dUpload, dShare, dPaste, dMore]) k.hidden = bin || atHome();
     dBack.hidden = dGone.hidden = !bin || !some; dEmpty.hidden = !bin || some;
     if (atStart() && pageKey) pageKey.hidden = true;
     fitPill();
@@ -249,7 +251,7 @@ import { isCut, placeBar } from './BarKeys.js';
   // Stopgap (C-14): base will let a page add its items as the first group of the bar's one ⋮ after dev.71; switch then.
   // base's bar owns the one "⋮" on a phone (decision 59); this is the page's options behind the sort icon, hidden where it has nothing of its own (Bin, Shared links) and while a selection shows (its menu is the pill's "More")
   // the + of the phone stands in the top bar (the owner: a page's actions are up there on a phone): upload, new folder, new file in a sheet; hidden where the place is read only and while choosing
-  const pNew = btn('plus', t('files.fx.new'), () => newSheet(), 'go');
+  const pNew = btn('plus', t('files.fx.new'), () => (atHome() ? fileIn.click() : newSheet()), 'go');
   const ptop = el('div', { class: 'fx-ptop' }, pLeft, el('div', { class: 'fx-ptitle' }, pOver, pName), pFilter, pSearch, pNew);
   pFilter.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') pSearch.click(); });
   const resetFilter = () => { filterIn.value = ''; pFilter.value = ''; S.filter = ''; S.found = null; filterX.hidden = true; searchToken++; clearTimeout(searchTimer); searching?.abort(); };
@@ -392,7 +394,7 @@ import { isCut, placeBar } from './BarKeys.js';
   }
   const headLines = () => [
     ...(phone() && moved.search ? [{ label: t('files.fx.filter_name'), icon: 'search', run: () => pSearch.click() }] : []),
-    ...(phone() && moved.add ? [{ label: t('files.fx.new'), icon: 'plus', run: () => newSheet() }] : []),
+    ...(phone() && moved.add ? [{ label: t('files.fx.new'), icon: 'plus', run: () => pNew.click() }] : []),
     ...(phone() && pageKey && !pageKey.hidden ? [{ label: pageWords(), icon: 'book', run: () => pageKey.click() }] : []),
     ...(phone() && !atHome() && !viewNow() ? [{ label: t('files.fx.sort_view'), icon: 'sort', run: () => openMenu(phoneItems(), 0, 0, null) }] : []),
     ...(phone() && viewNow() === 'trash' && S.bin.items.length ? (S.bin.sel.size ? [{ label: t('files.fx.bin_restore'), icon: 'undo', run: () => restoreBin([...S.bin.sel]) }, { label: t('files.fx.delete_forever'), icon: 'trash', run: purgeSome }]
@@ -422,7 +424,8 @@ import { isCut, placeBar } from './BarKeys.js';
     status.hidden = start || phone();
     root.classList.toggle('fx-at-start', start);
     ptop.classList.toggle('fx-at-start', atHome());
-    pNew.hidden = !canWrite() || S.sel.size > 0;
+    pNew.hidden = !atHome() && (!canWrite() || S.sel.size > 0);
+    pNew.title = pNew.ariaLabel = t(atHome() ? 'files.fx.upload' : 'files.fx.new');
     paintHeadLines();
     root.classList.toggle('fx-det-on', !phone() && detailsOn() && !start);
     (S.view === 'tiles' ? vTiles : vList).radio.checked = true;
@@ -1198,7 +1201,7 @@ import { isCut, placeBar } from './BarKeys.js';
     dShare.disabled = !(n === 1 && !sel[0].openable && hasBin(S.place));
     dPaste.hidden = !S.clip || viewNow() === 'trash';
     dPaste.disabled = !w;
-    pNew.hidden = !w || n > 0;
+    pNew.hidden = !atHome() && (!w || n > 0);
     // the foot of the table: the count with the right singular, the choice and its size
     if (!atStart()) {
       const count = (n, one, many) => (n === 1 ? t(one) : t(many, num(n)));

@@ -10,7 +10,7 @@ namespace Files.Tests.Connections;
 public sealed class MachinePageTests
 {
     [Fact]
-    public async Task The_add_page_asks_for_an_address_and_a_name_without_JulOS_and_is_refused_with_JulOS()
+    public async Task The_add_page_asks_for_an_address_and_a_name_with_and_without_JulOS()
     {
         await using (var alone = await ExplorerHost.StartAsync())
         {
@@ -21,12 +21,11 @@ public sealed class MachinePageTests
         }
         var fake = new FakeJulos();
         await using var with = await ExplorerHost.StartAsync(s => { s.AddSingleton<IJulosDoors>(fake); s.AddSingleton<IJulosLink>(fake); });
-        var refused = await with.GetAsync("/files/machines/add", with.Admin);
-        Assert.NotEqual(HttpStatusCode.OK, refused.Status);
-        Assert.DoesNotContain("name=\"address\"", refused.Body);
-        var post = await with.PostAsync("/files/machines/add", with.Admin, ("address", "nas.example.com"), ("name", "NAS"));
-        Assert.NotEqual(HttpStatusCode.SeeOther, post.Status);
-        Assert.Equal(0, await with.CountAsync("select count(*) from files_connections"));
+        var beside = await with.GetAsync("/files/machines/add", with.Admin);
+        Assert.Contains("name=\"address\"", beside.Body);
+        var post = await with.PostAsync("/files/machines/add", with.Admin, ("address", "nas.example.com"), ("name", "NAS"));          // a NAS has no agent, so JulOS does not list it (decision 137)
+        Assert.Equal(HttpStatusCode.SeeOther, post.Status);
+        Assert.Equal(1, await with.CountAsync("select count(*) from files_connections where host_id is null"));
     }
 
     [Fact]
