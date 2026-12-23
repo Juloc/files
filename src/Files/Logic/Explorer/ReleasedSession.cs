@@ -96,8 +96,11 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
         return await ReachesAsync(clean, follow, ct) ? clean! : throw NotReleased();
     }
 
+    /// <summary>The AI is told of an entry what its tools say of it: not when it was made and not the ids of the people behind it (decision 120 is for the people themselves).</summary>
+    private static RemoteEntry ForAi(RemoteEntry e) => e.Made is null && e.MadeBy is null && e.ChangedBy is null ? e : e with { Made = null, MadeBy = null, ChangedBy = null };
+
     /// <summary>A link whose target may not be read keeps only its name.</summary>
-    private static RemoteEntry NameOnly(RemoteEntry e) => e with { Size = 0, Modified = DateTimeOffset.UnixEpoch, Mode = "", Resolved = null };
+    private static RemoteEntry NameOnly(RemoteEntry e) => ForAi(e) with { Size = 0, Modified = DateTimeOffset.UnixEpoch, Mode = "", Resolved = null };
 
     private static RemoteEntry OnTheWay(string path) => new(RemotePath.NameOf(path), path, RemoteKind.Directory, 0, DateTimeOffset.UnixEpoch, "");
 
@@ -105,7 +108,7 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
     {
         var entries = new List<RemoteEntry>(listing.Entries.Count);
         foreach (var e in listing.Entries)
-            entries.Add(e.Kind != RemoteKind.Link || await ReachesAsync(RemotePath.Normalize(e.Path, null), follow: true, ct) ? e : NameOnly(e));
+            entries.Add(e.Kind != RemoteKind.Link || await ReachesAsync(RemotePath.Normalize(e.Path, null), follow: true, ct) ? ForAi(e) : NameOnly(e));
         return listing with { Entries = entries };
     }
 
@@ -129,10 +132,11 @@ public class ReleasedSession(IFileSession inner, string placeId, ReleaseSet rele
     {
         using var renewing = Renewing();
         var clean = RemotePath.Normalize(path, null) ?? throw NotReleased();
-        if (_temps.Contains(clean) && !follow) return await _plain.StatAsync(clean, follow, ct);
+        if (_temps.Contains(clean) && !follow) return await _plain.StatAsync(clean, follow, ct) is { } own ? ForAi(own) : null;
         if (!await ReachesAsync(clean, follow, ct)) return Releases.NamesBelow(placeId, clean).Count > 0 ? OnTheWay(clean) : throw NotReleased();
         var entry = await Inner.StatAsync(clean, follow, ct);
-        return entry is { Kind: RemoteKind.Link } && !await ReachesAsync(clean, follow: true, ct) ? NameOnly(entry) : entry;
+        if (entry is null) return null;
+        return entry.Kind == RemoteKind.Link && !await ReachesAsync(clean, follow: true, ct) ? NameOnly(entry) : ForAi(entry);
     }
 
     public async Task<Stream> OpenReadAsync(string path, CancellationToken ct)

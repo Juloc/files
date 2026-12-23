@@ -39,6 +39,27 @@ public sealed class AiGuardTests
     }
 
     [Fact]
+    public async Task The_AI_is_not_told_when_something_was_made_nor_by_whom()
+    {
+        var root = Directory.CreateTempSubdirectory("files-explorertest-who-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "Fotos"));
+            Directory.CreateDirectory(Path.Combine(root, "Privat"));
+            await using var files = new LocalFiles(new FileBrowser(root), placeId: "mine", person: Guid.NewGuid());
+            await using (var w = await files.CreateAsync("/Fotos/.files-0123456789ab.part", default)) await w.WriteAsync("x"u8.ToArray());
+            await files.RenameAsync("/Fotos/.files-0123456789ab.part", "/Fotos/a.txt", false, false, default);
+            Directory.CreateSymbolicLink(Path.Combine(root, "Fotos", "door"), Path.Combine(root, "Privat"));
+            Assert.NotNull((await files.StatAsync("/Fotos/a.txt", false, default))!.Made);          // the person sees it
+            var ai = new ReleasedLocalSession(files, "mine", Released("mine", "/Fotos"));
+            var seen = (await ai.ListAsync("/Fotos", 10, default)).Entries.Append((await ai.StatAsync("/Fotos/a.txt", false, default))!).Append((await ai.StatAsync("/Fotos/door", false, default))!).ToList();
+            Assert.Equal(4, seen.Count);
+            Assert.All(seen, e => { Assert.Null(e.Made); Assert.Null(e.MadeBy); Assert.Null(e.ChangedBy); });
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task In_an_own_place_a_folder_swapped_for_a_link_after_the_check_leads_nowhere()
     {
         var root = Path.Combine(Path.GetTempPath(), "files-explorertest-guard-" + Guid.NewGuid().ToString("N"));

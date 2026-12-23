@@ -1894,7 +1894,7 @@
       case ev.key === 'Delete' && sel.length > 0 && canWrite(): ev.preventDefault(); remove(sel); break;
       case ev.key === 'F2' && sel.length === 1 && canWrite(): ev.preventDefault(); rename(sel[0]); break;
       case mod && ev.key.toLowerCase() === 'z' && S.undo && canWrite(): ev.preventDefault(); { const ids = S.undo; S.undo = null; undoDelete(ids); } break;
-      case mod && ev.key.toLowerCase() === 'a': ev.preventDefault(); S.sel = new Set(S.rows.map((e) => e.path)); S.anchor = 0; paintSel(); break;
+      case mod && ev.key.toLowerCase() === 'a': ev.preventDefault(); if (S.partial) { S.wantsAll = true; break; } S.sel = new Set(S.rows.map((e) => e.path)); S.anchor = 0; paintSel(); break;
       case mod && ev.key.toLowerCase() === 'c' && sel.length > 0: ev.preventDefault(); clipSet('copy'); break;
       case mod && ev.key.toLowerCase() === 'x' && sel.length > 0 && canWrite(): ev.preventDefault(); clipSet('cut'); break;
       case mod && ev.key.toLowerCase() === 'v' && S.clip && canWrite(): ev.preventDefault(); paste(sel.length === 1 && sel[0].openable ? sel[0].path : S.path); break;
