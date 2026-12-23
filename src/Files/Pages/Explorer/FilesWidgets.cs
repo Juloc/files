@@ -4,7 +4,7 @@ using Base.Ui;
 namespace Files.Explorer;
 
 /// <summary>
-/// The widget "Recently opened" (decision 122): the files the person opened last, with their picture and the time, from the same service as the start page. 1x1 shows the newest one, 2x1 three, 2x2 six. A press on the tile opens Files, as with every widget of the desk.
+/// The widget "Recently opened" (decision 122): the files the person opened last, with their picture and the time, from the same service as the start page. 1x1 shows the newest one, 2x1 two, 2x2 five: as many as a tile of a phone holds under its heading. A press on the tile opens Files, as with every widget of the desk.
 /// </summary>
 [Part(Address, Permissions.Session)]
 public sealed class RecentWidget(ReadRecent read) : Widget
@@ -23,7 +23,7 @@ public sealed class RecentWidget(ReadRecent read) : Widget
     protected override IComponent Content(string size)
     {
         if (_recent.Count == 0) return new Muted("files.widget.recent_none");
-        var shown = _recent.Take(size == WidgetSize.Small ? 1 : size == WidgetSize.Wide ? 3 : 6);
+        var shown = _recent.Take(size == WidgetSize.Small ? 1 : size == WidgetSize.Wide ? 2 : 5);
         return new FileLines([.. shown.Select(static r => new FileLine(LinePicture.File(RemotePath.NameOf(r.Path)), new Text(RemotePath.NameOf(r.Path))) { At = r.At })]) { LabelKey = "files.fx.start_recent" };
     }
 }
