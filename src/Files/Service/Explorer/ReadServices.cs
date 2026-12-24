@@ -59,7 +59,7 @@ public sealed class ListFolder(PlaceAccess access, Npgsql.NpgsqlDataSource db, U
             var config = await access.Settings.ReadAsync(ct);
             var local = FilePlaces.IsLocal(opened.Place.Id);
             var (page, next) = PlaceAccess.IsAi(caller) ? Files.Tools.AiAnswer.Page(sorted, i.From) : (sorted, null);
-            return new FolderView(opened.Place, dir, page, listing.Truncated && !head, listing.Hidden, local, local || (config.Write && !FilePlaces.IsReadOnly(opened.Place.Id)), local, config, next, Partial: listing.Truncated && head) { People = local && !PlaceAccess.IsAi(caller) ? await PeopleOf(page, opened.Place.Id, caller.UserId, ct) : new Dictionary<Guid, string>() };
+            return new FolderView(opened.Place, dir, page, listing.Truncated && !head, listing.Hidden, local, PlaceAccess.Refusal(opened.Place) is null, local, config, next, Partial: listing.Truncated && head) { People = local && !PlaceAccess.IsAi(caller) ? await PeopleOf(page, opened.Place.Id, caller.UserId, ct) : new Dictionary<Guid, string>() };
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -82,7 +82,7 @@ public sealed class ListFolder(PlaceAccess access, Npgsql.NpgsqlDataSource db, U
 
     /// <summary>What the person typed, or null when nothing was typed (the remembered logon is then used).</summary>
     private static PlaceLogon? LogonOf(ListInput i) =>
-        string.IsNullOrEmpty(i.Login) && string.IsNullOrEmpty(i.Password) ? null : new PlaceLogon(string.IsNullOrEmpty(i.Login) ? null : i.Login, string.IsNullOrEmpty(i.Password) ? null : i.Password, i.Remember, string.IsNullOrWhiteSpace(i.Address) ? null : i.Address.Trim());
+        string.IsNullOrEmpty(i.Login) && string.IsNullOrEmpty(i.Password) ? null : new PlaceLogon(string.IsNullOrEmpty(i.Login) ? null : i.Login, string.IsNullOrEmpty(i.Password) ? null : i.Password, i.Remember, string.IsNullOrWhiteSpace(i.Address) ? null : i.Address.Trim(), i.ReadOnly);
 
     private Task Failed(Guid user, ListInput i, FilePlace place, Exception e) => access.AuditAsync(user, place, "list", i.Path, "failed", FileErrors.Code(e));
 }

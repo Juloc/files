@@ -59,9 +59,9 @@ public sealed record LinkArgs(string Place, string Path, int Days, string? Versi
 public sealed record MachineArgs(string Id);
 
 /// <summary>The three settings of Files; a number left out takes the default.</summary>
-public sealed record SettingsArgs(bool Write, int? MaxMb = null, int? PreviewMb = null);
+public sealed record SettingsArgs(int? MaxMb = null, int? PreviewMb = null);
 
-public sealed record AiSettings(bool Write, int? MaxMb, int? PreviewMb);
+public sealed record AiSettings(int? MaxMb, int? PreviewMb);
 
 /// <summary>What an asked step on a machine made or renamed.</summary>
 public sealed record AiMade(string Place, string Path);

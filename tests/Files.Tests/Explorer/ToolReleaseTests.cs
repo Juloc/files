@@ -196,7 +196,6 @@ public sealed class ToolReleaseTests
     public async Task On_a_machine_a_rename_or_delete_moves_only_the_releases_of_who_did_it()
     {
         await using var h = await FamilyAsync();
-        await h.WriteOnAsync();
         foreach (var file in new[] { "dir/a.txt", "gone/b.txt" }) h.HostFile("host1", file, file);
         h.SharedFile("dir/a.txt", "a");
         h.SharedFile("gone/b.txt", "b");
@@ -226,7 +225,6 @@ public sealed class ToolReleaseTests
     public async Task A_link_that_leads_out_of_the_release_is_not_renamed_copied_or_moved()
     {
         await using var h = await FamilyAsync();
-        await h.WriteOnAsync();
         var mine = h.Mine(h.AdminId);
         File.CreateSymbolicLink(Path.Combine(mine, "Fotos", "out.txt"), Path.Combine(mine, "Trip", "plan.txt"));
         Directory.CreateSymbolicLink(Path.Combine(mine, "Fotos", "door"), Path.Combine(mine, "Trip"));

@@ -42,7 +42,8 @@ public sealed class EntryPage(ReadEntry read, ReadAiReleases releases, SetAiRele
         if (_problem is { } problem) { FileProblems.Show(page, problem, _back); return; }
         var (place, entry, config) = (_view.Place, _view.Entry, _view.Config);
         var parent = FileLinks.Up(entry.Path);
-        var writable = FilePlaces.IsLocal(place.Id) || (config.Write && !FilePlaces.IsReadOnly(place.Id));
+        var refusal = PlaceAccess.Refusal(place);
+        var writable = refusal is null;
         if (Files.Drive.DriveShared.NameKey(place.Id, entry.Path) is { } title) page.Title(title).Back(FileLinks.Folder(place.Id, parent));
         else page.TitleOf(entry.Name).Back(FileLinks.Folder(place.Id, parent));
         page.Add(FileCrumbs.Of(place, parent));
@@ -85,7 +86,7 @@ public sealed class EntryPage(ReadEntry read, ReadAiReleases releases, SetAiRele
                 new PostButton(bulk, "files.move") { Kind = ButtonKind.Outline, Mini = false, IconName = "arrows", Fields = [("do", "move"), ("p", entry.Path)] },
                 new PostButton(bulk, "files.delete") { Kind = ButtonKind.Danger, Mini = false, IconName = Ic.Trash, Fields = [("do", "delete"), ("p", entry.Path)] })));
         }
-        else if (!entry.IsOpenable && entry.Path != "/" && !writable) page.Add(new Muted(FilePlaces.IsReadOnly(place.Id) ? "err.files.read_only" : "files.write_off_notice"));
+        else if (!entry.IsOpenable && entry.Path != "/" && !writable) page.Add(new Muted("err.files." + refusal));
     }
 
     /// <summary>The longest file the text view takes (the service says the same: 1 MiB, only text).</summary>

@@ -106,7 +106,6 @@ public class FilesTests
         h.HostFile("host1", "docs/report.txt", "text");
         await File.WriteAllBytesAsync(h.HostPath("host1", "pic.png"), [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
         await File.WriteAllBytesAsync(h.HostPath("host1", "movie.mp4"), [0, 0, 0, 0x18, (byte)'f', (byte)'t', (byte)'y', (byte)'p', (byte)'m', (byte)'p', (byte)'4', (byte)'2']);
-        await h.WriteOnAsync();
         var q = ExplorerHost.Q("host1", "/docs/report.txt");
         var pages = new (string Url, string Contains)[]
         {
@@ -123,7 +122,7 @@ public class FilesTests
             ("/files/upload?place=host1&dir=%2Fdocs", "Upload"),
             ("/files/root?" + q + "&do=text", "as root"),
             ("/files/history", "History"),
-            ("/files/settings", "Write files"),
+            ("/files/settings", "Largest file"),
         };
         foreach (var (url, contains) in pages)
         {
@@ -194,7 +193,6 @@ public class FilesTests
     {
         await using var h = await ExplorerHost.StartAsync();
         h.SharedFile("a.txt", "x");
-        await h.WriteOnAsync();
         Assert.Equal(HttpStatusCode.Unauthorized, (await h.AnonymousGetAsync("/api/files/download?" + ExplorerHost.Q("shared", "/a.txt"))).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync("/api/files/download?" + ExplorerHost.Q("shared", "/a.txt"), null, ("Sec-Fetch-Site", "cross-site"))).Status);
         var noHeader = await h.UploadAsync("host1", "/", "a.txt", [1, 2, 3], withHeader: false);
@@ -212,7 +210,7 @@ public class FilesTests
             .SelectMany(e => (e.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods ?? ["*"]).Select(m => (m, e.RoutePattern.RawText!)))
             .OrderBy(d => d.Item2).ThenBy(d => d.m).ToList();
         var listed = RawDoors.Of(FilesHost.Options).Where(d => d.Path.StartsWith("/api/files/")).Select(d => (d.Method, d.Path)).OrderBy(d => d.Path).ThenBy(d => d.Method).ToList();
-        Assert.Equal(37, listed.Count);
+        Assert.Equal(38, listed.Count);
         Assert.Equal(listed, mapped);
         Assert.All(ExplorerPaths.RawDoors, d => Assert.Equal(DoorProof.Session, d.Proof));
     }
@@ -243,20 +241,23 @@ public class FilesTests
     // ---- the switch and the proof ----
 
     [Fact]
-    public async Task Writing_is_off_until_an_administrator_turns_it_on_and_a_refusal_is_in_the_history()
+    public async Task A_machine_set_to_read_only_changes_nothing_and_a_refusal_is_in_the_history()
     {
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
+        Assert.Contains("/files/new-folder", (await h.GetAsync("/files?place=host1")).Body);          // nothing to switch on first: reading and writing is the start (the owner, 24 Dec)
+        h.Hosts.ReadOnly.Add("host1");
         var page = await h.GetAsync("/files?place=host1");
-        Assert.Contains("Changing files on machines is switched off", page.Body);
+        Assert.Contains("This access is set to", page.Body);
+        Assert.Contains("/files/machines/access?id=host1", page.Body);
         Assert.DoesNotContain("/files/new-folder", page.Body);       // the first state offers no change (the words of the script are in the page and are no offer)
         var rename = await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", "b.txt"));
-        Assert.Contains("switched off", rename.Body);
+        Assert.Contains("Read only", rename.Body);
         Assert.True(File.Exists(h.HostPath("host1", "a.txt")));
         var up = await h.UploadAsync("host1", "/", "n.txt", [1]);
         Assert.Equal(HttpStatusCode.Forbidden, up.Status);
         Assert.False(File.Exists(h.HostPath("host1", "n.txt")));
-        Assert.True(await h.CountAsync("select count(*) from files_audit where result = 'denied' and detail = 'write_off'") >= 2);
+        Assert.True(await h.CountAsync("select count(*) from files_audit where result = 'denied' and detail = 'machine_read_only'") >= 2);
     }
 
     [Fact]
@@ -264,7 +265,6 @@ public class FilesTests
     {
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
-        await h.WriteOnAsync();
         var page = await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", "b.txt"));
         Assert.Equal(HttpStatusCode.SeeOther, page.Status);
         Assert.DoesNotContain("/confirm", page.Location);
@@ -281,7 +281,6 @@ public class FilesTests
     {
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
-        await h.WriteOnAsync();
         var made = await h.PostAsync("/files/new-folder?place=host1&dir=%2F", h.Admin, ("name", "stuff"));
         Assert.Equal(HttpStatusCode.SeeOther, made.Status);
         Assert.True(Directory.Exists(h.HostPath("host1", "stuff")));
@@ -309,7 +308,6 @@ public class FilesTests
     {
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
-        await h.WriteOnAsync();
         await h.PostAsync("/files/new-folder?place=host1&dir=%2F", h.Admin, ("name", name));
         await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", name));
         Assert.True(File.Exists(h.HostPath("host1", "a.txt")));
@@ -324,7 +322,6 @@ public class FilesTests
         h.HostFile("host1", "a.txt", "A");
         h.HostFile("host1", "b.txt", "B");
         Directory.CreateDirectory(h.HostPath("host1", "dir"));
-        await h.WriteOnAsync();
         var plain = await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", "b.txt"));
         Assert.Contains("already something", plain.Body);
         Assert.Equal("B", File.ReadAllText(h.HostPath("host1", "b.txt")));
@@ -340,7 +337,6 @@ public class FilesTests
     public async Task An_upload_arrives_whole_never_replaces_and_leaves_no_temporary_file()
     {
         await using var h = await ExplorerHost.StartAsync();
-        await h.WriteOnAsync();
         var body = Enumerable.Range(0, 5000).Select(i => (byte)i).ToArray();
         var ok = await h.UploadAsync("host1", "/", "data.bin", body);
         Assert.Equal(HttpStatusCode.OK, ok.Status);
@@ -360,7 +356,7 @@ public class FilesTests
     public async Task An_upload_larger_than_the_setting_is_refused_before_it_is_read_and_leaves_nothing()
     {
         await using var h = await ExplorerHost.StartAsync();
-        await h.WriteOnAsync(maxMb: 1);
+        await h.LargestAsync(1);
         var big = await h.UploadAsync("host1", "/", "big.bin", new byte[2 * 1024 * 1024]);
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, big.Status);
         Assert.False(File.Exists(h.HostPath("host1", "big.bin")));
@@ -373,7 +369,6 @@ public class FilesTests
     public async Task An_upload_of_the_page_takes_the_file_of_the_form()
     {
         await using var h = await ExplorerHost.StartAsync();
-        await h.WriteOnAsync();
         var content = new MultipartFormDataContent { { new ByteArrayContent("hello"u8.ToArray()), "file", "form.txt" } };
         var request = new HttpRequestMessage(HttpMethod.Post, "/files/upload?place=host1&dir=%2F") { Content = content };
         request.Headers.Add("Cookie", ExplorerHost.Cookie(h.Admin));
@@ -390,7 +385,6 @@ public class FilesTests
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "dir/inner.txt", "x");
         h.HostFile("host1", "single.txt", "x");
-        await h.WriteOnAsync();
         var ask = await h.PostAsync("/files/bulk?place=host1&dir=%2F", h.Admin, ("do", "delete"), ("p", "/dir"), ("p", "/single.txt"));
         Assert.Equal(HttpStatusCode.OK, ask.Status);
         Assert.Contains("cannot be undone", ask.Body);
@@ -411,7 +405,6 @@ public class FilesTests
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
         await File.WriteAllTextAsync(Path.Combine(h.Root, "keep.txt"), "keep");
-        await h.WriteOnAsync();
         foreach (var verb in new[] { "delete_go", "copy_go", "move_go" })
         {
             var r = await h.PostAsync("/files/bulk?place=host1&dir=%2F", h.Admin, ("do", verb), ("p", "/../../keep.txt"), ("target_dir", "/"), ("recursive", "1"));
@@ -431,7 +424,6 @@ public class FilesTests
         h.HostFile("host1", "docs/one.txt", "1");
         h.HostFile("host1", "move-me.txt", "m");
         Directory.CreateDirectory(h.HostPath("host2", "target"));
-        await h.WriteOnAsync();
         var copy = await h.JobEndAsync(await h.PostAsync("/files/bulk?place=host1&dir=%2F", h.Admin, ("do", "copy_go"), ("p", "/docs"), ("target_place", "host2"), ("target_dir", "/target")));
         Assert.Contains("Done", copy);
         Assert.Equal("1", File.ReadAllText(h.HostPath("host2", "target/docs/one.txt")));
@@ -451,7 +443,6 @@ public class FilesTests
     {
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
-        await h.WriteOnAsync();
         var start = await h.PostAsync("/files/bulk?place=host1&dir=%2F", h.Admin, ("do", "delete_go"), ("p", "/a.txt"));
         await h.JobEndAsync(start);
         Assert.Equal(HttpStatusCode.NotFound, (await h.GetAsync(start.Location!, h.Member)).Status);
@@ -465,7 +456,6 @@ public class FilesTests
     {
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
-        await h.WriteOnAsync();
         await h.Kit.Data.ExecAsync("alter table files_audit rename to files_audit_gone", CancellationToken.None);
         var rename = await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", "b.txt"));
         Assert.Contains("history could not be written", rename.Body);
@@ -479,7 +469,6 @@ public class FilesTests
     {
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
-        await h.WriteOnAsync();
         await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", "renamed-by-admin.txt"));
         Assert.Contains("renamed-by-admin.txt", (await h.GetAsync("/files/history", h.Admin)).Body);
         var member = await h.GetAsync("/files/history", h.Member);
@@ -497,7 +486,7 @@ public class FilesTests
         Assert.Equal(HttpStatusCode.Forbidden, (await h.GetAsync("/files/settings", h.Member)).Status);
         Assert.Equal(HttpStatusCode.OK, (await h.GetAsync("/files/settings", h.Admin)).Status);
         Assert.DoesNotContain("/files/settings", (await h.GetAsync("/files?place=shared", h.Member)).Body);
-        var post = await h.PostAsync("/files/settings", h.Member, ("write", "1"), ("max_mb", "5"));
+        var post = await h.PostAsync("/files/settings", h.Member, ("max_mb", "5"));
         Assert.Equal(HttpStatusCode.Forbidden, post.Status);
         Assert.Equal(0, await h.CountAsync("select count(*) from instance_settings where key like 'files.%'"));
     }
@@ -507,12 +496,11 @@ public class FilesTests
     {
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
-        var saved = await h.PostAsync("/files/settings", h.Admin, ("write", "1"), ("max_mb", "5"), ("preview_mb", "7"));
+        var saved = await h.PostAsync("/files/settings", h.Admin, ("max_mb", "5"), ("preview_mb", "7"));
         Assert.Equal(HttpStatusCode.SeeOther, saved.Status);
-        Assert.Equal("true", await h.Kit.Data.ScalarAsync<string>("select value #>> '{}' from instance_settings where key = 'files.write'", CancellationToken.None));
         Assert.Contains("New folder", (await h.GetAsync("/files?place=host1")).Body);
         Assert.Equal(1, await h.CountAsync("select count(*) from account_audit where event = 'files.settings'"));
-        var bad = await h.PostAsync("/files/settings", h.Admin, ("write", "1"), ("max_mb", "0"));
+        var bad = await h.PostAsync("/files/settings", h.Admin, ("max_mb", "0"));
         Assert.NotEqual(HttpStatusCode.SeeOther, bad.Status);
         Assert.Equal("5", await h.Kit.Data.ScalarAsync<string>("select value #>> '{}' from instance_settings where key = 'files.max_mb'", CancellationToken.None));
     }

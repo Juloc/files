@@ -13,10 +13,10 @@ internal static class StoredSettings
     public static FilesSettingsInput Parse(IReadOnlyList<(string Key, string? Value)> rows)
     {
         int? Number(string key) => int.TryParse(rows.FirstOrDefault(r => r.Key == key).Value, out var n) ? n : null;
-        return new FilesSettingsInput(rows.FirstOrDefault(r => r.Key == FilesSettings.WriteKey).Value == "true", Number(FilesSettings.MaxKey), Number(FilesSettings.PreviewKey));
+        return new FilesSettingsInput(Number(FilesSettings.MaxKey), Number(FilesSettings.PreviewKey));
     }
 
-    public static JsonObject Shown(FilesSettingsInput s) => new() { ["write"] = s.Write, ["maxMb"] = s.MaxMb, ["previewMb"] = s.PreviewMb };
+    public static JsonObject Shown(FilesSettingsInput s) => new() { ["maxMb"] = s.MaxMb, ["previewMb"] = s.PreviewMb };
 
     public static Error? Check(SettingsArgs i)
     {
@@ -39,11 +39,11 @@ public sealed class SetSettings(AuditStore audit, PlaceAccess access) : Service<
     {
         if (await access.ReleasedAsync(c.Caller, c.Ct) is { Any: false }) return FileErrors.Of("not_released");
         var before = StoredSettings.Parse(await c.Tx.QueryAsync(FilesSettings.ConfigSql, FilesSettings.ReadRow, c.Ct));
-        var after = new FilesSettingsInput(c.In.Write, c.In.MaxMb, c.In.PreviewMb);
+        var after = new FilesSettingsInput(c.In.MaxMb, c.In.PreviewMb);
         if (before == after) return FileErrors.Of("unchanged");
         await SetFilesSettings.ApplyAsync(c.Tx, audit, c.Caller, c.Client.Address, after, c.Ct);
         AiUndo.Note(c, "update", "setting", "files", StoredSettings.Shown(before), StoredSettings.Shown(after));
-        return new AiSettings(after.Write, after.MaxMb, after.PreviewMb);
+        return new AiSettings(after.MaxMb, after.PreviewMb);
     }
 }
 
@@ -58,11 +58,9 @@ public sealed class PreviewSetSettings(PlaceAccess access, FilesSettings setting
     {
         if (await access.ReleasedAsync(c.Caller, c.Ct) is { Any: false }) return FileErrors.Of("not_released");
         var before = StoredSettings.Parse(await settings.RowsAsync(c.Ct));
-        static string Switch(bool on) => on ? "on" : "off";
         static string Size(int? mb, int fallback) => mb is { } n ? $"{n} MB" : $"the default ({fallback} MB)";
         var values = new (string Name, string Old, string New)[]
         {
-            ("Changing files on machines and the NAS", Switch(before.Write), Switch(c.In.Write)),
             ("Largest file and operation", Size(before.MaxMb, FilesSettings.DefaultMaxMb), Size(c.In.MaxMb, FilesSettings.DefaultMaxMb)),
             ("Largest preview", Size(before.PreviewMb, FilesSettings.DefaultPreviewMb), Size(c.In.PreviewMb, FilesSettings.DefaultPreviewMb)),
         };

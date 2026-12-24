@@ -159,6 +159,23 @@ public sealed class MachineTests
     }
 
     [Fact]
+    public async Task Read_only_is_set_by_the_person_of_the_machine_and_by_nobody_else()
+    {
+        await using var env = await StartAsync(julos: false);
+        var nas = (await env.Add("nas.example.com", "NAS")).Value;
+        var set = env.Svc<SetMachineAccess>();
+        async Task<bool> Reads() => await env.Kit.Data.ScalarAsync<bool>("select read_only from files_connections where id = $1", CancellationToken.None, nas.Id);
+        Assert.False(await Reads());
+        Assert.Equal("files.connection_not_found", (await env.RunAs(env.Bob, env.BobToken, set, new MachineAccessInput(nas.Id.ToString("D"), true))).Error!.Code);
+        Assert.Equal("invalid", (await env.RunAs(env.Alice, env.AliceToken, set, new MachineAccessInput("nonsense", true))).Error!.Code);
+        Assert.False(await Reads());
+        Assert.True((await env.RunAs(env.Alice, env.AliceToken, set, new MachineAccessInput(nas.Id.ToString("D"), true))).Ok);
+        Assert.True(await Reads());
+        Assert.Equal("files.connection_not_found", (await env.RunAs(env.Bob, env.BobToken, set, new MachineAccessInput(nas.Id.ToString("D"), false))).Error!.Code);
+        Assert.True(await Reads());
+    }
+
+    [Fact]
     public async Task Removing_the_row_of_a_JulOS_host_takes_its_vault_entry_first_and_the_host_stays_in_the_list()
     {
         await using var env = await StartAsync(julos: true);

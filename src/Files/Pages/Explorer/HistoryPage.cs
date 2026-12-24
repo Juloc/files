@@ -84,14 +84,14 @@ public sealed class HistoryPage(ReadFilesAudit read, ReadPlaces places) : Page
 }
 
 /// <summary>
-/// The settings of the explorer (decision 4): the switch "Write files" (off: reading, looking and downloading stay), the largest file or operation and the largest preview, in MB; an empty number takes the default. They take effect on the next request.
+/// The settings of the explorer (decision 4): the largest file or operation and the largest preview, in MB; an empty number takes the default. They take effect on the next request.
 /// A dangerous step (AUTH-15): the proof first, and the post runs again after it. The role administrator alone; a line goes to the history of the accounts.
 /// </summary>
 [Page(FileLinks.Root + "/settings", FilesPermissions.Admin, MaxBody = 8192)]
 [Budget(Calls = 3, Trips = 3, Kb = 100)]
 public sealed class FilesSettingsPage(ReadFilesSettings read, SetFilesSettings set) : Page
 {
-    private FilesConfig _config = new(false, FilesSettings.DefaultMaxMb, FilesSettings.DefaultPreviewMb);
+    private FilesConfig _config = new(FilesSettings.DefaultMaxMb, FilesSettings.DefaultPreviewMb);
 
     public override async ValueTask Load(PageContext c)
     {
@@ -105,7 +105,7 @@ public sealed class FilesSettingsPage(ReadFilesSettings read, SetFilesSettings s
         var (max, maxBad) = Number(form.Get("max_mb"));
         var (preview, previewBad) = Number(form.Get("preview_mb"));
         if (maxBad || previewBad) return PageResult.Again(new Error(ErrorKind.Invalid, "invalid", "Not a number.", new Dictionary<string, string> { [maxBad ? "max_mb" : "preview_mb"] = Validator.NotValid }));
-        var result = await c.Run(set, new FilesSettingsInput(form.Get("write") == "1", max, preview));
+        var result = await c.Run(set, new FilesSettingsInput(max, preview));
         return result.Ok ? PageResult.Redirect("/files/settings", "files.settings_saved") : PageResult.Again(result.Error!);
     }
 
@@ -120,7 +120,6 @@ public sealed class FilesSettingsPage(ReadFilesSettings read, SetFilesSettings s
                 new Muted("files.settings_text"),
                 new ProblemNotice(Form.Problem),
                 new Form("/files/settings",
-                    new FormSwitch("write", "files.setting.write", Form, _config.Write, "files.setting.write_hint"),
                     new FormControl("max_mb", "files.setting.max_mb", Form, ControlKind.Number, start: _config.MaxMb.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.setting.max_mb_hint").Hints(inputmode: "numeric"),
                     new FormControl("preview_mb", "files.setting.preview_mb", Form, ControlKind.Number, start: _config.PreviewMb.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.setting.preview_mb_hint").Hints(inputmode: "numeric")
                     ) { Id = "files-settings", Autosave = true }));         // every change saves at once (the owner, 22 Dec)

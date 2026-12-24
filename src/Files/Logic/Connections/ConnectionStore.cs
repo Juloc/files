@@ -10,10 +10,10 @@ public static class ConnectionStore
 {
     public const int MaxPerPerson = 50;
 
-    private const string Columns = "id, name, host_id, address, port, login, auth_kind, host_key_algorithm, host_key_fingerprint, created_at, changed_at, address_typed";
+    private const string Columns = "id, name, host_id, address, port, login, auth_kind, host_key_algorithm, host_key_fingerprint, created_at, changed_at, address_typed, read_only";
 
     private static ConnectionView Read(NpgsqlDataReader r) =>
-        new(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.GetString(3), r.GetInt32(4), r.GetString(5), r.GetString(6), r.TextOrNull(7), r.TextOrNull(8), r.GetFieldValue<DateTimeOffset>(9), r.GetFieldValue<DateTimeOffset>(10), r.GetBoolean(11));
+        new(r.GetGuid(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetGuid(2), r.GetString(3), r.GetInt32(4), r.GetString(5), r.GetString(6), r.TextOrNull(7), r.TextOrNull(8), r.GetFieldValue<DateTimeOffset>(9), r.GetFieldValue<DateTimeOffset>(10), r.GetBoolean(11), r.GetBoolean(12));
 
     public static Task<List<ConnectionView>> ListAsync(NpgsqlDataSource db, Guid person, CancellationToken ct) =>
         db.QueryAsync($"select {Columns} from files_connections where user_id = $1 order by name, id limit {2 * MaxPerPerson}", Read, ct, person);
@@ -53,6 +53,10 @@ public static class ConnectionStore
     /// <summary>The key of the machine the person confirmed (decision 7): for the engine, after the person said yes. False when the person has no such connection.</summary>
     public static async Task<bool> SetHostKeyAsync(NpgsqlDataSource db, Guid person, Guid id, string algorithm, string fingerprint, DateTimeOffset now, CancellationToken ct) =>
         await db.ExecAsync("update files_connections set host_key_algorithm = $3, host_key_fingerprint = $4, changed_at = $5 where user_id = $1 and id = $2", ct, person, id, algorithm, fingerprint, now) == 1;
+
+    /// <summary>Whether Files may only read at this machine (decision 139).</summary>
+    public static async Task<bool> SetReadOnlyAsync(NpgsqlDataSource db, Guid person, Guid id, bool readOnly, DateTimeOffset now, CancellationToken ct) =>
+        await db.ExecAsync("update files_connections set read_only = $3, changed_at = $4 where user_id = $1 and id = $2", ct, person, id, readOnly, now) == 1;
 
     public static async Task<bool> RemoveAsync(NpgsqlDataSource db, Guid person, Guid id, CancellationToken ct) =>
         await db.ExecAsync("delete from files_connections where user_id = $1 and id = $2", ct, person, id) == 1;

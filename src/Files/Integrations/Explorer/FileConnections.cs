@@ -7,10 +7,13 @@ public enum ConnectionAuth { Password, Key }
 /// What the explorer may know about a machine of a person, WITHOUT its secret: <see cref="Id"/> (the id of the row, or for a JulOS host that has no row yet the id of the host), the name a person sees, the address and port of the SSH server, the login ("" while none
 /// is known), how it logs on, and the host key saved earlier (its algorithm, e.g. <c>ssh-ed25519</c>, and its fingerprint as <c>SHA256:...</c>; both null before the first use). <see cref="RowId"/> is the row of the connection when there is one; <see cref="HostId"/>
 /// is the JulOS host (decision 69: with JulOS the machines are its hosts, the row is made at the first logon). <see cref="Sub"/> is the one fact the page shows under the name: the system of a JulOS host or the address of an own machine (data; the words around it
-/// are texts, see <see cref="FilePlaces.SubKey"/>). <see cref="AddressTyped"/>: the person typed the address of this JulOS host, because its name is not found (decision 137).
+/// are texts, see <see cref="FilePlaces.SubKey"/>). <see cref="AddressTyped"/>: the person typed the address of this JulOS host, because its name is not found (decision 137). <see cref="ReadOnly"/>: Files changes nothing there (decision 139).
 /// </summary>
-public sealed record ConnectionMeta(Guid Id, string Name, string Address, int Port, string Login, ConnectionAuth AuthKind, string? HostKeyAlgorithm = null, string? HostKeyFingerprint = null, Guid? RowId = null, Guid? HostId = null, string? Sub = null, bool AddressTyped = false)
+public sealed record ConnectionMeta(Guid Id, string Name, string Address, int Port, string Login, ConnectionAuth AuthKind, string? HostKeyAlgorithm = null, string? HostKeyFingerprint = null, Guid? RowId = null, Guid? HostId = null, string? Sub = null, bool AddressTyped = false, bool ReadOnly = false)
 {
+    /// <summary>What the person chose at this sign-in (decision 139); null when nothing was asked. Not kept yet.</summary>
+    public bool? NewReadOnly { get; init; }
+
     /// <summary>The address was typed for this very opening and is not kept yet (decision 137).</summary>
     public bool NewAddress { get; init; }
 

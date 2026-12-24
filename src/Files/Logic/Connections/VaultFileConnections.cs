@@ -56,7 +56,7 @@ public sealed class VaultFileConnections(NpgsqlDataSource db, ReadConnectionSecr
     private static ConnectionMeta Own(ConnectionView c) => Of(c, c.Name, c.Address, c.Address);
 
     private static ConnectionMeta Of(ConnectionView c, string name, string address, string? sub) =>
-        new(c.Id, name, address, c.Port, c.Login, c.AuthKind == ConnectionInput.Key ? ConnectionAuth.Key : ConnectionAuth.Password, c.HostKeyAlgorithm, c.HostKeyFingerprint, c.Id, c.HostId, sub, c.AddressTyped);
+        new(c.Id, name, address, c.Port, c.Login, c.AuthKind == ConnectionInput.Key ? ConnectionAuth.Key : ConnectionAuth.Password, c.HostKeyAlgorithm, c.HostKeyFingerprint, c.Id, c.HostId, sub, c.AddressTyped, c.ReadOnly);
 
     private async Task<IReadOnlyList<HostRow>?> HostsAsync(Guid user, JulosAccess access, CancellationToken ct)
     {
@@ -120,6 +120,7 @@ public sealed class VaultFileConnections(NpgsqlDataSource db, ReadConnectionSecr
             if (meta is { HostId: not null, NewAddress: true }) await ConnectionStore.SetAddressAsync(db, user, rowId, meta.Address, meta.Port, Now, ct);
             if (!string.Equals(login, meta.Login, StringComparison.Ordinal)) await ConnectionStore.SetLoginAsync(db, user, rowId, login, Now, ct);
         }
+        if (meta.NewReadOnly is { } readOnly) await ConnectionStore.SetReadOnlyAsync(db, user, rowId, readOnly, Now, ct);
         if (rememberPassword is { Length: > 0 })
         {
             if (meta.HostId is not null)

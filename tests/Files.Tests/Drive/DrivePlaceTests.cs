@@ -72,7 +72,6 @@ public sealed class DrivePlaceTests
     public async Task A_change_of_any_kind_is_refused_as_read_only_also_with_the_switch_on()
     {
         await using var w = await AnnAsync();
-        await w.Host.WriteOnAsync();
         var h = w.Host;
         var listed = JsonDocument.Parse((await h.GetAsync("/api/files/list?place=drive&path=%2F", h.Member)).Body).RootElement;
         Assert.False(listed.GetProperty("writable").GetBoolean());

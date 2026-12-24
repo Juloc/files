@@ -553,7 +553,6 @@ public sealed class PickTests
         var slot = await SlotAsync(h, "mail", "x.txt", 1, h.Member);
         Assert.Equal(HttpStatusCode.NotFound, (await Put(h, other, slot, Bytes("x"))).Status);
         Assert.Equal(HttpStatusCode.OK, (await Put(h, mail, slot, Bytes("x"))).Status);
-        await h.WriteOnAsync();
         var root = await h.PostFormAsync("/save?app=mail&size=1&place=rootbox&path=%2F", h.Member, null, ("name", "x.txt"), ("dest", "here"));
         Assert.DoesNotContain("data-result", root.Body);
         Assert.Equal(1, await h.CountAsync("select count(*) from files_save_slots"));

@@ -14,7 +14,6 @@ public sealed class ToolAskTests
     private static async Task<(ExplorerHost Host, string Token)> StartAsync()
     {
         var h = await ExplorerHost.StartAsync();
-        await h.WriteOnAsync();
         foreach (var place in new[] { "host1", "host2" })
         {
             foreach (var file in new[] { "open/a.txt", "open/b.txt", "quiet/q.txt" }) h.HostFile(place, file, file);
@@ -51,6 +50,20 @@ public sealed class ToolAskTests
     }
 
     private sealed record JsonDone(System.Text.Json.JsonElement Said);
+
+    [Fact]
+    public async Task On_a_machine_set_to_read_only_the_AI_changes_nothing_not_even_where_it_need_not_ask()
+    {
+        var (h, token) = await StartAsync();
+        await using var _ = h;
+        h.Hosts.ReadOnly.Add("host1");
+        var before = Machine(h);
+        var quiet = await h.CallAsync(token, "make_folder", new { place = "host1", folder = "/quiet", name = "new" });
+        Assert.True(quiet.Error, quiet.Text);
+        var asked = await h.CallAsync(token, "make_folder_on_machine", new { place = "host1", folder = "/open", name = "new" });
+        Assert.True(asked.Error, asked.Text);
+        Assert.Equal(before, Machine(h));
+    }
 
     [Fact]
     public async Task Every_routine_change_on_a_machine_is_refused_without_the_flag()

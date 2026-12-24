@@ -2,6 +2,11 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.2.0-dev.8 (2026-12-24, pre-release)
+
+- **Files may read and write on the NAS and on computers from the start;** "Read only" is chosen for each of them when you sign in there, and later in its menu. The switch "Write files" in the settings is gone; where it had been switched off, the computers added so far stay "Read only".
+- The AI still asks before every change on the NAS and on computers.
+
 ## 0.2.0-dev.7 (2026-12-24, pre-release)
 
 - **The NAS can be added with JulOS connected too:** "Add a machine" stands below the computers of JulOS.

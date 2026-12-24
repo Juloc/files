@@ -60,7 +60,10 @@ public sealed record MachineInput(string? Address, string? Name)
 public sealed record MachineMode(bool Julos);
 
 /// <summary>A connection as the person sees it: no secret, ever (it is in the vault, or sealed in the row of an own machine). <see cref="HostKeyFingerprint"/> is null until the person confirmed the key of the machine.</summary>
-public sealed record ConnectionView(Guid Id, string Name, Guid? HostId, string Address, int Port, string Login, string AuthKind, string? HostKeyAlgorithm, string? HostKeyFingerprint, DateTimeOffset Created, DateTimeOffset Changed, bool AddressTyped = false);
+public sealed record ConnectionView(Guid Id, string Name, Guid? HostId, string Address, int Port, string Login, string AuthKind, string? HostKeyAlgorithm, string? HostKeyFingerprint, DateTimeOffset Created, DateTimeOffset Changed, bool AddressTyped = false, bool ReadOnly = false);
+
+/// <summary>What Files may do at a machine (decision 139): the place id of the explorer and whether only reading is left.</summary>
+public sealed record MachineAccessInput(string? Id, bool ReadOnly);
 
 /// <summary>The password or the key of a connection, as the vault holds it. For one logon of the engine only: never stored, never logged, <see cref="ToString"/> shows no part of it.</summary>
 public sealed class ConnectionSecret(string kind, string secret, string? passphrase)

@@ -3,16 +3,20 @@ namespace Files.Explorer;
 /// <summary>
 /// A place the explorer shows besides the shared folder: the files of a host (SSH user over SFTP) or, where the host's agent allows it, of the same host as root. <see cref="Id"/> is the id the explorer carries in its addresses (for a host
 /// place the id of the connection, for its root place the id of the host, as in the old JulOS; the shared folder is <see cref="FilePlaces.SharedId"/>). <see cref="Root"/>: the place works as root through the agent, so every READ of a file needs a
-/// confirmation too and the page marks it (decision 3). The list itself is never confirmed. <see cref="Nas"/>: the machine is the family NAS (its address is the one the NAS app reports, decision 71); set by <c>NasPlaces</c>, never by a machine part. <see cref="Asleep"/>: the NAS app last said it sleeps (set with it; the start page says so).
+/// confirmation too and the page marks it (decision 3). The list itself is never confirmed. <see cref="Nas"/>: the machine is the family NAS (its address is the one the NAS app reports, decision 71); set by <c>NasPlaces</c>, never by a machine part. <see cref="Asleep"/>: the NAS app last said it sleeps (set with it; the start page says so). <see cref="Access"/>: what the person lets Files do at a machine (decision 139), <see cref="Reads"/> or <see cref="Writes"/>; null where there is nothing to choose (the own places, Drive, a machine nobody signed in to yet).
 /// </summary>
-public sealed record FilePlace(string Id, string Name, bool Root = false, string? Sub = null, bool Nas = false, bool Asleep = false);
+public sealed record FilePlace(string Id, string Name, bool Root = false, string? Sub = null, bool Nas = false, bool Asleep = false, string? Access = null)
+{
+    /// <summary>The words of <see cref="Access"/>.</summary>
+    public const string Reads = "read", Writes = "write";
+}
 
 /// <summary>
 /// What a person typed to log on to a machine for this opening (decision 69): the user name and the password, and whether Files may remember them (<see cref="Remember"/>: the JulOS vault with JulOS, a sealed column without it). Never logged, never shown again;
 /// <see cref="ToString"/> hides everything. A null <see cref="Login"/> or <see cref="Password"/> means "not typed": the remembered ones are used.
 /// <see cref="Address"/> is the address of a JulOS host whose name is not found (decision 137); it counts only together with a typed password, so a remembered one is never sent to a new address.
 /// </summary>
-public sealed record PlaceLogon(string? Login, string? Password, bool Remember, string? Address = null)
+public sealed record PlaceLogon(string? Login, string? Password, bool Remember, string? Address = null, bool? ReadOnly = null)
 {
     public override string ToString() => nameof(PlaceLogon) + " { hidden }";
 }

@@ -57,7 +57,7 @@ public sealed class UndoFileChange(PlaceAccess access, TrashBin bin, FileJobs jo
     {
         var opened = await access.OpenForAsync(c.Caller, placeId, null, null, c.Ct);
         var config = await access.Settings.ReadAsync(c.Ct);
-        if (await access.WriteGateAsync(c.UserId, opened.Place, config, action, path) is { } denied) { await opened.Session.DisposeAsync(); return denied; }
+        if (await access.WriteGateAsync(c.UserId, opened.Place, action, path) is { } denied) { await opened.Session.DisposeAsync(); return denied; }
         return opened;
     }
 

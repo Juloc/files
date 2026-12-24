@@ -30,7 +30,7 @@ public static class ExplorerPaths
     public const string Trash = "/api/files/trash", TrashRestore = "/api/files/trash/restore", TrashDelete = "/api/files/trash/delete";
 
     /// <summary>The machines of a person (decision 69): add one without JulOS, remove one, and whether JulOS decides them (<c>GET</c> answers {julos}).</summary>
-    public const string Machines = "/api/files/machines", MachineMode = "/api/files/machines/mode";
+    public const string Machines = "/api/files/machines", MachineMode = "/api/files/machines/mode", MachineAccess = "/api/files/machines/access";
 
     /// <summary>One machine's used and free space for the start page, asked one place at a time (decision 69): <c>GET /api/files/usage?place=</c>.</summary>
     public const string Usage = "/api/files/usage";
@@ -80,6 +80,7 @@ public static class ExplorerPaths
         new("POST", TrashDelete, DoorProof.Session),
         new("POST", Machines, DoorProof.Session),
         new("GET", MachineMode, DoorProof.Session),
+        new("POST", MachineAccess, DoorProof.Session),
         new("GET", Usage, DoorProof.Session),
         new("GET", NasStatus, DoorProof.Session),
         new("POST", NasRenew, DoorProof.Session),

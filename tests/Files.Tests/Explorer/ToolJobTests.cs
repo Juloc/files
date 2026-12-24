@@ -10,7 +10,6 @@ public sealed class ToolJobTests
     private static async Task<(ExplorerHost Host, string Token)> StartAsync()
     {
         var h = await ExplorerHost.StartAsync();
-        await h.WriteOnAsync();
         await h.FreeAsync(h.AdminId, "copy", "move");
         foreach (var file in new[] { "open/src/a.txt", "open/src/b.txt", "open/src/c.txt", "open/sub/s.txt", "open/far/f.txt" }) h.HostFile("host1", file, file);
         Directory.CreateDirectory(h.HostPath("host1", "open/dst"));

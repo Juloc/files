@@ -61,8 +61,7 @@ public sealed class PreviewDelete(PlaceAccess access) : Service<DeleteArgs, AiPr
             var opened = await access.OpenForAsync(c.Caller, c.In.Place, null, null, c.Ct);
             await using var session = opened.Session;
             var place = opened.Place;
-            if (FilePlaces.IsReadOnly(place.Id)) return FileErrors.Of("read_only");
-            if (!FilePlaces.IsLocal(place.Id) && !(await access.Settings.ReadAsync(c.Ct)).Write) return FileErrors.Of("write_off");
+            if (PlaceAccess.Refusal(place) is { } refused) return FileErrors.Of(refused);
             var count = await FileTransfer.CountAsync(session, paths, FileLimits.Default, c.Ct, checkBytes: false);
             var items = new List<AiPreviewItem>();
             foreach (var path in paths)

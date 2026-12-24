@@ -17,7 +17,7 @@ public sealed class BulkPage(ReadPlaces places, DeleteEntries delete, CopyEntrie
     private string _dir = "/";
     private string _do = "";
     private List<string> _paths = [];
-    private PlacesView _places = new([], new FilesConfig(false, 0, 0));
+    private PlacesView _places = new([], new FilesConfig(0, 0));
     private Error? _problem;
 
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;

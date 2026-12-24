@@ -93,7 +93,7 @@ public class SftpHostKeyTests
         var c = vault.Add(u, "192.0.2.10", 22, "alice", null, name: "NAS");
         using var hosts = new SftpHostFiles(vault, Quiet);
         var place = Assert.Single(await hosts.PlacesAsync(u, default));
-        Assert.Equal(new FilePlace(c.Id.ToString("D"), "NAS"), place);
+        Assert.Equal(new FilePlace(c.Id.ToString("D"), "NAS", Access: FilePlace.Writes), place);
     }
 
     [Fact]

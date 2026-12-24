@@ -124,7 +124,7 @@ public sealed class ToolWriteTests
         await Past<Files.Tools.DeleteForever, PurgeArgs, AiPurged>("delete_forever", new PurgeArgs([x.Trash]));
         await Past<CreateLink, LinkArgs, Files.Links.NewLink>("create_link", new LinkArgs("mine", "/a-secret.txt", 1));
         await Past<Files.Tools.RemoveMachine, MachineArgs, None>("remove_machine", new MachineArgs(x.Machine));
-        await Past<SetSettings, SettingsArgs, AiSettings>("set_settings", new SettingsArgs(true));
+        await Past<SetSettings, SettingsArgs, AiSettings>("set_settings", new SettingsArgs(100));
         await Past<MakeFolderOnMachine, FolderArgs, AiMade>("make_folder_on_machine", new FolderArgs(x.Machine, "/", "new"));
         await Past<CreateTextOnMachine, NewTextArgs, AiMade>("create_text_on_machine", new NewTextArgs(x.Machine, "/", "new.txt", "x"));
         await Past<RenameOnMachine, RenameOnMachineArgs, AiMade>("rename_on_machine", new RenameOnMachineArgs(x.Machine, "/a-secret.txt", "gone.txt"));
@@ -223,7 +223,6 @@ public sealed class ToolWriteTests
         var a = await h.TokenAsync(h.AdminId);
         var x = await ThingsOfAsync(h, h.AdminId, h.Admin, a);
         await h.ReleaseAsync(h.Admin, x.Machine, "/");
-        await h.WriteOnAsync();
         var host = ((AddedMachines)h.Kit.App.Services.GetRequiredService<IHostFiles>());
         var listed = await h.CallAsync(a, "list_folder", new { place = x.Machine, path = "/" });
         Assert.False(listed.Error, listed.Text);
@@ -242,7 +241,7 @@ public sealed class ToolWriteTests
             ("create_link", new { place = "mine", path = "/a-secret.txt", days = 7 }, ["a-secret.txt", "without an account", "7 day"]),
             ("remove_machine", new { id = x.Machine }, ["A-Machine", "cannot be brought back"]),
             ("save_text_on_machine", new { place = x.Machine, path = "/machine-note.txt", text = "other", version }, ["machine-note.txt", "gone for good"]),
-            ("set_settings", new { write = false, maxMb = 100 }, ["on -\u003E off", "the default (2048 MB) -\u003E 100 MB"]),
+            ("set_settings", new { maxMb = 100 }, ["the default (2048 MB) -\u003E 100 MB"]),
         };
         foreach (var (tool, args, named) in calls)
         {
@@ -280,7 +279,6 @@ public sealed class ToolWriteTests
         h.MineFile(h.AdminId, "other.txt", "outside the box");
         File.CreateSymbolicLink(Path.Combine(mine, "box", "out.txt"), "/etc/hostname");
         h.HostFile("rootbox", "r.txt", "root");
-        await h.WriteOnAsync();
         var a = await h.TokenAsync(h.AdminId);
         await h.ReleaseAsync(h.Admin, "mine", "/box");
         await h.FreeAsync(h.AdminId, "make_folder", "create_text", "save_text", "rename", "copy", "move", "set_pin");

@@ -59,7 +59,7 @@ internal static class NewText
         await using var session = opened.Session;
         var place = opened.Place;
         var config = await access.Settings.ReadAsync(ct);
-        if (await access.WriteGateAsync(user, place, config, "save", i.Dir) is { } denied) return denied;
+        if (await access.WriteGateAsync(user, place, "save", i.Dir) is { } denied) return denied;
         if (!RemotePath.ValidName(i.Name)) return FileErrors.Of("invalid_name");
         string? target = null;
         try
@@ -178,7 +178,7 @@ public sealed class SaveTextOnMachine(PlaceAccess access) : Service<SaveOnMachin
         var place = opened.Place;
         if (FilePlaces.IsLocal(place.Id)) return FileErrors.Of("on_local");
         var config = await access.Settings.ReadAsync(c.Ct);
-        if (await access.WriteGateAsync(c.UserId, place, config, "save", c.In.Path) is { } denied) return denied;
+        if (await access.WriteGateAsync(c.UserId, place, "save", c.In.Path) is { } denied) return denied;
         string? target = null;
         try
         {

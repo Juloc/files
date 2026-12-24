@@ -272,12 +272,9 @@ public sealed class FilePureTests : IDisposable
     // ---- the settings ----
 
     [Fact]
-    public void A_missing_or_invalid_setting_never_switches_writing_on_and_falls_back_to_the_default()
+    public void A_missing_or_invalid_setting_falls_back_to_the_default()
     {
-        Assert.False(FilesSettings.Parse([]).Write);
         Assert.Equal(2048, FilesSettings.Parse([]).MaxMb);
-        Assert.False(FilesSettings.Parse([("files.write", "yes")]).Write);
-        Assert.True(FilesSettings.Parse([("files.write", "true")]).Write);
         Assert.Equal(2048, FilesSettings.Parse([("files.max_mb", "0")]).MaxMb);
         Assert.Equal(2048, FilesSettings.Parse([("files.max_mb", "70000")]).MaxMb);
         Assert.Equal(5, FilesSettings.Parse([("files.max_mb", "5")]).MaxMb);

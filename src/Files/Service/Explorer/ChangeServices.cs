@@ -36,7 +36,7 @@ public sealed class MakeFolder(PlaceAccess access) : Service<MakeFolderInput, st
         await using var session = opened.Session;
         var place = opened.Place;
         var config = await access.Settings.ReadAsync(ct);
-        if (await access.WriteGateAsync(user, place, config, "mkdir", i.Dir) is { } denied) return denied;
+        if (await access.WriteGateAsync(user, place, "mkdir", i.Dir) is { } denied) return denied;
         if (!RemotePath.ValidName(i.Name)) return FileErrors.Of("invalid_name");
         string? target = null;
         try
@@ -77,7 +77,7 @@ public sealed class RenameEntry(PlaceAccess access, TrashBin bin) : Service<Rena
         await using var session = opened.Session;
         var place = opened.Place;
         var config = await access.Settings.ReadAsync(ct);
-        if (await access.WriteGateAsync(user, place, config, "rename", i.Path) is { } denied) return denied;
+        if (await access.WriteGateAsync(user, place, "rename", i.Path) is { } denied) return denied;
         if (!RemotePath.ValidName(i.Name)) return FileErrors.Of("invalid_name");
         try
         {
@@ -138,7 +138,7 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         var place = opened.Place;
         var config = await access.Settings.ReadAsync(ct);
-        if (await access.WriteGateAsync(user, place, config, "delete", PlaceAccess.Describe(i.Paths)) is { } denied) { await opened.Session.DisposeAsync(); return denied; }
+        if (await access.WriteGateAsync(user, place, "delete", PlaceAccess.Describe(i.Paths)) is { } denied) { await opened.Session.DisposeAsync(); return denied; }
         if (i.Paths is not { Length: > 0 and <= FileLimits.MaxNames }) { await opened.Session.DisposeAsync(); return FileErrors.Of("invalid_request"); }
         var paths = PlaceAccess.NormalizeAll(i.Paths);
         if (paths is null) { await opened.Session.DisposeAsync(); return FileErrors.Of("invalid_path"); }
@@ -233,7 +233,7 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, TrashBin bin,
         var same = string.IsNullOrEmpty(i.TargetPlace) || i.TargetPlace == i.Place;
         OpenedPlace? dst = null;
         async Task<Result<Guid>> Fail(Error e) { await src.Session.DisposeAsync(); if (dst is not null) await dst.Session.DisposeAsync(); return e; }
-        if (await access.WriteGateAsync(user, src.Place, config, action, PlaceAccess.Describe(i.Paths)) is { } denied) return await Fail(denied);
+        if (await access.WriteGateAsync(user, src.Place, action, PlaceAccess.Describe(i.Paths)) is { } denied) return await Fail(denied);
         if (i.Paths is not { Length: > 0 and <= FileLimits.MaxNames }) return await Fail(FileErrors.Of("invalid_request"));
         var paths = PlaceAccess.NormalizeAll(i.Paths);
         if (paths is null) return await Fail(FileErrors.Of("invalid_path"));
@@ -241,7 +241,7 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, TrashBin bin,
         {
             try { dst = await access.OpenForAsync(caller, i.TargetPlace, null, null, ct, job: true, asked: asked); }
             catch (Exception e) when (e is not OperationCanceledException) { await access.AuditAsync(user, src.Place, action, PlaceAccess.Describe(paths), "failed", FileErrors.Code(e)); return await Fail(FileErrors.Of(e)); }
-            if (await access.WriteGateAsync(user, dst.Place, config, action, PlaceAccess.Describe(paths)) is { } deniedTarget) return await Fail(deniedTarget);
+            if (await access.WriteGateAsync(user, dst.Place, action, PlaceAccess.Describe(paths)) is { } deniedTarget) return await Fail(deniedTarget);
         }
         var target = dst ?? src;
         var dir = RemotePath.Normalize(i.TargetDir, target.Session.HomeDirectory);
@@ -361,7 +361,7 @@ public sealed class UploadFile(PlaceAccess access, TrashBin bin) : Service<Uploa
         await using var session = opened.Session;
         var place = opened.Place;
         var config = await access.Settings.ReadAsync(c.Ct);
-        if (await access.WriteGateAsync(c.UserId, place, config, "upload", c.In.Dir) is { } denied) return denied;
+        if (await access.WriteGateAsync(c.UserId, place, "upload", c.In.Dir) is { } denied) return denied;
         if (!RemotePath.ValidName(c.In.Name)) return FileErrors.Of("invalid_name");
         if (c.In.Length is > 0 and var len && len > config.MaxBytes) return FileErrors.Of("too_large");
         if (!access.Enter(c.UserId, "transfer", PlaceAccess.MaxStreams)) return FileErrors.Of("busy");
@@ -411,7 +411,7 @@ public sealed class SaveText(PlaceAccess access, TrashBin bin) : Service<SaveTex
         await using var session = opened.Session;
         var place = opened.Place;
         var config = await access.Settings.ReadAsync(c.Ct);
-        if (await access.WriteGateAsync(c.UserId, place, config, "save", c.In.Path) is { } denied) return denied;
+        if (await access.WriteGateAsync(c.UserId, place, "save", c.In.Path) is { } denied) return denied;
         string? target = null;
         try
         {

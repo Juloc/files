@@ -168,7 +168,6 @@ public sealed class TrashTests
     {
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "gone.txt", "x");
-        await h.WriteOnAsync();
         var started = await h.PostJsonAsync("/api/files/delete", new { place = "host1", paths = new[] { "/gone.txt" }, recursive = false });
         Assert.Equal(HttpStatusCode.OK, started.Status);
         Assert.Empty(J(started).GetProperty("trash").EnumerateArray());

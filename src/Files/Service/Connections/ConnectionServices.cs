@@ -45,6 +45,30 @@ public sealed class AddMachine(NpgsqlDataSource db, ConnectionAudit audit, TimeP
 }
 
 /// <summary>
+/// "Read only" or "read and write" for one machine of the person (decision 139). It counts from the next step on, for the person and for the AI alike (which asks before every change there anyway, decision 105). A JulOS host nobody signed in to has no access yet: the
+/// choice stands in the sign-in. Another person's machine is <c>connection_not_found</c>. A line goes to the history.
+/// </summary>
+[NoTool("what may be changed on a machine is the person's own word, never the AI's")]
+public sealed class SetMachineAccess(NpgsqlDataSource db, ConnectionAudit audit, TimeProvider clock) : Service<MachineAccessInput, None>
+{
+    public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
+
+    protected override Error? Validate(MachineAccessInput i) => RemoveMachine.Parse(i.Id) is null ? new Error(ErrorKind.Invalid, "invalid", "Some fields are not valid.", new Dictionary<string, string> { ["id"] = Validator.NotValid }) : null;
+
+    protected override async ValueTask<Result<None>> Run(Call<MachineAccessInput> c)
+    {
+        if (PlaceAccess.IsAi(c.Caller)) return FileErrors.Of("ai_person_only");
+        var (key, byHost) = RemoveMachine.Parse(c.In.Id)!.Value;
+        if ((await ConnectionStore.ListAsync(db, c.UserId, c.Ct)).FirstOrDefault(r => byHost ? r.HostId == key : r.Id == key && r.HostId is null) is not { } row) return FileErrors.Of("connection_not_found");
+        if (row.ReadOnly == c.In.ReadOnly) return new None();
+        if (await audit.StartedAsync(c.UserId, row.Id, row.Name, ConnectionAudit.Change) is { } stopped) return stopped;
+        await ConnectionStore.SetReadOnlyAsync(db, c.UserId, row.Id, c.In.ReadOnly, clock.GetUtcNow(), c.Ct);
+        await audit.DoneAsync(c.UserId, row.Id, row.Name, ConnectionAudit.Change, null);
+        return new None();
+    }
+}
+
+/// <summary>
 /// Removes a machine of the person and what is remembered for it: the row with its sealed password, and the vault entry of a JulOS host's row (the vault entry goes first: when JulOS cannot be reached the row stays). The input is
 /// the id of the row, or the place id <c>h-&lt;hostGuidN&gt;</c> of a JulOS host (then the person's row for that host: the saved logon is forgotten, the host stays in the list). Another person's machine is <c>connection_not_found</c>. A critical step (AUTH-15, decision 72): without the press of "Really?" nothing is removed; the history is written as for adding.
 /// </summary>

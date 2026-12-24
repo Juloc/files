@@ -10,7 +10,7 @@ namespace Files.Pick;
 /// <summary>
 /// The save window of other apps (decision 74, the contract <c>files.save</c>): "In Dateien speichern" as the inner part of a dialog. The app opens it in an iframe for the file it holds (<c>/save?app=mail&amp;size=319488&amp;from=Mail</c>); the file's name never stands in an address: the app says it to its frame
 /// (<c>base.files.ready</c> / <c>base.files.name</c>, <c>PickPage.js</c>) and it is posted with the form. The page shows the file (name, where it is from, size), a Name field, the places and their folders (My files first; at the top of My files the suggested folder "Aus {from}", made when saving), "Neuer Ordner" as the last row, "Abbrechen" and "Hier speichern". Framing, the public page and the popup are as for
-/// <see cref="PickPage"/>; never a root place; a machine only when "Write files" is on. "Hier speichern" makes the slot (<see cref="MakeSlot"/>) and nothing is written yet: the app puts the bytes into the slot (<c>PUT /api/files/v1/save/{slot}</c>).
+/// <see cref="PickPage"/>; never a root place; a machine only when the person lets Files write there (decision 139). "Hier speichern" makes the slot (<see cref="MakeSlot"/>) and nothing is written yet: the app puts the bytes into the slot (<c>PUT /api/files/v1/save/{slot}</c>).
 /// </summary>
 [Page(PickLinks.SaveRoute, PageAttribute.Public, MaxBody = 16384)]
 [Budget(Calls = 3, Trips = 8, Kb = 100)]
@@ -111,7 +111,7 @@ public sealed class SavePage(FindPickApp find, ReadPickPlaces places, ListFolder
                 canSave = true;
                 inside.AddRange(SaveFolders.Of(folder, _from, path => Link(folder.Place.Id, path), Form.Value("dest"), Form.Value("newdir")));
             }
-            else inside.Add(Notice.Info("files.write_off_notice"));
+            else inside.Add(Notice.Info("err.files." + PlaceAccess.Refusal(folder.Place)));
         }
         var cancel = PickCancel.To(PickLinks.Of(PickLinks.SaveRoute, [("app", _appName), ("cancel", "1")]));
         IComponent[] foot = canSave ? [cancel, new Button("files.save.go", ButtonKind.Primary) { IconName = "download" }] : [cancel];

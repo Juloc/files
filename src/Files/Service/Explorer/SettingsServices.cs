@@ -11,7 +11,7 @@ public static class FilesPermissions
     public const string Admin = "files.admin";
 }
 
-/// <summary>The three settings as they are now (<see cref="FilesSettings"/>), for the settings page.</summary>
+/// <summary>The settings as they are now (<see cref="FilesSettings"/>), for the settings page.</summary>
 [Tool]
 public sealed class ReadFilesSettings(PlaceAccess access) : Service<None, FilesConfig>
 {
@@ -25,7 +25,7 @@ public sealed class ReadFilesSettings(PlaceAccess access) : Service<None, FilesC
 }
 
 /// <summary>
-/// Sets "Write files" (off by default; reading, viewing and downloading stay on), the largest file and operation (MB) and the largest preview (MB); an empty number forgets the value (the default counts again). A line in the history of the accounts. It takes effect on the next request, without a restart.
+/// Sets the largest file and operation (MB) and the largest preview (MB); an empty number forgets the value (the default counts again). A line in the history of the accounts. It takes effect on the next request, without a restart.
 /// </summary>
 [NoTool("the AI's tool is Files.Tools.SetSettings, which can be undone (decision 92)")]
 public sealed class SetFilesSettings(AuditStore audit) : Service<FilesSettingsInput, None>
@@ -51,11 +51,10 @@ public sealed class SetFilesSettings(AuditStore audit) : Service<FilesSettingsIn
     /// <summary>Writes the settings and the line about them, for the browser and for the AI's tool and its undo.</summary>
     internal static async Task ApplyAsync(SqlTx tx, AuditStore audit, Caller caller, string address, FilesSettingsInput i, CancellationToken ct)
     {
-        await Put(tx, FilesSettings.WriteKey, i.Write ? "true" : "false", ct);
         await Put(tx, FilesSettings.MaxKey, i.MaxMb?.ToString(), ct);
         await Put(tx, FilesSettings.PreviewKey, i.PreviewMb?.ToString(), ct);
         await audit.AddAsync(tx, caller.Name, "files.settings", address,
-            $"write: {(i.Write ? "on" : "off")}, largest file: {(i.MaxMb?.ToString() ?? "default")} MB, largest preview: {(i.PreviewMb?.ToString() ?? "default")} MB", ct);
+            $"largest file: {(i.MaxMb?.ToString() ?? "default")} MB, largest preview: {(i.PreviewMb?.ToString() ?? "default")} MB", ct);
     }
 
     /// <summary>The value is a JSON number or boolean written by us from a checked input; null forgets the row.</summary>

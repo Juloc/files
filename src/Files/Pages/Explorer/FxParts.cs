@@ -26,13 +26,13 @@ internal static class FxTexts
         // the machines (decisions 69 and 70): the line under a drive, the logon dialog, the warning for a changed key, the card and the menu of a machine
         "files.fx.ai_release", "files.fx.ai_end", "files.fx.ai_on", "files.fx.ai_released", "files.fx.ai_ended",
         "files.fx.drive_manage", "files.drive.connect", "files.drive.shared_with_me", "files.fx.usage_used", "files.fx.usage_login", "files.fx.machine_add", "files.fx.machine_remove", "files.fx.machine_remove_text", "files.fx.machine_forget", "files.fx.machine_forget_text", "files.fx.machine_removed",
-        "files.fx.login_title", "files.fx.login_text", "files.fx.password_text", "files.fx.login", "files.fx.password", "files.fx.remember", "files.fx.login_go", "files.machine_address", "files.login_address_hint", "files.fx.changed_title", "files.fx.changed_text", "files.fx.changed_no", "files.fx.changed_go"
+        "files.fx.login_title", "files.fx.login_text", "files.fx.password_text", "files.fx.login", "files.fx.password", "files.fx.remember", "files.fx.login_go", "files.machine_address", "files.login_address_hint", "files.access", "files.access_write", "files.access_read", "files.fx.access_allow", "files.fx.access_writes", "files.fx.access_reads", "files.fx.changed_title", "files.fx.changed_text", "files.fx.changed_no", "files.fx.changed_go"
     ];
 
     /// <summary>The codes of errors the script may show (<c>err.files.&lt;code&gt;</c>); any other code is shown as "failed".</summary>
     public static readonly string[] ErrorCodes =
     [
-        "exists", "not_found", "denied", "invalid_name", "invalid_path", "too_large", "write_off", "rate_limited", "busy", "not_text", "changed", "into_itself", "same_place", "not_empty",
+        "exists", "not_found", "denied", "invalid_name", "invalid_path", "too_large", "machine_read_only", "rate_limited", "busy", "not_text", "changed", "into_itself", "same_place", "not_empty",
         "type_mismatch", "target_is_link", "connection_lost", "failed", "too_many_items", "protected_path", "not_a_file", "job_not_found", "cancelled", "audit_failed", "too_deep", "link_place", "too_many_links", "trash_other_disk", "trash_place", "trash_lost", "search_place",
         "drive_connect", "read_only", "login_required", "password_required", "password_unreadable", "logon_failed", "unreachable", "timeout", "sftp_unavailable", "too_many_sessions", "host_key_changed", "connection_not_found"
     ];

@@ -11,10 +11,15 @@ internal sealed class FakeHostFiles(string baseDir) : IHostFiles
     public const string Password = "pw-made-up-1", KeyId = "key-made-up-1";
     public static readonly string[] Names = ["host1", "host2", "locked", "keyed", "rootbox"];
 
+    /// <summary>The machines whose person chose "read only" (decision 139).</summary>
+    public HashSet<string> ReadOnly { get; } = [];
+
+    private FilePlace Place(string id) => new(id, "Machine " + id, id == "rootbox", Access: ReadOnly.Contains(id) ? FilePlace.Reads : FilePlace.Writes);
+
     public string Dir(string id) { var d = Path.Combine(baseDir, id); Directory.CreateDirectory(d); return d; }
 
     public Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<FilePlace>>(Names.Select(n => new FilePlace(n, "Machine " + n, n == "rootbox")).ToList());
+        Task.FromResult<IReadOnlyList<FilePlace>>(Names.Select(n => Place(n)).ToList());
 
     /// <summary>What a machine part may tell about a drive (the start page): made-up numbers for one place, nothing for the others.</summary>
     public Task<PlaceUsage?> UsageAsync(Guid userId, string placeId, CancellationToken ct)
@@ -51,7 +56,7 @@ internal sealed class FakeHostFiles(string baseDir) : IHostFiles
         if (placeId == "locked" && logon?.Password != Password) throw new PlaceProblem(logon?.Password is null ? "password_required" : "logon_failed", "Password.");
         if (placeId == "keyed" && acceptHostKey != KeyId)
             throw new PlaceProblem("host_key_changed", "Key.", new Dictionary<string, string> { ["key"] = KeyId, ["fingerprint"] = "SHA256:made-up-fingerprint", ["algorithm"] = "ssh-ed25519" });
-        return Task.FromResult(new OpenedPlace(new FilePlace(placeId, "Machine " + placeId, placeId == "rootbox"), new LocalSession(Dir(placeId), () => Reading?.Invoke() ?? Task.CompletedTask, (step, path) => Changing?.Invoke(step, path), ct => Listing?.Invoke(ct) ?? Task.CompletedTask)));
+        return Task.FromResult(new OpenedPlace(Place(placeId), new LocalSession(Dir(placeId), () => Reading?.Invoke() ?? Task.CompletedTask, (step, path) => Changing?.Invoke(step, path), ct => Listing?.Invoke(ct) ?? Task.CompletedTask)));
     }
 }
 

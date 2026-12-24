@@ -33,6 +33,23 @@ public sealed class AddMachinePage(AddMachine add) : Page
     }
 }
 
+/// <summary>"Read only" or "read and write" of one machine without script (decision 139): the button of the folder's page posts here and the folder opens again. The script asks the door.</summary>
+[Page(FileLinks.Root + "/machines/access", Permissions.Session, MaxBody = 4096, PostOnly = true)]
+[Budget(Calls = 1, Trips = 4, Kb = 100)]
+public sealed class MachineAccessPage(SetMachineAccess set) : Page
+{
+    public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    public override async ValueTask<PageResult> Post(PageContext c, FormData form)
+    {
+        var id = c.Query("id") ?? "";
+        var result = await c.Run(set, new MachineAccessInput(id, form.Get("access") != FilePlace.Writes));
+        return result.Ok ? PageResult.Redirect(FileLinks.Folder(id)) : PageResult.Fail(result.Error!);
+    }
+
+    public override void Define(PageBody page) => page.Title("files.access").Back(FileLinks.Root + "?view=start");
+}
+
 /// <summary>
 /// "Remove machine" / "Forget sign-in" (decision 69, 72): an own machine is removed from Files with its remembered password, a JulOS host only forgets its saved logon. It deletes a stored secret, so it is a critical step (AUTH-15): the question's button carries the purpose
 /// of <see cref="RemoveMachine"/> and without it nothing changes. The explorer's menu links here; without script it works as it is.

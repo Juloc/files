@@ -51,12 +51,13 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
     public async Task<IReadOnlyList<FilePlace>> PlacesAsync(Guid userId, CancellationToken ct) =>
         (await connections.ListAsync(userId, ct)).Select(PlaceOf).ToList();
 
-    private static FilePlace PlaceOf(ConnectionMeta m) => new(m.PlaceId, m.Name, false, m.Sub);
+    private static FilePlace PlaceOf(ConnectionMeta m) => new(m.PlaceId, m.Name, false, m.Sub, Access: !m.HasRow ? null : m.ReadOnly ? FilePlace.Reads : FilePlace.Writes);
 
     public async Task<OpenedPlace> OpenAsync(Guid userId, string placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct)
     {
         var meta = AtTyped(await FindAsync(userId, placeId, ct), logon);
-        var place = PlaceOf(meta);
+        if (logon?.ReadOnly is { } only) meta = meta with { ReadOnly = only, NewReadOnly = only };
+        var place = PlaceOf(meta) with { Access = meta.ReadOnly ? FilePlace.Reads : FilePlace.Writes };
         // the user name typed for this opening wins over the one known (a session is pooled under the one it logged on with)
         var login = !string.IsNullOrEmpty(logon?.Login) ? logon.Login : meta.Login;
         var key = PoolKey(meta, login);
@@ -262,7 +263,7 @@ public sealed class SftpHostFiles(IFileConnections connections, ILogger<SftpHost
     {
         var remember = meta.AuthKind == ConnectionAuth.Password && typedPassword && logon is { Remember: true } ? logon.Password : null;
         var key = decision is { Trust: true, Save: true } && !meta.HasRow ? decision : null;
-        if (meta.HasRow && !meta.NewAddress && remember is null && string.Equals(login, meta.Login, StringComparison.Ordinal)) return;
+        if (meta.HasRow && !meta.NewAddress && meta.NewReadOnly is null && remember is null && string.Equals(login, meta.Login, StringComparison.Ordinal)) return;
         try { await connections.SaveLogonAsync(userId, meta, login, remember, key?.Algorithm, key?.Fingerprint, ct); }
         catch (Exception e) when (e is not OperationCanceledException) { log.LogWarning("The logon of {Place} could not be kept ({Type})", meta.PlaceId, e.GetType().Name); }
     }

@@ -8,7 +8,7 @@ namespace Files.Explorer;
 
 /// <summary>
 /// The JSON doors of the explorer's script (decision 16): the places, a folder, a make-folder, rename, delete and copy or move, the progress of a job, the text of a file and its save, and the pins. They hold no rule: each one reads its input, asks the SAME
-/// service the server pages ask (through the request's scope, so permission, step-up, the switch "Write files", the history and the limits are the services'), and writes the result as JSON or the error as the base's <c>{"error": code}</c>. They share the
+/// service the server pages ask (through the request's scope, so permission, step-up, what the person allows at a machine, the history and the limits are the services'), and writes the result as JSON or the error as the base's <c>{"error": code}</c>. They share the
 /// guard of <see cref="FileDoors"/> (a GET comes from this site, a POST carries the own Origin and <c>X-Base: 1</c>, then the session; SEC-07). A person only ever reaches their own places, jobs and pins, because the services take the person from the session.
 /// </summary>
 internal static class ExplorerDoors
@@ -112,8 +112,8 @@ internal static class ExplorerDoors
 
     private static object Places(PlacesView v) => new
     {
-        places = v.Places.Select(p => new { id = p.Id, name = FilePlaces.NameKey(p.Id) is { } key ? (string?)null : p.Name, key = FilePlaces.NameKey(p.Id), root = p.Root, nas = p.Nas, asleep = p.Asleep, local = FilePlaces.IsLocal(p.Id), sub = FilePlaces.SubKey(p), subArg = p.Sub }),
-        write = v.Config.Write, maxMb = v.Config.MaxMb, previewMb = v.Config.PreviewMb,
+        places = v.Places.Select(p => new { id = p.Id, name = FilePlaces.NameKey(p.Id) is { } key ? (string?)null : p.Name, key = FilePlaces.NameKey(p.Id), root = p.Root, nas = p.Nas, asleep = p.Asleep, access = p.Access, local = FilePlaces.IsLocal(p.Id), sub = FilePlaces.SubKey(p), subArg = p.Sub }),
+        maxMb = v.Config.MaxMb, previewMb = v.Config.PreviewMb,
     };
 
     /// <summary>The search door's answer: the entries as the list door gives them, but each <c>path</c> is the full path (the hits lie below the folder).</summary>
@@ -125,7 +125,7 @@ internal static class ExplorerDoors
 
     private static object Folder(FolderView v) => new
     {
-        place = v.Place.Id, path = v.Path, writable = v.Writable, truncated = v.Truncated, partial = v.Partial, hidden = v.Hidden,
+        place = v.Place.Id, path = v.Path, access = v.Place.Access, writable = v.Writable, truncated = v.Truncated, partial = v.Partial, hidden = v.Hidden,
         entries = v.Entries.Select(e => new { name = e.Name, path = e.Path, kind = e.Kind.ToString().ToLowerInvariant(), openable = e.IsOpenable, size = e.Size, modified = e.Modified,
             made = e.Made, madeBy = e.MadeBy is { } m ? v.People.GetValueOrDefault(m) : null, changedBy = e.ChangedBy is { } c ? v.People.GetValueOrDefault(c) : null }),
     };

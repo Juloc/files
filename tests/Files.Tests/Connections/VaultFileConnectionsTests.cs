@@ -261,6 +261,26 @@ public sealed class VaultFileConnectionsTests
     }
 
     [Fact]
+    public async Task What_Files_may_do_at_a_machine_is_chosen_at_the_sign_in_and_changed_only_by_its_person()
+    {
+        await using var env = await StartAsync();
+        var host = Guid.NewGuid();
+        env.Julos.HostsOf(env.Alice).Add(new HostRow(host, "Server", "srv.example.com", "Debian", true));
+        env.Julos.HostsOf(env.Bob).Add(new HostRow(host, "Server", "srv.example.com", "Debian", true));
+        var meta = Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None));
+        Assert.False(meta.ReadOnly);          // read and write is the start (decision 139)
+        await env.Seam.SaveLogonAsync(env.Alice, meta with { NewReadOnly = true }, "alice", null, null, null, CancellationToken.None);
+        await env.Seam.SaveLogonAsync(env.Bob, Assert.Single(await env.Seam.ListAsync(env.Bob, CancellationToken.None)), "bob", null, null, null, CancellationToken.None);
+        async Task<bool> Reads(Guid person) => Assert.Single(await env.Seam.ListAsync(person, CancellationToken.None)).ReadOnly;
+        Assert.Equal((true, false), (await Reads(env.Alice), await Reads(env.Bob)));
+        var row = Assert.Single(await env.Seam.ListAsync(env.Alice, CancellationToken.None)).RowId!.Value;
+        Assert.False(await ConnectionStore.SetReadOnlyAsync(env.Kit.Data, env.Bob, row, false, DateTimeOffset.UtcNow, CancellationToken.None));
+        Assert.True(await Reads(env.Alice));
+        Assert.True(await ConnectionStore.SetReadOnlyAsync(env.Kit.Data, env.Alice, row, false, DateTimeOffset.UtcNow, CancellationToken.None));
+        Assert.False(await Reads(env.Alice));
+    }
+
+    [Fact]
     public async Task The_host_list_of_JulOS_is_asked_once_in_a_while_and_not_on_every_opening()
     {
         await using var env = await StartAsync();

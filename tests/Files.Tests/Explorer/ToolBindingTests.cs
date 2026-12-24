@@ -14,7 +14,6 @@ public sealed class ToolBindingTests
     private static async Task<(ExplorerHost Host, string Token)> StartAsync()
     {
         var h = await ExplorerHost.StartAsync();
-        await h.WriteOnAsync();
         await h.ReleaseAsync(h.Admin, "mine", "/");
         foreach (var place in new[] { "host1", "host2" })
         {

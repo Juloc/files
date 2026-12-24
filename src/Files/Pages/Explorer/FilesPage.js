@@ -205,6 +205,8 @@ import { isCut, placeBar } from './BarKeys.js';
   const dockKey = (ic, label, onclick, cls = 'ghost') => el('button', { type: 'button', class: `btn ${cls} top-act dock-act`, title: label, 'aria-label': label, onclick }, icon(ic), el('span', { class: 'act-label', text: label }));
   const dNew = dockKey('plus', t('files.fx.new'), (ev) => menuUp(ev, newItems()), 'go top-main');
   const dHome = dockKey('upload', t('files.fx.upload'), () => fileIn.click(), 'go top-main');          // the start page's one action (draft 1A)
+  // a machine set to "Read only" has nothing to add: its one key allows writing (decision 139)
+  const dAllow = dockKey('edit', t('files.fx.access_allow'), () => setAccess(S.place, false), 'go top-main');
   const dUpload = dockKey('upload', t('files.fx.upload'), () => fileIn.click());
   const dShare = dockKey('share', t('files.fx.share'), () => share(chosen()[0]));
   const dPaste = dockKey('inbox', t('files.fx.paste'), () => paste(S.path));
@@ -213,7 +215,7 @@ import { isCut, placeBar } from './BarKeys.js';
   const dBack = dockKey('undo', t('files.fx.bin_restore'), () => restoreBin([...S.bin.sel]), 'go top-main');
   const dGone = dockKey('trash', t('files.fx.delete_forever'), () => purgeSome(), 'ghost danger');
   const dEmpty = dockKey('trash', t('files.fx.bin_empty_btn'), () => emptyBin(), 'ghost danger');
-  const dock = el('div', { class: 'action-bar float-bar action-pill actions-dock', role: 'region', 'aria-label': t('files.fx.more'), hidden: true }, el('div', { class: 'dock-acts' }, dHome, dNew, dUpload, dShare, dPaste, dMore, dBack, dGone, dEmpty));
+  const dock = el('div', { class: 'action-bar float-bar action-pill actions-dock', role: 'region', 'aria-label': t('files.fx.more'), hidden: true }, el('div', { class: 'dock-acts' }, dHome, dAllow, dNew, dUpload, dShare, dPaste, dMore, dBack, dGone, dEmpty));
   // "Page x of y" (decision 131): base's key and card (Pager.Held); this script says which page is in sight and goes to the one asked for
   const pages = document.querySelector('#fx-pages b-pager'), pageKey = document.querySelector('#fx-pages .pg-key');
   if (pageKey) { pageKey.classList.replace('sm', 'top-act'); pageKey.classList.add('dock-act'); pageKey.hidden = true; dMore.before(pageKey); }
@@ -231,6 +233,8 @@ import { isCut, placeBar } from './BarKeys.js';
     dock.hidden = atStart() && !atHome() && !(bin && S.bin.items.length);
     dHome.hidden = !atHome();
     for (const k of [dNew, dUpload, dShare, dPaste, dMore]) k.hidden = bin || atHome();
+    dAllow.hidden = atStart() || accessOf(S.place) !== 'read';
+    if (!dAllow.hidden) dNew.hidden = dUpload.hidden = true;
     dBack.hidden = dGone.hidden = !bin || !some; dEmpty.hidden = !bin || some;
     if (atStart() && pageKey) pageKey.hidden = true;
     fitPill();
@@ -403,6 +407,7 @@ import { isCut, placeBar } from './BarKeys.js';
     { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
     { label: t('files.fx.nav_links'), icon: 'globe', run: () => go(LINKS, '') }, { label: t('files.fx.nav_trash'), icon: 'trash', run: () => go(BIN, '') },
     ...(!atHome() ? [] : [{ label: t('files.fx.machine_add'), icon: 'plus', run: () => location.assign(ADD_MACHINE) }]),
+    ...(S.place && !atStart() ? accessItem(S.place) : []),
     ...(isDrive(S.place) ? [manageItem()] : []),
     // the settings and the administration: base's own keys of the bar, for which a phone has no room beside the explorer's (they are not drawn there); who may see one is base's word, so the lines are read from them
     ...(phone() ? footPlaces : []),
@@ -560,18 +565,26 @@ import { isCut, placeBar } from './BarKeys.js';
    * The same content as the server's card, in a dialog over the page: the first opening asks once for a user name and a password ("remember" keeps them), a known login asks for the password, a changed key asks whether to open it anyway.
    * The typed values go to the list door in a POST body (never an address) and are not kept here. Resolves with the folder, or null when the person cancels.
    */
+  /** Base's choice of two side by side (FormSegmented): what Files may do at the machine (decision 139). */
+  function accessChoice(start) {
+    const radio = (v, label) => { const i = el('input', { type: 'radio', name: 'access', value: v, checked: v === start }); return { i, node: el('label', {}, i, el('span', { text: t(label) })) }; };
+    const write = radio('write', 'files.access_write'), read = radio('read', 'files.access_read');
+    return { value: () => (read.i.checked ? 'read' : 'write'), node: el('div', { class: 'field' }, el('span', { class: 'field-label', text: t('files.access') }),
+      el('div', { class: 'mini', role: 'radiogroup', 'aria-label': t('files.access') }, el('span', { class: 'thumb', 'aria-hidden': 'true' }), write.node, read.node)) };
+  }
   function logon(place, path, first) {
     return new Promise((resolve) => {
       const name = placeName(place);
       const dlg = el('dialog', { class: 'fx-dialog', 'aria-labelledby': 'fx-dlg-title' });
       const msg = el('p', { class: 'fx-dlg-error', role: 'alert', hidden: true });
-      let kind = first.code, keyId = first.fields?.key ?? '', where = asksWhere(first), at, login, pass, remember;
+      let kind = first.code, keyId = first.fields?.key ?? '', where = asksWhere(first), at, login, pass, remember, may;
       if (where && !ASKS.includes(kind)) kind = 'files.login_required';
       const form = el('form', { method: 'dialog' });
       const submit = el('button', { type: 'submit', class: 'btn go' });
       const build = () => {
         const changed = kind === 'files.host_key_changed';
-        const typed = { at: at?.value ?? '', login: login?.value ?? '' };
+        const typed = { at: at?.value ?? '', login: login?.value ?? '', may: may?.() ?? 'write' };
+        may = null;
         at = login = pass = remember = null;
         const kids = [el('h2', { id: 'fx-dlg-title', text: changed ? t('files.fx.changed_title', name) : t('files.fx.login_title', name) })];
         if (changed) kids.push(el('p', { class: 'fx-dlg-text', text: t('files.fx.changed_text', name) }));
@@ -581,7 +594,9 @@ import { isCut, placeBar } from './BarKeys.js';
           if (kind === 'files.login_required') { login = el('input', { class: 'input', type: 'text', value: typed.login, 'aria-label': t('files.fx.login'), autocomplete: 'username', spellcheck: 'false', maxlength: '128' }); kids.push(el('label', { class: 'fx-dlg-label', text: t('files.fx.login') }, login)); }
           pass = el('input', { class: 'input', type: 'password', 'aria-label': t('files.fx.password'), autocomplete: 'current-password', maxlength: '256' });
           remember = el('input', { type: 'checkbox', checked: true });
-          kids.push(el('label', { class: 'fx-dlg-label', text: t('files.fx.password') }, pass), el('label', { class: 'check' }, remember, el('span', { text: t('files.fx.remember') })));
+          let choice = null;
+          if (kind === 'files.login_required') { const c = accessChoice(typed.may); choice = c.node; may = c.value; }
+          kids.push(el('label', { class: 'fx-dlg-label', text: t('files.fx.password') }, pass), ...(choice ? [choice] : []), el('label', { class: 'check' }, remember, el('span', { text: t('files.fx.remember') })));
         }
         submit.className = changed ? 'btn dgo' : 'btn go';
         submit.textContent = changed ? t('files.fx.changed_go') : t('files.fx.login_go');
@@ -595,7 +610,7 @@ import { isCut, placeBar } from './BarKeys.js';
         if (!changed && (!pass.value || (login && !login.value.trim()) || (at && !at.value.trim()))) { msg.textContent = errText({ code: kind }); msg.hidden = false; return; }
         submit.disabled = true;
         try {
-          const body = { place, path, acceptHostKey: changed ? keyId : null, login: login?.value.trim() || null, password: pass?.value || null, remember: !!remember?.checked, address: at?.value.trim() || null };
+          const body = { place, path, acceptHostKey: changed ? keyId : null, login: login?.value.trim() || null, password: pass?.value || null, remember: !!remember?.checked, address: at?.value.trim() || null, readOnly: may ? may() === 'read' : null };
           const d = await api('/api/files/list', body);
           if (pass) pass.value = '';
           dlg.dataset.done = '1';
@@ -681,6 +696,7 @@ import { isCut, placeBar } from './BarKeys.js';
       }
       if (token !== loadToken) return;
       if (!d) { await go('', '', { push: false }); return; }      // the person left the question: back to the start
+      if (d.access && d.access !== accessOf(d.place)) S.places = S.places.map((p) => (p.id === d.place ? { ...p, access: d.access } : p));          // chosen in the sign-in just now
       if (push && !(tab.place === d.place && tab.path === d.path)) { tab.back.push({ place: tab.place, path: tab.path }); tab.fwd.length = 0; }
       if (tab.place !== d.place || tab.path !== d.path) S.detOver = false;
       tab.place = S.place = d.place; tab.path = S.path = d.path;
@@ -876,7 +892,7 @@ import { isCut, placeBar } from './BarKeys.js';
     const items = [{ label: t('files.fx.open'), icon: 'folder', run: () => go(place, path) }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place, path }) }];
     if (path !== '/' || pinned) items.push({ label: pinned ? t('files.fx.unpin') : t('files.fx.pin'), icon: 'star', run: () => pin(place, path, !pinned) });
     items.push(...aiItems(place, path));
-    if (path === '/' && !FilesIsLocal(place) && !isDrive(place)) items.push(machineItem(place));
+    if (path === '/' && !FilesIsLocal(place) && !isDrive(place)) items.push(...machineItems(place));
     if (path === '/' && isDrive(place)) items.push(manageItem());
     return items;
   }
@@ -901,6 +917,18 @@ import { isCut, placeBar } from './BarKeys.js';
   /** The one line of Google Drive's menu (decision 80): the page where the connection is seen, made new or ended. */
   function manageItem() { return { label: t('files.fx.drive_manage'), icon: 'sliders', run: driveWindow }; }
   /** "Remove machine" of a machine's menu (decision 69): an own machine is removed from Files, a JulOS machine only forgets its saved logon; both ask first. */
+  function machineItems(place) { return [...accessItem(place), machineItem(place)]; }
+  /** "Read only" of a machine (decision 139): ticked or not, one press changes it. A machine nobody signed in to has none; there the sign-in asks. */
+  const accessOf = (place) => S.places.find((x) => x.id === place)?.access ?? null;
+  function accessItem(place) { const now = accessOf(place); return now ? [{ label: t('files.access_read'), checked: now === 'read', run: () => setAccess(place, now !== 'read') }] : []; }
+  async function setAccess(place, readOnly) {
+    try {
+      await api('/api/files/machines/access', { id: place, readOnly });
+      S.places = S.places.map((p) => (p.id === place ? { ...p, access: readOnly ? 'read' : 'write' } : p));
+      toast(t(readOnly ? 'files.fx.access_reads' : 'files.fx.access_writes'));
+      if (S.place === place && !atStart()) await reload();
+    } catch (e) { fail(e); }
+  }
   function machineItem(place) {
     const julos = place.startsWith('h-');
     return { label: t(julos ? 'files.fx.machine_forget' : 'files.fx.machine_remove'), icon: 'trash', run: () => removeMachine(place) };
@@ -1408,8 +1436,8 @@ import { isCut, placeBar } from './BarKeys.js';
     const card = driveTile(placeIcon(p.id), placeName(p.id), url(p.id, '/'), { ai: aiMark(p.id, '/'), line: isDrive(p.id) ? t('files.fx.drive_readonly') : '' });
     linkTo(card.link, () => go(p.id, '/'), { place: p.id, path: '/' });
     card.dataset.place = p.id;
-    const own = machine ? () => machineItem(p.id) : isDrive(p.id) ? manageItem : null;
-    holdable(card.link, (x, y) => openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => go(p.id, '/') }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place: p.id, path: '/' }) }, ...aiItems(p.id, '/'), ...(own ? [own()] : [])], x, y, card.link));
+    const own = () => (machine ? machineItems(p.id) : isDrive(p.id) ? [manageItem()] : []);
+    holdable(card.link, (x, y) => openMenu([{ label: t('files.fx.open'), icon: 'folder', run: () => go(p.id, '/') }, { label: t('files.fx.open_tab'), icon: 'external', run: () => newTab({ place: p.id, path: '/' }) }, ...aiItems(p.id, '/'), ...own()], x, y, card.link));
     card.fill = (v, asked) => {
       if (isDrive(p.id)) return;
       const known = v?.totalBytes > 0 && v.freeBytes != null;
@@ -2066,7 +2094,7 @@ import { isCut, placeBar } from './BarKeys.js';
   (async () => {
     try {
       const [pl, pins, released] = await Promise.all([api('/api/files/places'), api('/api/files/pins'), api('/api/files/ai').catch(() => [])]);
-      S.places = pl.places; S.write = pl.write; S.previewMb = pl.previewMb; S.pins = pins; S.released = released;
+      S.places = pl.places; S.previewMb = pl.previewMb; S.pins = pins; S.released = released;
     } catch (e) { fail(e); return; }
     // the tabs of this browser; an address with a place (the way back from the viewer or the editor) takes over the open one
     const known = (l) => l && typeof l.place === 'string' && typeof l.path === 'string' && (!l.place || specialOf(l) || S.places.some((p) => p.id === l.place));

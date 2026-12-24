@@ -17,7 +17,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
 {
     private const int PageRows = 100;
 
-    private PlacesView _places = new([], new FilesConfig(false, FilesSettings.DefaultMaxMb, FilesSettings.DefaultPreviewMb));
+    private PlacesView _places = new([], new FilesConfig(FilesSettings.DefaultMaxMb, FilesSettings.DefaultPreviewMb));
     private string _place = "";
     private string _path = "";
     private string _query = "";
@@ -49,7 +49,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
     }
 
     /// <summary>Lists the folder (or searches it); a refusal of the place (a password, a key, an unknown place) is shown on the page, not as an error page.</summary>
-    private async Task Open(PageContext c, string? password, string? acceptKey, string? login = null, bool remember = false, string? address = null)
+    private async Task Open(PageContext c, string? password, string? acceptKey, string? login = null, bool remember = false, string? address = null, string? may = null)
     {
         if (_query.Length > 0 && FilePlaces.IsLocal(_place))
         {
@@ -60,7 +60,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
         }
         // without script (?plain=1) and with something typed the page waits for the place; else the script reads on, so a slow place does not hold the page (decision 112)
         var result = _plain || password is not null || acceptKey is not null || login is not null
-            ? await c.Run(list, new ListInput(_place, _path, password, acceptKey, login, remember, Address: address)) : await c.Run(open, new OpenInput(_place, _path, Page: true));
+            ? await c.Run(list, new ListInput(_place, _path, password, acceptKey, login, remember, Address: address, ReadOnly: login is null || may is null ? null : may == FilePlace.Reads)) : await c.Run(open, new OpenInput(_place, _path, Page: true));
         if (!result.Ok && result.Error!.Code == "files.slow") { _slow = true; return; }
         if (result.Ok) { _folder = result.Value; _error = null; return; }
         if (result.Error!.Kind == ErrorKind.Unauthorized || result.Error.Code.StartsWith("stepup", StringComparison.Ordinal)) { c.Fail(result.Error); return; }
@@ -72,7 +72,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
     {
         _place = c.Query("place") ?? "";
         _path = c.Query("path") ?? "";
-        await Open(c, form.Get("password") is { Length: > 0 } p ? p : null, form.Get("accept") is { Length: > 0 } k ? k : null, form.Get("login") is { Length: > 0 } l ? l.Trim() : null, form.Get("remember") == "1", form.Get("address"));
+        await Open(c, form.Get("password") is { Length: > 0 } p ? p : null, form.Get("accept") is { Length: > 0 } k ? k : null, form.Get("login") is { Length: > 0 } l ? l.Trim() : null, form.Get("remember") == "1", form.Get("address"), form.Get("access") is { Length: > 0 } may ? may : null);
         if (_error is not null) return PageResult.Again(_error);
         var all = await c.Run(places, default);
         if (!all.Ok) return PageResult.Again(all.Error!);
@@ -107,6 +107,8 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
         page.Add(new FxRoot(plain, _look, _pages, [.. first]));          // plain: the script leaves it alone
     }
 
+    private static readonly Choice[] AccessChoices = [new(FilePlace.Writes, "files.access_write"), new(FilePlace.Reads, "files.access_read")];
+
     /// <summary>
     /// What a place says when it cannot be listed (decisions 69 and 70): the first opening asks for a user name and a password once and may remember them (<c>login_required</c>), a known login with a missing password asks for the password only (<c>password_required</c>),
     /// and a machine whose key changed is not opened unless the person says so (<c>host_key_changed</c>). A form on the page works without script; the script shows the same content in a dialog. A typed password is never written back into the page (NoEcho).
@@ -131,6 +133,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
                         where ? new FormControl("address", "files.machine_address", Form, maxLength: 260).Hint("files.login_address_hint").Hints("off").Raw().Required() : new Nothing(),
                         first ? new FormControl("login", "files.login", Form, maxLength: 128).Hints("username").Raw().Required() : new Nothing(),
                         new FormControl("password", "files.password", Form, ControlKind.Password, maxLength: 256).Hints("current-password").NoEcho().Required(),
+                        first ? new FormSegmented("access", "files.access", Form, AccessChoices, FilePlace.Writes) : new Nothing(),          // decision 139
                         new FormCheck("remember", "files.remember", Form, start: true),
                         new Button("files.login_go") { IconName = Ic.Lock }));
             case "host_key_changed":
@@ -153,7 +156,11 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
         var place = view.Place.Id;
         if (view.Place.Root) page.Add(new Notice("warn", new T("files.root_notice")));
         if (view.Place.Id == FilePlaces.SharedId) page.Add(new Notice("info", new T("files.shared_notice")));
-        else if (!view.Writable) page.Add(new Notice("info", new T(FilePlaces.IsReadOnly(place) ? "err.files.read_only" : "files.write_off_notice")));
+        else if (PlaceAccess.Refusal(view.Place) is { } refusal)
+        {
+            page.Add(new Notice("info", new T("err.files." + refusal)));
+            if (view.Place.Access is not null) _actions.Add(new PostButton(FileLinks.Root + "/machines/access?id=" + Uri.EscapeDataString(place), "files.fx.access_allow") { Kind = ButtonKind.Primary, Mini = false, IconName = Ic.Edit, Fields = [("access", FilePlace.Writes)] });
+        }
         var folder = view.Path;
         page.Add(FileCrumbs.Of(view.Place, folder));
         if (FilePlaces.IsDrive(place)) _actions.Add(new LinkButton(Files.Drive.DriveConnectPage.Manage, "files.drive.manage", ButtonKind.Quiet) { IconName = "sliders", OwnWindow = true });

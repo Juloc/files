@@ -80,7 +80,6 @@ public sealed class DriveSharedTests
     {
         await using var w = await AnnAsync();
         var h = w.Host;
-        await h.WriteOnAsync();
         Assert.False(JsonDocument.Parse((await h.GetAsync(Shared, h.Member)).Body).RootElement.GetProperty("writable").GetBoolean());
         foreach (var refused in new[]
         {

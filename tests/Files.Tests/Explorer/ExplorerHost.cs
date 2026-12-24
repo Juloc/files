@@ -87,9 +87,9 @@ internal sealed class ExplorerHost : IAsyncDisposable
 
     // ---- the settings ----
 
-    public Task WriteOnAsync(bool on = true, int? maxMb = null) => Kit.Data.ExecAsync(
-        "insert into instance_settings (key, value) values ('files.write', $1::jsonb) on conflict (key) do update set value = excluded.value", CancellationToken.None, on ? "true" : "false")
-        .ContinueWith(_ => maxMb is { } m ? Kit.Data.ExecAsync("insert into instance_settings (key, value) values ('files.max_mb', $1::jsonb) on conflict (key) do update set value = excluded.value", CancellationToken.None, m.ToString()) : Task.CompletedTask).Unwrap();
+    /// <summary>The largest file and operation, in MB.</summary>
+    public Task LargestAsync(int mb) => Kit.Data.ExecAsync(
+        "insert into instance_settings (key, value) values ('files.max_mb', $1::jsonb) on conflict (key) do update set value = excluded.value", CancellationToken.None, mb.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
     public Task<long> CountAsync(string sql, params object[] args) => Kit.Data.ScalarAsync<long>(sql, CancellationToken.None, args);
 

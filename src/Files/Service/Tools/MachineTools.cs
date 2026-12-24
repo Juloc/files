@@ -148,8 +148,7 @@ internal static class MachinePreviews
         {
             var opened = await access.OpenForAsync(caller, placeId, null, null, ct);
             await using var session = opened.Session;
-            if (FilePlaces.IsReadOnly(opened.Place.Id)) return FileErrors.Of("read_only");
-            if (!(await access.Settings.ReadAsync(ct)).Write) return FileErrors.Of("write_off");
+            if (PlaceAccess.Refusal(opened.Place) is { } refused) return FileErrors.Of(refused);
             return await describe(session, opened.Place);
         }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }

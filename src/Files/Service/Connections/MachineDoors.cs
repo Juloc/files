@@ -14,5 +14,7 @@ internal static class MachineDoors
         app.MapGet(ExplorerPaths.MachineMode, ctx => ExplorerDoors.Get(ctx, (s, c) => ExplorerDoors.Reply(ctx, s.Run(c.GetRequiredService<ReadMachineMode>(), default, ctx.RequestAborted), m => new { julos = m.Julos }))).ExcludeFromDescription();
         app.MapPost(ExplorerPaths.Machines, ctx => ExplorerDoors.Post<MachineInput>(ctx, ExplorerDoors.SmallBody, (s, c, i) =>
             ExplorerDoors.Reply(ctx, s.Run(c.GetRequiredService<AddMachine>(), i, ctx.RequestAborted), m => new { id = m.Id.ToString("D"), name = m.Name }))).ExcludeFromDescription();
+        app.MapPost(ExplorerPaths.MachineAccess, ctx => ExplorerDoors.Post<MachineAccessInput>(ctx, ExplorerDoors.SmallBody, (s, c, i) =>
+            ExplorerDoors.Reply(ctx, s.Run(c.GetRequiredService<SetMachineAccess>(), i, ctx.RequestAborted), _ => new { i.ReadOnly }))).ExcludeFromDescription();
     }
 }

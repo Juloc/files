@@ -16,7 +16,7 @@ public sealed record SavedView(string Place, string Path, string Name);
 /// <summary>
 /// <c>PUT /api/files/v1/save/{slot}</c> (decision 74): the consumer's server puts the bytes of one file where the person chose. The slot is taken in one statement and used up (<see cref="PickStore.TakeSlotAsync"/>), a wrong app, subject or time is the same <c>not_found</c>. The body may not
 /// be larger than the size the slot announced (a longer <c>Content-Length</c> is <c>too_large</c> before a byte is read, a longer stream stops at the limit and leaves nothing behind) nor larger than the setting <c>files.max_mb</c>. The folder is made when it is missing (one level: the
-/// suggested "Aus {app}" or the person's new folder; its parent must be there), a machine only when "Write files" is on. A name that exists gets " (2)", " (3)" ... before its extension and nothing is overwritten. The bytes go under a temporary name and are renamed when all arrived,
+/// suggested "Aus {app}" or the person's new folder; its parent must be there), a machine only when the person lets Files write there (decision 139). A name that exists gets " (2)", " (3)" ... before its extension and nothing is overwritten. The bytes go under a temporary name and are renamed when all arrived,
 /// as an upload does. The history gets "started" before and the result after, with the app's name ("saved from {app}"). A root place is never written.
 /// </summary>
 public sealed class StoreSave(PlaceAccess access, HubPeople hub, NpgsqlDataSource db, TimeProvider clock) : Service<StoreInput, SavedView>
@@ -49,7 +49,7 @@ public sealed class StoreSave(PlaceAccess access, HubPeople hub, NpgsqlDataSourc
             var session = opened.Session;
             if (place.Root) return FileErrors.Of("save_place");
             var config = await access.Settings.ReadAsync(c.Ct);
-            if (await access.WriteGateAsync(slot.UserId, place, config, "keep", slot.Folder) is { } denied) return denied;
+            if (await access.WriteGateAsync(slot.UserId, place, "keep", slot.Folder) is { } denied) return denied;
             if (!RemotePath.ValidName(slot.Name) || RemotePath.Normalize(slot.Folder, null) is not { } folder) return FileErrors.Of("invalid_name");
             try
             {

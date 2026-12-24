@@ -49,7 +49,7 @@ public static class FilesHost
         // Google Drive, read only (decision 78): base's outside provider google with the one scope drive.readonly; the person lands on /drive/connect
         Outside = new OutsideOptions([DriveGoogle.Outside()]),
         // the three instance settings of the explorer (decision 4, OPS-03)
-        Settings = [FilesSettings.WriteRule, FilesSettings.MaxRule, FilesSettings.PreviewRule, .. FilesLook.Rules],
+        Settings = [FilesSettings.MaxRule, FilesSettings.PreviewRule, .. FilesLook.Rules],
         // the widgets for the JulOS desk and a phone's home (SHELL-04, decision 122)
         Widgets =
         [

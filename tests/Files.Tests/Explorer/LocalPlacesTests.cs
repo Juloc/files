@@ -113,18 +113,18 @@ public sealed class LocalPlacesTests : IDisposable
     }
 
     [Fact]
-    public async Task Local_places_change_with_the_switch_off_and_a_machine_is_still_refused()
+    public async Task Local_places_change_and_a_machine_set_to_read_only_is_refused()
     {
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "a.txt", "x");
-        await h.WriteOnAsync(false);
+        h.Hosts.ReadOnly.Add("host1");
         Assert.Equal(HttpStatusCode.OK, (await h.UploadAsync("mine", "/", "n.txt", [1])).Status);
         Assert.Equal(HttpStatusCode.OK, (await h.UploadAsync("shared", "/", "n.txt", [1])).Status);
         Assert.Equal(HttpStatusCode.SeeOther, (await h.PostAsync("/files/new-folder?place=mine&dir=%2F", h.Admin, ("name", "d"))).Status);
         Assert.Equal(HttpStatusCode.Forbidden, (await h.UploadAsync("host1", "/", "n.txt", [1])).Status);
-        Assert.Contains("switched off", (await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", "b.txt"))).Body);
+        Assert.Contains("Read only", (await h.PostAsync("/files/rename?" + ExplorerHost.Q("host1", "/a.txt"), h.Admin, ("name", "b.txt"))).Body);
         Assert.True(File.Exists(h.HostPath("host1", "a.txt")));
-        Assert.Contains("Changing files on machines is switched off", (await h.GetAsync("/files?place=host1")).Body);
+        Assert.Contains("This access is set to", (await h.GetAsync("/files?place=host1")).Body);
         // a change on a local place leaves its history
         Assert.True(await h.CountAsync("select count(*) from files_audit where place_id = 'mine' and result = 'ok'") >= 2);
     }

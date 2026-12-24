@@ -212,18 +212,17 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     }
 
     /// <summary>
-    /// The gate of every change: Google Drive is read only (<c>read_only</c>, decision 78); the app's own places are always open (the step-up and the history still apply); a machine needs the switch "Write files" on (<c>write_off</c>, decision 15). A refusal because of the switch is written to the history (as in the old JulOS). Returns the error or null.
+    /// Why nothing may be changed at a place, or null: Google Drive is read only (<c>read_only</c>, decision 78), and so is a machine whose person chose "read only" for it (<c>machine_read_only</c>, decision 139). The app's own places are always open.
     /// </summary>
-    public async Task<Error?> WriteGateAsync(Guid userId, FilePlace place, FilesConfig config, string action, string? path)
+    public static string? Refusal(FilePlace place) =>
+        FilePlaces.IsReadOnly(place.Id) ? "read_only" : place.Access == FilePlace.Reads ? "machine_read_only" : null;
+
+    /// <summary>The gate of every change (<see cref="Refusal"/>); a refusal is written to the history. Returns the error or null.</summary>
+    public async Task<Error?> WriteGateAsync(Guid userId, FilePlace place, string action, string? path)
     {
-        if (FilePlaces.IsReadOnly(place.Id))
-        {
-            await AuditAsync(userId, place, action, path, "denied", "read_only");
-            return FileErrors.Of("read_only");
-        }
-        if (FilePlaces.IsLocal(place.Id) || config.Write) return null;
-        await AuditAsync(userId, place, action, path, "denied", "write_off");
-        return FileErrors.Of("write_off");
+        if (Refusal(place) is not { } code) return null;
+        await AuditAsync(userId, place, action, path, "denied", code);
+        return FileErrors.Of(code);
     }
 
     public static string Describe(string[]? paths) => paths is { Length: > 0 } ? (paths.Length == 1 ? paths[0] : $"{paths[0]} (+{paths.Length - 1})") : "";
