@@ -60,7 +60,9 @@ public sealed class LinksTests
     {
         var made = await MakeLink(h, place, path, days, session);
         Assert.Equal(HttpStatusCode.OK, made.Status);
-        var token = System.Text.RegularExpressions.Regex.Match(made.Body, "/s/([A-Za-z0-9_-]{43})").Groups[1].Value;
+        // base's CopyText breaks a long address with <wbr>, which is no character of the text; without them the field holds the address and nothing else, and that is what its button copies
+        var field = System.Text.RegularExpressions.Regex.Match(made.Body, "<code class=\"[^\"]*copy-text[^\"]*\">(.*?)</code>").Groups[1].Value.Replace("<wbr>", "");
+        var token = System.Text.RegularExpressions.Regex.Match(field, "^https?://[^/<>\\s]+/s/([A-Za-z0-9_-]{43})$").Groups[1].Value;
         Assert.Equal(43, token.Length);
         var id = await h.Kit.Data.ScalarAsync<Guid>("select id from files_links where token_hash = $1", CancellationToken.None, SHA256.HashData(Encoding.ASCII.GetBytes(token)));
         return (token, id.ToString());
