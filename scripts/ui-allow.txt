@@ -103,7 +103,6 @@ css	src/Files/Pages/Explorer/FilesPage.css	.fx-dialog.fx-sheet
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-dialog::backdrop
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-dlg-actions
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-dlg-error
-css	src/Files/Pages/Explorer/FilesPage.css	.fx-dlg-label
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-dlg-text
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-facts
 css	src/Files/Pages/Explorer/FilesPage.css	.fx-facts dd

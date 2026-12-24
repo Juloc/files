@@ -407,7 +407,8 @@ import { isCut, placeBar } from './BarKeys.js';
     { label: t('files.fx.refresh'), icon: 'refresh', run: () => reload() },
     { label: t('files.fx.nav_links'), icon: 'globe', run: () => go(LINKS, '') }, { label: t('files.fx.nav_trash'), icon: 'trash', run: () => go(BIN, '') },
     ...(!atHome() ? [] : [{ label: t('files.fx.machine_add'), icon: 'plus', run: () => location.assign(ADD_MACHINE) }]),
-    ...(S.place && !atStart() ? accessItem(S.place) : []),
+    // the head's lines have no tick, so the line says what a press does
+    ...(S.place && !atStart() ? accessItem(S.place).map((i) => ({ ...i, label: t(i.checked ? 'files.fx.access_allow' : 'files.access_read'), icon: i.checked ? 'edit' : 'eye' })) : []),
     ...(isDrive(S.place) ? [manageItem()] : []),
     // the settings and the administration: base's own keys of the bar, for which a phone has no room beside the explorer's (they are not drawn there); who may see one is base's word, so the lines are read from them
     ...(phone() ? footPlaces : []),
@@ -530,7 +531,7 @@ import { isCut, placeBar } from './BarKeys.js';
       const form = el('form', { method: 'dialog' },
         el('h2', { id: 'fx-dlg-title', text: title }),
         text ? el('p', { class: 'fx-dlg-text', text }) : null,
-        label ? el('label', { class: 'fx-dlg-label', text: label }, input) : null,
+        label ? dlgField(label, input) : null,
         msg,
         el('div', { class: 'fx-dlg-actions' },
           el('button', { type: 'button', class: 'btn ghost', text: t('files.fx.cancel'), onclick: () => dlg.close('') }),
@@ -565,6 +566,8 @@ import { isCut, placeBar } from './BarKeys.js';
    * The same content as the server's card, in a dialog over the page: the first opening asks once for a user name and a password ("remember" keeps them), a known login asks for the password, a changed key asks whether to open it anyway.
    * The typed values go to the list door in a POST body (never an address) and are not kept here. Resolves with the folder, or null when the person cancels.
    */
+  /** A field of a dialog in base's markup: its name above it, its size base's (on a phone, too). */
+  function dlgField(label, input) { return el('label', { class: 'field' }, el('span', { class: 'field-label', text: label }), input); }
   /** Base's choice of two side by side (FormSegmented): what Files may do at the machine (decision 139). */
   function accessChoice(start) {
     const radio = (v, label) => { const i = el('input', { type: 'radio', name: 'access', value: v, checked: v === start }); return { i, node: el('label', {}, i, el('span', { text: t(label) })) }; };
@@ -590,13 +593,13 @@ import { isCut, placeBar } from './BarKeys.js';
         if (changed) kids.push(el('p', { class: 'fx-dlg-text', text: t('files.fx.changed_text', name) }));
         else {
           kids.push(el('p', { class: 'fx-dlg-text', text: t(kind === 'files.login_required' ? 'files.fx.login_text' : 'files.fx.password_text') }));
-          if (where) { at = el('input', { class: 'input', type: 'text', value: typed.at, 'aria-label': t('files.machine_address'), autocomplete: 'off', spellcheck: 'false', maxlength: '260' }); kids.push(el('label', { class: 'fx-dlg-label', text: t('files.machine_address') }, at), el('p', { class: 'fx-dlg-text', text: t('files.login_address_hint') })); }
-          if (kind === 'files.login_required') { login = el('input', { class: 'input', type: 'text', value: typed.login, 'aria-label': t('files.fx.login'), autocomplete: 'username', spellcheck: 'false', maxlength: '128' }); kids.push(el('label', { class: 'fx-dlg-label', text: t('files.fx.login') }, login)); }
+          if (where) { at = el('input', { class: 'input', type: 'text', value: typed.at, 'aria-label': t('files.machine_address'), autocomplete: 'off', spellcheck: 'false', maxlength: '260' }); kids.push(dlgField(t('files.machine_address'), at), el('p', { class: 'fx-dlg-text', text: t('files.login_address_hint') })); }
+          if (kind === 'files.login_required') { login = el('input', { class: 'input', type: 'text', value: typed.login, 'aria-label': t('files.fx.login'), autocomplete: 'username', spellcheck: 'false', maxlength: '128' }); kids.push(dlgField(t('files.fx.login'), login)); }
           pass = el('input', { class: 'input', type: 'password', 'aria-label': t('files.fx.password'), autocomplete: 'current-password', maxlength: '256' });
           remember = el('input', { type: 'checkbox', checked: true });
           let choice = null;
           if (kind === 'files.login_required') { const c = accessChoice(typed.may); choice = c.node; may = c.value; }
-          kids.push(el('label', { class: 'fx-dlg-label', text: t('files.fx.password') }, pass), ...(choice ? [choice] : []), el('label', { class: 'check' }, remember, el('span', { text: t('files.fx.remember') })));
+          kids.push(dlgField(t('files.fx.password'), pass), ...(choice ? [choice] : []), el('label', { class: 'check' }, remember, el('span', { text: t('files.fx.remember') })));
         }
         submit.className = changed ? 'btn dgo' : 'btn go';
         submit.textContent = changed ? t('files.fx.changed_go') : t('files.fx.login_go');

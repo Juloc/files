@@ -140,7 +140,6 @@ button.fx-fold:hover { background: color-mix(in oklab, var(--text) 10%, transpar
 .fx-dialog::backdrop { background: oklch(0 0 0 / 0.35); }
 .fx-dialog h2 { margin: 0 0 var(--s3); font-size: var(--text-l); font-weight: 600; }
 .fx-dlg-text { margin: 0 0 var(--s3); color: var(--text-2); font-size: var(--text-s); }
-.fx-dlg-label { display: grid; gap: var(--s1); font-size: var(--text-xs); color: var(--text-2); }
 .fx-dlg-error { margin: var(--s2) 0 0; font-size: var(--text-s); color: var(--danger); }
 .fx-dlg-actions { display: flex; justify-content: flex-end; gap: var(--s2); margin-top: var(--s4); }
 .fx-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--s2) var(--s4); margin: 0; font-size: var(--text-s); }
