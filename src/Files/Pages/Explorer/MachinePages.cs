@@ -29,7 +29,7 @@ public sealed class AddMachinePage(AddMachine add) : Page
                 new FormControl("address", "files.machine_address", Form, maxLength: ConnectionInput.MaxAddress).Hint("files.machine_address_hint").Hints("off").Raw().Required().Autofocus(),
                 new FormControl("name", "files.machine_name", Form, maxLength: MachineInput.MaxName).Hints("off").Required(),
                 new Muted("files.machine_first"),
-                new El(Tag.Div, new LinkButton(FileLinks.Root + "?view=start", "common.cancel", ButtonKind.Quiet), new Button("files.machine_add_go", ButtonKind.Primary) { IconName = Ic.Plus }).Class("form-actions"))));
+                new El(Tag.Div, new LinkButton(FileLinks.Root + "?view=start", "common.cancel", ButtonKind.Quiet) { Back = true }, new Button("files.machine_add_go", ButtonKind.Primary) { IconName = Ic.Plus }).Class("form-actions"))));
     }
 }
 

@@ -143,7 +143,7 @@ public sealed class FilesPage(ReadPlaces places, ListFolder list, OpenFolder ope
                     new ProblemNotice(Form.Problem),
                     new Notice("danger", new Say("files.changed_text", ("name", name))),
                     new Form(here, new HiddenField("accept", fields.GetValueOrDefault("key") ?? ""),
-                        new El(Tag.Div, new LinkButton(FileLinks.Root, "files.changed_no", ButtonKind.Quiet), new Button("files.changed_go", ButtonKind.Danger) { IconName = Ic.Check }).Class("form-actions")));
+                        new El(Tag.Div, new LinkButton(FileLinks.Root, "files.changed_no", ButtonKind.Quiet) { Back = true }, new Button("files.changed_go", ButtonKind.Danger) { IconName = Ic.Check }).Class("form-actions")));
             case "drive_connect":
                 return new Card(null, new Notice("danger", new ProblemText(error)), new LinkButton(Files.Drive.DriveConnectPage.Manage, "files.drive.connect", ButtonKind.Primary) { IconName = Ic.External, OwnWindow = true });
             default:

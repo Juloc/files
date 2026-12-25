@@ -74,14 +74,14 @@ public sealed class ViewPage(ReadEntry read, ReadPlaces places, Assets assets) :
         var type = FilePreview.ByName(entry.Name);
         var reason = type is null ? "preview_type" : FilePreview.Refuse(entry.Name, entry.Size, place.Root, config.PreviewBytes, config.MaxBytes);
         if (entry.Kind != RemoteKind.File && !(entry.Kind == RemoteKind.Link && entry.Resolved == RemoteKind.File)) reason = "not_a_file";
-        if (reason is not null || type is null) { page.Add(new Card(null, new Notice("danger", new ProblemText(FileErrors.Of(reason ?? "preview_type"))), new ActionRow(new LinkButton(FileLinks.Folder(place.Id, parent), "files.vw.back", ButtonKind.Primary) { IconName = Ic.Left }))); return; }
+        if (reason is not null || type is null) { page.Add(new Card(null, new Notice("danger", new ProblemText(FileErrors.Of(reason ?? "preview_type"))), new ActionRow(new LinkButton(FileLinks.Folder(place.Id, parent), "files.vw.back", ButtonKind.Primary) { IconName = Ic.Left, Back = true }))); return; }
         var src = FileLinks.Preview(place.Id, entry.Path, _ticket);
         // the first state: an image is drawn, anything else is a link to the browser's own player or reader; with script the viewer takes over (ViewPage.js)
         IComponent first = type.Kind == PreviewKind.Image
             ? new PreviewImage(src, entry.Name)
             : new Muted("files.view_hint");
         page.Add(new VwRoot(ViewLibraries.Of(assets), place.Id, entry.Path, entry.Name, type.Kind.ToString().ToLowerInvariant(), src, FileLinks.Folder(place.Id, parent), FileLinks.Download(place.Id, entry.Path, _ticket), place.Root,
-            new ActionRow(new LinkButton(FileLinks.Folder(place.Id, parent), "files.vw.back", ButtonKind.Quiet) { IconName = Ic.Left }, new LinkButton(src, "files.view_open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }), first));
+            new ActionRow(new LinkButton(FileLinks.Folder(place.Id, parent), "files.vw.back", ButtonKind.Quiet) { IconName = Ic.Left, Back = true }, new LinkButton(src, "files.view_open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }), first));
         page.Add(new BottomSheet("details", "files.vw.details", new VwDetails()));
     }
 }
