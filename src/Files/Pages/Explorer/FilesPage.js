@@ -183,6 +183,7 @@ import { isCut, placeBar } from './BarKeys.js';
   const bBack = btn('left', t('files.fx.back'), () => navBack());
   const bFwd = btn('right', t('files.fx.forward'), () => navForward());
   const bUp = btn('up', t('files.fx.up'), () => goUp());
+  const nav = el('div', { class: 'fx-nav' }, bBack, bFwd, bUp);
   const bRefresh = btn('refresh', t('files.fx.refresh'), () => reload(), 'fx-refresh');
   const tabChip = el('button', { type: 'button', class: 'fx-tabchip', onclick: () => tabsSheet() });
   // sort, list or tiles, and the pane by its button stand at the end of the path row (draft 2A); New, Upload and Share stand in the pill
@@ -198,7 +199,7 @@ import { isCut, placeBar } from './BarKeys.js';
   const bAdd = btn('plus', t('files.fx.new'), (ev) => menuAt(ev, newItems()), 'go');
   const wide = matchMedia('(min-width: 900px)');
   const addrRow = el('div', { class: 'fx-addrrow' },
-    el('div', { class: 'fx-nav' }, bBack, bFwd, bUp), el('div', { class: 'fx-addrbox' }, crumbs, bRefresh), tabChip,
+    nav, el('div', { class: 'fx-addrbox' }, crumbs, bRefresh), tabChip,
     el('div', { class: 'search fx-search' }, icon('search'), filterIn, filterX), bAdd, bSort, viewSwitch, bPane);
   // base's pill (draft 2A): New, Upload, Share; "Paste" while something waits; everything else is behind the dots
   const menuUp = (ev, items) => { const r = ev.currentTarget.getBoundingClientRect(); openMenu(items, r.left, r.top - 8, ev.currentTarget, true); };
@@ -440,6 +441,8 @@ import { isCut, placeBar } from './BarKeys.js';
     bAdd.hidden = wide.matches;
     viewSwitch.hidden = !wide.matches;      // a narrow path row: list or tiles are in the sort menu
     bAdd.disabled = !canWrite();
+    nav.hidden = oneArrow();
+    tellWay();
     bBack.disabled = !tab?.back.length;
     bFwd.disabled = !tab?.fwd.length;
     bUp.disabled = start;
@@ -746,6 +749,7 @@ import { isCut, placeBar } from './BarKeys.js';
     if (hist === 'push' && href !== location.pathname + location.search) history.pushState(null, '', href);
     else history.replaceState(null, '', href);
     shownAt = location.pathname + location.search;
+    tellWay();
   }
   let shownAt = location.pathname + location.search;
   addEventListener('popstate', () => {
@@ -757,6 +761,28 @@ import { isCut, placeBar } from './BarKeys.js';
   const reload = () => go(S.tabs[S.tab].place, atStart() ? '' : S.path, { push: false });
   const dirsOf = (entries) => entries.filter((e) => e.openable).map((e) => ({ name: e.name, path: e.path }));
   const key = (p, d) => p + '\n' + d;
+  // one arrow on a computer: base's, before the heading (in a window of the desk in its title bar). It leads one level up when the person has gone in, else to where they came from (base:way, Return.js); the keys of the path row stand only
+  // where that arrow does not (a pick window)
+  const oneArrow = () => wide.matches && !!document.querySelector('.head-arrow');
+  const viewOf = (href) => { const p = new URLSearchParams(href.split('?')[1] ?? ''); return { place: p.get('place') || (['trash', 'links'].includes(p.get('view')) ? '#' + p.get('view') : ''), path: (p.get('path') || '/').replace(/(.)\/+$/, '$1') }; };
+  const above = (a, b) => (!a.place ? !!b.place : a.place === b.place && a.path !== b.path && (a.path === '/' || b.path.startsWith(a.path + '/')));
+  const addressOf = (l) => (isStart(l) ? '/files?view=start' : specialOf(l) ? `/files?view=${specialOf(l)}` : url(l.place, l.path || '/'));
+  /** The bin, the links and the top of a place have no folder above: who jumped there from a folder goes back to it. */
+  function jumpedFrom(here) {
+    const from = S.tabs[S.tab]?.back.at(-1);
+    if (!from?.place || !here.place || !(here.place.startsWith('#') || here.path === '/')) return null;
+    const was = { place: from.place, path: from.path || '/' };
+    return was.place === here.place && (was.path === here.path || above(here, was)) ? null : was;
+  }
+  function tellWay() {
+    const here = viewOf(location.search);
+    const from = jumpedFrom(here), top = here.place.startsWith('#') || here.path === '/';
+    const up = !here.place ? null : from ? addressOf(from) : top ? '/files?view=start' : url(here.place, parentOf(here.path));
+    const inside = (at) => { const came = viewOf(at); return !(came.place === here.place && came.path === here.path) && !above(here, came); };
+    document.dispatchEvent(new CustomEvent('base:way', { detail: { up, inside } }));
+  }
+  document.addEventListener('base:up', (ev) => { ev.preventDefault(); if (jumpedFrom(viewOf(location.search))) navBack(); else goUp(); });
+  addEventListener('DOMContentLoaded', () => tellWay());
   const goUp = () => (atHome() ? null : viewNow() ? go('', '') : S.path !== '/' ? go(S.place, parentOf(S.path)) : go('', ''));
   async function navBack() { const tab = S.tabs[S.tab], to = tab.back.pop(); if (!to) return; tab.fwd.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false, hist: 'push' }); }
   async function navForward() { const tab = S.tabs[S.tab], to = tab.fwd.pop(); if (!to) return; tab.back.push({ place: tab.place, path: tab.path }); await go(to.place, to.path || '/', { push: false, hist: 'push' }); }

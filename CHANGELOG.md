@@ -2,6 +2,11 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.2.0-dev.11 (pre-release)
+
+- **One arrow in the folder view on a computer:** the round arrow before the heading (in a window of a desk: in its title bar) leads one folder up when you have gone in, else to where you came from. The arrows of the path row are gone there; the phone keeps its own.
+- Base 2.0.1-dev.124.
+
 ## 0.2.0-dev.10 (pre-release)
 
 - **Base 2.0.1-dev.119:** on a computer a round back arrow stands before the heading; a date can be typed; back leads to where you came from.
