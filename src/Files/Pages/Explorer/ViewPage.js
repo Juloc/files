@@ -592,6 +592,7 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
     siblings = siblings.map((p) => (p === from ? to : p));
     if (facts.has(from)) { facts.set(to, facts.get(from)); facts.delete(from); }
     setPath(to);
+    toast(t('files.renamed'));
   }
   function renameDialog() {
     const input = el('input', { class: 'input', id: 'vw-new-name', type: 'text', value: name, autocomplete: 'off', spellcheck: 'false', maxlength: '255' });
@@ -680,6 +681,11 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
   /** The link for others (decision 72): making it hands the file out, so it is a critical step the server asks as a page of its own; the viewer only goes there. */
   function linkDialog() { location.assign(`/files/link?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}`); }
 
+  /** Escape goes where the head's Back goes: to the place the person came from (base decides, decision 1061); the folder's address only when the page has no such link. */
+  function leave() {
+    const way = document.querySelector('a[data-back][href]');
+    if (way) way.click(); else location.assign(back);
+  }
   document.addEventListener('keydown', (ev) => {
     if (ev.ctrlKey || ev.metaKey || ev.altKey || document.querySelector('dialog[open], .menu:popover-open') || location.hash === '#details') return;
     if (ev.key === 'ArrowLeft') go(-1);
@@ -689,7 +695,7 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
     else if (ev.key === '0') fit();
     else if (ev.key === '1') actual();
     else if (ev.key === 'f' && bFull) full();
-    else if (ev.key === 'Escape' && !document.fullscreenElement) location.assign(back);
+    else if (ev.key === 'Escape' && !document.fullscreenElement) leave();
   });
   show();
 })();

@@ -9,7 +9,7 @@ internal static class FxTexts
     [
         "files.place_mine", "files.place_shared",
         "files.fx.address", "files.fx.address_hint", "files.fx.back", "files.fx.cancel", "files.fx.cancelled", "files.fx.clear", "files.fx.close", "files.fx.col_mod", "files.fx.col_name", "files.fx.col_deleted", "files.fx.links_col_until", "files.fx.links_col_loads",
-        "files.fx.col_size", "files.fx.col_type", "files.fx.collapse", "files.fx.comfy", "files.fx.copied_n", "files.fx.copy", "files.fx.copy_path", "files.fx.copying", "files.fx.create",
+        "files.fx.col_size", "files.fx.col_type", "files.fx.collapse", "files.fx.comfy", "files.fx.copied_n", "files.fx.moved", "files.fx.pasted", "files.fx.file_made", "files.renamed", "files.folder_made", "files.fx.copy", "files.fx.copy_path", "files.fx.copying", "files.fx.create",
         "files.fx.cut", "files.fx.cut_n", "files.fx.delete", "files.fx.delete_final", "files.fx.delete_folders", "files.fx.delete_many", "files.fx.delete_one", "files.fx.deleting", "files.fx.done",
         "files.fx.download", "files.fx.empty", "files.fx.expand", "files.fx.filter", "files.fx.forward", "files.fx.hidden_hide", "files.fx.hidden_show", "files.fx.items",
         "files.fx.list", "files.fx.modified", "files.fx.more", "files.fx.moving", "files.fx.n_items", "files.fx.n_item_one", "files.fx.n_links", "files.fx.n_link_one", "files.fx.n_selected", "files.fx.name", "files.fx.name_required", "files.fx.new",

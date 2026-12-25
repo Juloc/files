@@ -5,10 +5,10 @@ const foot = [...document.querySelectorAll('.shell > .pill .shell-tabs a.tab')].
 /** The settings and the administration as lines of the "⋮" on a phone, none on a computer: { icon, label, run }. */
 export const gearLines = (narrow) => (narrow.matches ? foot : []);
 
-/** The way back beside the heading on a computer: base keeps it for a phone there and writes a second one in a row of its own, which goes (one arrow, not two). */
+/** The way back beside the heading on a computer: base draws its arrow there (decision 1061), so the page's own stays for a phone; a window of a desk or the top bar frame has no such arrow and keeps the page's own. A second head row goes. */
 export function headBack(narrow) {
   const back = document.querySelector('.shell-head.has-back > a.icon-only'), row = document.querySelector('.shell-main > .page-head');
-  const paint = () => { if (back) back.style.display = narrow.matches ? '' : 'inline-grid'; if (row) row.style.display = 'none'; };
+  const paint = () => { if (back) back.style.display = narrow.matches || document.querySelector('.head-arrow') ? '' : 'inline-grid'; if (row) row.style.display = 'none'; };
   narrow.addEventListener('change', paint);
   paint();
 }

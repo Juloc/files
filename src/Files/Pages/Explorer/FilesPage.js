@@ -1741,7 +1741,7 @@ import { isCut, placeBar } from './BarKeys.js';
         if (!await ask({ title: t(one ? 'files.fx.replace_title' : 'files.fx.replace_title_n'), text, ok: t('files.fx.replace'), danger: !taken.bin })) return false;
       }
       const { job } = await api('/api/files/copy', { ...what, overwrite: taken.files > 0 || taken.merges });
-      await follow(job, label);
+      if (await follow(job, label)) toast(t(move ? 'files.fx.moved' : 'files.fx.pasted'));
     } catch (e) { fail(e); }
     // what arrived in the open folder is chosen; a copy into its own folder makes other names, so nothing is chosen then
     const here = toPlace === S.place && toDir === S.path && (fromPlace !== toPlace || paths.some((p) => parentOf(p) !== toDir));
@@ -1762,7 +1762,7 @@ import { isCut, placeBar } from './BarKeys.js';
         if (j.state === 'cancelled') { toast(t('files.fx.cancelled'), 'warn'); return; }
         if (j.state === 'done' || j.state === 'ok') {
           if (j.skippedExisting) toast(t('files.fx.skipped', j.skippedExisting), 'warn', 7000);
-          return;
+          return true;
         }
         await new Promise((r) => setTimeout(r, 350));
       }
@@ -1791,17 +1791,23 @@ import { isCut, placeBar } from './BarKeys.js';
         if (!v || v === e.name) return v ? t('files.fx.same_name') : t('files.fx.name_required');
         try { await api('/api/files/rename', { place: S.place, path: e.path, name: v, overwrite: false }); return null; } catch (x) { return errText(x); }
       } });
-    if (name != null) await refreshAfter([join(parentOf(e.path), name.trim())]);
+    if (name == null) return;
+    toast(t('files.renamed'));
+    await refreshAfter([join(parentOf(e.path), name.trim())]);
   }
   async function newFolder() {
     const name = await ask({ title: t('files.fx.new_folder'), label: t('files.fx.name'), ok: t('files.fx.create'),
       check: async (v) => { v = v.trim(); if (!v) return t('files.fx.name_required'); try { await api('/api/files/mkdir', { place: S.place, dir: S.path, name: v }); return null; } catch (x) { return errText(x); } } });
-    if (name != null) await refreshAfter([join(S.path, name.trim())]);
+    if (name == null) return;
+    toast(t('files.folder_made'));
+    await refreshAfter([join(S.path, name.trim())]);
   }
   async function newFile() {
     const name = await ask({ title: t('files.fx.new_file'), label: t('files.fx.name'), ok: t('files.fx.create'), value: '',
       check: async (v) => { v = v.trim(); if (!v) return t('files.fx.name_required'); try { await sendFile(new File([], v), S.place, S.path, false); return null; } catch (x) { return errText(x); } } });
-    if (name != null) await refreshAfter([join(S.path, name.trim())]);
+    if (name == null) return;
+    toast(t('files.fx.file_made'));
+    await refreshAfter([join(S.path, name.trim())]);
   }
   // Delete (decision 50): in My files and Shared the items go to the recycle bin at once, no question, and a note offers "Undo" for 8 seconds; a machine has no bin, so it keeps the question with "cannot be undone".
   const hasBin = (place) => !!S.places.find((x) => x.id === place)?.local;
