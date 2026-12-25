@@ -13,8 +13,8 @@ namespace Files.Drive;
 /// memory and the open tickets go). <c>manage=1</c> (the explorer's "Verbindung verwalten") never starts a connect by itself, also for a connection that has ended. Without a session the base leads to the sign-in and back.
 /// </summary>
 [Page(DriveGoogle.ConnectRoute, Permissions.Session, MaxBody = 4096)]
-// the services are Execute services with connections of their own: the client (own or the hub's), the connection of the person, the finish and the disconnect
-[Budget(Calls = 4, Trips = 14, Kb = 100)]
+// the services are Execute services with connections of their own: the client (own or the hub's), the connection of the person, the finish and the disconnect; asking for the way also looks up the hub's right (base 2.0.1-dev.114), 17 trips measured
+[Budget(Calls = 4, Trips = 17, Kb = 100)]
 public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect finish, DisconnectOutsideAccount disconnect, ForgetDrive forget, ReadOutsideWay ways) : Page
 {
     public const string Manage = DriveGoogle.ConnectRoute + "?manage=1";
