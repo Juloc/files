@@ -6,6 +6,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 - **Google Drive is a page of the settings:** which accounts are connected, connect, disconnect. Before, it was a bare box in the middle of an empty page.
 - After the connect the page says so and leads to the files; opened as a window it still closes itself.
+- When Google Drive is still turned off in the Google project, the page says exactly that, with a key to the right page at Google and "Try again". What else is missing (a permission in JulOS, no Google client) is one sentence with one key.
+- Connecting is one press, also in a window of the JulOS desk and in the installed app.
+- Fixed: opened from the home screen of a phone the app showed the sign-in although the person was signed in (base 2.0.1-dev.112).
 
 ## 0.2.0-dev.8 (2026-12-24, pre-release)
 

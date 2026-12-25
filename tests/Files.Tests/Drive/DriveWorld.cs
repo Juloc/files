@@ -120,9 +120,12 @@ internal sealed class FakeGoogleTokens : HttpMessageHandler
     public readonly Queue<string?> Next = new();
     public int Refreshes;
     public string Account = "account-made-up";
+    public bool ApiOff;
 
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
+        if (ApiOff && request.RequestUri!.Host == "www.googleapis.com")
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("""{"error":{"code":403,"message":"Google Drive API has not been used in project 123456789012 before or it is disabled.","errors":[{"reason":"accessNotConfigured"}],"status":"PERMISSION_DENIED"}}""", Encoding.UTF8, "application/json") });
         // the base asks which account a fresh grant is for with its own client of the network
         if (request.RequestUri!.Host == "www.googleapis.com" && request.RequestUri.AbsolutePath == "/drive/v3/about")
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { user = new { permissionId = Account, emailAddress = Account + "@example.com" } }), Encoding.UTF8, "application/json") });
@@ -164,7 +167,7 @@ internal sealed class DriveWorld : IAsyncDisposable
         var host = await ExplorerHost.StartAsync(s =>
         {
             s.AddSingleton(new DriveApi(drive));
-            s.AddSingleton(new OutsideHttp(new HttpClient(google)));
+            s.AddSingleton(sp => new OutsideHttp(new HttpClient(new GoogleApiOffHandler(sp.GetRequiredService<GoogleApiState>(), google))));
             s.AddSingleton<ILoggerProvider>(logs);
             more?.Invoke(s);
         });

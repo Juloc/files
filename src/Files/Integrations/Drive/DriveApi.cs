@@ -34,9 +34,10 @@ public sealed partial class DriveApi : IDisposable
 
     private readonly HttpClient _http;
 
-    public DriveApi() : this(new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { }
+    /// <summary>The network, without a redirect followed. The host puts base's handler before it that notices a Google API that is off (base decision 1058).</summary>
+    public static HttpMessageHandler Network() => new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
 
-    /// <summary>For a test: another handler in place of the network.</summary>
+    /// <summary>With the network, or another handler in its place (a test).</summary>
     public DriveApi(HttpMessageHandler handler) => _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
 
     /// <summary>How long Drive may take to answer (for a download: to start answering).</summary>

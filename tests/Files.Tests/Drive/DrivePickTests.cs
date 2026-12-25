@@ -239,6 +239,42 @@ public sealed class DrivePickTests
     }
 
     [Fact]
+    public async Task A_Drive_that_is_off_in_the_Google_project_is_said_as_that_and_the_way_is_there()
+    {
+        await using var w = await DriveWorld.StartAsync();
+        var h = w.Host;
+        await w.SetClientAsync();
+        w.Google.ApiOff = true;
+        w.Google.Next.Enqueue("at-fresh");
+        async Task<string> Finish(string who)
+        {
+            var start = (await h.GetAsync("/drive/connect?go=1", who)).Body;
+            var token = WebUtility.HtmlDecode(Regex.Match(start, "name=\"_token\"[^>]*value=\"([^\"]*)\"").Groups[1].Value);
+            var request = new HttpRequestMessage(HttpMethod.Post, "/outside/google/connect") { Content = new FormUrlEncodedContent([new("_token", token)]) };
+            request.Headers.Add("Cookie", ExplorerHost.Cookie(who));
+            request.Headers.Add("Origin", "http://localhost");
+            var begun = await h.SendAsync(request);
+            var go = new Uri(WebUtility.HtmlDecode(Regex.Match(begun.Body, "url=([^\"]+)\"").Groups[1].Value));
+            var back = new HttpRequestMessage(HttpMethod.Get, "/outside/google/callback?code=code-made-up&state=" + System.Web.HttpUtility.ParseQueryString(go.Query)["state"]);
+            back.Headers.Add("Cookie", begun.Headers["Set-Cookie"].Split(';')[0]);
+            await h.SendAsync(back);
+            return (await h.GetAsync("/drive/connect?outside=google&result=ready", who)).Body;
+        }
+        var admin = await Finish(h.Admin);
+        Assert.Contains("is still turned off in your Google project", admin);
+        Assert.Contains("console.cloud.google.com", admin);
+        Assert.Contains("123456789012", admin);
+        Assert.Contains("Try again", admin);
+        Assert.DoesNotContain("did not say which account", admin);
+        Assert.Equal(0, await h.CountAsync("select count(*) from outside_accounts where provider = 'google' and user_id is not null"));
+        // who may not set it up is told to ask, without the address and the project
+        w.Google.Next.Enqueue("at-fresh-2");
+        var member = await Finish(h.Member);
+        Assert.Contains("is still turned off in your Google project", member);
+        Assert.DoesNotContain("123456789012", member);
+    }
+
+    [Fact]
     public async Task The_connect_window_starts_finishes_through_bases_doors_and_tells_the_frames()
     {
         await using var w = await DriveWorld.StartAsync();
@@ -248,9 +284,10 @@ public sealed class DrivePickTests
         Assert.Equal("/sign-in?next=" + Uri.EscapeDataString("/drive/connect"), anonymous.Location);
 
         var none = (await h.GetAsync("/drive/connect", h.Member)).Body;
-        Assert.Contains("Google Drive is not set up yet.", none);
+        // base says what is missing and gives the one key to who may (decisions 1054 and 1058 of the base); a member is told to ask
         Assert.DoesNotContain("/outside/google/connect", none);
-        Assert.Contains("href=\"/settings/outside\"", (await h.GetAsync("/drive/connect", h.Admin)).Body);
+        Assert.DoesNotContain("href=\"/settings/outside", none);
+        Assert.Contains("href=\"/settings/outside/google/", (await h.GetAsync("/drive/connect", h.Admin)).Body);
 
         await w.SetClientAsync();
         // a page of the settings with its key: only the press on "connect" elsewhere (go=1) goes on to Google by itself
@@ -264,7 +301,7 @@ public sealed class DrivePickTests
         Assert.DoesNotContain("<b-autostart", (await h.GetAsync("/drive/connect?outside=google&result=denied", h.Member)).Body);
         Assert.Contains("declined", (await h.GetAsync("/drive/connect?outside=google&result=denied", h.Member)).Body);
         Assert.Contains("could not be connected", (await h.GetAsync("/drive/connect?outside=google&result=failed", h.Member)).Body);
-        Assert.Contains("not set up", (await h.GetAsync("/drive/connect?outside=google&result=noclient", h.Member)).Body);
+        Assert.DoesNotContain("could not be connected", (await h.GetAsync("/drive/connect?outside=google&result=noclient", h.Member)).Body);
         // "ready" without a flow of this session connects nothing
         Assert.DoesNotContain("data-drive-done", (await h.GetAsync("/drive/connect?outside=google&result=ready", h.Member)).Body);
 
