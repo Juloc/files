@@ -1553,7 +1553,7 @@ import { isCut, placeBar } from './BarKeys.js';
       detailsKey = ''; paintDetails();
     } catch { S.linkMap = new Map(); /* no line about links then */ }
   }
-  const dayFmt = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'numeric' });
+  const dayFmt = new Intl.DateTimeFormat(lang, { day: 'numeric', month: 'numeric', year: 'numeric' });
   const linkFacts = (l) => [fromName(l.place, l.path), t('files.fx.links_until', dayFmt.format(new Date(l.expires))), l.downloads ? t('files.fx.links_dl_n', l.downloads) : t('files.fx.links_dl_none')];
   function renderLinks() {
     const rows = S.links.map((l) => {

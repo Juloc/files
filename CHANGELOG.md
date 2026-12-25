@@ -2,6 +2,13 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.2.0-dev.10 (pre-release)
+
+- **Base 2.0.1-dev.119:** on a computer a round back arrow stands before the heading; a date can be typed; back leads to where you came from.
+- **One arrow, not two:** the viewer and the editor no longer show a second back arrow on a computer. Escape in the viewer goes where Back goes.
+- **A notice after saving:** renaming, a new folder or file, moving and pasting say that they are done.
+- The end date of a shared link shows its year; the upload card no longer repeats its heading.
+
 ## 0.2.0-dev.9 (pre-release)
 
 - **Google Drive is a page of the settings:** which accounts are connected, connect, disconnect. Before, it was a bare box in the middle of an empty page.
