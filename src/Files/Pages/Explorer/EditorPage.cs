@@ -50,7 +50,7 @@ public sealed class EditorPage(ReadFileText read, SaveText save, ReadPlaces plac
         if (_problem is { } problem) { FileProblems.Show(page, problem, back); return; }
         if (_view.Truncated || _view.Place.Root)
         {
-            page.Add(new Card(null, new Notice("warn", new T("files.edit.too_big")), new ActionRow(new LinkButton(back, "files.edit.back", ButtonKind.Primary) { IconName = Ic.Left, Back = true })));
+            page.Add(new Card(null, new Notice("warn", new T("files.edit.too_big")), new ActionRow(new LinkButton(back, "files.edit.back", ButtonKind.Primary) { IconName = Ic.Left })));
             return;
         }
         const string id = "edit-form";
