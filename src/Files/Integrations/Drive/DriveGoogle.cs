@@ -16,6 +16,9 @@ public static class DriveGoogle
 
     public const string ConnectRoute = "/drive/connect";
 
+    /// <summary>The same page for a press on "connect": it goes on to Google by itself. Without the mark it is a page of the settings and starts nothing.</summary>
+    public const string ConnectNow = ConnectRoute + "?go=1";
+
     /// <summary>How many Google accounts one person may connect (the owner, 22 Dec: each its own place; decision 128).</summary>
     public const int MaxAccounts = 5;
 

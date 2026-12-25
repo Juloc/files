@@ -121,7 +121,7 @@ public sealed class PickPage(FindPickApp find, ReadPickPlaces places, ListFolder
         if (_drive is { } state && !(state.HasClient && state.Connected))
         {
             if (!state.HasClient) return Only(Notice.Info("files.drive.no_client"), state.CanSetUp ? new El(Tag.P, new NewWindowLink("/settings/outside", "files.drive.to_settings")) : new Nothing());
-            return PickFrame.Of("pick", _app.Origin, null, [new PickPopupLink(DriveGoogle.ConnectRoute, "files.drive.connect")], awaitsDrive: true);
+            return PickFrame.Of("pick", _app.Origin, null, [new PickPopupLink(DriveGoogle.ConnectNow, "files.drive.connect")], awaitsDrive: true);
         }
         var inside = new List<IComponent>();
         if (_error is { } error) inside.Add(Problem(error));

@@ -66,6 +66,7 @@ public static class FilesHost
             // the settings areas sit in base's two groups (decision 488): Personal first (the history), then Administration (the explorer's own settings, People)
             new("/files/history", "files.history", "list", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "files.history_sub"),
             new("/files/ai", "files.ai.title", "bot", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "files.ai.sub"),
+            new(DriveGoogle.ConnectRoute, "files.drive.title", "cloud", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "files.drive.sub"),
             new("/files/settings", "files.area_files", "folder", FilesPermissions.Admin, SettingsGroup: "settings.group.system", SubKey: "files.area_files_sub") { TagKey = "shell.tag_admin" },
             new("/people", "people.title", Ic.User, BasePermissions.People, SettingsGroup: "settings.group.system", SubKey: "files.people_sub") { TagKey = "shell.tag_admin" },
         ],

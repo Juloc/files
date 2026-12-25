@@ -7,8 +7,8 @@ using Files.Explorer;
 namespace Files.Drive;
 
 /// <summary>
-/// <c>/drive/connect</c> (decisions 78 and 80): the window "Google verbinden" opens, where the person lands after Google, and where they manage the connection. Without a connection it starts the connect for them (the form of base's connect door, pressed by
-/// <see cref="AutoStart"/>, a button without script); with <c>result=ready</c> it finishes it under the person's own session; "denied", "failed" and "no client" are said in words. Once connected, its script tells the frames that wait (the channel of the sign-in),
+/// <c>/drive/connect</c> (decisions 78 and 80): a page of the settings: the window "Google verbinden" opens, where the person lands after Google, and where they manage the connection. With <c>go=1</c> (the press on "connect") and without a connection it
+/// starts the connect for them (the form of base's connect door, pressed by <see cref="AutoStart"/>, a button without script); with <c>result=ready</c> it finishes it under the person's own session; "denied", "failed" and "no client" are said in words. Once connected, its script tells the frames that wait (the channel of the sign-in),
 /// and after a finished connect it closes the window. A connected person sees WHICH Google account it is, "Neu verbinden" and "Google Drive trennen" (the button is the confirmation; base's <see cref="DisconnectOutside"/>, then Files lets its folders in
 /// memory and the open tickets go). <c>manage=1</c> (the explorer's "Verbindung verwalten") never starts a connect by itself, also for a connection that has ended. Without a session the base leads to the sign-in and back.
 /// </summary>
@@ -19,7 +19,7 @@ public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect f
 {
     public const string Manage = DriveGoogle.ConnectRoute + "?manage=1";
 
-    private enum Step { Start, Manage, Done, Denied, Failed, NoClient, Gone }
+    private enum Step { Start, Offer, Manage, Done, Denied, Failed, NoClient, Gone }
 
     private Step _step = Step.Failed;
     private DriveState? _state;
@@ -52,7 +52,7 @@ public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect f
             null when c.Query("gone") == "1" => Step.Gone,
             null when now.Accounts.Count > 0 && (now.Connected || c.Query("manage") == "1") => Step.Manage,
             null when !now.HasClient => Step.NoClient,
-            _ => Step.Start,
+            _ => c.Query("go") == "1" ? Step.Start : Step.Offer,
         };
     }
 
@@ -71,13 +71,13 @@ public sealed class DriveConnectPage(ReadDriveState read, FinishOutsideConnect f
 
     public override void Define(PageBody page)
     {
-        page.Door().Title("files.drive.title");
+        page.Title("files.drive.title");
         var connect = Connect("files.drive.connect", ButtonKind.Primary);
-        if (_step == Step.Start) { page.Add(new El(Tag.Div, new AutoStart(connect)).Class("stack")); return; }
+        if (_step is Step.Start or Step.Offer) { page.Add(new El(Tag.Div, new El(Tag.P, new T("files.drive.intro")), _step == Step.Start ? new AutoStart(connect) : connect).Class("stack")); return; }
         var parts = new List<IComponent>();
         switch (_step)
         {
-            case Step.Done: parts.Add(new DriveDone(Notice.Ok("files.drive.done"), close: true)); break;
+            case Step.Done: parts.Add(new DriveDone(Notice.Ok("files.drive.connected"), close: true)); parts.Add(new LinkButton("/files", "files.drive.to_files", ButtonKind.Primary) { IconName = "folder" }); break;
             case Step.Manage when _state!.Connected: parts.Add(new DriveDone(Notice.Ok("files.drive.connected"), close: false)); break;
             case Step.Manage: parts.Add(Notice.Warn("files.drive.ended")); break;
             case Step.Denied: parts.Add(Notice.Warn("files.drive.denied")); break;

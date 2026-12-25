@@ -62,7 +62,7 @@ public sealed class DrivePickTests
         // (b) a client, this person not connected: one button that opens the connect in a window of its own
         await w.SetClientAsync();
         var connect = (await w.Host.GetAsync(Pick, w.Host.Member)).Body;
-        Assert.Contains("href=\"/drive/connect\"", connect);
+        Assert.Contains("href=\"/drive/connect?go=1\"", connect);
         Assert.Contains("Connect Google", connect);
         Assert.Contains("data-drive=\"connect\"", connect);
         Assert.DoesNotContain("type=\"checkbox\"", connect);
@@ -253,7 +253,12 @@ public sealed class DrivePickTests
         Assert.Contains("href=\"/settings/outside\"", (await h.GetAsync("/drive/connect", h.Admin)).Body);
 
         await w.SetClientAsync();
-        var start = (await h.GetAsync("/drive/connect", h.Member)).Body;
+        // a page of the settings with its key: only the press on "connect" elsewhere (go=1) goes on to Google by itself
+        var offer = (await h.GetAsync("/drive/connect", h.Member)).Body;
+        Assert.DoesNotContain("<b-autostart", offer);
+        Assert.Contains("action=\"/outside/google/connect\"", offer);
+        Assert.Contains("href=\"/files/history\"", offer);          // the menu of the settings stands beside it
+        var start = (await h.GetAsync("/drive/connect?go=1", h.Member)).Body;
         Assert.Contains("<b-autostart", start);
         Assert.Contains("action=\"/outside/google/connect\"", start);
         Assert.DoesNotContain("<b-autostart", (await h.GetAsync("/drive/connect?outside=google&result=denied", h.Member)).Body);

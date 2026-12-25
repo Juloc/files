@@ -2,6 +2,11 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.2.0-dev.9 (pre-release)
+
+- **Google Drive is a page of the settings:** which accounts are connected, connect, disconnect. Before, it was a bare box in the middle of an empty page.
+- After the connect the page says so and leads to the files; opened as a window it still closes itself.
+
 ## 0.2.0-dev.8 (2026-12-24, pre-release)
 
 - **Files may read and write on the NAS and on computers from the start;** "Read only" is chosen for each of them when you sign in there, and later in its menu. The switch "Write files" in the settings is gone; where it had been switched off, the computers added so far stay "Read only".

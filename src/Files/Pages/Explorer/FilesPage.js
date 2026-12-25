@@ -1382,7 +1382,7 @@ import { isCut, placeBar } from './BarKeys.js';
     const d = S.startData ?? { drives: [], recent: [] };
     const places = S.places.map((p) => placeTile(p, d.drives.find((x) => x.place === p.id)));
     if (d.driveOffer) {
-      const offer = driveTile('external', t('files.drive.title'), '/drive/connect', { rests: true, act: ['plug', t('files.fx.tap_connect')] });
+      const offer = driveTile('external', t('files.drive.title'), '/drive/connect?go=1', { rests: true, act: ['plug', t('files.fx.tap_connect')] });
       Object.assign(offer.link, { target: '_blank', rel: 'opener' });
       offer.link.addEventListener('click', () => { S.drivePending = true; });
       places.push(offer);
