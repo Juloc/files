@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.2.0-dev.12 (pre-release)
+
+- The newest shared base (2.0.1-dev.135): when JulOS refuses a permission, the page says why instead of showing the same page again.
+
 ## 0.2.0-dev.11 (pre-release)
 
 - **One arrow in the folder view on a computer:** the round arrow before the heading (in a window of a desk: in its title bar) leads one folder up when you have gone in, else to where you came from. The arrows of the path row are gone there; the phone keeps its own.
