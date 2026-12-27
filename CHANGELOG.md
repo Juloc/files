@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.2.0-dev.13 (pre-release)
+
+- The app keeps its bar of places inside JulOS on a phone; wide windows on a computer.
+
 ## 0.2.0-dev.12 (pre-release)
 
 - The newest shared base (2.0.1-dev.135): when JulOS refuses a permission, the page says why instead of showing the same page again.
