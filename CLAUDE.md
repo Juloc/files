@@ -1,41 +1,35 @@
-# Files: working rules
+# Files: start here
 
-Built on the shared base of the app family. base version: **2.0.1-dev.135** (the copy in `base/`).
+A small self-hosted file explorer: browse, search, upload, share and preview the person's files, on the phone and at the desk.
 
-0. **Read [docs/STATE.md](docs/STATE.md) first** (what is done, the next step, what is not verified); decisions are in [docs/DECISIONS.md](docs/DECISIONS.md). **The owner's ground rules apply on top** (the agent rules: English, the three-part summary, approvals, nothing private, look versions up live, lessons). On the owner's machine they load by themselves from `~/.claude/CLAUDE.md`.
-1. **The rulebook is [base/RULES.md](base/RULES.md).** Every rule there applies here; cite the numbers (`AUTH-03`) in comments and reviews. A SHOULD rule that this app does not follow is written down with its reason in `docs/DECISIONS.md`. How a page, a service and a component are written: [base/GUIDE.md](base/GUIDE.md).
-2. **`base/` is a copy and is never edited here** (CODE-07). A change to it goes into the base repository and comes back with its `scripts/sync-base.sh`; `scripts/check-app.sh` shows drift. After a sync, the version above changes with it.
-3. **Pages are written by the server from C# components** (PAGE-01, PAGE-02). **Before building a page, look at the catalogue** (`/base/catalog`, KIT-02) and use what is there (`Card`, `Table`, `Form`, `FormControl`, `EmptyState`, `Pager`, `DialogCard`, `Confirm`, `Icon`, `Deferred`, ...). A page is one class: `Load` fetches all data and awaits, `Define` builds the frame and awaits nothing. A page works without script; a script only improves it (PAGE-01). A page shows at once and does not jump (SHELL-02): what arrives later is a `Deferred` of fixed height, and no value is shown and then swapped. A part the catalogue lacks: tell the base chief chat at once, build it here in `Components/` as a stopgap with a comment naming the base so your work goes on, then hand it over; when the base has it, switch to the base's part and remove your own. The AI goes only through the base's `AskAi` and `HubAi` (AI-01), never through a client of the app's own.
-4. **The backend has three layers** (SVC-01): `Data/` records that check themselves, `Logic/` writes and rules of more than one statement (takes a transaction, never opens one), `Service/` one class per operation, the only door into the data. A service names its area, its operation and its **permission**; a page names its permission too (SEC-03). **A page calls services, never SQL**: no `Sql`, `Tx` or connection under `Pages/` and `Components/` (PAGE-02); SQL stands in the service or logic method that runs it and names the owner of the row, or the person it is shared with (DATA-01, DATA-03). Return `Result` or `Error` with a stable code (CODE-04); check input with a `Validator` and show every wrong field at once (FORM-02). Schema changes are a new numbered script in `Migrations/` (DATA-02). **The layout** (decision 330 D): the layers are the top folders, and inside a layer one folder per topic once it holds more than eight files (`Service/Items/`, `Pages/Items/`; the namespace is the topic, `MyApp.Items`). Code that talks to another system is in `Integrations/`, work without a request in `Workers/`; neither folder exists unless needed. `scripts/check-app.sh` warns about a faulty layout now and fails on it from base 1.2. A new setting gets a `SettingRule` (OPS-03). A service that something besides a page calls (a phone app) gets `[ServiceEndpoint]`; a dangerous step declares `StepUp` (AUTH-15).
-5. **Budgets** (PERF-01, PERF-02, PERF-04): a page makes at most 3 service calls and 3 trips and writes at most 100 kB of HTML, and answers within 30 ms when warm. A page that needs more declares it with `[Budget(...)]` and says why; a part that cannot keep the budget is a `Deferred`. `PageBudgetTests` asks every page and fails for one over its budget; the walkthrough prints the times.
-6. **The colour of this app is one variable** (COLOR-01): `--accent-color` light folder yellow (`#f2bf62`, like the app's icon, the owner's choice of 2026-12-22) in `src/Files/Assets/app.css`, and `AccentColor` of `FilesHost.cs` = `#1f1f1f`. No colour values anywhere else. What the app is (id, name, description, icon, places, roles with their permissions, `AccentColor`) stands once in the `BaseAppOptions` of `FilesHost.cs`; `/api/about`, the manifest, the icons and the service worker are made from it (CONTRACT-02, SEC-08).
-7. **Every text goes through `Texts`** (`h.T("key")`, files `Texts/de.txt` and `Texts/en.txt` with the same keys, I18N-01); the server answers failures with a code that has a text (I18N-02).
-8. **No new packages (the one exception: SSH.NET for the machines, decision 67), no build step in the browser, no variables in the Compose file** (CODE-02, CODE-06, OPS-02). A change that takes a form to the server needs the token and the origin (SEC-04); never write markup from text (SEC-05).
-9. **Nothing private in the repository** (SEC-06). **Never type a real password**; test accounts are throwaway values on localhost.
-10. **Verify by running** (TEST-02): `docker compose up -d --build`, then look at the change at 375 px and wide, light and dark, with script and without. Say what was not checked. **Before every push run `base/tools/check.sh`** (TEST-03): the build, the file rules, the page budgets, the tests and the walkthrough (TEST-04); push when its last line is `check: green`, and look at the pictures it names when a page changed. Keep `scripts/walkthrough-seed.sql` and `scripts/walkthrough-pages.txt` in step with the app, so every list is walked with rows in it.
-11. **Docs change with behaviour.** Commits are small with a clear subject. One change is one result: small, on a branch that lives a day or two and is then merged into `dev` or dropped. While the build of `dev` or `main` is red nothing else is merged there; the fix goes first (TEST-03). A test that is red without a cause in the code is taken out the same day and gets a fix of its own (TEST-01). Work goes to `dev` without asking; a release (`dev` into `main`, tag, GitHub Release) needs the owner's yes (agent rules C-04). Build chats run on Sonnet, the chief on Opus (C-20).
-12. **The README is the product page** (DOC-01 to DOC-04): in English, written for the person who uses the app (what they get, not how it is built), screenshots with made-up data, how to install it, links to `docs/`. Work notes, plans, decisions, structure and anything the owner said go to `docs/`, never into the README. When the example feature is replaced, the README is rewritten for what the app is for.
-13. **Read `base/LESSONS.md` and `docs/LESSONS.md` before work** (DOC-06). After a mishap write three lines in `docs/LESSONS.md` (what happened, why, what prevents it now); tell the base chief chat when other apps can learn from it.
-14. **A release renews the README and is a GitHub Release** (DOC-05): read the README against the version, make the screenshots again with `dev/screenshots.sh` when something visible changed, tag, then `gh release create vX.Y.Z --notes-file <notes>` with notes for the people who use the app, from `CHANGELOG.md`.
+Built on the shared framework. base version: **2.0.1-dev.135** (the copy in `base/`, never edited here).
 
-## Map
+**Read first:** [base/START.md](base/START.md) (how an app is built; until this copy has it, [base/RULES-INDEX.md](base/RULES-INDEX.md)), then [docs/STATE.md](docs/STATE.md) (what runs, what is open).
 
-| Where | What |
+## Special here
+
+- These are people's files: deleting goes to the recycle bin (30 days) with "Undo"; never a direct delete.
+- No path leaves its place (`RemotePath.Normalize`); tests stand in `FilePureTests` and `FilesTests`.
+- Public share links, thumbnails and the raw doors for file bytes have their own guard: a change there is a security change.
+- Other machines and the NAS are reached by SFTP with stored secrets (SSH.NET is the extra package); Google Drives are read only.
+- Other apps rely on the doors `files.pick` and `files.save` (the person chooses in an embedded page).
+- The explorer is a script explorer, and `Vendor/` holds the viewers' third-party scripts.
+
+## Where things are
+
+| Path | What |
 |---|---|
-| `src/Files/FilesHost.cs` | The app's definition (`BaseAppOptions`: the place `/files`, the three settings, the raw doors), the explorer's registrations (`AddFiles`: the own folders are made when missing, `NoHostFiles` is the default `IHostFiles`) and the four calls: `AddBase`, `StartBaseAsync`, `UseBase`, `MapBase`. |
-| `src/Files/Data/Explorer/` | Records and paths of the explorer (`FileRecords`, `ExplorerPaths`: the raw doors' list). |
-| `src/Files/Logic/Explorer/` | The rules: `PlaceAccess` (what a place allows), `FilesSettings`, `FileAudit` (the history), `FileJobs`, `RootTickets`, `FilePreview`, `FileErrors`. |
-| `src/Files/Service/Explorer/` | One class per operation (also `PinServices`, `SaveText` in `ChangeServices`, and `ExplorerDoors`, the JSON doors of the script over the same services): `ReadServices`, `ChangeServices`, `OpenServices`, `JobServices`, `SettingsServices`, and `FileDoors` (download, preview and upload as raw doors). |
-| `src/Files/Integrations/Nas/`, `Logic/Nas/`, `Service/Nas/`, `Pages/Nas/` | The family NAS (decision 71): `NasClient` and `NasLink` (the NAS app through base's `AppConnections`, rights `nas.status` and `nas.wake`), `NasPlaces` (the place flag, cached 60 s), `NasWakes` (the lease per person in memory), `WakeNas` (the only place that sends the wake), `ReadNasWake` and `RenewNas`, the doors `/api/files/nas/status` and `/renew`, the page `/files/wake` (base's `WakeAsk`). |
-| `src/Files/Integrations/Explorer/` | The places: `IHostFiles` (the seam for machines: `SftpHostFiles` with `SftpFileSession`, `SessionPool` and the seam `IFileConnections` when connections are registered, else `NoHostFiles`), `FileBrowser`, `LocalFiles` and `LocalRoots` (the own places: My files and Shared), `RemoteFiles`, `FileTransfer` (copy, move, delete). |
-| `src/Files/Pages/Explorer/` | The explorer's pages under `/files`; the script explorer is `FilesPage.js` + `.css` (decision 16), the viewer `ViewPage` (`ReadPages.cs`, with `ViewPage.js`), the editor `EditorPage` (with `.js`, `.css`), `FxParts.cs` (`FxRoot` and `FxTexts`: the words of the scripts as `data-t-*`) (`FilesPage`, `EntryPage`, `EditPages`, `BulkPage`, `JobPage`, `ReadPages`, `HistoryPage`, settings), with `JobPage.js` and `UploadPage.js`. `Pages/Start/`: `/` (moves on to `/files`) and `/settings`. |
-| `src/Files/Service/Trash/`, `Logic/Trash/`, `Data/Trash/`, `Workers/TrashSweeper.cs` | The recycle bin of My files and Shared (decision 47): `ListTrash`, `RestoreTrash`, `DeleteForever`, `TrashDoors`, `TrashBin` (rows and bytes), the 30-day sweep. |
-| `src/Files/Pages/Links/` | `LinkPage` (`/files/link`: days and the press of the button make a share link, decision 72) and `SharePage` (the public page of a link). |
-| `src/Files/Texts/` | `de.txt` and `en.txt`: every text a person reads. |
-| `src/Files/Migrations/` | The app's numbered SQL scripts (`NNN_name.sql`): `001_files.sql`, the history. |
-| `src/Files/Assets/` | `app.css`: the accent and what is special to this app. |
-| `tests/Files.Tests/` | `PageBudgetTests` (calls, trips and size of every page) and `Explorer/` (paths, limits, doors, the switch, proofs, jobs, history, places; `FakeHostFiles` stands in for machines). |
-| `base/` | The copy of the base: the C# modules (`src/Base.*`), the tools (`tools/check.sh`, `tools/walkthrough.sh`), `RULES.md`, `GUIDE.md`, `LESSONS.md`, `VERSION`, `MANIFEST`. |
-| `scripts/` | `walkthrough-seed.sql` and `walkthrough-pages.txt`: made-up rows and deeper pages for the walkthrough (TEST-04). |
-| `docs/` | `DECISIONS.md`, `STATE.md` (the hand-over page), `DEVELOPMENT.md`, `LESSONS.md`. |
-| `Dockerfile`, `docker-compose.yml` | One container plus PostgreSQL, volumes `data` and `db` (OPS-01); the Compose file is minimal, the rest is in the image (OPS-02). |
+| `src/Files/Logic/Explorer` | rules of the file operations |
+| `src/Files/Integrations` | SFTP explorer, Drive, NAS, JulOS |
+| `src/Files/Logic/Links`, `src/Files/Logic/Pick` | share links and the pick and save doors |
+| `src/Files/Workers` | bin and thumbnail sweepers |
+| `src/Files/Vendor` | third-party viewers |
+| `src/Files/Migrations` | numbered SQL, only added |
+
+## Look up when needed
+
+- [docs/DECISIONS.md](docs/DECISIONS.md): why things are as they are
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): build and test
+- [docs/PLAN-SEARCH.md](docs/PLAN-SEARCH.md): search over everything, not built
+- [docs/PLAN-MACHINES.md](docs/PLAN-MACHINES.md): folders on other machines; code points to it
+- [docs/LESSONS.md](docs/LESSONS.md): mishaps
