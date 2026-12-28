@@ -1,4 +1,5 @@
 using Base.Data;
+using Base.Service;
 using System.Net;
 using System.Text.Json;
 using Files.Explorer;
@@ -44,6 +45,21 @@ public sealed class ExplorerDoorsTests
         Assert.Contains("plain=1", page.Body);
         Assert.DoesNotContain("a.txt", page.Body);
         Assert.Contains("a.txt", (await h.GetAsync("/files?" + ExplorerHost.Q("host1", "/docs") + "&plain=1", h.Admin)).Body);
+    }
+
+    /// <summary>A window of the desk has a session of its own: the doors take it as the pages do, and never from another site or when the browser says nothing.</summary>
+    [Theory]
+    [InlineData("same-origin", HttpStatusCode.OK)]
+    [InlineData("cross-site", HttpStatusCode.Forbidden)]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    public async Task The_session_of_a_window_of_the_desk_opens_the_doors(string? site, HttpStatusCode expected)
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        h.MineFile(h.AdminId, "docs/a.txt", "one");
+        var ask = new HttpRequestMessage(HttpMethod.Get, "/api/files/list?" + ExplorerHost.Q("mine", "/"));
+        ask.Headers.Add("Cookie", Cookies.FramedName(new AppId(FilesHost.AppIdValue), https: false) + "=" + h.Admin);
+        if (site is not null) ask.Headers.Add("Sec-Fetch-Site", site);
+        Assert.Equal(expected, (await h.Kit.Client.SendAsync(ask, TestContext.Current.CancellationToken)).StatusCode);
     }
 
     [Fact]
