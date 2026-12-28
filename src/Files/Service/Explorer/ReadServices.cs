@@ -37,7 +37,7 @@ public sealed class ListFolder(PlaceAccess access, Npgsql.NpgsqlDataSource db, U
     internal async Task<Result<FolderView>> ForAsync(Caller caller, ListInput i, CancellationToken ct, bool head = false)
     {
         using var person = PlaceAccess.PersonWrites(caller);
-        if (!access.Within(caller.UserId, "list", 240)) return FileErrors.Of("rate_limited");
+        if (!access.Within(caller, "list", 240)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
         try { opened = await access.OpenForAsync(caller, i.Place, LogonOf(i), i.AcceptHostKey, ct); }
         catch (Exception e) when (e is not OperationCanceledException) { await Failed(caller.UserId, i, new FilePlace(i.Place ?? "", i.Place ?? ""), e); return FileErrors.Of(e); }
@@ -141,7 +141,7 @@ public sealed class ReadEntry(PlaceAccess access) : Service<FileInput, EntryView
     protected override async ValueTask<Result<EntryView>> Run(Call<FileInput> c)
     {
         using var person = PlaceAccess.PersonWrites(c.Caller);
-        if (!access.Within(c.UserId, "list", 240)) return FileErrors.Of("rate_limited");
+        if (!access.Within(c.Caller, "list", 240)) return FileErrors.Of("rate_limited");
         OpenedPlace opened;
         try { opened = await access.OpenForAsync(c.Caller, c.In.Place, null, null, c.Ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }

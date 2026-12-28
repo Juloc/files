@@ -14,13 +14,14 @@ public sealed class OpenDownload(PlaceAccess access, RootTickets tickets) : Serv
 
     protected override async ValueTask<Result<OpenedFile>> Run(Call<FileInput> c)
     {
-        if (!access.Within(c.UserId, "transfer", 60)) return FileErrors.Of("rate_limited");
-        if (!access.Enter(c.UserId, "transfer", PlaceAccess.MaxStreams)) return FileErrors.Of("busy");
+        if (!access.Within(c.Caller, "transfer", 60)) return FileErrors.Of("rate_limited");
+        var slot = PlaceAccess.Streams(c.Caller, "transfer");
+        if (!access.Enter(c.UserId, slot, PlaceAccess.MaxStreams)) return FileErrors.Of("busy");
         var handed = false;
         OpenedPlace? opened = null;
         try
         {
-            opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct);
+            opened = await access.OpenForAsync(c.Caller, c.In.Place, null, null, c.Ct);
             var place = opened.Place;
             var file = RemotePath.Normalize(c.In.Path, null);
             if (file is null || file == "/") return FileErrors.Of("invalid_path");
@@ -43,7 +44,7 @@ public sealed class OpenDownload(PlaceAccess access, RootTickets tickets) : Serv
                 if (length > config.MaxBytes) { await stream.DisposeAsync(); return FileErrors.Of("too_large"); }
                 var session = opened.Session;
                 handed = true;
-                return new OpenedFile(stream, length, RemotePath.NameOf(file), session, place.Root, release: () => access.Leave(c.UserId, "transfer"),
+                return new OpenedFile(stream, length, RemotePath.NameOf(file), session, place.Root, release: () => access.Leave(c.UserId, slot),
                     done: failure => failure is null ? (place.Root ? access.AuditAsync(c.UserId, place, "download", file, "ok", null, 1) : Task.CompletedTask) : access.AuditAsync(c.UserId, place, "download", file, "failed", failure));
             }
             catch (Exception e) when (e is not OperationCanceledException)
@@ -55,7 +56,7 @@ public sealed class OpenDownload(PlaceAccess access, RootTickets tickets) : Serv
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         finally
         {
-            if (!handed) { access.Leave(c.UserId, "transfer"); if (opened is not null) await opened.Session.DisposeAsync(); }
+            if (!handed) { access.Leave(c.UserId, slot); if (opened is not null) await opened.Session.DisposeAsync(); }
         }
     }
 }

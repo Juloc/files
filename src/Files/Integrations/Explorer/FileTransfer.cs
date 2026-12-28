@@ -219,10 +219,10 @@ public static class FileTransfer
     /// <paramref name="approve"/> (decision 110): the last look at each source, right before it; it throws when it is not what the person approved, and then only what it saw is copied: anything else is <c>changed</c> and ends the copy.
     /// </summary>
     public static Task<TransferResult> CopyAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, CancellationToken ct,
-        Func<RemoteEntry, Task<Approved>>? approve = null, KeepFormer? keep = null) =>
-        RunCopyAsync(src, dst, sources, dstDir, sameHost, overwrite, limits, progress, null, approve, keep, ct);
+        Func<RemoteEntry, Task<Approved>>? approve = null, KeepFormer? keep = null, string? newName = null) =>
+        RunCopyAsync(src, dst, sources, dstDir, sameHost, overwrite, limits, progress, null, approve, keep, ct, newName);
 
-    private static async Task<TransferResult> RunCopyAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, Tracker? track, Func<RemoteEntry, Task<Approved>>? approve, KeepFormer? keep, CancellationToken ct)
+    private static async Task<TransferResult> RunCopyAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, Tracker? track, Func<RemoteEntry, Task<Approved>>? approve, KeepFormer? keep, CancellationToken ct, string? newName = null)
     {
         var target = await dst.StatAsync(dstDir, follow: true, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "The target folder does not exist.");
         if (target.Kind != RemoteKind.Directory) throw new RemoteFileException(RemoteFileError.NotADirectory, "The target is not a folder.");
@@ -231,7 +231,7 @@ public static class FileTransfer
         {
             var e = await src.StatAsync(p, follow: false, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
             if (sameHost && e.Kind == RemoteKind.Directory && RemotePath.IsInside(p, dstDir)) throw new FileRuleException("into_itself", "A folder cannot be copied into itself.");
-            if (sameHost && RemotePath.Parent(p) == dstDir) throw new FileRuleException("same_place", "Source and target are the same folder.");
+            if (sameHost && RemotePath.Join(dstDir, newName ?? RemotePath.NameOf(p)) == p) throw new FileRuleException("same_place", "Source and target are the same folder.");
             entries.Add(e);
         }
         var count = await CountAsync(src, sources, limits, ct);
@@ -294,7 +294,7 @@ public static class FileTransfer
                 seen = await approve(now);
                 if (track is not null) track.Seen = seen;
             }
-            await Copy(now, RemotePath.Join(dstDir, now.Name), 0, true);
+            await Copy(now, RemotePath.Join(dstDir, newName ?? now.Name), 0, true);
         }
         return new TransferResult(files, dirs, progress.Skipped, progress.SkippedExisting);
     }
@@ -304,7 +304,7 @@ public static class FileTransfer
     /// (its folder too). <paramref name="approve"/> as for a copy, looked right before the rename too; a source that changed after it was copied stays where it is and is counted as left.
     /// </summary>
     public static async Task<TransferResult> MoveAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, CancellationToken ct,
-        Func<RemoteEntry, Task<Approved>>? approve = null, KeepFormer? keep = null)
+        Func<RemoteEntry, Task<Approved>>? approve = null, KeepFormer? keep = null, string? newName = null)
     {
         var target = await dst.StatAsync(dstDir, follow: true, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "The target folder does not exist.");
         if (target.Kind != RemoteKind.Directory) throw new RemoteFileException(RemoteFileError.NotADirectory, "The target is not a folder.");
@@ -321,10 +321,10 @@ public static class FileTransfer
             ct.ThrowIfCancellationRequested();
             var e = await src.StatAsync(p, follow: false, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
             progress.Current = e.Name;
-            var dest = RemotePath.Join(dstDir, e.Name);
+            var dest = RemotePath.Join(dstDir, newName ?? e.Name);
             if (sameHost)
             {
-                if (p == dest || RemotePath.Parent(p) == dstDir) throw new FileRuleException("same_place", "Source and target are the same folder.");
+                if (p == dest || (newName is null && RemotePath.Parent(p) == dstDir)) throw new FileRuleException("same_place", "Source and target are the same folder.");
                 if (e.Kind == RemoteKind.Directory && RemotePath.IsInside(p, dstDir)) throw new FileRuleException("into_itself", "A folder cannot be moved into itself.");
                 var there = await dst.StatAsync(dest, follow: false, ct);
                 if (there is not null && (there.Kind == RemoteKind.Link || e.Kind == RemoteKind.Link)) throw new FileRuleException("target_is_link", "A link is never replaced and never overwritten as a target.");
@@ -347,7 +347,7 @@ public static class FileTransfer
                 }
             }
             var track = new Tracker();
-            var r = await RunCopyAsync(src, dst, [p], dstDir, sameHost, overwrite, limits, progress, track, approve, keep, ct);
+            var r = await RunCopyAsync(src, dst, [p], dstDir, sameHost, overwrite, limits, progress, track, approve, keep, ct, newName);
             files += r.Files; dirs += r.Directories;
             foreach (var f in track.Files)
             {

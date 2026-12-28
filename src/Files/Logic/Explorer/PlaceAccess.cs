@@ -51,7 +51,23 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     /// Whether the call did not come from the person in the browser (an access token, the hub's statement, a rule, the platform): it is held to everything the AI is held to, which acts as the person but never as root and never types a logon
     /// (decisions 73 and 103, TOOL-02).
     /// </summary>
-    public static bool IsAi(Caller caller) => caller.Via != Via.Browser;
+    public static bool IsAi(Caller caller) => caller.Via != Via.Browser && !ByDriveKey(caller);
+
+    /// <summary>
+    /// Whether the call came with a key of the drive (docs/DRIVE.md): the person's own computer, so it is held to what the person may do and not to what is released for the AI. It reaches My files and Shared only (<see cref="OpenForAsync"/>).
+    /// Only the reader of the door of <c>/dav</c> sets this scope, from the hash of a key that was made for it.
+    /// </summary>
+    public static bool ByDriveKey(Caller caller) => caller.Via == Via.Token && caller.TokenScope == Files.Dav.DavPaths.Scope;
+
+    /// <summary>What a drive key may do of one kind in a minute, per person: high enough that the door's own count (<see cref="Files.Dav.DavPaths.CallsPerMinute"/>, a few steps each) is the limit that holds.</summary>
+    private const int DrivePerMinute = 6 * Files.Dav.DavPaths.CallsPerMinute;
+
+    /// <summary><see cref="Within(Guid, string, int)"/> for who asks: a drive has counts of its own, so copying a folder onto it does not stop at the browser's and never uses them up.</summary>
+    public bool Within(Caller caller, string bucket, int perMinute) =>
+        ByDriveKey(caller) ? Within(caller.UserId, "drive-" + bucket, DrivePerMinute) : Within(caller.UserId, bucket, perMinute);
+
+    /// <summary>The kind of the streams of who asks: a drive's are counted apart from the browser's, at the same number.</summary>
+    public static string Streams(Caller caller, string kind) => ByDriveKey(caller) ? "drive-" + kind : kind;
 
     /// <summary>
     /// For a service marked <c>ReadsOnly</c> (the AI's reads) that the browser uses too: a person in the browser may write on the way (their logon and a remembered password, the key of a machine seen for the first time, the renewal of Google's token),
@@ -134,6 +150,8 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     /// </summary>
     public async Task<OpenedPlace> OpenForAsync(Caller caller, string? placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct, bool job = false, bool asked = false)
     {
+        // the drive is My files and Shared and nothing else: no machine, no NAS, no Google Drive
+        if (ByDriveKey(caller) && (!FilePlaces.IsLocal(placeId) || logon is not null || !string.IsNullOrEmpty(acceptHostKey))) throw new PlaceProblem("connection_not_found", "No such place.");
         if (!IsAi(caller)) return await OpenAsync(caller.UserId, placeId, logon, acceptHostKey, ct);
         if (logon is not null || !string.IsNullOrEmpty(acceptHostKey)) throw new PlaceProblem("invalid_request", "A logon or a host key is only for the person in the browser.");
         await EnsureNotRootForAiAsync(caller, placeId, ct);

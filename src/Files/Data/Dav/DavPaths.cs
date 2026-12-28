@@ -1,0 +1,24 @@
+using Base.Accounts;
+using Base.Service;
+using Base.Web;
+
+namespace Files.Dav;
+
+/// <summary>The door of the drive (docs/DRIVE.md): WebDAV under <c>/dav</c>, opened only by a key of the scope <c>drive</c> (base decision 1088). Every method is a line of the base's one list of raw doors.</summary>
+public static class DavPaths
+{
+    public const string Scope = "drive";
+
+    public const string Root = "/dav", Rest = "/dav/{**path}";
+
+    /// <summary>One key has this many calls a minute at the door (base answers 429 beyond it).</summary>
+    public const int CallsPerMinute = 1200;
+
+    public static readonly string[] Methods = ["OPTIONS", "PROPFIND", "PROPPATCH", "GET", "HEAD", "PUT", "MKCOL", "DELETE", "MOVE", "COPY", "LOCK", "UNLOCK"];
+
+    /// <summary>The kind of key. The right it needs is the one that reads the files: a session's, since every signed-in person uses the explorer (decision 14).</summary>
+    public static readonly TokenScope Key = new(Scope, "files.drive_key", SelfService: true, Permissions.Session) { CallsPerMinute = CallsPerMinute };
+
+    public static readonly IReadOnlyList<RawDoor> RawDoors =
+        [.. new[] { Root, Rest }.SelectMany(path => Methods.Select(m => new RawDoor(m, path, DoorProof.ScopedKey, Scope)))];
+}
