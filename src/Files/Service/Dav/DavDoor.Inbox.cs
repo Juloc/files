@@ -71,6 +71,8 @@ internal static partial class DavDoor
 
         var notice = c.Get<InboxNotice>();
         string? arrived = null;
+        // the history says that it came from this computer, as for every other method
+        using var through = FileAudit.Through(caller.Client ?? "");
         notice.Begin(caller.UserId);
         try
         {

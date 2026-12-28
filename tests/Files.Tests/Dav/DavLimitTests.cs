@@ -49,6 +49,7 @@ public sealed class DavLimitTests
         await using var k = await DavKit.StartAsync();
         DavKit.Status(HttpStatusCode.Created, await k.Put("/dav/My%20files/a.txt", k.A, "a"));
         DavKit.Status(HttpStatusCode.NoContent, await k.Send("DELETE", "/dav/My%20files/a.txt", k.A));
+        DavKit.Status(HttpStatusCode.Created, await k.Put("/dav/inbox/sent.txt", k.A, "sent"));
         Assert.Equal(0, await k.H.CountAsync("select count(*) from files_audit where user_id = $1 and via is distinct from 'test computer'", k.PersonA));
         DavKit.Status(HttpStatusCode.OK, await k.H.UploadAsync("mine", "/", "browser.txt", [1]));
         Assert.Equal(2, await k.H.CountAsync("select count(*) from files_audit where user_id = $1 and via is null", k.PersonA));

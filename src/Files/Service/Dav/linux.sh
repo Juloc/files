@@ -201,17 +201,19 @@ HEAD
     cat <<'SEND'
 BIG=20971520
 
+# a file name as mere text in a message of the desktop, which reads markup and backslash escapes
+plain() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
+
 # title, text: on the terminal and as a message of the desktop
 note() {
     printf '%s: %s\n' "$1" "$2" >&2
     command -v notify-send >/dev/null 2>&1 || return 0
-    body=$(printf '%s' "$2" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')
-    notify-send -a Files -i document-send -- "$1" "$body" >/dev/null 2>&1 || true
+    notify-send -a Files -i document-send -- "$1" "$(plain "$2")" >/dev/null 2>&1 || true
 }
 
 progress() {
     notify-send -a Files -i document-send -h string:x-canonical-private-synchronous:files-drive -h "int:value:$2" -- \
-        "$(t 'Wird gesendet' 'Sending')" "$1 ($2 %)" >/dev/null 2>&1 || true
+        "$(t 'Wird gesendet' 'Sending')" "$(plain "$1") ($2 %)" >/dev/null 2>&1 || true
 }
 
 wrong() { note "$(t 'Nicht gesendet' 'Not sent')" "$1"; failed=$((failed + 1)); }
