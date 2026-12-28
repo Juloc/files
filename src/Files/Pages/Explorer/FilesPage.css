@@ -69,3 +69,6 @@
   .fx-page .t-explorer .table-bar:not(:has(.list-bar-search:target, .list-bar-search:focus-within, input[type="search"][value]:not([value=""]))) { flex-wrap: nowrap; align-items: center; }
   .fx-page .t-explorer .table-bar > .table-status { flex: 1; justify-content: flex-start; order: -1; margin: 0; }
 }
+
+/* the search, the view's switch and the order side by side: room enough that the search keeps its words */
+@media (min-width: 640px) { .fx-page .t-explorer .table-bar > .list-bar { flex-basis: 420px; max-width: 460px; } }
