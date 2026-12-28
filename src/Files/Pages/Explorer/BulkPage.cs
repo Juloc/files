@@ -5,72 +5,179 @@ using Base.Ui;
 namespace Files.Explorer;
 
 /// <summary>
-/// Copy, move or delete the entries the person chose (or the one of the entry page): the question first (DIALOG-01: what will happen to which entries, a folder with its content only when the box says so, for a copy or a move where to and whether an
-/// existing file may be replaced), then the job. The page takes a POST only: a choice is a form of the listing, never an address. The step 2 post (<c>go</c>) is the dangerous step: the base asks for the proof first (AUTH-15) and runs the post again after it;
-/// the job is followed on its own page. Both stages are this one page, so the chosen paths travel in the form and nowhere else.
+/// The acts on chosen entries and on one entry from its row (decision 144), all of them posts: the field <c>do</c> names the act and <c>p</c> the chosen paths, or <c>one</c> (<c>verb:path</c>) names both for one row. Delete in My files and Shared goes to
+/// the recycle bin at once, with "Undo" on the next page (decision 50); a machine has no bin and asks first. Copy and move ask where to: the folders of the target are buttons, so the way there is one plain page after the other. A job that ends within a
+/// moment leads straight back to the folder; a longer one is followed on its own page.
 /// </summary>
 [Page(FileLinks.Root + "/bulk", Permissions.Session, MaxBody = 256 * 1024, PostOnly = true)]
-[Budget(Calls = 3, Trips = 3, Kb = 100)]
-public sealed class BulkPage(ReadPlaces places, DeleteEntries delete, CopyEntries copy) : Page
+[Budget(Calls = 40, Trips = 6, Kb = 100)]
+public sealed class BulkPage(ReadPlaces places, ListFolder list, DeleteEntries delete, CopyEntries copy, PrepareZip zip, SetPin pin, SetAiRelease release, ReadJob read, LastDelete last) : Page
 {
+    /// <summary>How long the page waits for a job before it shows the job's own page.</summary>
+    private static readonly TimeSpan JobWait = TimeSpan.FromSeconds(3);
+
     private string _place = "";
     private string _dir = "/";
+    private int _page = 1;
     private string _do = "";
     private List<string> _paths = [];
     private PlacesView _places = new([], new FilesConfig(0, 0));
     private Error? _problem;
+    private string _targetPlace = "";
+    private string _targetDir = "/";
+    private IReadOnlyList<RemoteEntry> _folders = [];
+    private Error? _targetProblem;
 
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
+
+    private string Back => FileLinks.Folder(_place, _dir) + (_page > 1 ? "&page=" + _page : "");
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
         _place = c.Query("place") ?? "";
         _dir = c.Query("dir") ?? "/";
+        _page = Math.Max(1, c.QueryInt("page") ?? 1);
         var verb = form.Get("do");
-        var go = verb.EndsWith("_go", StringComparison.Ordinal);
-        _do = go ? verb[..^3] : verb;
-        _paths = [.. form.GetAll("p").Where(p => p.Length > 0).Distinct()];
-        var back = FileLinks.Folder(_place, _dir);
-        if (_do is not ("copy" or "move" or "delete")) return PageResult.Redirect(back);
-        if (_paths.Count == 0) return PageResult.Redirect(back, "files.none_chosen");
+        if (form.Get("one") is { Length: > 0 } one && one.IndexOf(':') is var colon and > 0) { verb = one[..colon]; _paths = [one[(colon + 1)..]]; }
+        else _paths = [.. form.GetAll("p").Where(p => p.Length > 0).Distinct()];
+        var go = form.Get("go") == "1";
+        if (verb.EndsWith("_go", StringComparison.Ordinal)) (verb, go) = (verb[..^3], true);
+        _do = verb;
+        if (_do is not ("copy" or "move" or "delete" or "zip" or "pin" or "unpin" or "ai" or "unai")) return PageResult.Redirect(Back);
+        if (_paths.Count == 0) return PageResult.Redirect(Back, "files.none_chosen");
+        switch (_do)
+        {
+            case "pin" or "unpin":
+                var pinned = await c.Run(pin, new PinInput(_place, _paths[0], _do == "pin"));
+                return pinned.Ok ? PageResult.Redirect(Back) : PageResult.Again(pinned.Error!);
+            case "ai" or "unai":
+                var released = await c.Run(release, new AiReleaseInput(_place, _paths[0], _do == "ai"));
+                return released.Ok ? PageResult.Redirect(Back, _do == "ai" ? "files.fx.ai_released" : "files.fx.ai_ended") : PageResult.Again(released.Error!);
+            case "zip":
+                var made = await c.Run(zip, new ZipInput(_place, [.. _paths]));
+                return made.Ok ? PageResult.Redirect(ExplorerPaths.Zip + "?ticket=" + Uri.EscapeDataString(made.Value.Ticket.ToString())) : PageResult.Again(made.Error!);
+        }
+
         var all = await c.Run(places, default);
         if (!all.Ok) return PageResult.Again(all.Error!);
         _places = all.Value;
-        if (!go) return PageResult.Render();
 
-        Result<Guid> job;
-        if (_do == "delete") { var started = await c.Run(delete, new DeleteInput(_place, [.. _paths], form.Get("recursive") == "1")); if (started.Ok) job = started.Value.Job; else job = started.Error!; }
-        else
+        if (_do == "delete")
         {
-            var target = form.Get("target_place") is { Length: > 0 } t ? t : _place;
-            job = await c.Run(copy, new CopyInput(_place, [.. _paths], target, form.Get("target_dir"), _do == "move", form.Get("overwrite") == "1"));
+            // the own places have a bin, so there is nothing to ask (decision 50)
+            var binned = FilePlaces.IsLocal(_place) && form.Get("permanent") != "1";
+            if (!go && !binned) return PageResult.Render();
+            var started = await c.Run(delete, new DeleteInput(_place, [.. _paths], binned || form.Get("recursive") == "1", form.Get("permanent") == "1"));
+            if (!started.Ok)
+            {
+                _problem = started.Error;
+                return PageResult.Render();
+            }
+            var (job, trash) = (started.Value.Job, started.Value.Trash);
+            var batch = trash.Count > 0 && c.Caller?.UserId is { } me ? last.Keep(me, trash, Back) : (Guid?)null;
+            var end = await Await(c, job);
+            if (end is { State: "failed", Error: "files.trash_other_disk" or "trash_other_disk" }) { _problem = FileErrors.Of("trash_other_disk"); return PageResult.Render(); }
+            if (end is not { State: "done", Skipped: 0, Left: 0 }) return PageResult.Redirect(FileLinks.Job(job, _place, _dir) + (batch is null ? "" : "&batch=" + batch));
+            return batch is null ? PageResult.Redirect(Back, "files.fx.deleted")
+                : PageResult.Redirect(Back, "files.fx.trashed_hint", [("n", trash.Count)], new HintAction("/files?do=undo&batch=" + batch, "files.fx.undo", Post: true));
         }
-        if (job.Ok) return PageResult.Redirect(FileLinks.Job(job.Value, _place, _dir));
-        _problem = job.Error;
+
+        _targetPlace = form.Get("at") is { Length: > 0 } at ? at : form.Get("target_place") is { Length: > 0 } t ? t : _place;
+        _targetDir = form.Get("at") is { Length: > 0 } ? "/" : form.Get("into") is { Length: > 0 } into ? into : form.Get("target_dir") is { Length: > 0 } d ? d : _dir;
+        if (go)
+        {
+            var copied = await c.Run(copy, new CopyInput(_place, [.. _paths], _targetPlace, _targetDir, _do == "move", form.Get("overwrite") == "1"));
+            if (copied.Ok)
+            {
+                var end = await Await(c, copied.Value);
+                if (end is not { State: "done", Skipped: 0, SkippedExisting: 0, Left: 0 }) return PageResult.Redirect(FileLinks.Job(copied.Value, _place, _dir));
+                return PageResult.Redirect(Back, _do == "move" ? "files.fx.moved_hint" : "files.fx.copied_hint", [("n", _paths.Count)]);
+            }
+            _problem = copied.Error;
+        }
+        var listed = await c.Run(list, new ListInput(_targetPlace, _targetDir));
+        if (listed.Ok) { _targetDir = listed.Value.Path; _folders = [.. listed.Value.Entries.Where(e => e.IsOpenable && !e.Name.StartsWith('.'))]; }
+        else _targetProblem = listed.Error;
         return PageResult.Render();
+    }
+
+    /// <summary>The job once it ended, or what it is when the wait is over.</summary>
+    private async Task<JobView?> Await(PageContext c, Guid job)
+    {
+        JobView? view = null;
+        for (var i = 0; i < 30; i++)
+        {
+            var result = await c.Run(read, job);
+            if (!result.Ok) return view;
+            view = result.Value;
+            if (view.State != "running") return view;
+            await Task.Delay(JobWait / 30, c.Request.HttpContext.RequestAborted);
+        }
+        return view;
     }
 
     public override void Define(PageBody page)
     {
         var titleKey = "files.bulk." + _do + "_title";
-        var action = $"/files/bulk?place={Uri.EscapeDataString(_place)}&dir={Uri.EscapeDataString(_dir)}";
-        var back = FileLinks.Folder(_place, _dir);
+        var action = $"/files/bulk?place={Uri.EscapeDataString(_place)}&dir={Uri.EscapeDataString(_dir)}" + (_page > 1 ? "&page=" + _page : "");
         const string id = "bulk-form";
         var body = new List<IComponent> { new ProblemNotice(_problem), new Muted(new Say("files.bulk." + _do + "_text", ("count", _paths.Count.ToString()))), new NameList(_paths) };
         var children = new List<IComponent>();
         foreach (var p in _paths) children.Add(new HiddenField("p", p));
-        children.Add(new HiddenField("do", _do + "_go"));
-        if (_do == "delete") children.Add(new FormCheck("recursive", "files.bulk.recursive", Form));
+        children.Add(new HiddenField("do", _do));
+        IComponent go;
+        if (_do == "delete")
+        {
+            var final = _problem?.Code == "files.trash_other_disk";
+            if (final) children.Add(new HiddenField("permanent", "1"));
+            children.Add(new HiddenField("go", "1"));
+            children.Add(new FormCheck("recursive", "files.bulk.recursive", Form, start: final));
+            go = new Button(final ? "files.fx.delete_forever" : "files.bulk.delete_go", ButtonKind.Danger) { FormId = id, IconName = Ic.Trash };
+        }
         else
         {
-            var choices = _places.Places.Select(p => FilePlaces.NameKey(p.Id) is { } key ? new Choice(p.Id, key) : new Choice(p.Id, "", Text: p.Name + (p.Root ? " (root)" : ""))).ToArray();
-            children.Add(new FormSelect("target_place", "files.bulk.target_place", Form, choices, _place));
-            children.Add(new FormControl("target_dir", "files.bulk.target_dir", Form, maxLength: 4096, start: _dir).Hints("off").Raw());
+            var name = _places.Places.FirstOrDefault(p => p.Id == _targetPlace);
+            children.Add(new HiddenField("target_place", _targetPlace));
+            children.Add(new HiddenField("target_dir", _targetDir));
+            children.Add(new TargetPicker(_places.Places, _targetPlace, _targetDir, _folders));
+            if (_targetProblem is { } problem) children.Add(new Notice("danger", new ProblemText(problem)));
             children.Add(new FormCheck("overwrite", "files.bulk.overwrite", Form));
+            go = new Button("files.fx." + _do + "_here", ButtonKind.Primary) { FormId = id, IconName = Ic.Check, Name = "go", Value = "1" };
         }
         body.Add(new Form(action, [.. children]) { Id = id });
-        var go = new Button("files.bulk." + _do + "_go", _do == "delete" ? ButtonKind.Danger : ButtonKind.Primary) { FormId = id, IconName = _do == "delete" ? Ic.Trash : Ic.Check };
-        page.Title(titleKey).AddDialog(new DialogCard(titleKey, back, [.. body], [], [new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, go]));
+        page.Title(titleKey).AddDialog(new DialogCard(titleKey, Back, [.. body], [], [new LinkButton(Back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, go]));
+    }
+}
+
+/// <summary>Where to copy or move to: the places, the folder that is the target now and the folders in it, each a button that posts the choice again (no script, and the chosen entries stay in the form).</summary>
+internal sealed class TargetPicker(IReadOnlyList<FilePlace> places, string place, string dir, IReadOnlyList<RemoteEntry> folders) : IComponent
+{
+    private const int Shown = 200;
+
+    public void Write(ref Html h)
+    {
+        h.Open(Tag.Div); h.Class("cluster"u8); h.Set(Attr.Role, "group"); h.AttrT(Attr.AriaLabel, "files.bulk.target_place");
+        foreach (var p in places)
+        {
+            h.Open(Tag.Button); h.Class("btn"u8); if (p.Id != place) h.Class("ghost"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.NameOf, "at"); h.Set(Attr.Value, p.Id); if (p.Id == place) h.Set(Attr.AriaCurrent, "true");
+            Icon.Write(ref h, SidePlaces.IconOf(p));
+            h.Open(Tag.Span); if (FilePlaces.NameKey(p.Id) is { } key) h.T(key); else h.Text(p.Name + (p.Root ? " (root)" : "")); h.Close(Tag.Span);
+            h.Close(Tag.Button);
+        }
+        h.Close(Tag.Div);
+        h.Open(Tag.P); h.Class("muted"u8); h.T("files.bulk.target_dir"); h.Text(": "); h.Open(Tag.Code); h.Text(dir); h.Close(Tag.Code); h.Close(Tag.P);
+        h.Open(Tag.Div); h.Class("fx-folders"u8);
+        if (dir != "/") Folder(ref h, FileLinks.Up(dir), "..", "up");
+        foreach (var f in folders.Take(Shown)) Folder(ref h, f.Path, f.Name, "folder");
+        h.Close(Tag.Div);
+    }
+
+    private static void Folder(ref Html h, string path, string name, string icon)
+    {
+        h.Open(Tag.Button); h.Class("menu-item"u8); h.Set(Attr.Type, "submit"); h.Set(Attr.NameOf, "into"); h.Set(Attr.Value, path);
+        Icon.WriteSmall(ref h, icon);
+        h.Open(Tag.Span); h.Class("grow"u8); h.Text(name); h.Close(Tag.Span);
+        h.Close(Tag.Button);
     }
 }
 

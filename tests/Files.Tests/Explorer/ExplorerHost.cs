@@ -171,12 +171,12 @@ internal sealed class ExplorerHost : IAsyncDisposable
 
     public static string Q(string place, string path) => $"place={Uri.EscapeDataString(place)}&path={Uri.EscapeDataString(path)}";
 
-    /// <summary>Waits for a job page to say it ended (the jobs run in the background of the server).</summary>
+    /// <summary>How a job ended. A job that ends within a moment leads straight back to the folder ("Done"); else its page is read until it says it ended.</summary>
     public async Task<string> JobEndAsync(R started, string? token = null)
     {
         Assert.Equal(HttpStatusCode.SeeOther, started.Status);
         var location = started.Location!;
-        Assert.Contains("/files/job/", location);
+        if (location.StartsWith("/files?place=", StringComparison.Ordinal)) return "Done";
         for (var i = 0; i < 100; i++)
         {
             var page = await GetAsync(location, token);

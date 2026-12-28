@@ -24,7 +24,7 @@ export function placeBar() {
   const tabs = [...side.querySelectorAll('[data-bar]')].map((row) => {
     const tab = home.cloneNode(true);
     tab.href = row.href;
-    if (row.hasAttribute('aria-current')) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
+    if (row.hasAttribute('aria-current') || row.dataset.on) tab.setAttribute('aria-current', 'page'); else tab.removeAttribute('aria-current');
     tab.querySelector('.icon').replaceWith(row.querySelector('.icon').cloneNode(true));
     tab.lastElementChild.textContent = row.dataset.bar || row.textContent.trim();
     return tab;

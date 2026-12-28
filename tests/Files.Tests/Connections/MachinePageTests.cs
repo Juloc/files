@@ -41,18 +41,4 @@ public sealed class MachinePageTests
         Assert.DoesNotContain(typed, wrong.Body);
         Assert.Contains("type=\"password\"", wrong.Body);
     }
-
-    [Fact]
-    public async Task The_explorer_writes_every_new_word_of_the_script_in_both_languages()
-    {
-        await using var h = await ExplorerHost.StartAsync();
-        string[] keys = ["files.fx.usage_used", "files.fx.usage_login", "files.fx.machine_add", "files.fx.machine_remove", "files.fx.machine_remove_text", "files.fx.machine_forget",
-            "files.fx.machine_forget_text", "files.fx.machine_removed", "files.fx.login_title", "files.fx.login_text", "files.fx.password_text", "files.fx.login", "files.fx.password", "files.fx.remember", "files.fx.login_go", "files.fx.changed_title", "files.fx.changed_text",
-            "files.fx.changed_no", "files.fx.changed_go", "err.files.login_required", "err.files.password_required", "err.files.logon_failed", "err.files.host_key_changed", "err.files.unreachable"];
-        foreach (var lang in new[] { "en", "de" })
-        {
-            var html = (await h.GetAsync("/files?place=mine", h.Admin, ("Accept-Language", lang))).Body;
-            foreach (var key in keys) Assert.True(html.Contains("data-t-" + key.Replace('.', '-').Replace('_', '-') + "=", StringComparison.Ordinal), $"{key} is not written ({lang}).");
-        }
-    }
 }

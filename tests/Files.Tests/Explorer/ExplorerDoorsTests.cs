@@ -17,34 +17,18 @@ public sealed class ExplorerDoorsTests
     private static string[] Names(ExplorerHost.R r) => J(r).GetProperty("entries").EnumerateArray().Select(e => e.GetProperty("name").GetString()!).ToArray();
 
     [Fact]
-    public async Task The_script_gets_the_folder_its_page_has_read_once_and_only_that_one()
+    public async Task A_place_that_does_not_answer_gets_a_line_and_a_link_that_waits_longer()
     {
         await using var h = await ExplorerHost.StartAsync();
         h.HostFile("host1", "docs/a.txt", "one");
-        var list = "/api/files/list?" + ExplorerHost.Q("host1", "/docs");
-        Assert.Equal(HttpStatusCode.OK, (await h.GetAsync("/files?" + ExplorerHost.Q("host1", "/docs"), h.Admin)).Status);
-        h.HostFile("host1", "docs/b.txt", "two");
-        // another folder and another person get nothing of it; the script of this page gets it, once, and every later question reads the folder
-        Assert.DoesNotContain("a.txt", Names(await h.GetAsync("/api/files/list?" + ExplorerHost.Q("host1", "/") + "&head=1", h.Admin)));
-        Assert.Equal(["a.txt", "b.txt"], Names(await h.GetAsync(list + "&head=1", h.Member)));
-        Assert.Equal(["a.txt"], Names(await h.GetAsync(list + "&head=1", h.Admin)));
-        Assert.Equal(["a.txt", "b.txt"], Names(await h.GetAsync(list + "&head=1", h.Admin)));
-        Assert.Equal(["a.txt", "b.txt"], Names(await h.GetAsync(list, h.Admin)));
-    }
-
-    [Fact]
-    public async Task A_page_does_not_wait_for_a_slow_place_but_the_one_without_script_does()
-    {
-        await using var h = await ExplorerHost.StartAsync();
-        h.HostFile("host1", "docs/a.txt", "one");
-        h.Hosts.Listing = ct => Task.Delay(TimeSpan.FromSeconds(4), ct);
-        var began = System.Diagnostics.Stopwatch.StartNew();
+        h.Hosts.Listing = ct => Task.Delay(Timeout.Infinite, ct);          // never answers: only the page's own bound ends the wait
         var page = await h.GetAsync("/files?" + ExplorerHost.Q("host1", "/docs"), h.Admin);
         Assert.Equal(HttpStatusCode.OK, page.Status);
-        Assert.True(began.Elapsed < TimeSpan.FromSeconds(3.5), began.Elapsed.ToString());
-        Assert.Contains("plain=1", page.Body);
+        Assert.Contains("This place has not answered yet.", page.Body);
+        Assert.Contains("wait=1", page.Body);
         Assert.DoesNotContain("a.txt", page.Body);
-        Assert.Contains("a.txt", (await h.GetAsync("/files?" + ExplorerHost.Q("host1", "/docs") + "&plain=1", h.Admin)).Body);
+        h.Hosts.Listing = null;
+        Assert.Contains("a.txt", (await h.GetAsync("/files?" + ExplorerHost.Q("host1", "/docs") + "&wait=1", h.Admin)).Body);
     }
 
     /// <summary>A window of the desk has a session of its own: the doors take it as the pages do, and never from another site or when the browser says nothing.</summary>
@@ -266,8 +250,9 @@ public sealed class ExplorerDoorsTests
     {
         await using var h = await ExplorerHost.StartAsync();
         Assert.Equal(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/look", new { key = "view", value = "tiles" })).Status);
-        Assert.Contains("data-look=\"{&quot;view&quot;:&quot;tiles&quot;}\"", (await h.GetAsync("/files")).Body);
-        Assert.Contains("data-look=\"{}\"", (await h.GetAsync("/files", h.Member)).Body);          // another person's own
+        h.SharedFile("a.txt", "x");
+        Assert.Contains("fgrid", (await h.GetAsync("/files?place=shared")).Body);
+        Assert.DoesNotContain("fgrid", (await h.GetAsync("/files?place=shared", h.Member)).Body);          // another person's own
         Assert.NotEqual(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/look", new { key = "view", value = "<b>" })).Status);
         Assert.NotEqual(HttpStatusCode.OK, (await h.PostJsonAsync("/api/files/look", new { key = "lang", value = "en" })).Status);
     }

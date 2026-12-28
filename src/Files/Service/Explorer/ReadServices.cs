@@ -88,49 +88,25 @@ public sealed class ListFolder(PlaceAccess access, Npgsql.NpgsqlDataSource db, U
 }
 
 /// <summary>
-/// The explorer opens a folder (decision 112). The page is written by the server first and taken over by the script, which asks for the same folder at once: the listing the page already has is handed to it (<see cref="LastListing"/>, once), so a folder with
-/// thousands of entries on a slow machine is read one time. <see cref="OpenInput.Page"/>: the page waits only <see cref="PageWait"/> for a place; then it goes out without the list (<c>slow</c>) and the script reads on. The page and the script's first question take the first entries only (decision 118); the script then asks for all of them.
+/// The explorer opens a folder. <see cref="OpenInput.Page"/>: a page waits only <see cref="PageWait"/> for a place (<see cref="LongWait"/> when the person asked to wait longer), so a slow machine never leaves a page hanging without a word (decisions 112 and 144): the answer is then <c>slow</c> and the page says so.
+/// Without it, <see cref="OpenInput.Head"/> gives the first entries only (decision 118).
 /// </summary>
 [NoTool("the explorer's own opening of a folder; the AI's tool is ListFolder")]
-public sealed class OpenFolder(ListFolder list, LastListing last) : Service<OpenInput, FolderView>
+public sealed class OpenFolder(ListFolder list) : Service<OpenInput, FolderView>
 {
-    public static readonly TimeSpan PageWait = TimeSpan.FromSeconds(1.5);
+    public static readonly TimeSpan PageWait = TimeSpan.FromSeconds(3), LongWait = TimeSpan.FromSeconds(30);
 
     public override ServiceInfo Info => new(Op.Execute, Permissions.Session);
 
     protected override async ValueTask<Result<FolderView>> Run(Call<OpenInput> c)
     {
         var folder = new ListInput(c.In.Place, c.In.Path);
-        // the kept list was read for the browser: a drive key opens for itself, so the two places hold for it too
-        if (!c.In.Page) return !PlaceAccess.ByDriveKey(c.Caller) && last.Take(c.UserId, c.In.Place, c.In.Path) is { } kept ? kept : await list.ForAsync(c.Caller, folder, c.Ct, c.In.Head);
+        if (!c.In.Page) return await list.ForAsync(c.Caller, folder, c.Ct, c.In.Head);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(c.Ct);
-        limit.CancelAfter(PageWait);
-        try
-        {
-            var opened = await list.ForAsync(c.Caller, folder, limit.Token, head: true);
-            if (opened.Ok) last.Keep(c.UserId, opened.Value);
-            return opened;
-        }
+        limit.CancelAfter(c.In.Long ? LongWait : PageWait);
+        try { return await list.ForAsync(c.Caller, folder, limit.Token); }
         catch (OperationCanceledException) when (!c.Ct.IsCancellationRequested) { return FileErrors.Of("slow"); }
     }
-}
-
-/// <summary>The listing the explorer's page was written with, kept for the script that takes the page over a moment later (decision 112): in memory, the latest of each person only, given out once and for <see cref="Kept"/> at most.</summary>
-public sealed class LastListing(TimeProvider clock)
-{
-    public static readonly TimeSpan Kept = TimeSpan.FromSeconds(20);
-
-    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, (DateTimeOffset At, FolderView View)> _last = new();
-
-    public void Keep(Guid person, FolderView view)
-    {
-        var now = clock.GetUtcNow();
-        foreach (var (who, old) in _last) if (now - old.At >= Kept) _last.TryRemove(who, out _);
-        _last[person] = (now, view);
-    }
-
-    public FolderView? Take(Guid person, string? place, string? path) =>
-        _last.TryGetValue(person, out var kept) && kept.View.Place.Id == place && kept.View.Path == RemotePath.Normalize(path, null) && _last.TryRemove(person, out kept) && clock.GetUtcNow() - kept.At < Kept ? kept.View : null;
 }
 
 /// <summary>One entry of a place (what "lstat" says: a link is a link): for the page of one file or folder. A path that is not there is <c>not_found</c>. Counted with the listings (240 per minute).</summary>

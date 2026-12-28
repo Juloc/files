@@ -78,7 +78,7 @@ public sealed class LocalPlacesTests : IDisposable
     public async Task The_places_are_my_files_then_shared_then_machines_and_the_explorer_opens_my_files()
     {
         await using var h = await ExplorerHost.StartAsync();
-        var page = await h.GetAsync("/files");
+        var page = await h.GetAsync("/files?place=mine");
         Assert.Equal(HttpStatusCode.OK, page.Status);
         var mine = page.Body.IndexOf("My files", StringComparison.Ordinal);
         var shared = page.Body.IndexOf("Shared", mine + 1, StringComparison.Ordinal);
@@ -86,7 +86,7 @@ public sealed class LocalPlacesTests : IDisposable
         Assert.True(mine >= 0 && shared > mine && machine > shared, "order My files, Shared, machines");
         Assert.Contains("aria-current=\"page\"", page.Body);
         h.MineFile(h.AdminId, "first.txt", "x");
-        Assert.Contains("first.txt", (await h.GetAsync("/files")).Body);        // no place named: "mine"
+        Assert.Contains("first.txt", (await h.GetAsync("/files?place=mine")).Body);        
         var german = new HttpRequestMessage(HttpMethod.Get, "/files");
         german.Headers.Add("Cookie", ExplorerHost.Cookie(h.Admin));
         german.Headers.Add("Accept-Language", "de");

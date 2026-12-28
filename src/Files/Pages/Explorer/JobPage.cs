@@ -13,13 +13,14 @@ namespace Files.Explorer;
 public sealed class JobPage(ReadJob read, CancelJob cancel) : Page
 {
     private JobView _job = default!;
-    private string _place = "", _dir = "/";
+    private string _place = "", _dir = "/", _batch = "";
 
     private static Guid IdOf(PageContext c) => c.RouteGuid("id") ?? Guid.Empty;
 
     public override async ValueTask Load(PageContext c)
     {
         _place = c.Query("place") ?? ""; _dir = c.Query("path") ?? "/";
+        _batch = Guid.TryParse(c.Query("batch"), out var batch) ? batch.ToString("D") : "";
         var result = await c.Run(read, IdOf(c));
         if (!result.Ok) { c.Fail(result.Error!); return; }
         _job = result.Value;
@@ -35,7 +36,7 @@ public sealed class JobPage(ReadJob read, CancelJob cancel) : Page
     {
         var job = _job;
         var running = job.State == "running";
-        var here = FileLinks.Job(job.Id, _place, _dir);
+        var here = FileLinks.Job(job.Id, _place, _dir) + (_batch.Length > 0 ? "&batch=" + _batch : "");
         page.Title("files.job.title_" + job.Kind).Back(FileLinks.Folder(_place, _dir));
         var state = job.State switch { "done" => "ok", "failed" => "no", "cancelled" => "gone", _ => "wait" };
         var facts = new List<(string, IComponent)>
@@ -60,7 +61,12 @@ public sealed class JobPage(ReadJob read, CancelJob cancel) : Page
             actions.Add(new LinkButton(here, "files.job.reload", ButtonKind.Outline) { IconName = Ic.Refresh });
             actions.Add(new PostButton(here, "files.job.cancel") { Kind = ButtonKind.Danger, Mini = false, IconName = Ic.X });
         }
-        else actions.Add(new LinkButton(FileLinks.Folder(_place, _dir), "files.job.back", ButtonKind.Primary) { IconName = "folder" });
+        else
+        {
+            actions.Add(new LinkButton(FileLinks.Folder(_place, _dir), "files.job.back", ButtonKind.Primary) { IconName = "folder" });
+            // what a delete put into the bin comes back from here too (decision 50)
+            if (_batch.Length > 0) actions.Add(new PostButton("/files?do=undo&batch=" + _batch, "files.fx.undo") { IconName = "undo" });
+        }
         page.Add(new ActionRow([.. actions]));
         if (running) page.Add(new JobWatch());
     }

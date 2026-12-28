@@ -37,7 +37,7 @@ public static class FilesHost
         Description = new Localized("Your files: browse, upload, download and preview, on this server.", "Deine Dateien: durchsuchen, hochladen, herunterladen und ansehen, auf diesem Server."),
         Icon = "folder",
         AppIcon = "files",                       // the approved picture of the app (base decision 843): the tab, the installed app and the brand
-        // base's menu frame (draft 2A; the owner, 21 Dec: no bar at the top of a computer; decision 130): "Start" is the one place, the person's own places and folders stand under it (FxSide), the settings and the person at the foot
+        // base's menu frame (draft 2A; the owner, 21 Dec: no bar at the top of a computer; decision 130): "Start" is the one place, the person's own places and folders stand under it (SidePlaces), the settings and the person at the foot
         Embeddable = true,                       // opens as a window of the JulOS desk (the hub frames it, SEC-01; owner 10 Dec)
         // a file manager is dense on a desktop (the owner's rule): compact rows, all of one kind as in draft 2A (no tinted second row, decision 126)
         Look = new Look(Radius.Round, Density.Compact, Elevation.Soft, Font.InterTight),
@@ -136,7 +136,7 @@ public static class FilesHost
         services.AddSingleton<InboxNames>();
         services.AddSingleton<InboxNotice>();
         services.AddSingleton<FileAudit>();
-        services.AddSingleton(sp => new LastListing(sp.GetService<TimeProvider>() ?? TimeProvider.System));       // the folder of the explorer's page for its script (decision 112)
+        services.AddSingleton(sp => new LastDelete(sp.GetService<TimeProvider>() ?? TimeProvider.System));       // the ids of a person's last delete, for "Undo" on the next page
         services.AddSingleton<UsageCache>();         // what one machine's usage door answered lately, 60 s (decision 69)
         services.AddSingleton<FolderSize>();         // the used bytes of the own places for the start page (decision 65)
         services.AddSingleton<JobNotice>();

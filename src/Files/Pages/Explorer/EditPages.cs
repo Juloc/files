@@ -7,15 +7,22 @@ namespace Files.Explorer;
 /// <summary>A new folder in the folder that is open (a dialog page, DIALOG-01). The service checks the name and the switch and writes the history; a refusal is shown at the field or at the top.</summary>
 [Page(FileLinks.Root + "/new-folder", Permissions.Session, MaxBody = 8192)]
 [Budget(Calls = 3, Trips = 3, Kb = 100)]
-public sealed class NewFolderPage(MakeFolder make) : Page
+public sealed class NewFolderPage(MakeFolder make, UploadFile upload) : Page
 {
     private string _place = "", _dir = "";
+    private bool _file;
 
-    public override ValueTask Load(PageContext c) { _place = c.Query("place") ?? ""; _dir = c.Query("dir") ?? ""; return ValueTask.CompletedTask; }
+    public override ValueTask Load(PageContext c) { _place = c.Query("place") ?? ""; _dir = c.Query("dir") ?? ""; _file = c.Query("kind") == "file"; return ValueTask.CompletedTask; }
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
-        _place = c.Query("place") ?? ""; _dir = c.Query("dir") ?? "";
+        await Load(c);
+        if (_file)          // an empty file, made like an upload of nothing: an existing one is never replaced
+        {
+            using var nothing = new MemoryStream();
+            var made = await c.Run(upload, new UploadInput(_place, _dir, form.Get("name"), false, nothing, 0));
+            return made.Ok ? PageResult.Redirect(FileLinks.Folder(_place, _dir), "files.fx.file_made") : PageResult.Again(made.Error!);
+        }
         var result = await c.Run(make, new MakeFolderInput(_place, _dir, form.Get("name")));
         return result.Ok ? PageResult.Redirect(FileLinks.Folder(_place, _dir), "files.folder_made") : PageResult.Again(result.Error!);
     }
@@ -24,12 +31,13 @@ public sealed class NewFolderPage(MakeFolder make) : Page
     {
         const string id = "folder-form";
         var back = FileLinks.Folder(_place, _dir);
-        page.Title("files.new_folder").AddDialog(new DialogCard("files.new_folder", back,
+        var title = _file ? "files.fx.new_file" : "files.new_folder";
+        page.Title(title).AddDialog(new DialogCard(title, back,
             [
                 new ProblemNotice(Form.Problem),
-                new Form(FileLinks.At("new-folder", _place, _dir, "dir"), new FormControl("name", "files.name", Form, maxLength: 255).Hints("off").Raw().Required()) { Id = id },
+                new Form(FileLinks.At("new-folder", _place, _dir, "dir") + (_file ? "&kind=file" : ""), new FormControl("name", "files.name", Form, maxLength: 255).Hints("off").Raw().Required()) { Id = id },
             ],
-            [], [new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button("files.make", ButtonKind.Primary) { FormId = id, IconName = Ic.Plus }]));
+            [], [new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, new Button(_file ? "files.fx.create" : "files.make", ButtonKind.Primary) { FormId = id, IconName = Ic.Plus }]));
     }
 }
 
@@ -46,13 +54,13 @@ public sealed class RenamePage(RenameEntry rename) : Page
     {
         _place = c.Query("place") ?? ""; _path = c.Query("path") ?? "";
         var result = await c.Run(rename, new RenameInput(_place, _path, form.Get("name"), form.Get("overwrite") == "1"));
-        return result.Ok ? PageResult.Redirect(FileLinks.Entry(_place, result.Value), "files.renamed") : PageResult.Again(result.Error!);
+        return result.Ok ? PageResult.Redirect(FileLinks.Folder(_place, FileLinks.Up(result.Value)), "files.renamed") : PageResult.Again(result.Error!);
     }
 
     public override void Define(PageBody page)
     {
         const string id = "rename-form";
-        var back = FileLinks.Entry(_place, _path);
+        var back = FileLinks.Folder(_place, FileLinks.Up(_path));
         page.Title("files.rename").AddDialog(new DialogCard("files.rename", back,
             [
                 new ProblemNotice(Form.Problem),
@@ -109,11 +117,13 @@ public sealed class UploadPage(UploadFile upload) : Page
 /// <summary>The few facts the upload script needs, as data attributes of one element (the script reads no other place): the door's address, the place and the folder, the page to go to afterwards.</summary>
 internal sealed class UploadMeta(string place, string dir) : IComponent
 {
-    private static readonly Attr DataDoor = Attr.Data("door"), DataPlace = Attr.Data("place"), DataDir = Attr.Data("dir"), DataBack = Attr.Data("back");
+    private static readonly Attr DataDoor = Attr.Data("door"), DataPlace = Attr.Data("place"), DataDir = Attr.Data("dir"), DataBack = Attr.Data("back"), DataOwn = Attr.Data("own");
 
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("upload-meta"u8); h.Flag(Attr.Hidden); h.Set(DataDoor, ExplorerPaths.Upload); h.Set(DataPlace, place); h.Set(DataDir, dir); h.Set(DataBack, FileLinks.Folder(place, dir));
+        if (FilePlaces.IsLocal(place)) h.Set(DataOwn, "1");
+        FxTexts.Write(ref h, ["files.fx.replace_text", "files.fx.replace_gone"]);
         h.Close(Tag.Div);
     }
 }

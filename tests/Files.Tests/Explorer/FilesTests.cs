@@ -86,7 +86,7 @@ public class FilesTests
     }
 
     [Fact]
-    public async Task The_shared_folder_can_be_searched_by_name_and_a_host_place_cannot()
+    public async Task The_shared_folder_and_a_machine_can_be_searched_by_name()
     {
         await using var h = await ExplorerHost.StartAsync();
         h.SharedFile("a/Invoice-2026.pdf", "x");
@@ -94,9 +94,9 @@ public class FilesTests
         var found = await h.GetAsync("/files?place=shared&path=%2F&q=invoice");
         Assert.Contains("Invoice-2026.pdf", found.Body);
         Assert.DoesNotContain("notes.txt", found.Body);
-        // a host place lists its folder; the search text is ignored there
-        h.HostFile("host1", "plain.txt", "x");
-        Assert.Contains("plain.txt", (await h.GetAsync("/files?place=host1&path=%2F&q=nothing")).Body);
+        h.HostFile("host1", "deep/plain.txt", "x");
+        Assert.Contains("plain.txt", (await h.GetAsync("/files?place=host1&path=%2F&q=plain")).Body);
+        Assert.DoesNotContain("plain.txt", (await h.GetAsync("/files?place=host1&path=%2F&q=nothing")).Body);
     }
 
     [Fact]
@@ -442,9 +442,10 @@ public class FilesTests
     public async Task A_job_belongs_to_the_person_who_started_it_and_a_running_job_can_be_cancelled_by_nobody_else()
     {
         await using var h = await ExplorerHost.StartAsync();
-        h.HostFile("host1", "a.txt", "x");
-        var start = await h.PostAsync("/files/bulk?place=host1&dir=%2F", h.Admin, ("do", "delete_go"), ("p", "/a.txt"));
-        await h.JobEndAsync(start);
+        h.HostFile("host1", "docs/a.txt", "x");
+        // a folder into itself fails, so the job keeps a page of its own
+        var start = await h.PostAsync("/files/bulk?place=host1&dir=%2F", h.Admin, ("do", "copy_go"), ("p", "/docs"), ("target_dir", "/docs"));
+        Assert.Contains("/files/job/", start.Location);
         Assert.Equal(HttpStatusCode.NotFound, (await h.GetAsync(start.Location!, h.Member)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await h.PostAsync(start.Location!, h.Member)).Status);
     }
