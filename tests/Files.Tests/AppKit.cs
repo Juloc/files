@@ -4,6 +4,7 @@ using Base.Accounts;
 using Base.Service;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -61,7 +62,8 @@ internal sealed class AppKit : IAsyncDisposable
             if (!background && BackgroundWork.Length > 0) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(BackgroundWork));
         });
         await FilesHost.StartAsync(kit.App);
-        kit.Client = kit.App.GetTestClient();
+        // a test that asks for the real server (configure: UseKestrel) talks to it over its socket
+        kit.Client = kit.App.Services.GetRequiredService<IServer>() is TestServer ? kit.App.GetTestClient() : new HttpClient { BaseAddress = new Uri(kit.App.Urls.First()) };
         return kit;
     }
 

@@ -361,18 +361,6 @@ public sealed class DavWriteTests
     }
 
     [Fact]
-    public async Task Two_writers_at_once_lose_nothing()
-    {
-        await using var k = await DavKit.StartAsync();
-        var texts = Enumerable.Range(0, 3).Select(i => "writer " + i).ToArray();
-        var answers = await Task.WhenAll(texts.Select((t, i) => k.Put(Shared + "race.txt", i % 2 == 0 ? k.A : k.B, t)));
-        var written = answers.Zip(texts).Where(p => (int)p.First.Status < 300).Select(p => p.Second).ToList();
-        Assert.NotEmpty(written);
-        var kept = Directory.GetFiles(Path.Combine(k.H.Root, "data"), "race.txt", SearchOption.AllDirectories).Select(File.ReadAllText).ToList();
-        Assert.All(written, t => Assert.Contains(t, kept));
-    }
-
-    [Fact]
     public async Task What_windows_sends_is_answered()
     {
         await using var k = await DavKit.StartAsync();

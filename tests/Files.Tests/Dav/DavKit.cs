@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace Files.Tests.Dav;
 
@@ -24,9 +25,9 @@ internal sealed class DavKit : IAsyncDisposable
     public Guid PersonA => H.AdminId;
     public Guid PersonB => H.MemberId;
 
-    public static async Task<DavKit> StartAsync()
+    public static async Task<DavKit> StartAsync(Action<IServiceCollection>? more = null, Action<WebApplicationBuilder>? configure = null)
     {
-        var kit = new DavKit { H = await ExplorerHost.StartAsync(more: s => s.AddTransient<IStartupFilter, AsSent>()) };
+        var kit = new DavKit { H = await ExplorerHost.StartAsync(more: s => { s.AddTransient<IStartupFilter, AsSent>(); more?.Invoke(s); }, configure: configure) };
         kit.A = await kit.KeyAsync(kit.PersonA);
         kit.B = await kit.KeyAsync(kit.PersonB);
         return kit;
@@ -119,4 +120,64 @@ internal sealed class DavKit : IAsyncDisposable
     public static void Status(HttpStatusCode expected, ExplorerHost.R r) => Assert.True(expected == r.Status, $"expected {(int)expected}, got {(int)r.Status}: {r.Body}");
 
     public ValueTask DisposeAsync() => H.DisposeAsync();
+
+    /// <summary>Holds the next request that writes such a row, at exactly that step, until <see cref="Gate.ReleaseAsync"/>: what happens between two steps of a service is then done by the test.</summary>
+    public async Task<Gate> HoldAsync(string table, string when)
+    {
+        var key = Random.Shared.Next(1, int.MaxValue);
+        await H.Kit.Data.ExecAsync($"create function hold_{key}() returns trigger language plpgsql as $$ begin perform pg_advisory_xact_lock({key}); return new; end $$", CancellationToken.None);
+        await H.Kit.Data.ExecAsync($"create trigger hold_{key} before insert on {table} for each row when ({when}) execute function hold_{key}()", CancellationToken.None);
+        var held = await H.Kit.Data.OpenConnectionAsync();
+        await using (var take = new NpgsqlCommand($"select pg_advisory_lock({key})", held)) await take.ExecuteNonQueryAsync();
+        return new Gate(this, held, key, table);
+    }
+
+    public sealed class Gate(DavKit kit, NpgsqlConnection held, int key, string table) : IAsyncDisposable
+    {
+        private bool _open;
+
+        /// <summary>True once the request waits at the step; false when it ended without ever getting there.</summary>
+        public async Task<bool> ReachedAsync(Task request)
+        {
+            for (var i = 0; i < 500; i++)
+            {
+                if (await kit.H.CountAsync($"select count(*) from pg_locks where locktype = 'advisory' and objid = {key} and not granted") > 0) return true;
+                if (request.IsCompleted) return false;
+                await Task.Delay(20);
+            }
+            return false;
+        }
+
+        public async Task ReleaseAsync()
+        {
+            if (_open) return;
+            _open = true;
+            await using (var free = new NpgsqlCommand($"select pg_advisory_unlock({key})", held)) await free.ExecuteNonQueryAsync();
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await ReleaseAsync();
+            await held.DisposeAsync();
+            await kit.H.Kit.Data.ExecAsync($"drop trigger hold_{key} on {table}", CancellationToken.None);
+        }
+    }
+
+    /// <summary>A body that sends its first piece and then waits until <see cref="Go"/>: a client that is slow, or stalls.</summary>
+    public sealed class Paused(byte[] content) : MemoryStream(content)
+    {
+        private readonly TaskCompletionSource _go = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Waiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public void Go() => _go.TrySetResult();
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            if (Position >= Length) return 0;
+            if (Position > 0) { Waiting.TrySetResult(); await _go.Task.WaitAsync(ct); }
+            return await base.ReadAsync(buffer[..Math.Min(buffer.Length, Position == 0 ? 1 : buffer.Length)], ct);
+        }
+    }
+
+    /// <summary>Every file of this name anywhere below the data folder (the places and the bin), with its text.</summary>
+    public string[] Everywhere(string name) => [.. Directory.GetFiles(Path.Combine(H.Root, "data"), name, SearchOption.AllDirectories).Select(File.ReadAllText)];
 }

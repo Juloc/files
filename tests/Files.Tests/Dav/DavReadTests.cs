@@ -229,15 +229,38 @@ public sealed class DavReadTests
         Assert.DoesNotContain("/dir/", list.Body);
     }
 
+    /// <summary>"Grüße" composed (ü is one character) and decomposed (u and a combining mark, as macOS sends it), as the bytes of an address. The test process cannot normalise either: it runs invariant like the app.</summary>
+    private const string Composed = "Gr%C3%BC%C3%9Fe.txt", Decomposed = "Gru%CC%88%C3%9Fe.txt";
+
     [Fact]
     public async Task A_name_is_found_in_either_unicode_form()
     {
         await using var k = await DavKit.StartAsync();
-        var composed = "Gr\u00fc\u00dfe.txt";
-        k.H.MineFile(k.PersonA, composed, "hallo");
-        var r = await k.Send("GET", "/dav/My%20files/" + Uri.EscapeDataString(composed.Normalize(NormalizationForm.FormD)), k.A);
-        DavKit.Status(HttpStatusCode.OK, r);
-        Assert.Equal("hallo", r.Body);
+        k.H.MineFile(k.PersonA, "Gr\u00fc\u00dfe.txt", "composed on disk");
+        k.H.SharedFile("Gru\u0308\u00dfe.txt", "decomposed on disk");
+        foreach (var (target, text) in new[] { ("/dav/My%20files/" + Decomposed, "composed on disk"), ("/dav/Shared/" + Composed, "decomposed on disk") })
+        {
+            var (status, body) = await k.Raw("GET", target, k.A);
+            Assert.Equal((200, text), (status, body));
+        }
+        // written in the other form, it is the same file, not a second one beside it
+        Assert.Equal(204, (await k.Raw("PUT", "/dav/My%20files/" + Decomposed, k.A, new MemoryStream("new"u8.ToArray()), 3)).Status);
+        Assert.Equal(["Gr\u00fc\u00dfe.txt"], Directory.GetFiles(k.H.Mine(k.PersonA)).Select(Path.GetFileName));
+        // a new name is stored composed, and a destination means the same file in either form
+        Assert.Equal(201, (await k.Raw("MKCOL", "/dav/My%20files/A%CC%88pfel", k.A)).Status);
+        Assert.True(Directory.Exists(k.MineA("\u00c4pfel")));
+        k.H.MineFile(k.PersonA, "x.txt", "moved");
+        Assert.Equal(204, (await k.Raw("MOVE", "/dav/My%20files/x.txt", k.A, headers: [("Destination", "/dav/My%20files/" + Decomposed)])).Status);
+        Assert.Equal("moved", File.ReadAllText(k.MineA("Gr\u00fc\u00dfe.txt")));
+    }
+
+    [Fact]
+    public async Task A_lock_holds_in_either_unicode_form()
+    {
+        await using var k = await DavKit.StartAsync();
+        Assert.Equal(201, (await k.Raw("LOCK", "/dav/Shared/" + Decomposed, k.A, new MemoryStream(Encoding.UTF8.GetBytes(DavKit.LockBody)))).Status);
+        Assert.Equal(423, (await k.Raw("PUT", "/dav/Shared/" + Composed, k.B, new MemoryStream("b"u8.ToArray()), 1)).Status);
+        Assert.Equal(423, (await k.Raw("PUT", "/dav/Shared/" + Decomposed, k.B, new MemoryStream("b"u8.ToArray()), 1)).Status);
     }
 
     [Fact]
