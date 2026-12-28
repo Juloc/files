@@ -39,8 +39,8 @@
 .fx-pages { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s2); }
 
 /* tiles and the list of names (decision 60) */
-.fx-names { list-style: none; margin: 0; padding: 0; columns: 18rem; column-gap: var(--s4); }
-.fx-names .fx-tile { display: flex; align-items: center; gap: var(--s2); break-inside: avoid; min-height: 40px; }
+.fx-names { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); column-gap: var(--s4); }
+.fx-names .fx-tile { display: flex; align-items: center; gap: var(--s2); min-width: 0; min-height: 40px; }
 .fx-names .fx-tile > a { display: flex; flex: 1; align-items: center; gap: var(--s2); min-width: 0; color: inherit; text-decoration: none; }
 .fgrid > .fx-tile { position: relative; min-width: 0; padding: var(--s2); border-radius: var(--r-m); background: var(--surface-1); }
 .fgrid > .fx-tile > a { display: flex; flex-direction: column; align-items: center; gap: var(--s2); padding-top: var(--s5); color: inherit; text-decoration: none; text-align: center; }
@@ -63,11 +63,31 @@
 /* what the script says while it uploads, and the viewer's "Undo": base's toast, at the foot */
 .fx-note { position: fixed; z-index: 40; left: 50%; bottom: calc(var(--s6) * 3); transform: translateX(-50%); max-width: calc(100vw - var(--s5)); }
 
-/* a phone has the search and the order in the bar's "⋮": the list's own bar takes no line of its own until a search is open or made */
+/* the tray of the tiles and the list of names, as the table has one: the bar with the count at its end, then the entries */
+.fx-tray { display: flex; flex-direction: column; gap: var(--s2); padding: var(--s2); border-radius: var(--r-m); background: var(--tray-fill); box-shadow: var(--set-in); }
+.fx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.fx-bar > .list-bar { flex: 1 1 240px; min-width: 0; max-width: 460px; margin: 0; padding: 0; background: none; box-shadow: none; }
+.fx-count { margin-left: auto; padding-inline: var(--s2); color: var(--text-2); font-size: var(--text-s); }
+
+/* a phone: base takes the table's tray away there, and the count would stand bare on the ground */
 @media (max-width: 639px) {
-  .fx-page .t-explorer .table-bar > .list-bar:not(:has(.list-bar-search:target, .list-bar-search:focus-within, input[type="search"][value]:not([value=""]))) { display: none; }
-  .fx-page .t-explorer .table-bar:not(:has(.list-bar-search:target, .list-bar-search:focus-within, input[type="search"][value]:not([value=""]))) { flex-wrap: nowrap; align-items: center; }
-  .fx-page .t-explorer .table-bar > .table-status { flex: 1; justify-content: flex-start; order: -1; margin: 0; }
+  .fx-page .table-panel.t-explorer:not(.t-pinned) { background: var(--tray-fill); box-shadow: var(--set-in); }
+  .fx-page .t-explorer:not(.t-pinned) .table-wrap { margin-inline: 0; }
+  .fx-page .t-explorer .table-bar { padding: var(--s1) var(--s2); }
+}
+
+/* below 900 px: the count, the order and "Choose" in one line of the tray. Base hides a list bar's tools there; the order (with the views) stays in the line. The search takes its own line only when the bar's "⋮" opened it or words are in it */
+@media (max-width: 899px) {
+  .fx-page :is(.fx-bar, .t-explorer .table-bar) > .list-bar.list-bar { display: flex; flex: none; width: auto; margin: 0; }
+  .fx-page :is(.fx-bar, .t-explorer .table-bar) .list-bar-row.list-bar-row { display: flex; }
+  .fx-page :is(.fx-bar, .t-explorer .table-bar) .list-bar-row > b-menu { display: contents; }
+  .fx-page :is(.fx-bar, .t-explorer .table-bar) .list-bar-row > b-menu > .menu-wrap { display: inline-block; }
+  .fx-page :is(.fx-bar, .t-explorer .table-bar):not(:has(.list-bar-search:target, .list-bar-search:focus-within, input[type="search"][value]:not([value=""]))) { flex-wrap: nowrap; align-items: center; }
+  .fx-page :is(.fx-bar, .t-explorer .table-bar):not(:has(.list-bar-search:target, .list-bar-search:focus-within, input[type="search"][value]:not([value=""]))) .list-bar-search { display: none; }
+  .fx-page :is(.fx-bar, .t-explorer .table-bar):has(.list-bar-search:target, .list-bar-search:focus-within, input[type="search"][value]:not([value=""])) { flex-wrap: wrap; }
+  .fx-page :is(.fx-bar, .t-explorer .table-bar):has(.list-bar-search:target, .list-bar-search:focus-within, input[type="search"][value]:not([value=""])) > .list-bar.list-bar { flex: 1 1 100%; max-width: none; order: -2; }
+  .fx-page .t-explorer .table-bar > .table-status { flex: 1; justify-content: flex-start; order: -1; margin: 0; padding-inline: var(--s2); }
+  .fx-page .fx-bar > .fx-count { flex: 1; order: -1; margin: 0; }
 }
 
 /* the search, the view's switch and the order side by side: room enough that the search keeps its words */

@@ -45,10 +45,14 @@ public sealed partial class FilesPage
         if (_look.As == "details" || _found is not null) content.Add(Table(place, rows, choose, writable, entries.Count));
         else
         {
-            content.Add(SearchBar(place));
-            content.Add(new Tiles(rows.Select(e => TileOf(place, e, writable)).ToList(), _look.As == "list"));
-            content.Add(new Form($"/files/bulk?{BulkQuery(place, at)}", [.. choose.Actions.Select(a => (IComponent)new Button(a.LabelKey, a.Kind) { IconName = a.Icon, Name = TableSelection<RemoteEntry>.ActionField, Value = a.Value })]) { Id = Bulk, Layout = "cluster fx-bulk" });
-            content.Add(new Muted(Count(entries.Count)));
+            // the tray of the tiles and the list of names: the bar and the count in one line, the entries under it (no text stands bare on the page's ground)
+            var tray = new List<IComponent>
+            {
+                new El(Tag.Div, SearchBar(place), new El(Tag.Div, Count(entries.Count)).Class("fx-count")).Class("fx-bar"),
+                new Tiles(rows.Select(e => TileOf(place, e, writable)).ToList(), _look.As == "list"),
+                new Form($"/files/bulk?{BulkQuery(place, at)}", [.. choose.Actions.Select(a => (IComponent)new Button(a.LabelKey, a.Kind) { IconName = a.Icon, Name = TableSelection<RemoteEntry>.ActionField, Value = a.Value })]) { Id = Bulk, Layout = "cluster fx-bulk" },
+            };
+            content.Add(new El(Tag.Div, [.. tray]).Class("fx-tray"));
         }
         if (pages > 1) content.Add(new PageLinks(n => Folder(n), at, pages));
         if (_folder?.Truncated == true) content.Add(new Notice("warn", new T("files.truncated")));
@@ -59,7 +63,6 @@ public sealed partial class FilesPage
             page.Add(new El(Tag.Div, new MainSide([.. content], [InfoCard(place, chosen)])).Class("fx-info"));
         else foreach (var part in content) page.Add(part);
 
-        if (_folder is not null) page.HeadMenu([.. ViewItems(place)]);          // a phone's bar: the order and the view stand in its "⋮"
         if (_folder is not null) page.Add(new ScriptFacts(place, _folder.Path, writable));
         var actions = _folder is null ? [] : Actions(place, writable);
         page.Add(new ActionBar(null, null, [.. actions]) { Pill = true, SelectionForm = Bulk, SelectionActions = choose.PillActions() });
