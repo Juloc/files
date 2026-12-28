@@ -2,7 +2,7 @@
 
 A small self-hosted file explorer: browse, search, upload, share and preview the person's files, on the phone and at the desk.
 
-Built on the shared framework. base version: **2.0.1-dev.151** (the copy in `base/`, never edited here).
+Built on the shared framework. base version: **2.0.1-dev.152** (the copy in `base/`, never edited here).
 
 **Read first:** [base/START.md](base/START.md) (how an app is built; until this copy has it, [base/RULES-INDEX.md](base/RULES-INDEX.md)), then [docs/STATE.md](docs/STATE.md) (what runs, what is open).
 
