@@ -108,9 +108,9 @@ public sealed class UploadPage(UploadFile upload) : Page
     {
         var back = FileLinks.Folder(_place, _dir);
         var action = FileLinks.At("upload", _place, _dir, "dir");
-        page.Title("files.upload").Back(back);
-        page.Add(new Card(null, new ProblemNotice(_failed ?? Form.Problem), new Muted(new Say("files.upload_into", ("folder", _dir))), new FileDrop(action, "file") { Multiple = true, SendOnChoose = true, HintKey = "files.upload_hint", SubmitKey = "files.upload_go" }));
-        page.Add(new UploadMeta(_place, _dir));
+        page.Title("files.upload").AddDialog(new DialogCard("files.upload", back,
+            [new ProblemNotice(_failed ?? Form.Problem), new Muted(new Say("files.upload_into", ("folder", _dir))), new FileDrop(action, "file") { Multiple = true, SendOnChoose = true, HintKey = "files.upload_hint", SubmitKey = "files.upload_go" }, new UploadMeta(_place, _dir)],
+            [], [new LinkButton(back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }]));
     }
 }
 

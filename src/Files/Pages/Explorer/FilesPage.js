@@ -1,6 +1,6 @@
 // FilesPage.js: what the explorer's pages cannot do by themselves (decision 144). Every folder, sort, view and page is a plain link and the server writes it; this script never draws a list. It adds: files dropped from the computer (with progress),
 // rows dragged onto a folder, a few keys (Escape closes the search), "Copy path" of a row, the renewal of a woken NAS and the "Undo" that the viewer leaves behind. After a change the page loads again where it was.
-import { placeBar } from './BarKeys.js';
+import { placeBar, windowKeys } from './BarKeys.js';
 
 placeBar();          // a phone's bar of places (decision 114)
 
@@ -28,6 +28,9 @@ if (at) {
     document.body.append(form);
     form.submit();
   }
+
+  // "Copy to" and "Move to" (of the chosen rows and of one row) ask in a window over the folder; so does "Delete" where there is no recycle bin
+  windowKeys(['copy', 'move', ...(at.dataset.own === '1' ? [] : ['delete'])].flatMap((v) => [`button[form="bulk-p"][value="${v}"]`, `button[form="bulk-p"][value^="${v}:"]`]).join(', '));
 
   // ---------- upload: files dropped into the folder or onto one of its folders ----------
   const note = document.createElement('div');
