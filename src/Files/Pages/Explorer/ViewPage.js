@@ -13,7 +13,7 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
   for (const a of root.attributes) if (a.name.startsWith('data-t-')) TEXTS[a.name.slice(7)] = a.value;
   const t = (key, ...args) => (TEXTS[key.replace(/[._]/g, '-')] ?? key).replace(/\{(\d)\}/g, (_, i) => String(args[i] ?? ''));
   const { place, back, icons } = root.dataset;
-  let { path, name, kind, src, download } = root.dataset;
+  const { path, name, src, download } = root.dataset;
   const isRoot = root.dataset.root === '1';
   const SVG = 'http://www.w3.org/2000/svg';
   const collator = new Intl.Collator(document.documentElement.lang || 'en', { numeric: true, sensitivity: 'base' });
@@ -33,7 +33,7 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
   const IMAGE = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif']), MEDIA = new Set(['mp4', 'webm', 'mp3', 'ogg', 'wav', 'flac', 'm4a']), DOC = new Set(['pdf', 'docx', 'xlsx', 'csv']);
   const group = (n) => (IMAGE.has(extOf(n)) ? 'image' : MEDIA.has(extOf(n)) ? 'media' : DOC.has(extOf(n)) ? 'doc' : '');
   const previewUrl = (p) => `/api/files/preview?place=${encodeURIComponent(place)}&path=${encodeURIComponent(p)}`;
-  const downloadUrl = (p) => `/api/files/download?place=${encodeURIComponent(place)}&path=${encodeURIComponent(p)}`;
+  const viewUrl = (p) => `/files/view?place=${encodeURIComponent(place)}&path=${encodeURIComponent(p)}`;
   const parent = (p) => (p.lastIndexOf('/') <= 0 ? '/' : p.slice(0, p.lastIndexOf('/')));
 
   // ---------- the parts (draft 3C): the stage with the file; name and tools in base's top bar; the actions in base's pill (a computer) and in the bar and its "⋮" (a phone); the details in base's sheet ----------
@@ -41,8 +41,10 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
   const title = el('span', { class: 'rn' });
   const pos = el('span', { class: 'rm' });
   const zoomLabel = el('span', { class: 'rm', 'aria-live': 'polite' });
-  const bPrev = btn('left', t('files.vw.prev'), () => go(-1));
-  const bNext = btn('right', t('files.vw.next'), () => go(1));
+  // the neighbours are plain links: each file is a page of its own, and Back leads to the one before
+  const link = (nm, label) => el('a', { class: 'btn ghost icon-only', title: label, 'aria-label': label, hidden: true }, icon(nm));
+  const bPrev = link('left', t('files.vw.prev'));
+  const bNext = link('right', t('files.vw.next'));
   const bIn = btn('plus', t('files.vw.zoom_in'), () => zoomBy(1.25));
   const bOut = btn('minus', t('files.vw.zoom_out'), () => zoomBy(0.8));
   const bFit = btn('arrows', t('files.vw.fit'), () => fit());
@@ -163,27 +165,17 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
   function paintPos() {
     const i = index();
     pos.textContent = [siblings.length > 1 && i >= 0 ? t('files.vw.n_of', i + 1, siblings.length) : '', folderName()].filter(Boolean).join(' · ');
-    bPrev.hidden = bNext.hidden = siblings.length < 2 || isRoot;
+    bPrev.hidden = bNext.hidden = i < 0 || siblings.length < 2 || isRoot;
+    if (bPrev.hidden) return;
+    bPrev.href = viewUrl(siblings[(i - 1 + siblings.length) % siblings.length]);
+    bNext.href = viewUrl(siblings[(i + 1) % siblings.length]);
   }
-  function go(step) {
-    const i = index();
-    if (i < 0 || siblings.length < 2) return;
-    setPath(siblings[(i + step + siblings.length) % siblings.length]);
-  }
-  /** Shows another file of the folder (also after a rename, a delete and an undo). */
-  function setPath(p) {
-    path = p;
-    name = path.slice(path.lastIndexOf('/') + 1);
-    src = previewUrl(path); download = downloadUrl(path);
-    history.replaceState(null, '', `/files/view?place=${encodeURIComponent(place)}&path=${encodeURIComponent(path)}`);
-    show();
-  }
+  /** A swipe or an arrow key presses the link. */
+  const go = (step) => { const a = step < 0 ? bPrev : bNext; if (!a.hidden && a.href) a.click(); };
 
-  // every picture the viewer shows (also by the arrows and a swipe) is noted as opened for the start page's "recent", once per picture per visit (F23); a missing note changes nothing
-  const noted = new Set();
+  // every picture the viewer shows is noted as opened for the start page's "recent" (F23); a missing note changes nothing
   function noteOpened() {
-    if (isRoot || noted.has(path)) return;
-    noted.add(path);
+    if (isRoot) return;
     fetch('/api/files/opened', { method: 'POST', credentials: 'same-origin', headers: { 'X-Base': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ place, path }) }).catch(() => {});
   }
 
@@ -588,13 +580,14 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
     linkBox.replaceChildren(el('h3', { class: 'ct', text: t('files.fx.nav_links') }), rows.length ? el('ul', { class: 'list' }, rows) : el('p', { class: 'rm', text: t('files.vw.no_links') }));
   }
   addEventListener('hashchange', () => { if (location.hash === '#details') paintDetails(); });
+  /** After a change the page of the file is loaded anew; what is to be said there ("renamed", "Undo") is left for it. */
+  function leaveFor(url, note) {
+    try { sessionStorage.setItem(note.ids ? 'files.undo' : 'files.note', JSON.stringify({ ...note, at: Date.now() })); } catch { /* the change is made all the same */ }
+    location.replace(url);
+  }
   async function renameTo(newName) {
     await api('/api/files/rename', { place, path, name: newName, overwrite: false });
-    const from = path, to = parent(path) === '/' ? '/' + newName : parent(path) + '/' + newName;
-    siblings = siblings.map((p) => (p === from ? to : p));
-    if (facts.has(from)) { facts.set(to, facts.get(from)); facts.delete(from); }
-    setPath(to);
-    toast(t('files.renamed'));
+    leaveFor(viewUrl(parent(path) === '/' ? '/' + newName : parent(path) + '/' + newName), { key: 'files.renamed' });
   }
   function renameDialog() {
     const input = el('input', { class: 'input', id: 'vw-new-name', type: 'text', value: name, autocomplete: 'off', spellcheck: 'false', maxlength: '255' });
@@ -616,7 +609,7 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
   /** Delete: into the recycle bin at once (a machine asks first), the viewer goes on to the next file, and the note offers "Undo" for exactly this item; the last file goes back to the folder, which shows the note. */
   async function remove() {
     if (!hasBin && !await confirmAsk(t('files.vw.delete_ask', name))) return;
-    const idx = index(), was = path;
+    const idx = index();
     let d;
     try {
       try { d = await delDoor(false); } catch (e) {
@@ -626,22 +619,16 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
       }
     } catch (e) { toast(errText(e), 'danger', 7000); return; }
     const ids = d.trash ?? [];
-    siblings = siblings.filter((p) => p !== was);
-    if (!siblings.length) {
-      if (ids.length) { try { sessionStorage.setItem('files.undo', JSON.stringify({ ids, at: Date.now() })); } catch { /* the bin has it all the same */ } }
-      location.assign(back);
-      return;
-    }
-    setPath(siblings[Math.min(idx, siblings.length - 1)]);
-    if (ids.length) toast(t('files.vw.trashed_n', ids.length), '', 8000, { label: t('files.vw.undo'), run: () => undo(ids) });
+    const rest = siblings.filter((p) => p !== path);
+    const url = rest.length ? viewUrl(rest[Math.min(Math.max(idx, 0), rest.length - 1)]) : back;
+    if (ids.length) leaveFor(url, { ids }); else location.replace(url);
   }
   async function undo(ids) {
     try {
       const r = await api('/api/files/trash/restore', { ids });
       if (r.error) throw { code: r.error.includes('.') ? r.error : 'files.' + r.error };
-      await loadSiblings();
-      if (r.restored?.[0]) setPath(r.restored[0].path);
-      toast(t('files.vw.restored_n', r.restored?.length ?? 0));
+      const n = r.restored?.length ?? 0;
+      leaveFor(viewUrl(r.restored?.[0]?.path ?? path), { key: 'files.vw.restored_n', n });
     } catch (e) { toast(errText(e), 'danger', 7000); }
   }
   function confirmAsk(text, okLabel) {
@@ -700,4 +687,11 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
     else if (ev.key === 'Escape' && !document.fullscreenElement) leave();
   });
   show();
+  // what the page before left to say: a rename, or the delete with its "Undo" (at most a minute old; the last file of a folder leaves "Undo" to the folder's page)
+  try {
+    const left = (key) => { const v = JSON.parse(sessionStorage.getItem(key) || 'null'); sessionStorage.removeItem(key); return v && Date.now() - v.at < 60000 ? v : null; };
+    const done = left('files.note'), gone = left('files.undo');
+    if (done) toast(t(done.key, done.n));
+    if (gone?.ids?.length) toast(t('files.vw.trashed_n', gone.ids.length), '', 8000, { label: t('files.vw.undo'), run: () => undo(gone.ids) });
+  } catch { /* nothing stored */ }
 })();
