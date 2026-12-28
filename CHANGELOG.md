@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## 0.2.0-dev.15 (pre-release)
+
+- Pictures, previews and downloads also load when Files is open in a window of the desk.
+
 ## 0.2.0-dev.14 (pre-release)
 
 - Pages no longer move while they load on a slow connection, and no page goes through a service worker any more; notifications stay.
