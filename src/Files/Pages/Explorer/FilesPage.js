@@ -118,7 +118,7 @@ if (at) {
       post(`/files/bulk?${query({ place, dir })}`, [['do', ev.ctrlKey || ev.altKey ? 'copy' : 'move'], ['go', '1'], ['target_place', to.place], ['target_dir', to.path], ...paths.map((p) => ['p', p])]);
     } else if (to.place === place && ev.dataTransfer.files.length) upload([...ev.dataTransfer.files], to.path);
   });
-  if (writable && matchMedia('(hover: hover)').matches) {          // a finger held down chooses (base), it never drags
+  if (writable && !matchMedia('(pointer: coarse)').matches) {          // a finger held down chooses (base), it never drags
     for (const box of boxes()) {
       const row = box.closest('tr.t-row, li.fx-tile');
       row.draggable = true;

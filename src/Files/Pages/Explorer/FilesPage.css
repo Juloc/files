@@ -62,3 +62,10 @@
 
 /* what the script says while it uploads, and the viewer's "Undo": base's toast, at the foot */
 .fx-note { position: fixed; z-index: 40; left: 50%; bottom: calc(var(--s6) * 3); transform: translateX(-50%); max-width: calc(100vw - var(--s5)); }
+
+/* a phone has the search and the order in the bar's "⋮": the list's own bar takes no line of its own until a search is open or made */
+@media (max-width: 639px) {
+  .fx-page .t-explorer .table-bar > .list-bar:not(:has(.list-bar-search:target, .list-bar-search:focus-within, input[type="search"][value]:not([value=""]))) { display: none; }
+  .fx-page .t-explorer .table-bar:not(:has(.list-bar-search:target, .list-bar-search:focus-within, input[type="search"][value]:not([value=""]))) { flex-wrap: nowrap; align-items: center; }
+  .fx-page .t-explorer .table-bar > .table-status { flex: 1; justify-content: flex-start; order: -1; margin: 0; }
+}

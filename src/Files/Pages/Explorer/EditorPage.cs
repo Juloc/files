@@ -10,8 +10,8 @@ namespace Files.Explorer;
 /// (a change meanwhile is <c>changed</c>, never silently overwritten), under a temporary name that is renamed (decision 16, SEC-05: the text is written as text and never as markup). A place that works as root has no editor (its reads need a ticket).
 /// </summary>
 [Page(FileLinks.Root + "/edit", Permissions.Session, Workspace = Workspace.Files, MaxBody = 2_300_000)]
-[Budget(Calls = 4, Trips = 5, Kb = 2300)]
-public sealed class EditorPage(ReadFileText read, SaveText save, ReadPlaces places) : Page
+[Budget(Calls = 5, Trips = 7, Kb = 2300)]
+public sealed class EditorPage(ReadFileText read, SaveText save, ReadPlaces places, NoteOpened note) : Page
 {
     private TextView _view = default!;
     private Error? _problem;
@@ -26,6 +26,7 @@ public sealed class EditorPage(ReadFileText read, SaveText save, ReadPlaces plac
         var result = await c.Run(read, new FileInput(_place, _path));
         if (!result.Ok) { _problem = FileProblems.Keep(c, result.Error!); return; }
         _view = result.Value;
+        await c.Run(note, new NoteOpenedInput(_place, _view.Path));          // for the start page's "recently opened"; a note, no right
         _crlf = _view.Text.Contains("\r\n");
         _text = _view.Text.Replace("\r\n", "\n");
         if (await c.Run(places, default) is { Ok: true } all) _places = all.Value.Places;

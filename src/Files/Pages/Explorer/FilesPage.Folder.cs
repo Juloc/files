@@ -105,6 +105,8 @@ public sealed partial class FilesPage
     private Toolbar SearchBar(FilePlace place) => new("files.search_label", FileLinks.Root)
     {
         Search = !FilePlaces.IsDrive(place.Id), SearchValue = _query, SearchPlaceholderKey = "files.search_placeholder", Keep = [("place", place.Id), ("path", _path)],
+        // the other view one press away, as the bar had its switch
+        Filters = [_look.As == "tiles" ? new(Folder() + "&as=details", "files.fx.view_as_details", "list") : new(Folder() + "&as=tiles", "files.fx.view_as_tiles", "grid")],
         Menu = new Menu("files.fx.sort_view", [.. ViewItems(place)]) { IconName = "sort" },
     };
 

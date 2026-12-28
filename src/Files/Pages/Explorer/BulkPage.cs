@@ -145,6 +145,7 @@ public sealed class BulkPage(ReadPlaces places, ListFolder list, DeleteEntries d
             go = new Button("files.fx." + _do + "_here", ButtonKind.Primary) { FormId = id, IconName = Ic.Check, Name = "go", Value = "1" };
         }
         body.Add(new Form(action, [.. children]) { Id = id });
+        page.SideSlot(new SidePlaces(_places.Places, _place));          // the places stay beside the question
         page.Title(titleKey).AddDialog(new DialogCard(titleKey, Back, [.. body], [], [new LinkButton(Back, "common.cancel", ButtonKind.Quiet) { IconName = Ic.X }, go]));
     }
 }

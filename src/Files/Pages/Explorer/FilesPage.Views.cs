@@ -48,6 +48,8 @@ public sealed partial class FilesPage
     private void DefineStart(PageBody page)
     {
         page.Title("files.fx.nav_start");
+        // the start page's one act (draft 1A): into the person's own files
+        page.Add(new ActionBar(null, null, new LinkButton(FileLinks.At("upload", FilePlaces.MineId, "/", "dir"), "files.upload", ButtonKind.Primary) { IconName = "upload" }) { Pill = true });
         var tiles = new List<IComponent>();
         foreach (var p in _places.Places)
         {
