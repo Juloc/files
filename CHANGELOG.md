@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Folders are real pages: the address names the folder, back and forward work, a tree at the side; upload, copy and move are windows; copy, cut and paste with Ctrl+C, X and V
 - **Copy, cut and paste:** Ctrl+C, Ctrl+X and Ctrl+V, or "Copy" and "Cut" in a row's menu and in the selection bar, then "Paste" in any folder, on another machine or in another tab. A name that exists is asked about first.
 - Use as a drive: connect a Linux computer, open your files in its file manager and send files with a right click
 - **Use as a drive** (settings): connect a Linux computer with one command. Your files stand in its file manager as a drive, and "Send to Files" in the right-click menu sends files into your folder "Inbox" with a notification. Every computer can be disconnected, and a new one is told in a notification. The two folders of the drive are named in your language. What is deleted or replaced over the drive goes to the recycle bin (docs/DRIVE.md). Windows is not set up yet.
