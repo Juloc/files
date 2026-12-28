@@ -1,8 +1,8 @@
 #!/bin/sh
 # Files: set this computer up, for the person who runs it (no administrator rights).
 #
-#   sh -c "$(curl -fsSL <app>/clients/linux.sh)"                    set up
-#   sh -c "$(curl -fsSL <app>/clients/linux.sh)" files --remove     take everything away again
+#   the command of the page "Use as a drive"                set up
+#   the same command with  --remove  at its end            take everything away again
 #
 # It asks for the key of this computer (never a parameter, never in the history of the shell), keeps it in the keyring
 # (secret-tool) or else in ~/.config/files-drive/key, readable only by you, and adds:
@@ -13,10 +13,15 @@ set -eu
 
 APP='@APP_ADDRESS@'
 
+# all of it is in main, called in the last line: a script that arrived only in part does nothing
+main() {
+
 case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in de*) de=1 ;; *) de=0 ;; esac
 t() { if [ "$de" = 1 ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
 say() { printf '%s\n' "$(t "$1" "$2")"; }
 fail() { printf '%s\n' "$(t "$1" "$2")" >&2; exit 1; }
+# as long as the key was not asked for: a person must not paste it into the shell
+stop() { fail "$1 Den Schlüssel hier nicht einfügen." "$2 Do not paste the key here."; }
 
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 conf=${XDG_CONFIG_HOME:-$HOME/.config}
@@ -27,26 +32,58 @@ marks=$conf/gtk-3.0/bookmarks
 thunar=$data/Thunar/sendto/files-drive.desktop
 autostart=$conf/autostart/files-drive.desktop
 
+address_of() { if [ -f "$cfg/address" ]; then cat "$cfg/address"; fi; }
+drive_of() { printf 'davs://files@%s/dav/' "${1#https://}"; }
+problems=''
+problem() { problems="$problems$(t "$1" "$2")
+"; }
+# whether a file is one this script made: it carries a line of its own
+ours() { [ -f "$1" ] && [ -n "$(sed -n '/^# files-drive-made$/p' "$1" 2>/dev/null)" ]; }
+
 remove_bookmark() {
     [ -f "$marks" ] || return 0
-    awk -v u="$drive" '$1 != u' "$marks" >"$cfg.bookmarks.tmp"
-    cat "$cfg.bookmarks.tmp" >"$marks"          # written into the file, so a link stays a link
-    rm -f "$cfg.bookmarks.tmp"
-    if [ -f "$cfg/bookmarks-made" ] && [ ! -s "$marks" ]; then rm -f "$marks"; fi
+    # written into the file, so a link stays a link
+    if awk -v u="$1" '$1 != u' "$marks" >"${cfg:?}.bookmarks.tmp" && cat "${cfg:?}.bookmarks.tmp" >"$marks"; then
+        if [ -f "$cfg/bookmarks-made" ] && [ ! -s "$marks" ]; then rm -f "${marks:?}"; fi
+    else
+        problem "Das Lesezeichen für $1 ließ sich nicht entfernen ($marks)." "The bookmark for $1 could not be removed ($marks)."
+    fi
+    rm -f "${cfg:?}.bookmarks.tmp"
+}
+
+# everything that belongs to one address of the app: the drive, the key in the keyring, the bookmark
+forget() {
+    old_drive=$(drive_of "$1")
+    if command -v gio >/dev/null 2>&1 && gio info "$old_drive" >/dev/null 2>&1; then
+        gio mount -u "$old_drive" >/dev/null 2>&1 || true
+        if gio info "$old_drive" >/dev/null 2>&1; then
+            problem "Das Laufwerk $old_drive ist noch verbunden (vielleicht ist noch eine Datei offen). Wirf es in der Dateiverwaltung aus." "The drive $old_drive is still connected (a file may still be open). Eject it in the file manager."
+        fi
+    fi
+    if command -v secret-tool >/dev/null 2>&1; then
+        secret-tool clear files-drive "$1" >/dev/null 2>&1 || true
+        if [ -n "$(secret-tool lookup files-drive "$1" 2>/dev/null)" ]; then
+            problem "Der Schlüssel für $1 liegt noch im Schlüsselbund." "The key for $1 is still in the keyring."
+        fi
+    fi
+    if [ -d "$cfg" ]; then remove_bookmark "$old_drive"; fi
 }
 
 remove_all() {
-    if command -v gio >/dev/null 2>&1; then gio mount -u "$drive" >/dev/null 2>&1 || true; fi
-    if command -v secret-tool >/dev/null 2>&1; then secret-tool clear files-drive "$APP" >/dev/null 2>&1 || true; fi
-    if [ -d "$cfg" ]; then remove_bookmark; fi
-    rm -f "$thunar" "$autostart" "$own/send" "$own/mount"
+    before=$(address_of)
+    if [ -n "$before" ] && [ "$before" != "$APP" ]; then forget "$before"; fi
+    forget "$APP"
+    rm -f "${thunar:?}" "${autostart:?}" "${own:?}/send" "${own:?}/mount"
     for manager in nautilus nemo; do
-        rm -f "$data/$manager/scripts/An Dateien senden" "$data/$manager/scripts/Send to Files"
+        for name in 'An Dateien senden' 'Send to Files'; do
+            script=${data:?}/${manager:?}/scripts/${name:?}
+            if ours "$script"; then rm -f "${script:?}"; fi
+        done
     done
     # only the folders this script made, the deepest first, and only when empty
     made=''
     if [ -f "$cfg/made-folders" ]; then made=$(sort -r "$cfg/made-folders"); fi
-    rm -f "$cfg/key" "$cfg/made-folders" "$cfg/bookmarks-made"
+    rm -f "${cfg:?}/key" "${cfg:?}/address" "${cfg:?}/made-folders" "${cfg:?}/bookmarks-made"
     printf '%s\n' "$made" | while IFS= read -r folder; do
         if [ -n "$folder" ]; then rmdir "$folder" 2>/dev/null || true; fi
     done
@@ -54,12 +91,18 @@ remove_all() {
 
 if [ "$0" = --remove ] || [ "${1:-}" = --remove ]; then
     remove_all
+    if [ -n "$problems" ]; then
+        say 'Nicht alles ließ sich entfernen:' 'Not everything could be removed:' >&2
+        printf '%s' "$problems" >&2
+        say 'Trenne den Computer in Dateien, dann gilt der Schlüssel nicht mehr.' 'Disconnect the computer in Files, then the key no longer works.' >&2
+        exit 1
+    fi
     say 'Alles von Dateien ist von diesem Computer entfernt. Trenne den Computer auch in Dateien.' \
         'Everything of Files is gone from this computer. Also disconnect the computer in Files.'
     exit 0
 fi
 
-command -v curl >/dev/null 2>&1 || fail 'curl fehlt. Installiere das Paket „curl“ und starte noch einmal.' 'curl is missing. Install the package "curl" and start again.'
+command -v curl >/dev/null 2>&1 || stop 'curl fehlt. Installiere das Paket „curl“ und starte noch einmal.' 'curl is missing. Install the package "curl" and start again.'
 
 # ---- the key: typed unseen, checked before anything is written ----
 unset key
@@ -107,20 +150,33 @@ mk "$data/nemo/scripts"
 printf '%s' "$made" >>"$cfg/made-folders"
 made=''
 
+# ---- the address is remembered; what belonged to a former one goes ----
+before=$(address_of)
+if [ -n "$before" ] && [ "$before" != "$APP" ]; then
+    forget "$before"
+    printf '%s' "$problems" >&2
+    problems=''
+fi
+printf '%s\n' "$APP" >"$cfg/address"
+
 # ---- the key is kept ----
 kept=0
 if command -v secret-tool >/dev/null 2>&1; then
     if printf '%s' "$key" | secret-tool store --label='Files' files-drive "$APP" >/dev/null 2>&1 &&
         [ "$(secret-tool lookup files-drive "$APP" 2>/dev/null)" = "$key" ]; then
         kept=1
-        rm -f "$cfg/key"
+        rm -f "${cfg:?}/key"
     fi
 fi
 if [ "$kept" = 0 ]; then
     if command -v secret-tool >/dev/null 2>&1; then secret-tool clear files-drive "$APP" >/dev/null 2>&1 || true; fi
-    rm -f "$cfg/key"
+    rm -f "${cfg:?}/key"
     printf '%s\n' "$key" >"$cfg/key"
     chmod 600 "$cfg/key"
+    if command -v secret-tool >/dev/null 2>&1; then
+        say "Der Schlüsselbund nahm den Schlüssel nicht an. Er liegt in der geschützten Datei $cfg/key, lesbar nur für dich." \
+            "The keyring did not take the key. It is in the protected file $cfg/key, readable only by you."
+    fi
 fi
 
 # a text as one word of a shell script
@@ -150,11 +206,11 @@ note() {
     printf '%s: %s\n' "$1" "$2" >&2
     command -v notify-send >/dev/null 2>&1 || return 0
     body=$(printf '%s' "$2" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g')
-    notify-send -a Files -i document-send "$1" "$body" >/dev/null 2>&1 || true
+    notify-send -a Files -i document-send -- "$1" "$body" >/dev/null 2>&1 || true
 }
 
 progress() {
-    notify-send -a Files -i document-send -h string:x-canonical-private-synchronous:files-drive -h "int:value:$2" \
+    notify-send -a Files -i document-send -h string:x-canonical-private-synchronous:files-drive -h "int:value:$2" -- \
         "$(t 'Wird gesendet' 'Sending')" "$1 ($2 %)" >/dev/null 2>&1 || true
 }
 
@@ -164,10 +220,14 @@ if [ -z "$key" ]; then
     note "$(t 'Nicht gesendet' 'Not sent')" "$(t 'Kein Schlüssel gefunden. Verbinde den Computer in Dateien neu.' 'No key found. Connect the computer in Files again.')"
     exit 1
 fi
+if [ -n "${FILES_SEND_UNCLEAR:-}" ]; then
+    note "$(t 'Nicht gesendet' 'Not sent')" "$(t 'Die Auswahl ist nicht eindeutig (zum Beispiel ein Zeilenumbruch in einem Namen). Es wurde nichts gesendet.' 'The selection is not clear (for example a line break in a name). Nothing was sent.')"
+    exit 1
+fi
 [ "$#" -gt 0 ] || { note "$(t 'Nicht gesendet' 'Not sent')" "$(t 'Es ist keine Datei gewählt.' 'No file is chosen.')"; exit 1; }
 
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+trap 'rm -rf "${tmp:?}"' EXIT
 trap 'exit 130' INT TERM
 
 # one file: its path, then the address it goes to; the answer is in $tmp/answer, the status in $tmp/status
@@ -182,6 +242,11 @@ for file in "$@"; do
     case $file in /*) ;; *) file=./$file ;; esac
     name=${file%/}
     name=${name##*/}
+    if command -v iconv >/dev/null 2>&1 && ! printf '%s' "$name" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1; then
+        name=$(printf '%s' "$name" | LC_ALL=C tr -c ' -~' '?')
+        wrong "$(t "„$name“: Der Name ist kein gültiges UTF-8 (alte Zeichenkodierung). Benenne die Datei um und sende sie noch einmal." "\"$name\": the name is not valid UTF-8 (an old character encoding). Rename the file and send it again.")"
+        continue
+    fi
     if [ -d "$file" ]; then
         wrong "$(t "„$name“ ist ein Ordner. Es lassen sich nur Dateien senden." "\"$name\" is a folder. Only files can be sent.")"
         continue
@@ -214,6 +279,7 @@ for file in "$@"; do
             ;;
         401) wrong "$(t "„$name“: Der Schlüssel gilt nicht mehr. Verbinde den Computer in Dateien neu." "\"$name\": the key is no longer valid. Connect the computer in Files again.")" ;;
         400 | 403) wrong "$(t "„$name“: Diesen Namen nimmt Dateien nicht an (zum Beispiel ein Punkt am Anfang)." "\"$name\": Files does not take this name (for example a dot in front).")" ;;
+        423) wrong "$(t "„$name“: Der Eingang ist gerade von einem anderen Computer gesperrt. Versuche es später noch einmal." "\"$name\": another computer holds a lock on the inbox. Try again later.")" ;;
         413) wrong "$(t "„$name“ ist zu groß." "\"$name\" is too large.")" ;;
         429 | 503) wrong "$(t "„$name“: Dateien ist gerade beschäftigt. Versuche es gleich noch einmal." "\"$name\": Files is busy. Try again in a moment.")" ;;
         '' | 000 | 100) wrong "$(t "„$name“: Keine Verbindung zu Dateien." "\"$name\": no connection to Files.")" ;;
@@ -239,17 +305,44 @@ exec_word() { printf '"%s"' "$(printf '%s' "$1" | sed -e 's/\\/\\\\\\\\/g' -e 's
     printf '[Desktop Entry]\nType=Application\nVersion=1.0\nName=%s\nIcon=document-send\n' "$label"
     printf 'Exec=%s %%F\n' "$(exec_word "$own/send")"
 } >"$thunar"
+kept_own=''
 for manager in nautilus nemo; do
-    rm -f "$data/$manager/scripts/An Dateien senden" "$data/$manager/scripts/Send to Files"
+    for name in 'An Dateien senden' 'Send to Files'; do
+        script=${data:?}/${manager:?}/scripts/${name:?}
+        if ours "$script"; then rm -f "${script:?}"; fi
+    done
+    script=$data/$manager/scripts/$label
+    # a script of the person's own with this name stays as it is
+    if [ -e "$script" ] || [ -L "$script" ]; then
+        kept_own="$kept_own $script"
+        continue
+    fi
     {
-        printf '#!/bin/sh\n# made by %s/clients/linux.sh\n' "$APP"
-        printf 'chosen=${NAUTILUS_SCRIPT_SELECTED_FILE_PATHS:-${NEMO_SCRIPT_SELECTED_FILE_PATHS:-}}\n'
-        printf 'if [ -n "$chosen" ]; then\n    set -f\n    IFS=%s\n%s\n' "'" "'"
-        printf '    set -- $chosen\n    unset IFS\nfi\n'
+        printf '#!/bin/sh\n# files-drive-made\n# made by %s/clients/linux.sh\n' "$APP"
+        cat <<'CHOSEN'
+chosen=${NAUTILUS_SCRIPT_SELECTED_FILE_PATHS:-${NEMO_SCRIPT_SELECTED_FILE_PATHS:-}}
+if [ -n "$chosen" ]; then
+    # one path a line; a line break in a name would make other paths of it, so every line must be a file that is there and there must be as many as were chosen
+    count=$#
+    set -f
+    IFS='
+'
+    set -- $chosen
+    unset IFS
+    if [ "$count" -gt 0 ] && [ "$count" -ne "$#" ]; then export FILES_SEND_UNCLEAR=1; fi
+    for path in "$@"; do
+        case $path in /*) [ -e "$path" ] || export FILES_SEND_UNCLEAR=1 ;; *) export FILES_SEND_UNCLEAR=1 ;; esac
+    done
+fi
+CHOSEN
         printf 'exec %s "$@"\n' "$(quoted "$own/send")"
-    } >"$data/$manager/scripts/$label"
-    chmod 700 "$data/$manager/scripts/$label"
+    } >"$script"
+    chmod 700 "$script"
 done
+if [ -n "$kept_own" ]; then
+    say "Du hast schon eigene Skripte mit dem Namen „$label“; sie bleiben unverändert, dort fehlt „Senden an“:$kept_own" \
+        "You have scripts of your own named \"$label\"; they stay as they are, \"Send to\" is missing there:$kept_own"
+fi
 say "„$label“ steht jetzt im Rechtsklick-Menü (Thunar: „Senden an“; Nautilus und Nemo: „Skripte“)." \
     "\"$label\" is now in the right-click menu (Thunar: \"Send To\"; Nautilus and Nemo: \"Scripts\")."
 
@@ -296,3 +389,6 @@ else
     say 'Das Laufwerk ließ sich jetzt nicht verbinden. Ein Klick auf „Dateien“ in der Seitenleiste versucht es noch einmal; „Senden an“ geht schon.' \
         'The drive could not be connected now. A click on "Files" in the side bar tries again; "Send to" works already.'
 fi
+}
+
+main "$@"

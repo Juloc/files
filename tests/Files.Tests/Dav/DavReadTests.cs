@@ -77,7 +77,7 @@ public sealed class DavReadTests
         var root = await k.Send("PROPFIND", "/dav/", k.A, null, ("Depth", "1"));
         DavKit.Status(HttpStatusCode.MultiStatus, root);
         // no language set: German, the app's first one (the English names stay addresses, as below)
-        Assert.Equal(["/dav/", "/dav/Eigene%20Dateien/", "/dav/Gemeinsam/"], Hrefs(root.Body));
+        Assert.Equal(["/dav/", "/dav/Meine%20Dateien/", "/dav/Geteilt/"], Hrefs(root.Body));
 
         var mine = await k.Send("PROPFIND", "/dav/My%20files", k.A, null, ("Depth", "1"));
         DavKit.Status(HttpStatusCode.MultiStatus, mine);

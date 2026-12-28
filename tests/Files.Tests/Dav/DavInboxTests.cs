@@ -123,6 +123,71 @@ public sealed class DavInboxTests
     }
 
     [Fact]
+    public async Task A_link_named_like_the_inbox_that_leads_outside_is_left_alone()
+    {
+        await using var k = await StartAsync(quiet: 60);
+        await Language(k, k.PersonA, "en");
+        var outside = Path.Combine(k.H.Root, "outside");
+        Directory.CreateDirectory(outside);
+        Directory.CreateDirectory(k.H.Mine(k.PersonA));
+        Directory.CreateSymbolicLink(k.MineA("Inbox"), outside);
+        DavKit.Status(HttpStatusCode.Created, await k.Put(Inbox + "a.txt", k.A, "x"));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(outside));
+        Assert.Equal("x", File.ReadAllText(k.MineA("Inbox (2)/a.txt")));
+    }
+
+    [Fact]
+    public async Task A_lock_of_another_computer_keeps_the_inbox_shut()
+    {
+        await using var k = await StartAsync(quiet: 60);
+        await Language(k, k.PersonA, "en");
+        DavKit.Status(HttpStatusCode.Created, await k.Put(Inbox + "first.txt", k.A, "x"));
+        DavKit.Status(HttpStatusCode.OK, await k.Lock("/dav/My%20files/Inbox", k.A));
+        var other = await k.KeyAsync(k.PersonA);
+        DavKit.Status((HttpStatusCode)423, await k.Put(Inbox + "a.txt", other, "x"));
+        Assert.False(File.Exists(k.MineA("Inbox/a.txt")));
+        DavKit.Status(HttpStatusCode.Created, await k.Put(Inbox + "a.txt", k.A, "x"));          // the holder itself
+    }
+
+    [Fact]
+    public async Task A_slow_upload_does_not_hold_the_word_back_beyond_the_longest_time()
+    {
+        await using var k = await DavKit.StartAsync(s => s.AddSingleton(new InboxTimes { Quiet = TimeSpan.FromMilliseconds(200), Longest = TimeSpan.FromSeconds(1) }));
+        await Language(k, k.PersonA, "en");
+        Assert.Equal(TimeSpan.FromMinutes(2), new InboxTimes().Longest);
+        var notice = k.H.Kit.App.Services.GetRequiredService<InboxNotice>();
+        notice.Begin(k.PersonA);          // one that goes on and on
+        for (var i = 1; i <= 7; i++) { notice.Begin(k.PersonA); notice.End(k.PersonA, $"/Inbox/f{i}.txt"); }
+        var early = await NoticeAsync(k, k.PersonA);
+        Assert.Equal(("7 files arrived", "f1.txt\nf2.txt\nf3.txt\nf4.txt\nf5.txt\n…", "/files?place=mine&path=%2FInbox"), early);
+
+        // the slow one arrives: the same notification, now with all of them; a later batch takes its place too
+        notice.End(k.PersonA, "/Inbox/slow.bin");
+        await Until(async () => (await NoticeAsync(k, k.PersonA)).Title == "8 files arrived");
+        notice.Begin(k.PersonA);
+        notice.End(k.PersonA, "/Inbox/later.txt");
+        await Until(async () => (await NoticeAsync(k, k.PersonA)).Title == "A file arrived");
+        Assert.Equal(1, await Told(k, k.PersonA));
+    }
+
+    private static async Task Until(Func<Task<bool>> done)
+    {
+        for (var i = 0; i < 100 && !await done(); i++) await Task.Delay(100);
+        Assert.True(await done());
+    }
+
+    [Fact]
+    public async Task The_folders_are_the_words_of_the_app()
+    {
+        await using var k = await StartAsync(quiet: 60);
+        var texts = k.H.Kit.App.Services.GetRequiredService<Base.Ui.TextCatalog>();
+        var folders = k.H.Kit.App.Services.GetRequiredService<DavFolders>();
+        foreach (var language in new[] { "de", "en" })
+            Assert.Equal((Base.Web.Notifications.PersonTexts.Plain(texts.For(language), "files.place_mine"), Base.Web.Notifications.PersonTexts.Plain(texts.For(language), "files.place_shared")), folders.In(language));
+        Assert.Equal(("Meine Dateien", "Geteilt"), folders.In("de"));
+    }
+
+    [Fact]
     public async Task The_two_folders_are_named_in_the_persons_language_and_both_names_are_addresses()
     {
         await using var k = await StartAsync(quiet: 60);
@@ -131,21 +196,21 @@ public sealed class DavInboxTests
         k.H.MineFile(k.PersonA, "a.txt", "mine");
         k.H.SharedFile("s.txt", "all");
         var german = await k.Send("PROPFIND", "/dav/", k.A, null, ("Depth", "1"));
-        Assert.Contains("/dav/Eigene%20Dateien/", german.Body);
-        Assert.Contains("<D:displayname>Gemeinsam</D:displayname>", german.Body);
+        Assert.Contains("/dav/Meine%20Dateien/", german.Body);
+        Assert.Contains("<D:displayname>Geteilt</D:displayname>", german.Body);
         Assert.DoesNotContain("My%20files", german.Body);
         var english = await k.Send("PROPFIND", "/dav/", k.B, null, ("Depth", "1"));
         Assert.Contains("/dav/My%20files/", english.Body);
         Assert.Contains("/dav/Shared/", english.Body);
-        foreach (var path in new[] { "/dav/Eigene%20Dateien/", "/dav/My%20files/" })
+        foreach (var path in new[] { "/dav/Meine%20Dateien/", "/dav/My%20files/" })
         {
             var listed = await k.Send("PROPFIND", path, k.A, null, ("Depth", "1"));
             DavKit.Status((HttpStatusCode)207, listed);
             Assert.Contains(path + "a.txt", listed.Body);          // the answer speaks of the folder as it was asked
         }
-        DavKit.Status(HttpStatusCode.OK, await k.Send("GET", "/dav/Gemeinsam/s.txt", k.A));
+        DavKit.Status(HttpStatusCode.OK, await k.Send("GET", "/dav/Geteilt/s.txt", k.A));
         DavKit.Status(HttpStatusCode.OK, await k.Send("GET", "/dav/Shared/s.txt", k.A));
-        DavKit.Status(HttpStatusCode.Created, await k.Move("/dav/Eigene%20Dateien/a.txt", "/dav/Gemeinsam/a.txt", k.A));
+        DavKit.Status(HttpStatusCode.Created, await k.Move("/dav/Meine%20Dateien/a.txt", "/dav/Geteilt/a.txt", k.A));
         Assert.Equal("mine", File.ReadAllText(k.Shared("a.txt")));
     }
 }

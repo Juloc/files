@@ -4,7 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
-- **Use as a drive** (settings): connect a Linux computer with one command. Your files stand in its file manager as a drive, and "Send to Files" in the right-click menu sends files into your folder "Inbox" with a notification. Every computer can be disconnected. The two folders of the drive are named in your language. What is deleted or replaced over the drive goes to the recycle bin (docs/DRIVE.md). Windows is not set up yet.
+- **Use as a drive** (settings): connect a Linux computer with one command. Your files stand in its file manager as a drive, and "Send to Files" in the right-click menu sends files into your folder "Inbox" with a notification. Every computer can be disconnected, and a new one is told in a notification. The two folders of the drive are named in your language. What is deleted or replaced over the drive goes to the recycle bin (docs/DRIVE.md). Windows is not set up yet.
 
 ## 0.2.0-dev.15 (pre-release)
 

@@ -36,7 +36,7 @@ internal static partial class DavDoor
     {
         var raw = ctx.Features.Get<IHttpRequestFeature>()?.RawTarget ?? "";
         var query = raw.IndexOf('?');
-        var (status, target) = DavTarget.Parse(query < 0 ? raw : raw[..query]);
+        var (status, target) = DavTarget.Parse(query < 0 ? raw : raw[..query], ctx.RequestServices.GetRequiredService<DavFolders>());
         // nothing is made beside the two places: a change there is refused, not "not found"
         if (target is null) { End(ctx, status == 404 && ctx.Request.Method is "PUT" or "MKCOL" or "LOCK" ? 403 : status); return; }
         var call = new Call(ctx, scope, caller, target, ctx.RequestServices.GetRequiredService<DavLocks>());

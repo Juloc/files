@@ -3,6 +3,7 @@ using Base.Core;
 using Base.Service;
 using Base.Ui;
 using Base.Web;
+using Base.Web.Notifications;
 using Files.Dav;
 using Files.Explorer;
 
@@ -10,11 +11,11 @@ namespace Files.Computers;
 
 /// <summary>
 /// "Use as a drive" (docs/DRIVE.md): the computers a person has connected, one key each. "Connect a computer" (<c>?new=1</c>) asks for a name and answers the post with the command and the key, which is shown this once; "Disconnect"
-/// (<c>?end=id</c>) asks first. Every person sees and ends only their own keys (the base's <see cref="ListOwnKeys"/>, <see cref="CreateOwnKey"/>, <see cref="RevokeOwnKey"/>). Without an https address of the app no command is shown.
+/// (<c>?end=id</c>) asks first. A new computer is told in a notification, so a person hears of one that is not theirs. Every person sees and ends only their own keys (the base's <see cref="ListOwnKeys"/>, <see cref="CreateOwnKey"/>, <see cref="RevokeOwnKey"/>). Without an https address of the app, or when the page is open at another address than the stored one, no command is shown.
 /// </summary>
 [Page(Route, Permissions.Session, MaxBody = 4096)]
 [Budget(Calls = 3, Trips = 3, Kb = 100)]
-public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeOwnKey revoke, PasskeySite site, Permissions permissions, TimeProvider clock) : Page
+public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeOwnKey revoke, PasskeySite site, Permissions permissions, TimeProvider clock, Notifier notifier, PersonTexts texts) : Page
 {
     public const string Route = "/files/computers";
 
@@ -27,7 +28,7 @@ public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeO
     private AccessTokenCreated? _made;
     private OwnKey? _ending;
     private string? _address;
-    private bool _new, _canSetUp;
+    private bool _new, _canSetUp, _elsewhere;
     private DateTimeOffset _now;
 
     public override async ValueTask Load(PageContext c)
@@ -36,7 +37,9 @@ public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeO
         if (!keys.Ok) { c.Fail(keys.Error!); return; }
         _keys = keys.Value.Keys;
         _now = clock.GetUtcNow();
-        _address = ClientScripts.Address(site);
+        var stored = ClientScripts.Address(site);
+        _elsewhere = stored is not null && !ClientScripts.IsOpenAt(stored, c.Request);
+        _address = _elsewhere ? null : stored;
         _canSetUp = permissions.Has(c.Caller!.Role, BasePermissions.Settings);
         _new = c.Query("new") == "1" && _address is not null;
         if (Guid.TryParse(c.Query("end"), out var end)) _ending = _keys.FirstOrDefault(k => k.Id == end);
@@ -51,12 +54,20 @@ public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeO
             return ended.Ok ? PageResult.Redirect(Route, "files.computers.ended") : ended.Error!.Kind == ErrorKind.NotFound ? PageResult.Redirect(Route) : PageResult.Again(ended.Error);
         }
         // no key for a command that cannot be shown
-        if (ClientScripts.Address(site) is null) return PageResult.Redirect(Route);
+        if (ClientScripts.Address(site) is not { } address || !ClientScripts.IsOpenAt(address, c.Request)) return PageResult.Redirect(Route);
         var made = await c.Run(create, new NewOwnKey(DavPaths.Scope, form.Get("name"), Days));
         if (!made.Ok) return PageResult.Again(made.Error!);
         _made = made.Value;
+        await TellAsync(c.Caller!.UserId, made.Value, c.Ct);
         await Load(c);          // the answer is this page itself, which the base does not load again
         return PageResult.Render();
+    }
+
+    /// <summary>"A new computer is connected", on every device of the person; the key is made whether this arrives or not.</summary>
+    private async Task TellAsync(Guid person, AccessTokenCreated made, CancellationToken ct)
+    {
+        var words = await texts.ForAsync(person, ct);
+        await notifier.SendAsync(person, new NotificationDraft("files.computer", PersonTexts.Plain(words, "files.computers.told", ("name", made.Name)), PersonTexts.Plain(words, "files.computers.told_text"), Route, "info", made.Id.ToString("N")), ct);
     }
 
     private bool EndsSoon(OwnKey k) => k.ExpiresAt - _now < Soon;
@@ -67,7 +78,7 @@ public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeO
         var parts = new List<IComponent> { new El(Tag.P, new T("files.computers.intro")) };
         if (_address is null)
         {
-            parts.Add(Notice.Warn(_canSetUp ? "files.computers.no_address" : "files.computers.no_address_other"));
+            parts.Add(Notice.Warn(_elsewhere ? "files.computers.other_address" : _canSetUp ? "files.computers.no_address" : "files.computers.no_address_other"));
             if (_canSetUp) parts.Add(new ActionRow(new LinkButton("/settings/installation", "files.computers.to_address", ButtonKind.Primary) { IconName = "globe" }));
         }
         foreach (var k in _keys.Where(EndsSoon))
@@ -105,7 +116,8 @@ public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeO
                     new El(Tag.Div,
                         Step("files.computers.step1", ClientScripts.LinuxCommand(_address), "files.computers.copy_command"),
                         Step("files.computers.step2", made.Token, "files.computers.copy_key"),
-                        Notice.Warn("files.computers.once")).Class("stack"),
+                        Notice.Warn("files.computers.once"),
+                        new ShownThisOnce()).Class("stack"),
                 ],
                 [], [new LinkButton(Route, "files.computers.done", ButtonKind.Primary) { IconName = Ic.Check }]) { Over = true });
         }
@@ -142,6 +154,18 @@ public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeO
     private static void Word(ref Html h, string key)
     {
         h.Open(Tag.Span); h.Class("row-word"u8); h.T(key); h.Text(" "); h.Close(Tag.Span);
+    }
+
+    /// <summary>Its script (<c>ComputersPage.js</c>) keeps the answer with the key out of "Back".</summary>
+    private sealed class ShownThisOnce : IComponent
+    {
+        private static readonly Attr Once = Attr.Data("key-once");
+
+        public void Write(ref Html h)
+        {
+            h.Use("p/ComputersPage.js");
+            h.Open(Tag.Span); h.Set(Once, Route); h.Close(Tag.Span);
+        }
     }
 
     /// <summary>A sentence with a name and a day in the person's own form.</summary>

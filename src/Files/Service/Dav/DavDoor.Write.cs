@@ -145,7 +145,7 @@ internal static partial class DavDoor
             if (!path.StartsWith(prefix + "/", StringComparison.OrdinalIgnoreCase)) return (403, null);
             path = path[prefix.Length..];
         }
-        var parsed = DavTarget.Parse(path);
+        var parsed = DavTarget.Parse(path, c.Get<DavFolders>());
         return parsed.Target is null ? (parsed.Status == 404 ? 403 : parsed.Status, null) : parsed;
     }
 

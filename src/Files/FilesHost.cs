@@ -127,6 +127,7 @@ public static class FilesHost
         services.AddSingleton(new LocalRoots(cfg["BASE_DATA"] ?? "data"));
         services.AddSingleton<FilesSettings>();
         services.AddSingleton(sp => new DavLocks(sp.GetService<TimeProvider>() ?? TimeProvider.System));          // the locks of the drive, in memory
+        services.AddSingleton<DavFolders>();          // the names of the two folders of the drive, from the app's texts
         services.TryAddSingleton(new InboxTimes());          // TryAdd, so a test shortens the wait
         services.AddSingleton<InboxStore>();
         services.AddSingleton<InboxNames>();

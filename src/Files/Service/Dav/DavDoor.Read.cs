@@ -44,7 +44,7 @@ internal static partial class DavDoor
             resources.Add(Resource(c, null, "/", PlaceFolder, ""));
             if (depth == "1")
             {
-                var names = DavTarget.FoldersIn((await c.Get<PersonTexts>().ForAsync(c.Caller.UserId, c.Ct)).Language);
+                var names = c.Get<DavFolders>().In((await c.Get<PersonTexts>().ForAsync(c.Caller.UserId, c.Ct)).Language);
                 foreach (var place in PlaceAccess.OwnPlaces)
                 {
                     var name = place.Id == FilePlaces.MineId ? names.Mine : names.Shared;

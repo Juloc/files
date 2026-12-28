@@ -6,6 +6,7 @@ using System.Text;
 using Base.Accounts;
 using Base.Data;
 using Base.Web.Settings;
+using Files.Dav;
 using Files.Tests.Explorer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -50,10 +51,11 @@ public sealed class LinuxScriptTests
             Directory.CreateDirectory(computer.Home);
             Directory.CreateDirectory(computer.Bin);
             File.WriteAllText(computer.Ca, certificate.ExportCertificatePem());
-            foreach (var tool in new[] { "sh", "curl", "od", "tr", "sed", "awk", "mktemp", "cat", "chmod", "rm", "mkdir", "rmdir", "dirname", "sort", "tail", "wc", "stty", "sleep" })
+            foreach (var tool in new[] { "sh", "curl", "od", "tr", "sed", "awk", "mktemp", "cat", "chmod", "rm", "mkdir", "rmdir", "dirname", "sort", "tail", "wc", "stty", "sleep", "iconv", "mv" })
                 File.CreateSymbolicLink(Path.Combine(computer.Bin, tool), new[] { "/usr/bin/", "/bin/" }.Select(d => d + tool).First(File.Exists));
             computer.Shim("notify-send", "printf '%s\\n' \"notify-send $*\" >>\"$CALLS\"\n");
-            computer.Shim("gio", "printf '%s\\n' \"gio $*\" >>\"$CALLS\"\n[ \"$1\" = info ] && exit 1\nif [ \"$1 $2\" != 'mount -u' ]; then cat >\"$CALLS.gio-input\"; fi\nexit 0\n");
+            // "mounted" while the file $CALLS.mounted is there; $CALLS.busy keeps it from being ejected
+            computer.Shim("gio", "printf '%s\\n' \"gio $*\" >>\"$CALLS\"\nif [ \"$1\" = info ]; then [ -f \"$CALLS.mounted\" ]; exit; fi\nif [ \"$1 $2\" = 'mount -u' ]; then [ -f \"$CALLS.busy\" ] && exit 1; rm -f \"${CALLS:?}.mounted\"; else cat >\"$CALLS.gio-input\"; fi\nexit 0\n");
             if (keyring)
                 computer.Shim("secret-tool", "printf '%s\\n' \"secret-tool $*\" >>\"$CALLS\"\ncase $1 in store) cat >\"$CALLS.keyring\" ;; lookup) [ -f \"$CALLS.keyring\" ] && cat \"$CALLS.keyring\" ;; clear) rm -f \"$CALLS.keyring\" ;; esac\n");
             Directory.CreateDirectory(Path.Combine(box, "mounts"));
@@ -62,7 +64,7 @@ public sealed class LinuxScriptTests
             return computer;
         }
 
-        private void Shim(string name, string body)
+        public void Shim(string name, string body)
         {
             var path = Path.Combine(Bin, name);
             File.WriteAllText(path, "#!/bin/sh\n" + body);
@@ -106,8 +108,10 @@ public sealed class LinuxScriptTests
         }
 
         /// <summary>The line of the page, with the key typed when it asks.</summary>
-        public Task<(int Exit, string Output)> SetUpAsync(string? key = null, string argument = "") =>
-            RunAsync(Info("/bin/sh", "-c", "sh -c \"$(curl -fsSL \"$1\")\" files $2", "_", App + "/clients/linux.sh", argument), (key ?? Key) + "\n");
+        public Task<(int Exit, string Output)> SetUpAsync(string? key = null, string argument = "", string? address = null) =>
+            RunAsync(Info("/bin/sh", "-c", ClientScripts.LinuxCommand(address ?? App) + " " + argument), (key ?? Key) + "\n");
+
+        public Task<(int Exit, string Output)> ShellAsync(string line) => RunAsync(Info("/bin/sh", "-c", line));
 
         public string In(string relative) => Path.Combine(Home, relative);
         public string Send => In(".local/share/files-drive/send");
@@ -171,6 +175,7 @@ public sealed class LinuxScriptTests
         Assert.True(second.Exit == 0, second.Output);
         Assert.Equal(set, c.Snapshot());
 
+        File.WriteAllText(c.Calls + ".mounted", "");
         var removed = await c.SetUpAsync(argument: "--remove");
         Assert.True(removed.Exit == 0, removed.Output);
         Assert.Equal(before, c.Snapshot());
@@ -279,5 +284,104 @@ public sealed class LinuxScriptTests
         Assert.True(File.Exists(c.Inbox("a.txt")));
         Assert.Equal(0, (await c.SetUpAsync(argument: "--remove")).Exit);
         Assert.Empty(c.Snapshot());
+    }
+
+    [Fact]
+    public async Task The_command_itself_ends_with_a_clear_sentence_and_takes_wget_when_curl_is_missing()
+    {
+        await using var c = await Computer.StartAsync();
+        var away = await c.SetUpAsync(address: "https://localhost:1");
+        Assert.Equal(1, away.Exit);
+        Assert.Contains("Den Schlüssel hier NICHT einfügen", away.Output);
+        Assert.Empty(c.Snapshot());
+
+        // only wget: it brings the script, the script says that curl is needed, and again not to paste the key
+        using var http = new HttpClient(new HttpClientHandler { ServerCertificateCustomValidationCallback = HttpClientHandler.DangerousAcceptAnyServerCertificateValidator });
+        File.WriteAllText(c.Calls + ".script", await http.GetStringAsync(c.App + "/clients/linux.sh"));
+        File.Delete(Path.Combine(c.Bin, "curl"));
+        c.Shim("wget", "cat \"$CALLS.script\"\n");
+        var without = await c.SetUpAsync();
+        Assert.Equal(1, without.Exit);
+        Assert.Contains("curl fehlt", without.Output);
+        Assert.Contains("Den Schlüssel hier nicht einfügen", without.Output);
+        // half a script does nothing
+        var whole = File.ReadAllText(c.Calls + ".script");
+        File.WriteAllText(c.Calls + ".script", whole[..(whole.Length / 2)]);
+        var half = await c.SetUpAsync();
+        Assert.NotEqual(0, half.Exit);
+        Assert.Empty(c.Snapshot());
+    }
+
+    [Fact]
+    public async Task A_former_address_is_cleared_away_and_what_cannot_be_is_said()
+    {
+        await using var c = await Computer.StartAsync(keyring: true);
+        Assert.Equal(0, (await c.SetUpAsync()).Exit);
+        // as if this computer had been set up with another address before
+        const string Former = "https://old.example.com";
+        File.WriteAllText(c.In(".config/files-drive/address"), Former + "\n");
+        File.AppendAllText(c.In(".config/gtk-3.0/bookmarks"), "davs://files@old.example.com/dav/ Dateien\n");
+        var again = await c.SetUpAsync();
+        Assert.True(again.Exit == 0, again.Output);
+        Assert.Equal(c.App + "\n", File.ReadAllText(c.In(".config/files-drive/address")));
+        Assert.DoesNotContain("old.example.com", File.ReadAllText(c.In(".config/gtk-3.0/bookmarks")));
+        Assert.Contains("secret-tool clear files-drive " + Former, c.Log);
+
+        File.WriteAllText(c.Calls + ".mounted", "");
+        File.WriteAllText(c.Calls + ".busy", "");
+        var removed = await c.SetUpAsync(argument: "--remove");
+        Assert.Equal(1, removed.Exit);
+        Assert.Contains("ist noch verbunden", removed.Output);
+        Assert.DoesNotContain("Alles von Dateien ist von diesem Computer entfernt", removed.Output);
+    }
+
+    [Fact]
+    public async Task A_script_of_the_persons_own_with_the_same_name_is_never_touched()
+    {
+        await using var c = await Computer.StartAsync();
+        var mine = c.In(".local/share/nautilus/scripts/An Dateien senden");
+        Directory.CreateDirectory(Path.GetDirectoryName(mine)!);
+        File.WriteAllText(mine, "#!/bin/sh\necho mine\n");
+        var set = await c.SetUpAsync();
+        Assert.True(set.Exit == 0, set.Output);
+        Assert.Contains("eigene Skripte", set.Output);
+        Assert.Equal("#!/bin/sh\necho mine\n", File.ReadAllText(mine));
+        Assert.Contains("# files-drive-made", File.ReadAllText(c.In(".local/share/nemo/scripts/An Dateien senden")));
+        Assert.Equal(0, (await c.SetUpAsync(argument: "--remove")).Exit);
+        Assert.Equal("#!/bin/sh\necho mine\n", File.ReadAllText(mine));
+        Assert.False(File.Exists(c.In(".local/share/nemo/scripts/An Dateien senden")));
+    }
+
+    [Fact]
+    public async Task A_refusing_keyring_is_said_and_odd_names_and_unclear_selections_are_refused()
+    {
+        await using var c = await Computer.StartAsync();
+        c.Shim("secret-tool", "exit 1\n");
+        var set = await c.SetUpAsync();
+        Assert.True(set.Exit == 0, set.Output);
+        Assert.Contains("liegt in der geschützten Datei", set.Output);
+
+        // a name in an old character encoding (made by the shell: .NET cannot write such a name), and one that begins like an option
+        var folder = Path.Combine(c.Box, "odd");
+        Directory.CreateDirectory(folder);
+        var odd = await c.ShellAsync($"printf x > \"{folder}/$(printf 'b\\377.txt')\"; printf y > '{folder}/--help'; '{c.Send}' '{folder}'/b* '{folder}/--help'");
+        Assert.Equal(1, odd.Exit);
+        Assert.Contains("kein gültiges UTF-8", odd.Output);
+        Assert.Contains("notify-send -a Files -i document-send -- Gesendet --help", c.Log);
+
+        // a line break in a name would make a second path out of it: nothing of the selection goes
+        // the runtime cannot take that name away again, the shell can
+        await c.ShellAsync($"cd '{folder}' && for f in b*; do mv \"$f\" plain; done");
+        var real = c.File_("real.txt", "private");
+        var cut = c.File_("cut", "x");
+        var unclear = c.NautilusInfo(cut + "\n" + real + "\n");
+        unclear.ArgumentList.Add("cut\n" + real);
+        var refused = await c.RunAsync(unclear);
+        Assert.Equal(1, refused.Exit);
+        Assert.Contains("nicht eindeutig", refused.Output);
+        var missing = await c.RunAsync(c.NautilusInfo(real + "\n/no/such/file\n"));
+        Assert.Contains("nicht eindeutig", missing.Output);
+        Assert.False(File.Exists(c.Inbox("real.txt")));
+        Assert.False(File.Exists(c.Inbox("cut")));
     }
 }

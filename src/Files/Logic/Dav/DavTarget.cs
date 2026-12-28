@@ -5,17 +5,11 @@ namespace Files.Dav;
 
 /// <summary>
 /// What an address below <c>/dav</c> names: the root of the drive (<see cref="Place"/> null), or a path in My files or Shared ("/" is the place itself). <see cref="Hidden"/>: a name in it starts with a dot; <see cref="SideFile"/>: it is one of macOS' own side files
-/// (<c>._name</c>, <c>.DS_Store</c>) in folders that are not hidden. <see cref="Folder"/> is the name of the place as the client wrote it: the two folders have a name in each language, and every one of them is an address.
+/// (<c>._name</c>, <c>.DS_Store</c>) in folders that are not hidden. <see cref="Folder"/> is the name of the place as the client wrote it: the two folders have a name in each language (<see cref="DavFolders"/>), and every one of them is an address.
 /// </summary>
 public sealed record DavTarget(string? Place, string Path, bool Hidden = false, bool SideFile = false)
 {
-    public const string MineFolder = PlaceAccess.MineName, SharedFolder = PlaceAccess.SharedName;
-    public const string MineFolderDe = "Eigene Dateien", SharedFolderDe = "Gemeinsam";
-
     public string? Folder { get; init; }
-
-    /// <summary>The names of the two folders in a language: German, or else English.</summary>
-    public static (string Mine, string Shared) FoldersIn(string language) => language == "de" ? (MineFolderDe, SharedFolderDe) : (MineFolder, SharedFolder);
 
     public bool IsRoot => Place is null;
 
@@ -28,7 +22,7 @@ public sealed record DavTarget(string? Place, string Path, bool Hidden = false, 
     /// Reads the path as it was SENT (still encoded, no client's or server's tidying in between), one segment after the other. Returns 0 and the target, or the status of the refusal: 400 for anything that is no plain name
     /// (".." or "." however written, an encoded slash, a control character, broken encoding), 404 for a place the drive does not have.
     /// </summary>
-    public static (int Status, DavTarget? Target) Parse(string raw)
+    public static (int Status, DavTarget? Target) Parse(string raw, DavFolders folders)
     {
         if (raw.Length is 0 or > RemotePath.MaxLength * 3 || raw[0] != '/') return (400, null);
         var names = new List<string>();
@@ -40,7 +34,7 @@ public sealed record DavTarget(string? Place, string Path, bool Hidden = false, 
         }
         if (names.Count == 0 || !names[0].Equals("dav", StringComparison.OrdinalIgnoreCase)) return (403, null);
         if (names.Count == 1) return (0, new DavTarget(null, "/"));
-        var place = names[1] is MineFolder or MineFolderDe ? FilePlaces.MineId : names[1] is SharedFolder or SharedFolderDe ? FilePlaces.SharedId : null;
+        var place = folders.PlaceOf(names[1]);
         if (place is null) return (404, null);
         var rest = names.Skip(2).ToList();
         if (RemotePath.Normalize("/" + string.Join('/', rest), null) is not { } path) return (400, null);

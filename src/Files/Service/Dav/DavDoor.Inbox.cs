@@ -15,6 +15,8 @@ internal static partial class DavDoor
 {
     private const int MaxNumber = 1000;
 
+    private static readonly Error LockedFolder = new(ErrorKind.Conflict, "files.locked", "Another computer holds a lock there.");
+
     /// <summary>A stream that says whether any of it was read: a name that turns out taken can be retried only before.</summary>
     private sealed class Watched(Stream inner) : Stream
     {
@@ -73,22 +75,24 @@ internal static partial class DavDoor
         try
         {
             var (folder, refused) = await InboxFolderAsync(c);
-            if (folder is null) { await Refuse(c, refused!); return; }
+            if (folder is null) { if (refused == LockedFolder) End(ctx, LockedStatus); else await Refuse(c, refused!); return; }
 
             Stream body = new LimitedBody(request.Body, max);
             if (announced is { } expected) body = new Whole(body, expected);
             var watched = new Watched(body);
             var names = c.Get<InboxNames>();
+            // the folder is read once; a name it does not show (a link that leads outside, a later one) is met by the upload, before anything is read
+            var listed = await c.Run<ListFolder, ListInput, FolderView>(new ListInput(FilePlaces.MineId, folder));
+            if (!listed.Ok) { await Refuse(c, listed.Error!); return; }
+            var there = listed.Value.Entries.Select(e => e.Name).ToHashSet(StringComparer.Ordinal);
             for (var n = 1; n <= MaxNumber; n++)
             {
                 var candidate = NumberedInbox(name, n);
-                if (!names.Take(caller.UserId, candidate)) continue;
+                if (there.Contains(candidate) || !names.Take(caller.UserId, candidate)) continue;
                 try
                 {
                     var path = RemotePath.Join(folder, candidate);
-                    var there = await c.Run<ReadEntry, FileInput, EntryView>(new FileInput(FilePlaces.MineId, path));
-                    if (there.Ok) continue;
-                    if (StatusOf(there.Error!) != 404) { await Refuse(c, there.Error!); return; }
+                    if (c.Locks.Blocked(c.Space(FilePlaces.MineId), path, c.Caller.SessionId, member: true)) { End(ctx, LockedStatus); return; }
                     var result = await c.Run<UploadFile, UploadInput, UploadedView>(new UploadInput(FilePlaces.MineId, folder, candidate, Overwrite: false, watched, announced));
                     if (result.Ok)
                     {
@@ -126,10 +130,18 @@ internal static partial class DavDoor
             if (there.Ok && !IsFolder(there.Value.Entry)) continue;
             if (!there.Ok)
             {
+                if (c.Locks.Blocked(c.Space(FilePlaces.MineId), path, c.Caller.SessionId, member: true)) return (null, LockedFolder);
                 if (StatusOf(there.Error!) != 404) return (null, there.Error);
                 var made = await c.Run<MakeFolder, MakeFolderInput, string>(new MakeFolderInput(FilePlaces.MineId, "/", name));
-                // made by another file of the same moment
-                if (!made.Ok && !(await c.Run<ReadEntry, FileInput, EntryView>(new FileInput(FilePlaces.MineId, path)) is { Ok: true } now && IsFolder(now.Value.Entry))) return (null, made.Error);
+                if (!made.Ok)
+                {
+                    // made by another file of the same moment; or the name is taken by what cannot be seen (a link that leads outside), like a file in the way
+                    if (!(await c.Run<ReadEntry, FileInput, EntryView>(new FileInput(FilePlaces.MineId, path)) is { Ok: true } now && IsFolder(now.Value.Entry)))
+                    {
+                        if (made.Error!.Code.Split('.')[^1] == "exists") continue;
+                        return (null, made.Error);
+                    }
+                }
             }
             if (name != stored) await store.SaveAsync(c.Caller.UserId, name, c.Ct);
             return (path, null);

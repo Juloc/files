@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Base.Accounts;
 
 namespace Files.Dav;
@@ -5,7 +6,7 @@ namespace Files.Dav;
 /// <summary>
 /// The scripts a computer is set up with (<c>linux.sh</c> beside this file), sent as text with the app's own address put in (<c>site.address</c>, never the <c>Host</c> of the request). They hold no secret, so anybody may read them.
 /// </summary>
-internal static class ClientScripts
+public static partial class ClientScripts
 {
     private const string AddressMark = "@APP_ADDRESS@";
 
@@ -18,11 +19,22 @@ internal static class ClientScripts
         return reader.ReadToEnd().ReplaceLineEndings("\n");
     }
 
-    /// <summary>The address a computer reaches the app at: the stored one when it is https, else null.</summary>
-    public static string? Address(PasskeySite site) => site.Where?.Origin is { } origin && origin.StartsWith("https://", StringComparison.Ordinal) ? origin : null;
+    [GeneratedRegex(@"^https://[a-z0-9.-]+(:[0-9]+)?\z")]
+    private static partial Regex Plain();
 
-    /// <summary>The one line a person types to set a Linux computer up.</summary>
-    public static string LinuxCommand(string address) => $"sh -c \"$(curl -fsSL {address}{DavPaths.LinuxScript})\"";
+    /// <summary>The address a computer reaches the app at: the stored one when it is https and a plain host name (it goes into a shell command), else null.</summary>
+    public static string? Address(PasskeySite site) => site.Where?.Origin is { } origin && Plain().IsMatch(origin) ? origin : null;
+
+    /// <summary>Whether the stored address is the one this request came in at. Only compared: the request's host is never written anywhere.</summary>
+    public static bool IsOpenAt(string address, HttpRequest request) => PasskeySite.Normalize(request.Scheme + "://" + request.Host.Value) == address;
+
+    /// <summary>
+    /// The one line a person types to set a Linux computer up. It fetches the script (curl, else wget; no redirect) and runs it only when a script came; else it says that the key must NOT be pasted here, so the key does not end up
+    /// in the shell's history.
+    /// </summary>
+    public static string LinuxCommand(string address) =>
+        $"sh -c 'u={address}{DavPaths.LinuxScript}; if command -v curl >/dev/null; then s=$(curl -fsS --proto =https \"$u\"); else s=$(wget -qO- --max-redirect=0 \"$u\"); fi; "
+        + "case $s in \"#!/bin/sh\"*) exec sh -c \"$s\" \"$0\" \"$@\" ;; esac; echo \"Fehlgeschlagen. Den Schlüssel hier NICHT einfügen. / Failed: do NOT paste the key here.\" >&2; exit 1' files";
 
     public static void MapClientScripts(this IEndpointRouteBuilder app) =>
         app.MapGet(DavPaths.LinuxScript, async (HttpContext ctx) =>
@@ -32,7 +44,7 @@ internal static class ClientScripts
             ctx.Response.Headers.CacheControl = "no-store";
             var script = Address(ctx.RequestServices.GetRequiredService<PasskeySite>()) is { } address
                 ? Linux.Replace(AddressMark, address)
-                : "echo 'This app has no https address yet. Ask the person who runs it.' >&2\nexit 1\n";
+                : "#!/bin/sh\necho 'This app has no https address yet. Ask the person who runs it.' >&2\nexit 1\n";
             await ctx.Response.WriteAsync(script, ctx.RequestAborted);
         }).ExcludeFromDescription();
 }
