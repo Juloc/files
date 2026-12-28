@@ -83,6 +83,8 @@ public sealed class ViewPage(ReadEntry read, ReadPlaces places, Assets assets) :
         page.Add(new VwRoot(ViewLibraries.Of(assets), place.Id, entry.Path, entry.Name, type.Kind.ToString().ToLowerInvariant(), src, FileLinks.Folder(place.Id, parent), FileLinks.Download(place.Id, entry.Path, _ticket), place.Root,
             new ActionRow(new LinkButton(FileLinks.Folder(place.Id, parent), "files.vw.back", ButtonKind.Quiet) { IconName = Ic.Left }, new LinkButton(src, "files.view_open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }), first));
         page.Add(new BottomSheet("details", "files.vw.details", new VwDetails()));
+        // "Copy to" and "Move to" of the viewer are the explorer's own post (decision 144): the page asks where to; the script names the file shown
+        page.Add(new El(Tag.Div, new Form("/files/bulk?place=" + Uri.EscapeDataString(place.Id) + "&dir=" + Uri.EscapeDataString(parent), new HiddenField("do", "copy"), new HiddenField("p", entry.Path)) { Id = "vw-carry", Layout = "" }).Class("sr-only"));
     }
 }
 
@@ -113,7 +115,7 @@ internal sealed class VwRoot(string libraries, string place, string path, string
         "files.vw.unpacked", "files.vw.zip_invalid", "files.vw.sheets", "files.vw.sheet_info", "files.vw.sheet_cut", "files.vw.sheet_empty",
         "files.vw.share", "files.vw.more", "files.vw.close", "files.vw.sharing", "files.vw.share_title", "files.vw.share_text", "files.vw.share_days", "files.vw.share_day", "files.vw.share_week", "files.vw.share_month",
         "files.vw.share_create", "files.vw.share_ready", "files.vw.share_copy", "files.vw.share_copied", "files.vw.share_copy_failed",
-        "files.vw.share_file", "files.fx.copy", "files.fx.cut", "files.vw.full", "files.vw.details", "files.vw.swipe_hint", "files.vw.no_links", "files.fx.links_until", "files.fx.links_dl_n", "files.fx.links_dl_none", "files.fx.links_end", "files.fx.links_ended", "files.fx.nav_links", "files.vw.rename", "files.vw.delete", "files.renamed", "files.vw.f_name", "files.vw.f_type", "files.vw.f_size", "files.vw.f_modified", "files.vw.f_dims", "files.vw.f_place", "files.vw.place_mine", "files.vw.place_shared", "files.drive.shared_with_me",
+        "files.vw.share_file", "files.fx.copy_to", "files.fx.move_to", "files.vw.full", "files.vw.details", "files.vw.swipe_hint", "files.vw.no_links", "files.fx.links_until", "files.fx.links_dl_n", "files.fx.links_dl_none", "files.fx.links_end", "files.fx.links_ended", "files.fx.nav_links", "files.vw.rename", "files.vw.delete", "files.renamed", "files.vw.f_name", "files.vw.f_type", "files.vw.f_size", "files.vw.f_modified", "files.vw.f_dims", "files.vw.f_place", "files.vw.place_mine", "files.vw.place_shared", "files.drive.shared_with_me",
         "files.vw.name_required", "files.vw.delete_ask", "files.vw.delete_forever", "files.vw.trashed_n", "files.vw.undo", "files.vw.restored_n",
     ];
 

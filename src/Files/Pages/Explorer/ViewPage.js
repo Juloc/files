@@ -78,7 +78,7 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
   const openTab = () => window.open(src, '_blank', 'noopener');
   const dMore = btn('more', t('files.vw.more'), null);
   dMore.classList.add('page-more-btn');
-  const moreMenu = popMenu('vw-more', dMore, [...(hasRest ? [['edit', t('files.vw.rename'), () => renameDialog()]] : []), ['copy', t('files.fx.copy'), () => carry('copy')], ...(hasRest ? [['scissors', t('files.fx.cut'), () => carry('cut')]] : []), ['external', t('files.vw.open_tab'), openTab], ...(hasRest ? [['trash', t('files.vw.delete'), () => remove(), true]] : [])]);
+  const moreMenu = popMenu('vw-more', dMore, [...(hasRest ? [['edit', t('files.vw.rename'), () => renameDialog()]] : []), ['copy', t('files.fx.copy_to'), () => carry('copy')], ...(hasRest ? [['arrows', t('files.fx.move_to'), () => carry('cut')]] : []), ['external', t('files.vw.open_tab'), openTab], ...(hasRest ? [['trash', t('files.vw.delete'), () => remove(), true]] : [])]);
   const dock = el('div', { class: 'action-bar float-bar action-pill actions-dock', role: 'region', 'aria-label': t('files.vw.more') }, el('div', { class: 'dock-acts' }, dShare, dDown, dDetails, dMore), moreMenu);
   // the hint under the file on a phone, which is also the way there without a swipe
   const pull = el('a', { class: 'vw-tab4', href: '#details' }, icon('up'), el('span', { text: t('files.vw.swipe_hint') }));
@@ -120,8 +120,8 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
     '-',
     { icon: 'info', label: t('files.vw.details'), run: () => openDetails() },
     ...(hasRest ? [{ icon: 'edit', label: t('files.vw.rename'), run: () => renameDialog() }] : []),
-    { icon: 'copy', label: t('files.fx.copy'), run: () => carry('copy') },
-    ...(hasRest ? [{ icon: 'scissors', label: t('files.fx.cut'), run: () => carry('cut') }] : []),
+    { icon: 'copy', label: t('files.fx.copy_to'), run: () => carry('copy') },
+    ...(hasRest ? [{ icon: 'arrows', label: t('files.fx.move_to'), run: () => carry('cut') }] : []),
     { icon: 'external', label: t('files.vw.open_tab'), run: openTab },
     // the settings and the administration of base's bar, for which a phone has no room beside a file's name
     ...[bellRoom(title, narrow)].filter(Boolean),
@@ -133,10 +133,12 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
   fitName();
   narrow.addEventListener('change', fitName);
 
-  /** Copy and Cut of the file on the stage: the clipboard is the explorer's, so the file is carried back to its folder and waits there to be pasted. */
+  /** "Copy to" and "Move to" of the file on the stage: the explorer's page that asks where to takes it. */
   function carry(mode) {
-    try { sessionStorage.setItem('files.clip', JSON.stringify({ mode, place, path, at: Date.now() })); } catch { return; }
-    location.assign(back);
+    const form = document.getElementById('vw-carry');
+    form.elements.do.value = mode === 'cut' ? 'move' : 'copy';
+    form.elements.p.value = path;
+    form.submit();
   }
 
   // ---------- the neighbours: the files of the same kind in the folder, in the explorer's order ----------
