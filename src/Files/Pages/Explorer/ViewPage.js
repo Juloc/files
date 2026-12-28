@@ -1,10 +1,10 @@
 // ViewPage.js: the viewer with script (decision 16). An image gets zoom, fit, 1:1, drag to move and the previous and next image of the folder (also by a swipe, decision 30); video and sound play in the browser's own player.
-// The look is the owner's draft 3C (decision 88): a black stage; name, position and the viewer's tools stand in base's top bar; Share and Download are in base's pill on a computer and in the top bar on a phone, the rest behind base's "⋮";
+// The look is the owner's draft 3C (decision 88): a black stage. The acts are the page's ONE bar, written by the server (the pill of a computer, the top bar and its "⋮" of a phone); this script answers the keys marked data-vw.
 // a swipe to the sides goes to the neighbour, a swipe up (or "Details") opens base's sheet with the facts and the links of the file. Sharing hands the file to the phone's share sheet, or makes a link (decision 30).
 // A PDF (pdf.js: pages on canvases, zoom, page by page), a Word file (docx-preview, cleaned, shown in the page) and a spreadsheet or csv (read-excel-file, a table per sheet) are drawn by libraries of someone else (decision 23, base
 // decision 420): copied into Vendor/, loaded here only when such a file is opened, nothing from another server. Every file comes from the preview door, which sends only the fixed types with a strict policy. Module (CODE-06); no markup from text (SEC-05).
 import { LIMITS, zipStats, zipRefusal, parseCsv, decodeText, cutTable, colName, fmtCell, dropTag, keepAttr, cleanCss, cssLengthPx } from './ViewOffice.js';
-import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js';
+import { bellRoom, gearLines, headBack, keys, placeBar, pillRoom, setLines, windowKeys } from './BarKeys.js';
 
 (() => {
   const root = document.getElementById('vw');
@@ -36,112 +36,47 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
   const viewUrl = (p) => `/files/view?place=${encodeURIComponent(place)}&path=${encodeURIComponent(p)}`;
   const parent = (p) => (p.lastIndexOf('/') <= 0 ? '/' : p.slice(0, p.lastIndexOf('/')));
 
-  // ---------- the parts (draft 3C): the stage with the file; name and tools in base's top bar; the actions in base's pill (a computer) and in the bar and its "⋮" (a phone); the details in base's sheet ----------
+  // ---------- the parts (draft 3C): the stage with the file; the name in the head; the acts in the page's bar; the details in base's sheet ----------
   const stage = el('div', { class: 'vw-stage', tabindex: '0' });
   const title = el('span', { class: 'rn' });
   const pos = el('span', { class: 'rm' });
-  const zoomLabel = el('span', { class: 'rm', 'aria-live': 'polite' });
-  // the neighbours are plain links: each file is a page of its own, and Back leads to the one before
-  const link = (nm, label) => el('a', { class: 'btn ghost icon-only', title: label, 'aria-label': label, hidden: true }, icon(nm));
-  const bPrev = link('left', t('files.vw.prev'));
-  const bNext = link('right', t('files.vw.next'));
-  const bIn = btn('plus', t('files.vw.zoom_in'), () => zoomBy(1.25));
-  const bOut = btn('minus', t('files.vw.zoom_out'), () => zoomBy(0.8));
-  const bFit = btn('arrows', t('files.vw.fit'), () => fit());
-  const pageLabel = el('span', { class: 'rm', 'aria-live': 'polite' });
-  const bPgUp = btn('up', t('files.vw.page_prev'), () => pageBy(-1));
-  const bPgDown = btn('down', t('files.vw.page_next'), () => pageBy(1));
-  const pageTools = el('div', { class: 'line' }, bPgUp, pageLabel, bPgDown);
-  const bActual = el('button', { type: 'button', class: 'btn ghost', title: t('files.vw.actual'), text: '1:1', onclick: () => actual() });
-  const zoomTools = el('div', { class: 'line' }, bOut, zoomLabel, bIn, bFit, bActual);
+  const of = el('span', { class: 'vw-of' });          // "3 of 24" beside the heading of a computer
   // the whole screen for the stage alone (the owner, 22 Dec: the bar stays, full screen by a button); the arrows and the zoom go on there, Escape leaves it. Not offered where the browser or a window around the app does not allow it
   const full = () => (document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen()).catch(() => {});
-  const bFull = document.fullscreenEnabled ? el('button', { type: 'button', class: 'btn ghost', title: t('files.vw.full'), text: t('files.vw.full'), onclick: full }) : null;
-  const wideTools = el('div', { class: 'line' }, bPrev, bNext, pageTools, zoomTools, bFull);
-  // Share and Download: in base's pill (drawn from 900 px); on a phone the first lines of base's "⋮", so the file's name has at least half of the bar (the owner, 22 Dec)
-  const dLabel = (ic, label) => [icon(ic), el('span', { class: 'act-label', text: label })];
-  const dShare = el('button', { type: 'button', class: 'btn go top-act dock-act top-main', title: t('files.vw.share'), onclick: () => share() }, dLabel('share', t('files.vw.share')));
-  const dDown = el('a', { class: 'btn ghost top-act dock-act', title: t('files.vw.download') }, dLabel('download', t('files.vw.download')));
-  const dDetails = el('a', { class: 'btn ghost top-act dock-act', href: '#details', title: t('files.vw.details') }, dLabel('info', t('files.vw.details')));
-  const hasRest = !isRoot;
-  /** base's menu as a popover at its button (above it when there is no room below); a line closes it first. */
-  function popMenu(id, button, lines) {
-    const menu = el('div', { class: 'menu', id, popover: '', role: 'menu' }, lines.map(([ic, label, run, danger]) => el('button', { type: 'button', class: 'menu-item' + (danger ? ' danger' : ''), role: 'menuitem', onclick: () => { menu.hidePopover(); run(); } }, icon(ic), el('span', { class: 'grow', text: label }))));
-    button.setAttribute('popovertarget', id); button.setAttribute('aria-haspopup', 'menu');
-    menu.addEventListener('toggle', (ev) => {
-      if (ev.newState !== 'open') return;
-      const b = button.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
-      menu.style.right = menu.style.bottom = 'auto';
-      menu.style.left = `${Math.max(8, Math.min(b.right - w, innerWidth - w - 8))}px`;
-      menu.style.top = `${b.bottom + 6 + h > innerHeight - 8 ? Math.max(8, b.top - 6 - h) : b.bottom + 6}px`;
-    });
-    return menu;
-  }
-  const openTab = () => window.open(src, '_blank', 'noopener');
-  const dMore = btn('more', t('files.vw.more'), null);
-  dMore.classList.add('page-more-btn');
-  const moreMenu = popMenu('vw-more', dMore, [...(hasRest ? [['edit', t('files.vw.rename'), () => renameDialog()]] : []), ['copy', t('files.fx.copy_to'), () => carry('copy')], ...(hasRest ? [['arrows', t('files.fx.move_to'), () => carry('cut')]] : []), ['external', t('files.vw.open_tab'), openTab], ...(hasRest ? [['trash', t('files.vw.delete'), () => remove(), true]] : [])]);
-  const dock = el('div', { class: 'action-bar float-bar action-pill actions-dock', role: 'region', 'aria-label': t('files.vw.more') }, el('div', { class: 'dock-acts' }, dShare, dDown, dDetails, dMore), moreMenu);
+  if (!document.fullscreenEnabled) for (const k of keys('full')) k.hidden = true;
   // the hint under the file on a phone, which is also the way there without a swipe
   const pull = el('a', { class: 'vw-tab4', href: '#details' }, icon('up'), el('span', { text: t('files.vw.swipe_hint') }));
   const narrow = matchMedia('(max-width: 899px)');
   const toasts = el('div', { class: 'toasts', 'aria-live': 'polite' });
   root.replaceChildren(el('div', { class: 'vw-view' }, stage, pull), toasts);
-  document.body.append(dock);
   root.classList.add('vw-on');
 
   // base's top bar: name and "n of m · folder" in the page's slot, the tools of a wide screen beside them, Share and Download of a phone
   const slot = document.getElementById('vw-slot')?.parentElement;
-  if (slot) slot.append(el('div', { class: 'g' }, title, pos), wideTools);
+  if (slot) slot.append(el('div', { class: 'g' }, title, pos));
   // base's page head is the heading of a computer (decision 89) and names the file; its copy in the bar is for a phone, and base's own bar title stays empty there
   // (decision 130: in base's menu frame that heading is the title of its first row)
   const rowTitle = document.querySelector('.shell:not(.topbar) > .shell-body > .shell-head > .shell-title');
   if (!rowTitle) document.querySelector('.shell-title')?.replaceChildren();
   const pageHead = document.querySelector('.shell-main .page-head'), heading = rowTitle ?? pageHead?.querySelector('.page-title'), desk = matchMedia('(min-width: 900px)');
   const barBack = document.querySelector('.shell-head.has-back > a.icon-only');      // the head brings its own way back on a computer: one arrow, not two
-  const paintWidth = () => { wideTools.hidden = narrow.matches; pull.hidden = !narrow.matches; title.hidden = desk.matches && !!heading; if (pageHead) pageHead.hidden = !!rowTitle || !desk.matches; if (heading && barBack && !rowTitle) barBack.style.display = desk.matches ? 'none' : ''; };
+  const paintWidth = () => { of.hidden = !desk.matches; pull.hidden = !narrow.matches; title.hidden = desk.matches && !!heading; if (pageHead) pageHead.hidden = !!rowTitle || !desk.matches; if (heading && barBack && !rowTitle) barBack.style.display = desk.matches ? 'none' : ''; };
   if (rowTitle) headBack(narrow);
   narrow.addEventListener('change', paintWidth);
   desk.addEventListener('change', paintWidth);
   paintWidth();
-  // the stage fills the window under whatever base draws above it (bar, head) and over what it keeps free below (the pill): measured, so the page never scrolls
-  const frame = root.closest('.fx-page');
-  function fitFrame() {
-    if (!frame?.parentElement) return;
-    const above = frame.getBoundingClientRect().top + scrollY, below = parseFloat(getComputedStyle(frame.parentElement).paddingBottom) || 0;
-    frame.style.setProperty('--vw-h', `calc(100dvh - ${Math.ceil(above + below)}px)`);
-  }
+  // the stage fills the window under whatever base draws above it (bar, head) and leaves the room of the pill under it: measured, so the page never scrolls
+  const fitFrame = () => pillRoom(root, '--vw-h');
   fitFrame();
   addEventListener('resize', fitFrame);
 
-  // the phone's "⋮" is base's: the lines of this page stand in it
-  const headLines = () => [
-    { icon: 'share', label: t('files.vw.share'), run: () => share() },
-    { icon: 'download', label: t('files.vw.download'), run: () => dDown.click() },
-    ...(bFull ? [{ icon: 'monitor', label: t('files.vw.full'), run: full }] : []),
-    '-',
-    { icon: 'info', label: t('files.vw.details'), run: () => openDetails() },
-    ...(hasRest ? [{ icon: 'edit', label: t('files.vw.rename'), run: () => renameDialog() }] : []),
-    { icon: 'copy', label: t('files.fx.copy_to'), run: () => carry('copy') },
-    ...(hasRest ? [{ icon: 'arrows', label: t('files.fx.move_to'), run: () => carry('cut') }] : []),
-    { icon: 'external', label: t('files.vw.open_tab'), run: openTab },
-    // the settings and the administration of base's bar, for which a phone has no room beside a file's name
-    ...[bellRoom(title, narrow)].filter(Boolean),
-    ...gearLines(narrow),
-    ...(hasRest ? ['-', { icon: 'trash', label: t('files.vw.delete'), danger: true, run: () => remove() }] : []),
-  ];
+  // the settings and the administration of base's bar, for which a phone has no room beside a file's name, are lines of its "⋮" (the page's acts stand there already, written by the server)
+  const headLines = () => [...[bellRoom(title, narrow)].filter(Boolean), ...gearLines(narrow)];
   placeBar();
   const fitName = () => setLines(headLines());
   fitName();
   narrow.addEventListener('change', fitName);
-
-  /** "Copy to" and "Move to" of the file on the stage: the explorer's page that asks where to takes it. */
-  function carry(mode) {
-    const form = document.getElementById('vw-carry');
-    form.elements.do.value = mode === 'cut' ? 'move' : 'copy';
-    form.elements.p.value = path;
-    form.submit();
-  }
+  windowKeys(place === 'mine' || place === 'shared' ? '[form="file-copy"], [form="file-move"]' : '[form="file-copy"], [form="file-move"], [form="file-delete"]');
 
   // ---------- the neighbours: the files of the same kind in the folder, in the explorer's order ----------
   let siblings = [path];
@@ -164,14 +99,17 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
   const folderName = () => (parent(path) === '/' ? (place === 'mine' || place === 'shared' ? t('files.vw.place_' + place) : '') : parent(path).slice(parent(path).lastIndexOf('/') + 1));
   function paintPos() {
     const i = index();
-    pos.textContent = [siblings.length > 1 && i >= 0 ? t('files.vw.n_of', i + 1, siblings.length) : '', folderName()].filter(Boolean).join(' · ');
-    bPrev.hidden = bNext.hidden = i < 0 || siblings.length < 2 || isRoot;
-    if (bPrev.hidden) return;
-    bPrev.href = viewUrl(siblings[(i - 1 + siblings.length) % siblings.length]);
-    bNext.href = viewUrl(siblings[(i + 1) % siblings.length]);
+    const n = siblings.length > 1 && i >= 0 ? t('files.vw.n_of', i + 1, siblings.length) : '';
+    pos.textContent = [n, folderName()].filter(Boolean).join(' · ');
+    of.textContent = n;
+    const lone = i < 0 || siblings.length < 2;
+    for (const [act, step] of [['prev', -1], ['next', 1]]) {
+      for (const a of keys(act)) { a.hidden = lone; if (!lone) a.href = viewUrl(siblings[(i + step + siblings.length) % siblings.length]); }
+    }
+    dispatchEvent(new Event('resize'));          // base fits the keys of the pill again
   }
   /** A swipe or an arrow key presses the link. */
-  const go = (step) => { const a = step < 0 ? bPrev : bNext; if (!a.hidden && a.href) a.click(); };
+  const go = (step) => { const a = keys(step < 0 ? 'prev' : 'next')[0]; if (a && !a.hidden) a.click(); };
 
   // every picture the viewer shows is noted as opened for the start page's "recent" (F23); a missing note changes nothing
   function noteOpened() {
@@ -184,7 +122,6 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
   function apply() {
     if (!img) return;
     img.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
-    zoomLabel.textContent = `${Math.round(scale * 100)}%`;
   }
   function fit() {
     if (doc) return doc.fit();
@@ -314,7 +251,7 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
       const pe = el('div', { class: 'vw-page', 'data-i': String(i), role: 'img', 'aria-label': t('files.vw.page', i + 1, pdf.numPages) });
       pages.push({ el: pe, task: null, done: 0, gen: 0 }); holder.append(pe);
     }
-    const paint = () => { pageLabel.textContent = t('files.vw.page', pageNo, pdf.numPages); zoomLabel.textContent = `${Math.round(zoom * 100)}%`; };
+    const paint = () => { for (const k of keys('pageno')) { (k.querySelector('span') ?? k).textContent = t('files.vw.page_short').replace('{page}', pageNo).replace('{pages}', pdf.numPages); k.title = t('files.vw.page', pageNo, pdf.numPages); } };
     // a new width: size every page again, let drawn ones go; the observer draws the visible ones again at once (observe reports every page)
     const relayout = () => { layout(); for (const p of pages) if (p.done && p.done !== cssWidth()) drop(p); io.disconnect(); for (const p of pages) io.observe(p.el); paint(); };
     const setZoom = (k) => { zoom = clamp(k); relayout(); };
@@ -371,7 +308,7 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
     const wrapper = body.querySelector('.docx-wrapper');
     const pageW = cssLengthPx(body.querySelector('section')?.style.width);
     let k = 1, fitted = true;
-    const apply = () => { if (wrapper) wrapper.style.zoom = String(k); zoomLabel.textContent = `${Math.round(k * 100)}%`; };
+    const apply = () => { if (wrapper) wrapper.style.zoom = String(k); };
     const fitWidth = () => Math.min(1, Math.max(0.1, (stage.clientWidth - 16) / (pageW + 60)));
     doc = { zoomBy: (f) => { k = stepZoom(fitted ? fitWidth() : k, f); fitted = false; apply(); }, fit: () => { fitted = true; k = fitWidth(); apply(); } };
     scroller('vw-word');
@@ -460,20 +397,18 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
     release();
     img = null;
     title.textContent = name; title.title = name; fitName();
-    if (heading) heading.textContent = heading.title = name;
+    if (heading) {
+      heading.classList.add('vw-head');
+      heading.title = name;
+      heading.replaceChildren(el('span', { class: 'vw-name', text: name }), of);
+    }
     document.title = name;
-    dDown.href = download;
-    const g = group(name);
-    zoomTools.hidden = g === 'media' || g === '' || ['xlsx', 'csv'].includes(extOf(name));
-    bActual.hidden = g !== 'image';
-    pageTools.hidden = extOf(name) !== 'pdf';
     paintPos();
     stage.removeEventListener('wheel', onWheel);
     // the stage is black in both themes (draft 3C); a table keeps its light room, its cells are written for it
     const dark = IMAGE.has(extOf(name)) || MEDIA.has(extOf(name)) || ['pdf', 'docx'].includes(extOf(name));
     stage.className = dark ? 'vw-stage vw-black' : 'vw-stage';
     root.classList.toggle('vw-dark', dark);
-    zoomLabel.textContent = '';
     const ext = extOf(name);
     if (IMAGE.has(ext)) { noteOpened(); showImage(); }
     // base's player (MediaPlayer's markup; its classes), the browser's own controls; "vw-media" holds a tall video inside the stage, which base's class does not
@@ -548,7 +483,7 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
   // ---------- the details of the file, in base's sheet the server wrote: its facts and the links to it ----------
   const sheetBody = document.getElementById('vw-details');
   const linkBox = el('section', { class: 'stack' });
-  function openDetails() { (narrow.matches ? pull : dDetails).click(); }
+  function openDetails() { pull.click(); }
   function paintDetails() {
     if (!sheetBody) return;
     const f = facts.get(path);
@@ -647,7 +582,6 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
   /** One entry "Share" (decision 57): where the device can share files it offers the file itself or a link; elsewhere the link dialog opens at once. */
   function share() {
     if (sharing) return;
-    if (!canShareFiles()) { linkDialog(); return; }
     const pick = (ic, label, run) => el('button', { type: 'button', class: 'menu-item', onclick: (ev) => { ev.currentTarget.closest('dialog').close(); run(); } }, icon(ic), el('span', { class: 'grow', text: label }));
     modal(t('files.vw.share'), el('div', {}, pick('share', t('files.vw.share_file'), shareFile), pick('globe', t('files.vw.share_create'), linkDialog)), (dlg) => [closeBtn(dlg)]);
   }
@@ -675,6 +609,16 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
     const way = document.querySelector('a[data-back][href]');
     if (way) way.click(); else location.assign(back);
   }
+  // the keys of the page's bar that this script answers (wherever base put them: the pill, its "⋮", the top bar of a phone); "Share" is a link and stays one where the device cannot share a file
+  const ACTS = { in: () => zoomBy(1.25), out: () => zoomBy(0.8), fit: () => fit(), actual: () => actual(), full, pgup: () => pageBy(-1), pgdown: () => pageBy(1), pageno: () => {}, rename: () => renameDialog(), delete: () => remove(), share: () => share() };
+  document.addEventListener('click', (ev) => {
+    const key = ev.target.closest?.('[data-vw]');
+    const act = key && ACTS[key.dataset.vw];
+    if (!act || (key.dataset.vw === 'share' && (!canShareFiles() || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button))) return;
+    ev.preventDefault();
+    key.closest('[popover]')?.hidePopover();
+    act();
+  }, true);
   document.addEventListener('keydown', (ev) => {
     if (ev.ctrlKey || ev.metaKey || ev.altKey || document.querySelector('dialog[open], .menu:popover-open') || location.hash === '#details') return;
     if (ev.key === 'ArrowLeft') go(-1);
@@ -683,7 +627,7 @@ import { bellRoom, gearLines, headBack, placeBar, setLines } from './BarKeys.js'
     else if (ev.key === '-') zoomBy(0.8);
     else if (ev.key === '0') fit();
     else if (ev.key === '1') actual();
-    else if (ev.key === 'f' && bFull) full();
+    else if (ev.key === 'f' && document.fullscreenEnabled && keys('full').length) full();
     else if (ev.key === 'Escape' && !document.fullscreenElement) leave();
   });
   show();

@@ -58,8 +58,29 @@ public sealed class EditorPage(ReadFileText read, SaveText save, ReadPlaces plac
         page.Add(new EdRoot(_place, _path, _view.Size, _crlf, FileLinks.Entry(_place, _path), back,
             new Form(FileLinks.At("edit", _place, _path), new ProblemNotice(Form.Problem), new HiddenField("size", _view.Size.ToString(System.Globalization.CultureInfo.InvariantCulture)), new HiddenField("eol", _crlf ? "crlf" : "lf"),
                 new FormControl("text", "files.edit.text", Form, ControlKind.Multiline, maxLength: 1_048_576, start: _text).Hints("off").Raw()) { Guard = true, Id = id }));
-        page.Add(new ActionBar(null, null, new Button("files.edit.save", ButtonKind.Primary) { IconName = Ic.Check, FormId = id },
-            new LinkButton(FileLinks.Download(_place, _path), "files.edit.download", ButtonKind.Quiet) { IconName = "download" }));          // base puts it into the pill of a computer and the bar of a phone
+        var place = _view.Place;
+        var writable = PlaceAccess.Refusal(place) is null;
+        var acts = new List<IComponent>
+        {
+            new Button("files.edit.save", ButtonKind.Primary) { IconName = Ic.Check, FormId = id },
+            new LinkButton(FileLinks.Download(_place, _path), "files.edit.download", ButtonKind.Quiet) { IconName = "download" },
+            FileActs.Script("undo", "files.edit.undo", "undo", iconOnly: true),
+            FileActs.Script("redo", "files.edit.redo", "redo", iconOnly: true),
+            FileActs.Script("find", "files.edit.find", Ic.Search, iconOnly: true),
+            FileActs.Script("wrap", "files.edit.wrap", "list", iconOnly: true),
+        };
+        if (FilePlaces.IsLocal(place.Id)) acts.Add(FileActs.Share(place.Id, _path));
+        if (writable)
+        {
+            acts.Add(new LinkButton(FileLinks.At("rename", place.Id, _path), "files.rename", ButtonKind.Quiet) { IconName = Ic.Edit });
+            acts.Add(FileActs.Move());
+        }
+        acts.Add(FileActs.Copy());
+        if (writable) acts.Add(new Button("files.delete", ButtonKind.QuietDanger) { IconName = Ic.Trash, FormId = "file-delete" });
+        var bar = new ActionBar(null, null, [.. acts]) { Place = ActionPlace.Under, IconsWhenNarrow = true };
+        page.Add(bar);          // base puts it into the pill of a computer and the bar of a phone
+        page.Add(bar.Here);
+        page.Add(FileActs.Posts(place, _path));
     }
 }
 
@@ -68,8 +89,8 @@ internal sealed class EdRoot(string place, string path, long size, bool crlf, st
 {
     private static readonly string[] Keys =
     [
-        "files.edit.save", "files.edit.saved_now", "files.edit.undo", "files.edit.redo", "files.edit.find", "files.edit.replace", "files.edit.replace_all", "files.edit.next", "files.edit.previous",
-        "files.edit.wrap", "files.edit.case", "files.edit.find_ph", "files.edit.replace_ph", "files.edit.no_match", "files.edit.n_of", "files.edit.line_col", "files.edit.unsaved", "files.edit.json_ok",
+        "files.edit.save", "files.edit.saved_now", "files.edit.find", "files.edit.replace", "files.edit.replace_all", "files.edit.next", "files.edit.previous",
+        "files.edit.case", "files.edit.find_ph", "files.edit.replace_ph", "files.edit.no_match", "files.edit.n_of", "files.edit.line_col", "files.edit.unsaved", "files.edit.json_ok",
         "files.edit.json_bad", "files.edit.for_good", "files.edit.for_good_ok", "files.edit.draft", "files.edit.close_find", "files.edit.confirm_first", "files.edit.n_replaced", "files.edit.bytes", "files.edit.read_only",
     ];
 

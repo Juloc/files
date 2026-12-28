@@ -82,9 +82,74 @@ public sealed class ViewPage(ReadEntry read, ReadPlaces places, Assets assets) :
             : new Muted("files.view_hint");
         page.Add(new VwRoot(ViewLibraries.Of(assets), place.Id, entry.Path, entry.Name, type.Kind.ToString().ToLowerInvariant(), src, FileLinks.Folder(place.Id, parent), FileLinks.Download(place.Id, entry.Path, _ticket), place.Root,
             new ActionRow(new LinkButton(FileLinks.Folder(place.Id, parent), "files.vw.back", ButtonKind.Quiet) { IconName = Ic.Left }, new LinkButton(src, "files.view_open", ButtonKind.Primary) { IconName = Ic.External, NewTab = true }), first));
+        var bar = Acts(place, entry, type.Kind);
+        page.Add(bar);
+        page.Add(bar.Here);          // the pill of a computer stands under the stage; a phone has the same acts in its bar and the "⋮"
         page.Add(new BottomSheet("details", "files.vw.details", new VwDetails()));
-        // "Copy to" and "Move to" of the viewer are the explorer's own post (decision 144): the page asks where to; the script names the file shown
-        page.Add(new El(Tag.Div, new Form("/files/bulk?place=" + Uri.EscapeDataString(place.Id) + "&dir=" + Uri.EscapeDataString(parent), new HiddenField("do", "copy"), new HiddenField("p", entry.Path)) { Id = "vw-carry", Layout = "" }).Class("sr-only"));
+        page.Add(FileActs.Posts(place, entry.Path));
+    }
+
+    /// <summary>
+    /// The acts of the file in the page's ONE bar, only those its kind has. Previous and next are links the script points at the neighbours (it reads the folder once anyway); zoom, fit, the page of a PDF and full screen are the script's own
+    /// (<c>data-vw</c>); rename, move, delete and share are named as the folder page names them.
+    /// </summary>
+    private ActionBar Acts(FilePlace place, RemoteEntry entry, PreviewKind kind)
+    {
+        var writable = !place.Root && PlaceAccess.Refusal(place) is null;
+        var share = !place.Root && FilePlaces.IsLocal(place.Id);
+        var zooms = kind is PreviewKind.Image or PreviewKind.Pdf or PreviewKind.Word;
+        var acts = new List<IComponent>();
+        if (share) acts.Add(FileActs.Share(place.Id, entry.Path, ButtonKind.Primary));
+        if (!place.Root)
+        {
+            acts.Add(FileActs.Script("prev", "files.vw.prev", Ic.Left, iconOnly: true));
+            acts.Add(FileActs.Script("next", "files.vw.next", Ic.Right, iconOnly: true));
+        }
+        acts.Add(new LinkButton(FileLinks.Download(place.Id, entry.Path, _ticket), "files.download", share ? ButtonKind.Quiet : ButtonKind.Primary) { IconName = "download" });
+        if (kind == PreviewKind.Pdf)
+        {
+            acts.Add(FileActs.Script("pgup", "files.vw.page_prev", "up", iconOnly: true));
+            acts.Add(new LinkButton("#vw-pageno", "files.vw.page_short", ButtonKind.Quiet) { Data = [("data-vw", "pageno")], Words = [("page", "1"), ("pages", "…")] });
+            acts.Add(FileActs.Script("pgdown", "files.vw.page_next", "down", iconOnly: true));
+        }
+        if (zooms)
+        {
+            acts.Add(FileActs.Script("out", "files.vw.zoom_out", "zoom-out", iconOnly: true));
+            acts.Add(FileActs.Script("in", "files.vw.zoom_in", "zoom-in", iconOnly: true));
+            acts.Add(FileActs.Script("fit", "files.vw.fit", "collapse", iconOnly: true));
+        }
+        if (kind == PreviewKind.Image) acts.Add(FileActs.Script("actual", "files.vw.actual_short", "square", iconOnly: true));
+        if (kind != PreviewKind.Audio) acts.Add(FileActs.Script("full", "files.vw.full", "fullscreen", iconOnly: true));
+        if (writable) acts.Add(FileActs.Script("rename", "files.rename", Ic.Edit));
+        if (writable) acts.Add(FileActs.Move());
+        acts.Add(FileActs.Copy());
+        acts.Add(new LinkButton("#details", "files.vw.details", ButtonKind.Quiet) { IconName = Ic.Info });
+        acts.Add(new LinkButton(FileLinks.Preview(place.Id, entry.Path, _ticket), "files.vw.open_tab", ButtonKind.Quiet) { IconName = Ic.External, NewTab = true, InMenu = true });
+        if (writable) acts.Add(FileActs.Script("delete", "files.delete", Ic.Trash, ButtonKind.QuietDanger));
+        return new ActionBar(null, null, [.. acts]) { Place = ActionPlace.Under, IconsWhenNarrow = true };
+    }
+}
+
+/// <summary>The acts the pages of one file (viewer and editor) share: named as the folder page names them; copy and move are its own posts, which ask where to.</summary>
+internal static class FileActs
+{
+    /// <summary>A key the page's script answers (<c>data-vw</c>); without script it is not drawn.</summary>
+    public static LinkButton Script(string act, string labelKey, string icon, ButtonKind kind = ButtonKind.Quiet, bool iconOnly = false) =>
+        new("#vw-" + act, labelKey, kind) { IconName = icon, IconOnly = iconOnly, Data = [("data-vw", act)] };
+
+    /// <summary>The page "Share with a link"; on a device that shares files the viewer's script offers the file itself too.</summary>
+    public static LinkButton Share(string place, string path, ButtonKind kind = ButtonKind.Quiet) =>
+        new(FileLinks.At("link", place, path), "files.fx.share", kind) { IconName = "share", Data = [("data-vw", "share")] };
+
+    public static Button Move() => new("files.fx.move_to", ButtonKind.Quiet) { IconName = "arrows", FormId = "file-move" };
+    public static Button Copy() => new("files.fx.copy_to", ButtonKind.Quiet) { IconName = Ic.Copy, FormId = "file-copy" };
+
+    /// <summary>The forms the keys "Move to", "Copy to" and (editor) "Delete" send: the folder page's bulk post for this one file.</summary>
+    public static IComponent Posts(FilePlace place, string path)
+    {
+        var to = "/files/bulk?place=" + Uri.EscapeDataString(place.Id) + "&dir=" + Uri.EscapeDataString(FileLinks.Up(path));
+        Form One(string verb) => new(to, new HiddenField("do", verb), new HiddenField("p", path)) { Id = "file-" + verb, Layout = "" };
+        return new El(Tag.Div, One("copy"), One("move"), One("delete")).Class("sr-only");
     }
 }
 
@@ -109,13 +174,11 @@ internal sealed class VwRoot(string libraries, string place, string path, string
 {
     private static readonly string[] Keys =
     [
-        "files.vw.back", "files.vw.prev", "files.vw.next", "files.vw.zoom_in", "files.vw.zoom_out", "files.vw.fit", "files.vw.actual", "files.vw.download", "files.vw.open_tab", "files.vw.n_of", "files.vw.broken",
-        "files.vw.audio_label", "files.vw.video_label", "files.vw.zoom",
-        "files.vw.loading", "files.vw.fit_width", "files.vw.page_prev", "files.vw.page_next", "files.vw.page", "files.vw.pdf_failed", "files.vw.pdf_password", "files.vw.docx_failed", "files.vw.xlsx_failed",
+        "files.vw.n_of", "files.vw.broken", "files.vw.audio_label", "files.vw.video_label", "files.vw.loading", "files.vw.page", "files.vw.page_short", "files.vw.pdf_failed", "files.vw.pdf_password", "files.vw.docx_failed", "files.vw.xlsx_failed",
         "files.vw.unpacked", "files.vw.zip_invalid", "files.vw.sheets", "files.vw.sheet_info", "files.vw.sheet_cut", "files.vw.sheet_empty",
         "files.vw.share", "files.vw.more", "files.vw.close", "files.vw.sharing", "files.vw.share_title", "files.vw.share_text", "files.vw.share_days", "files.vw.share_day", "files.vw.share_week", "files.vw.share_month",
         "files.vw.share_create", "files.vw.share_ready", "files.vw.share_copy", "files.vw.share_copied", "files.vw.share_copy_failed",
-        "files.vw.share_file", "files.fx.copy_to", "files.fx.move_to", "files.vw.full", "files.vw.details", "files.vw.swipe_hint", "files.vw.no_links", "files.fx.links_until", "files.fx.links_dl_n", "files.fx.links_dl_none", "files.fx.links_end", "files.fx.links_ended", "files.fx.nav_links", "files.vw.rename", "files.vw.delete", "files.renamed", "files.vw.f_name", "files.vw.f_type", "files.vw.f_size", "files.vw.f_modified", "files.vw.f_dims", "files.vw.f_place", "files.vw.place_mine", "files.vw.place_shared", "files.drive.shared_with_me",
+        "files.vw.share_file", "files.vw.swipe_hint", "files.vw.no_links", "files.fx.links_until", "files.fx.links_dl_n", "files.fx.links_dl_none", "files.fx.links_end", "files.fx.links_ended", "files.fx.nav_links", "files.vw.rename", "files.vw.delete", "files.renamed", "files.vw.f_name", "files.vw.f_type", "files.vw.f_size", "files.vw.f_modified", "files.vw.f_dims", "files.vw.f_place", "files.vw.place_mine", "files.vw.place_shared", "files.drive.shared_with_me",
         "files.vw.name_required", "files.vw.delete_ask", "files.vw.delete_forever", "files.vw.trashed_n", "files.vw.undo", "files.vw.restored_n",
     ];
 

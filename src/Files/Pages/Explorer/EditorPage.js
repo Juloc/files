@@ -1,6 +1,6 @@
 // EditorPage.js: the text editor with script (decision 16): a textarea (the browser's own editing, undo and redo included) with a toolbar, find and replace, wrapping, a check of JSON, a status line, the keys,
 // and the question before unsaved changes are lost. Own code, no library (CODE-02, CODE-06): the text only ever goes in and out through textarea.value (SEC-05). Without script the form of the page saves the text.
-import { gearLines, headBack, placeBar, setLines } from './BarKeys.js';
+import { gearLines, headBack, keys, pillRoom, placeBar, setLines, windowKeys } from './BarKeys.js';
 
 (() => {
   const root = document.getElementById('ed');
@@ -38,10 +38,6 @@ import { gearLines, headBack, placeBar, setLines } from './BarKeys.js';
 
   // ---------- the parts ----------
   let dirty = false, saved = area.value;
-  const bUndo = btn('undo', t('files.edit.undo'), () => { area.focus(); document.execCommand('undo'); });
-  const bRedo = btn('redo', t('files.edit.redo'), () => { area.focus(); document.execCommand('redo'); });
-  const bFind = btn('search', t('files.edit.find'), () => toggleFind(true));
-  const bWrap = btn('list', t('files.edit.wrap'), () => { wrap = !wrap; paintWrap(); }, '');
   // "Save" is the page's action, written by base: in the pill on a computer, in the bar on a phone
   const bSaves = [...document.querySelectorAll('button[form="edit-form"]')];
   form.addEventListener('submit', (ev) => { ev.preventDefault(); ev.stopImmediatePropagation(); save(); }, true);
@@ -63,9 +59,8 @@ import { gearLines, headBack, placeBar, setLines } from './BarKeys.js';
   area.classList.add('ed-area');
   area.setAttribute('spellcheck', 'false');
   area.removeAttribute('maxlength');
-  const bar = el('div', { class: 'ed-bar' }, el('div', { class: 'ed-tools' }, bUndo, bRedo, bFind, bWrap), el('div', { class: 'ed-name' }));
   form.hidden = true;                       // the form stays for a person without script; the editor posts through its own door
-  root.replaceChildren(el('div', { class: 'ed-view' }, bar, findBar, note, area, status), form);
+  root.replaceChildren(el('div', { class: 'ed-view' }, findBar, note, area, status), form);
   root.classList.add('ed-on');
   // the text stands outside the form now but still belongs to it: base's guard compares it and asks "Discard changes?" when the page is left (one question, base's own dialog)
   form.id ||= 'edit-form';
@@ -74,20 +69,29 @@ import { gearLines, headBack, placeBar, setLines } from './BarKeys.js';
   headBack(narrow);
   placeBar();
   setLines(gearLines(narrow));
-  // the editor fills the window under whatever base draws above it: measured, as the explorer does
-  const frame = root.closest('.fx-page');
-  function fitFrame() {
-    if (!frame?.parentElement) return;
-    const above = root.getBoundingClientRect().top + scrollY, below = parseFloat(getComputedStyle(frame.parentElement).paddingBottom) || 0;
-    frame.style.setProperty('--ed-h', `calc(100dvh - ${Math.ceil(above + below)}px)`);
-  }
+  // the editor fills the window under whatever base draws above it and leaves the room of the pill under it: measured, as the viewer does
+  const fitFrame = () => pillRoom(root, '--ed-h');
   fitFrame();
   addEventListener('resize', fitFrame);
+  const own = place === 'mine' || place === 'shared';
+  windowKeys(own ? '[form="file-copy"], [form="file-move"]' : '[form="file-copy"], [form="file-move"], [form="file-delete"]');
+
+  // the keys of the page's bar (wherever base put them) that this script answers
+  const typed = (command) => { area.focus(); document.execCommand(command); };
+  const ACTS = { undo: () => typed('undo'), redo: () => typed('redo'), find: () => toggleFind(true), wrap: () => { wrap = !wrap; paintWrap(); } };
+  document.addEventListener('click', (ev) => {
+    const key = ev.target.closest?.('[data-vw]');
+    const act = key && ACTS[key.dataset.vw];
+    if (!act) return;
+    ev.preventDefault();
+    key.closest('[popover]')?.hidePopover();
+    act();
+  }, true);
 
   function paintWrap() {
     area.style.whiteSpace = wrap ? 'pre-wrap' : 'pre';
     area.wrap = wrap ? 'soft' : 'off';
-    bWrap.setAttribute('aria-pressed', String(wrap));
+    for (const k of keys('wrap')) k.setAttribute('aria-pressed', String(wrap));
     localStorage.setItem('files.wrap', wrap ? '1' : '0');
   }
   paintWrap();

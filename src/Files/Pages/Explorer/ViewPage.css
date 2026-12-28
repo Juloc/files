@@ -44,3 +44,15 @@
   .vw-dark .vw-tab4 { color: oklch(0.96 0 0); }
   .vw-dark .vw-stage.vw-black { border-radius: 0; }
 }
+
+/* "3 of 24" beside the heading of a computer: the name is cut, the count stays */
+@media (min-width: 900px) { .vw-head { display: flex; align-items: baseline; gap: var(--s3); min-width: 0; } }
+.vw-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vw-of { font-weight: 400; flex: none; color: var(--text-2); font-size: var(--text-s); white-space: nowrap; }
+/* a key the script answers is not drawn without it, and not while there is nothing for it to do; the page of a PDF is a quiet label, not a key */
+[data-vw][hidden] { display: none !important; }
+@media (scripting: none) { [data-vw]:not([data-vw="share"]) { display: none !important; } }
+.btn[data-vw="pageno"], .menu-item[data-vw="pageno"] { pointer-events: none; background: transparent !important; box-shadow: none !important; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.vw-of[hidden] { display: none; }
+/* the pill stands at the foot of the window: the room base keeps there for a floating one is not needed */
+@media (min-width: 900px) { body .shell .shell-main:has(#vw) { padding-bottom: var(--s3); } }

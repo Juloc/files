@@ -56,3 +56,19 @@ export function setLines(lines) {
   shown = lines;
   customElements.whenDefined('b-headlines').then(() => window.baseHeadMenu?.set(lines.map((l) => (l === '-' ? l : { icon: l.icon, label: l.label, danger: l.danger }))));
 }
+
+/** The keys of the page's bar with this <c>data-vw</c>: base draws the same act in the pill, the top bar and their "⋮". */
+export const keys = (act) => document.querySelectorAll(`[data-vw="${act}"]`);
+
+/** Gives the element that fills the window the height that is left: under what base draws above it, over what stands under it (the pill) and what base keeps free at the foot. */
+export function pillRoom(node, property) {
+  const frame = node.closest('.fx-page');
+  if (!frame?.parentElement) return;
+  const under = frame.getBoundingClientRect().bottom - node.getBoundingClientRect().bottom, foot = parseFloat(getComputedStyle(frame.parentElement).paddingBottom) || 0;
+  frame.style.setProperty(property, `calc(100dvh - ${Math.ceil(node.getBoundingClientRect().top + scrollY + under + foot)}px)`);
+}
+
+/** The buttons that post a form whose answer is a question: with script the question is a window over the page (base's DialogHost), not a page of its own. */
+export function windowKeys(selector) {
+  for (const b of document.querySelectorAll(selector)) b.dataset.dialog = '';
+}
