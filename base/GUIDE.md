@@ -125,6 +125,7 @@ await notifier.SendAsync(personId, new NotificationDraft("backup.late", "The bac
 
 - Every `Notifier.SendAsync` also reaches the phones that switched push on; the app writes nothing. It needs `site.address` (https origin, `/settings/installation`).
 - A service worker of the app's own replaces the base's; then there is no push switch. A failing `INotificationSink` never fails the send.
+- A message about another app: `new NotificationDraft(…) { IconApp = id }` (the id of the host's icon door, `DeskOptions.AppIcons`) puts that app's icon on the phone (decision 1089). Give `FromName` with it (the name you know the app by): the list, the toast and the page show it instead of your own (decision 1092).
 
 ## Messages to people through the hub
 
@@ -586,7 +587,7 @@ Outside = new OutsideOptions([OutsideProviders.Google(
 - A secret in a row of your own: `RowSecret.Seal(table, rowId, plain)` / `Open(...)`, never your own cryptography.
 - A browser library: copy its built files to `src/<App>/Vendor/<library>/` with a `VERSION` file; no npm, no build step.
 - Settings areas: a `Place` with `SettingsGroup`; the side menu swaps to Back and the areas.
-- A link to a dialog page is marked `Dialog = true`. Its card brings no scripts of its own: a part adds its module with `h.Use` when it writes, the answer names them (`X-Base-Scripts`) and the dialog loads them before it shows the card (decision 1085); so nothing imports a field's module "for dialogs".
+- A dialog page is a page that calls `page.AddDialog(...)`; an ordinary link to it opens it as a window over the page (DIALOG-01), nothing to mark. `[Page(..., Window = PageWindow.Never)]` is for a list or a whole page that shows a dialog only in a rare case (each press on a link to it would ask twice); `Always` and `Dialog = true` on a link are for a card the search does not see (one put on with `page.Add`). A page opened so runs in the page under it: its own script starts from `onPage` or a custom element, not once at load. Its card brings no scripts of its own: a part adds its module with `h.Use` when it writes, the answer names them (`X-Base-Scripts`) and the dialog loads them before it shows the card (decision 1085); so nothing imports a field's module "for dialogs".
 
 ## Finished parts with their own page in the catalogue
 
