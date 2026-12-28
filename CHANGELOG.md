@@ -2,6 +2,10 @@
 
 Versions follow SemVer. The version stands in `Directory.Build.props`.
 
+## Unreleased
+
+- Files over WebDAV under `/dav` ("My files" and "Shared"), for a computer's file manager, opened by a key of its own; what is deleted or replaced goes to the recycle bin. The settings page that makes the key is not built yet (docs/DRIVE.md).
+
 ## 0.2.0-dev.15 (pre-release)
 
 - Pictures, previews and downloads also load when Files is open in a window of the desk.

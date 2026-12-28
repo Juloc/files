@@ -6,6 +6,7 @@ using Base.Ui;
 using Base.Web;
 using Base.Web.Settings;
 using Files.Explorer;
+using Files.Dav;
 using Files.Connections;
 using Files.Julos;
 using Files.Nas;
@@ -57,7 +58,9 @@ public static class FilesHost
             new("storage", new Localized("Storage", "Speicher"), StorageWidget.Offered, StorageWidget.Address, Permissions.Session),
         ],
         // the explorer's doors for the bytes of a file (SEC-03, SEC-07): the base's ONE list, compared by a test with what the host maps
-        RawDoors = [.. ExplorerPaths.RawDoors, .. ExplorerPaths.PublicDoors],
+        RawDoors = [.. ExplorerPaths.RawDoors, .. ExplorerPaths.PublicDoors, .. DavPaths.RawDoors],
+        // the drive (docs/DRIVE.md): a key of this kind opens /dav and nothing else
+        TokenScopes = [DavPaths.Key],
         // the menu: the explorer, and the settings at the foot (and in the person menu)
         Places =
         [
@@ -98,6 +101,7 @@ public static class FilesHost
         var app = builder.Build();
         app.UseBase();
         app.MapBase();
+        app.MapDavDoor();              // /dav, the drive over WebDAV (docs/DRIVE.md)
         app.MapFileDoors();            // the explorer's upload, download and preview (ExplorerPaths.RawDoors)
         app.MapExplorerDoors();        // the JSON doors of the explorer's script, over the same services
         app.MapThumbDoor();            // GET /api/files/thumb (decision 31)
@@ -118,6 +122,7 @@ public static class FilesHost
     {
         services.AddSingleton(new LocalRoots(cfg["BASE_DATA"] ?? "data"));
         services.AddSingleton<FilesSettings>();
+        services.AddSingleton(sp => new DavLocks(sp.GetService<TimeProvider>() ?? TimeProvider.System));          // the locks of the drive, in memory
         services.AddSingleton<FileAudit>();
         services.AddSingleton(sp => new LastListing(sp.GetService<TimeProvider>() ?? TimeProvider.System));       // the folder of the explorer's page for its script (decision 112)
         services.AddSingleton<UsageCache>();         // what one machine's usage door answered lately, 60 s (decision 69)

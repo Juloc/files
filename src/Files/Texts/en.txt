@@ -508,6 +508,7 @@ files.fx.today = Today, {0}
 files.fx.yesterday = Yesterday, {0}
 files.fx.tab_one = 1 tab
 files.fx.phone_title = Files
+files.drive_key = Drive
 files.area_files = Files
 files.area_files_sub = Limits and writing to machines
 files.people_sub = Who may use Files
