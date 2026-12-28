@@ -267,6 +267,21 @@ public sealed class Chat(Upstream upstream) : Service<ChatIn, EventStream<Piece>
 }
 ```
 
+## A key of its own for one door (a drive over WebDAV)
+
+- A key opens the door of its scope and nothing else; a tool token never opens yours (SEC-10). Declare the scope, list every method as a door, map it behind `KeyDoor`:
+
+```csharp
+TokenScopes = [new("drive", "files.drive_key", SelfService: true, "files.read")],          // text key in de and en; the right it needs
+RawDoors = [new("PROPFIND", "/dav/{**path}", DoorProof.ScopedKey, "drive"), ...],          // one entry per method
+app.MapMethods("/dav/{**path}", methods, (HttpContext ctx) => KeyDoor.RunAsync(ctx, "drive", (scope, caller) => Dav(ctx, scope, caller)));
+```
+- Your settings page calls `CreateOwnKey(new("drive", computer, days))` (answer: the key, once), `ListOwnKeys("drive")`, `RevokeOwnKey(id)`; its forms carry `Confirms = CreateOwnKey.Purpose` / `RevokeOwnKey.Purpose`.
+- The scope's right is asked when a key is made and at every call (403 without it); what else the person may do (writing, the owner of a file) your services check. Only HTTPS, no browser; a read-only key gets GET, HEAD, OPTIONS, PROPFIND.
+- One key has 1200 calls a minute at these doors, then 429 with `Retry-After`; set `CallsPerMinute` on the scope for another number.
+- A new password, a new or removed authenticator and "sign out all others" end these keys (never tool tokens).
+- Serve a person's file with a fixed content type and `Content-Disposition: attachment`, and bound the body size yourself.
+
 ## The tool door: a model uses your app as one person
 
 - Every app has `POST /api/mcp/v1`; people make access tokens on `/settings/access-tokens` (the client sends `Authorization: Bearer <token>`). Nothing to wire.
@@ -571,7 +586,7 @@ Outside = new OutsideOptions([OutsideProviders.Google(
 - A secret in a row of your own: `RowSecret.Seal(table, rowId, plain)` / `Open(...)`, never your own cryptography.
 - A browser library: copy its built files to `src/<App>/Vendor/<library>/` with a `VERSION` file; no npm, no build step.
 - Settings areas: a `Place` with `SettingsGroup`; the side menu swaps to Back and the areas.
-- A link to a dialog page is marked `Dialog = true`.
+- A link to a dialog page is marked `Dialog = true`. Its card brings no scripts of its own: a part adds its module with `h.Use` when it writes, the answer names them (`X-Base-Scripts`) and the dialog loads them before it shows the card (decision 1085); so nothing imports a field's module "for dialogs".
 
 ## Finished parts with their own page in the catalogue
 
