@@ -7,6 +7,7 @@ using Base.Web;
 using Base.Web.Settings;
 using Files.Explorer;
 using Files.Dav;
+using Files.Computers;
 using Files.Connections;
 using Files.Julos;
 using Files.Nas;
@@ -66,6 +67,8 @@ public static class FilesHost
         [
             new("/files", "files.fx.nav_start", "home", Permissions.Session),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
+            // the drive: every person connects their own computers (docs/DRIVE.md)
+            new(ComputersPage.Route, "files.computers.title", "laptop", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "files.computers.sub"),
             // the settings areas sit in base's two groups (decision 488): Personal first (the history), then Administration (the explorer's own settings, People)
             new("/files/history", "files.history", "list", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "files.history_sub"),
             new("/files/ai", "files.ai.title", "bot", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "files.ai.sub"),

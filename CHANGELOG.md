@@ -4,7 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
-- Files over WebDAV under `/dav` ("My files" and "Shared"), for a computer's file manager, opened by a key of its own; what is deleted or replaced goes to the recycle bin. The settings page that makes the key is not built yet (docs/DRIVE.md).
+- **Use as a drive** (settings): connect a Linux computer with one command. Your files stand in its file manager as a drive, and "Send to Files" in the right-click menu sends files into your folder "Inbox" with a notification. Every computer can be disconnected. The two folders of the drive are named in your language. What is deleted or replaced over the drive goes to the recycle bin (docs/DRIVE.md). Windows is not set up yet.
 
 ## 0.2.0-dev.15 (pre-release)
 
