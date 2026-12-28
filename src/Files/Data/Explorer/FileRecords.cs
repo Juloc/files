@@ -74,7 +74,11 @@ public sealed record RenameInput(string? Place, string? Path, string? Name, bool
 /// <summary><see cref="Permanent"/> deletes for good in an own place too (no bin): the client sends it after <c>trash_other_disk</c> and the person's yes; the step-up is the delete's.
 public sealed record DeleteInput(string? Place, string[]? Paths, bool Recursive, bool Permanent = false);
 
-public sealed record CopyInput(string? Place, string[]? Paths, string? TargetPlace, string? TargetDir, bool Move, bool Overwrite);
+public sealed record CopyInput(string? Place, string[]? Paths, string? TargetPlace, string? TargetDir, bool Move, bool Overwrite)
+{
+    /// <summary>A copy into the folder the entry is in gets a numbered name ("a (2).txt", a paste there) and is not refused as <c>same_place</c>.</summary>
+    public bool Beside { get; init; }
+}
 
 /// <summary>The state of a job for the progress page. <see cref="Left"/>: what an approved delete or move did not touch, because it came or changed after the person said yes (decision 110).</summary>
 public sealed record JobView(Guid Id, string Kind, string State, string? Error, int Done, int Total, long Bytes, long BytesTotal, int Skipped, int SkippedExisting, string? Current, int ResultFiles, int ResultDirectories, string Place, int Left = 0);

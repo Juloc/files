@@ -327,6 +327,7 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, TrashBin bin,
         var level = src.Place.Root || target.Place.Root ? "root" : null;
         if (await access.StartedAsync(user, src.Place, action, label, null, level, place) is { } stopped) return await Fail(stopped);
         var move = i.Move;
+        var beside = i.Beside && !i.Move;
         var overwrite = i.Overwrite;
         var limits = FileLimits.Default with { MaxBytes = config.MaxBytes };
         // what the person released of the things they move (decision 93): it goes with them, also when a move is a copy and a delete (which alone would end it). A job of the AI carries and makes none (decision 97).
@@ -342,7 +343,7 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, TrashBin bin,
                 // what a move between two places takes from an own place is not deleted for good: it is in the bin too
                 Func<RemoteEntry, Task>? discard = !same && src.Session is ILocalFiles own ? e => bin.TrashAsync(own, user, src.Place.Id, e.Path, e, ct) : null;
                 result = move ? await FileTransfer.MoveAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, progress, ct, approve, keep, newName, discard)
-                              : await FileTransfer.CopyAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, progress, ct, approve, keep, newName);
+                              : await FileTransfer.CopyAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, progress, ct, approve, keep, newName, beside);
                 if (shapes is not null) await marks.KeepAsync(user, id, target.Session, shapes, ct);
             }
             foreach (var r in carried)

@@ -224,10 +224,10 @@ public static class FileTransfer
     /// <paramref name="approve"/> (decision 110): the last look at each source, right before it; it throws when it is not what the person approved, and then only what it saw is copied: anything else is <c>changed</c> and ends the copy.
     /// </summary>
     public static Task<TransferResult> CopyAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, CancellationToken ct,
-        Func<RemoteEntry, Task<Approved>>? approve = null, KeepFormer? keep = null, string? newName = null) =>
-        RunCopyAsync(src, dst, sources, dstDir, sameHost, overwrite, limits, progress, null, approve, keep, ct, newName);
+        Func<RemoteEntry, Task<Approved>>? approve = null, KeepFormer? keep = null, string? newName = null, bool beside = false) =>
+        RunCopyAsync(src, dst, sources, dstDir, sameHost, overwrite, limits, progress, null, approve, keep, ct, newName, beside);
 
-    private static async Task<TransferResult> RunCopyAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, Tracker? track, Func<RemoteEntry, Task<Approved>>? approve, KeepFormer? keep, CancellationToken ct, string? newName = null)
+    private static async Task<TransferResult> RunCopyAsync(IFileSession src, IFileSession dst, IReadOnlyList<string> sources, string dstDir, bool sameHost, bool overwrite, FileLimits limits, TransferProgress progress, Tracker? track, Func<RemoteEntry, Task<Approved>>? approve, KeepFormer? keep, CancellationToken ct, string? newName = null, bool beside = false)
     {
         var target = await dst.StatAsync(dstDir, follow: true, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "The target folder does not exist.");
         if (target.Kind != RemoteKind.Directory) throw new RemoteFileException(RemoteFileError.NotADirectory, "The target is not a folder.");
@@ -236,7 +236,7 @@ public static class FileTransfer
         {
             var e = await src.StatAsync(p, follow: false, ct) ?? throw new RemoteFileException(RemoteFileError.NotFound, "Path not found.");
             if (sameHost && e.Kind == RemoteKind.Directory && RemotePath.IsInside(p, dstDir)) throw new FileRuleException("into_itself", "A folder cannot be copied into itself.");
-            if (sameHost && RemotePath.Join(dstDir, newName ?? RemotePath.NameOf(p)) == p) throw new FileRuleException("same_place", "Source and target are the same folder.");
+            if (!beside && sameHost && RemotePath.Join(dstDir, newName ?? RemotePath.NameOf(p)) == p) throw new FileRuleException("same_place", "Source and target are the same folder.");
             entries.Add(e);
         }
         await progress.CheckAsync(ct);
@@ -296,6 +296,14 @@ public static class FileTransfer
                     break;
             }
         }
+        // pasted where it was copied from: the copy gets the next free number, "a (2).txt", and nothing is touched
+        HashSet<string>? taken = null;
+        async Task<string> Beside(RemoteEntry e)
+        {
+            taken ??= [.. Safe(await dst.ListForOperationAsync(dstDir, limits.MaxItems, ct), out _).Select(x => x.Name)];
+            for (var n = 2; ; n++)
+                if (Files.Trash.TrashBin.Numbered(e.Name, n, e.Kind == RemoteKind.Directory) is var free && taken.Add(free)) return free;
+        }
         foreach (var e in entries)
         {
             var now = e;
@@ -305,7 +313,8 @@ public static class FileTransfer
                 seen = await approve(now);
                 if (track is not null) track.Seen = seen;
             }
-            await Copy(now, RemotePath.Join(dstDir, newName ?? now.Name), 0, true);
+            var name = beside && sameHost && RemotePath.Join(dstDir, now.Name) == e.Path ? await Beside(now) : newName ?? now.Name;
+            await Copy(now, RemotePath.Join(dstDir, name), 0, true);
         }
         return new TransferResult(files, dirs, progress.Skipped, progress.SkippedExisting);
     }
