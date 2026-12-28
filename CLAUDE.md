@@ -13,7 +13,7 @@ Built on the shared framework. base version: **2.0.1-dev.148** (the copy in `bas
 - Public share links, thumbnails and the raw doors for file bytes have their own guard: a change there is a security change.
 - Other machines and the NAS are reached by SFTP with stored secrets (SSH.NET is the extra package); Google Drives are read only.
 - Other apps rely on the doors `files.pick` and `files.save` (the person chooses in an embedded page).
-- The explorer is a script explorer, and `Vendor/` holds the viewers' third-party scripts.
+- The explorer is plain pages (decision 144): a folder, sort, view or page is a link and loads its page; `FilesPage.js` only adds what a page cannot do and never draws the list. The viewers and the editor are script, and `Vendor/` holds their third-party scripts.
 
 ## Where things are
 
