@@ -7,6 +7,7 @@ using Base.Web;
 using Base.Web.Settings;
 using Files.Explorer;
 using Files.Dav;
+using Files.Computers;
 using Files.Connections;
 using Files.Julos;
 using Files.Nas;
@@ -66,6 +67,8 @@ public static class FilesHost
         [
             new("/files", "files.fx.nav_start", "home", Permissions.Session),
             new("/settings", "settings.title", "sliders", Permissions.Session, Foot: true),
+            // the drive: every person connects their own computers (docs/DRIVE.md)
+            new(ComputersPage.Route, "files.computers.title", "laptop", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "files.computers.sub"),
             // the settings areas sit in base's two groups (decision 488): Personal first (the history), then Administration (the explorer's own settings, People)
             new("/files/history", "files.history", "list", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "files.history_sub"),
             new("/files/ai", "files.ai.title", "bot", Permissions.Session, SettingsGroup: "settings.group.person", SubKey: "files.ai.sub"),
@@ -102,6 +105,7 @@ public static class FilesHost
         app.UseBase();
         app.MapBase();
         app.MapDavDoor();              // /dav, the drive over WebDAV (docs/DRIVE.md)
+        app.MapClientScripts();        // GET /clients/linux.sh, the script that sets a computer up
         app.MapFileDoors();            // the explorer's upload, download and preview (ExplorerPaths.RawDoors)
         app.MapExplorerDoors();        // the JSON doors of the explorer's script, over the same services
         app.MapThumbDoor();            // GET /api/files/thumb (decision 31)
@@ -126,6 +130,11 @@ public static class FilesHost
         services.AddSingleton<DiskReserve>();
         services.TryAddSingleton(new DavLimits());          // what one request of the drive may cost; TryAdd, so a test lowers it
         services.AddSingleton(sp => new DavLocks(sp.GetService<TimeProvider>() ?? TimeProvider.System));          // the locks of the drive, in memory
+        services.AddSingleton<DavFolders>();          // the names of the two folders of the drive, from the app's texts
+        services.TryAddSingleton(new InboxTimes());          // TryAdd, so a test shortens the wait
+        services.AddSingleton<InboxStore>();
+        services.AddSingleton<InboxNames>();
+        services.AddSingleton<InboxNotice>();
         services.AddSingleton<FileAudit>();
         services.AddSingleton(sp => new LastListing(sp.GetService<TimeProvider>() ?? TimeProvider.System));       // the folder of the explorer's page for its script (decision 112)
         services.AddSingleton<UsageCache>();         // what one machine's usage door answered lately, 60 s (decision 69)

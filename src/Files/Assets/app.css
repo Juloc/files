@@ -5,3 +5,7 @@
 
 /* the picture on the public page of a share link (decision 32): as wide as the card, never wider */
 .share-pic img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: calc(14px * var(--r-k)); }
+
+/* "Use as a drive": the words in front of the dates, only where the table is narrow and shows no header */
+.row-word { display: none; }
+@container t-table (max-width: 639px) { .row-word { display: inline; } }

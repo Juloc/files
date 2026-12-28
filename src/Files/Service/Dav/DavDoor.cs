@@ -18,6 +18,7 @@ internal static partial class DavDoor
         foreach (var path in new[] { DavPaths.Root, DavPaths.Rest })
             foreach (var method in DavPaths.Methods)
                 app.MapMethods(path, [method], (HttpContext ctx) => KeyDoor.RunAsync(ctx, DavPaths.Scope, (scope, caller) => Handle(ctx, scope, caller))).ExcludeFromDescription();
+        app.MapMethods(DavPaths.Inbox, ["PUT"], (HttpContext ctx) => KeyDoor.RunAsync(ctx, DavPaths.Scope, (scope, caller) => ReceiveInbox(ctx, scope, caller))).ExcludeFromDescription();
     }
 
     /// <summary>One request: who asks and what their address names.</summary>
@@ -35,7 +36,7 @@ internal static partial class DavDoor
     {
         var raw = ctx.Features.Get<IHttpRequestFeature>()?.RawTarget ?? "";
         var query = raw.IndexOf('?');
-        var (status, target) = DavTarget.Parse(query < 0 ? raw : raw[..query]);
+        var (status, target) = DavTarget.Parse(query < 0 ? raw : raw[..query], ctx.RequestServices.GetRequiredService<DavFolders>());
         // nothing is made beside the two places: a change there is refused, not "not found"
         if (target is null) { End(ctx, status == 404 && ctx.Request.Method is "PUT" or "MKCOL" or "LOCK" ? 403 : status); return; }
         var call = new Call(ctx, scope, caller, target, ctx.RequestServices.GetRequiredService<DavLocks>());
@@ -161,7 +162,7 @@ internal static partial class DavDoor
     private static string Href(Call c, string? place, string path, bool folder)
     {
         var parts = new List<string>();
-        if (DavTarget.FolderOf(place) is { } name) parts.Add(name);
+        if (place is not null) parts.Add(c.Target.Folder!);          // the folder's name as the client wrote it
         parts.AddRange(path.Split('/', StringSplitOptions.RemoveEmptyEntries));
         var href = c.Ctx.Request.PathBase.ToUriComponent() + DavPaths.Root + string.Concat(parts.Select(p => "/" + Uri.EscapeDataString(p)));
         return folder ? href + "/" : href;

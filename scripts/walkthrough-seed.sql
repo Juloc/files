@@ -27,6 +27,16 @@ from (values
 ) as t(n, id, person_id, name, read_only, ends, used, revoked)
 cross join (select id from users order by created_at limit 1) as u;
 
+-- Three computers connected as a drive (docs/DRIVE.md), for /files/computers: one that ends soon, one never used. Made-up names; the hashes are filler no key hashes to.
+insert into access_tokens (id, user_id, name, hash, read_only, created_at, created_by, expires_at, last_used_at, scope)
+select t.id::uuid, u.id, t.name, 'seed-filler-hash-not-a-key-' || t.n, false, now() - interval '40 days', u.id, now() + t.ends, t.used, 'drive'
+from (values
+  (1, '00000000-0000-7000-8000-0000000000e5', 'Arbeitslaptop', interval '320 days', now() - interval '2 hours'),
+  (2, '00000000-0000-7000-8000-0000000000e6', 'Alter Rechner im Büro unter dem Dach mit sehr langem Namen', interval '9 days', now() - interval '31 days'),
+  (3, '00000000-0000-7000-8000-0000000000e7', 'Küche', interval '200 days', null::timestamptz)
+) as t(n, id, name, ends, used)
+cross join (select id from users order by created_at limit 1) as u;
+
 -- Notifications of the first person (SHELL-05, decision 399): three apps, one read, a warning and a danger one, a link and one without, one long body, so the page, the centre and the sheet are walked with a list in it. Made-up text.
 insert into notifications (user_id, app, kind, title, body, link, level, created_at, read_at)
 select u.id, t.app, t.kind, t.title, t.body, t.link, t.level, now() - t.ago, t.read_at

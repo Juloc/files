@@ -11,6 +11,12 @@ public static class DavPaths
 
     public const string Root = "/dav", Rest = "/dav/{**path}";
 
+    /// <summary>"Send to": a file put here lands in the person's inbox folder. No folder of the drive.</summary>
+    public const string Inbox = "/dav/inbox/{name}";
+
+    /// <summary>The script that sets a Linux computer up; it holds no secret, only the app's address.</summary>
+    public const string LinuxScript = "/clients/linux.sh";
+
     /// <summary>One key has this many calls a minute at the door (base answers 429 beyond it).</summary>
     public const int CallsPerMinute = 1200;
 
@@ -20,7 +26,11 @@ public static class DavPaths
     public static readonly TokenScope Key = new(Scope, "files.drive_key", SelfService: true, Permissions.Session) { CallsPerMinute = CallsPerMinute };
 
     public static readonly IReadOnlyList<RawDoor> RawDoors =
-        [.. new[] { Root, Rest }.SelectMany(path => Methods.Select(m => new RawDoor(m, path, DoorProof.ScopedKey, Scope)))];
+    [
+        .. new[] { Root, Rest }.SelectMany(path => Methods.Select(m => new RawDoor(m, path, DoorProof.ScopedKey, Scope))),
+        new RawDoor("PUT", Inbox, DoorProof.ScopedKey, Scope),
+        new RawDoor("GET", LinuxScript, DoorProof.None),
+    ];
 }
 
 /// <summary>What one request of the drive may cost: the largest answer of a listing, how long an XML body may take, how many listings a person has at once.</summary>

@@ -1,3 +1,4 @@
+using Base.Web.Notifications;
 using System.Globalization;
 using System.Xml.Linq;
 using Files.Explorer;
@@ -65,7 +66,7 @@ internal static partial class DavDoor
             if (refused is not null) { await Refuse(c, refused); return; }
             if (entry is null) { End(c.Ctx, 404); return; }
             folder = path;
-            self = Resource(c, target.Place, path, entry, path == "/" ? DavTarget.FolderOf(target.Place)! : RemotePath.NameOf(path));
+            self = Resource(c, target.Place, path, entry, path == "/" ? target.Folder! : RemotePath.NameOf(path));
             if (depth == "1" && self.Folder)
             {
                 var list = await c.Run<ListFolder, ListInput, FolderView>(new ListInput(target.Place, path));
@@ -74,13 +75,21 @@ internal static partial class DavDoor
             }
         }
 
+        // the two folders stand under the names the person reads in the app
+        (string Place, string Name)[] places = [];
+        if (self is null && depth == "1")
+        {
+            var names = c.Get<DavFolders>().In((await c.Get<PersonTexts>().ForAsync(c.Caller.UserId, c.Ct)).Language);
+            places = [.. PlaceAccess.OwnPlaces.Select(p => (p.Id, p.Id == FilePlaces.MineId ? names.Mine : names.Shared))];
+        }
+
         // made one at a time while the answer is written
         IEnumerable<DavResource> Resources()
         {
             if (self is null)
             {
                 yield return Resource(c, null, "/", PlaceFolder, "");
-                if (depth == "1") foreach (var place in PlaceAccess.OwnPlaces) yield return Resource(c, place.Id, "/", PlaceFolder, DavTarget.FolderOf(place.Id)!);
+                foreach (var (place, name) in places) yield return Resource(c with { Target = new DavTarget(place, "/") { Folder = name } }, place, "/", PlaceFolder, name);
                 yield break;
             }
             yield return self;
