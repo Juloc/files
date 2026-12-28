@@ -24,9 +24,9 @@ internal sealed class DavKit : IAsyncDisposable
     public Guid PersonA => H.AdminId;
     public Guid PersonB => H.MemberId;
 
-    public static async Task<DavKit> StartAsync()
+    public static async Task<DavKit> StartAsync(Action<IServiceCollection>? more = null)
     {
-        var kit = new DavKit { H = await ExplorerHost.StartAsync(more: s => s.AddTransient<IStartupFilter, AsSent>()) };
+        var kit = new DavKit { H = await ExplorerHost.StartAsync(more: s => { s.AddTransient<IStartupFilter, AsSent>(); more?.Invoke(s); }) };
         kit.A = await kit.KeyAsync(kit.PersonA);
         kit.B = await kit.KeyAsync(kit.PersonB);
         return kit;

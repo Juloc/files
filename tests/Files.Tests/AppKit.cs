@@ -61,7 +61,8 @@ internal sealed class AppKit : IAsyncDisposable
             if (!background && BackgroundWork.Length > 0) b.Host.UseServiceProviderFactory(new WithoutBackgroundWork(BackgroundWork));
         });
         await FilesHost.StartAsync(kit.App);
-        kit.Client = kit.App.GetTestClient();
+        // a test that needs real sockets (the script of a computer) puts the real server in; it brings its own client
+        if (kit.App.Services.GetRequiredService<Microsoft.AspNetCore.Hosting.Server.IServer>() is TestServer) kit.Client = kit.App.GetTestClient();
         return kit;
     }
 

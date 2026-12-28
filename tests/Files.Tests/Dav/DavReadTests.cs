@@ -76,7 +76,8 @@ public sealed class DavReadTests
         k.H.MineFile(k.PersonA, ".env", "hidden");
         var root = await k.Send("PROPFIND", "/dav/", k.A, null, ("Depth", "1"));
         DavKit.Status(HttpStatusCode.MultiStatus, root);
-        Assert.Equal(["/dav/", "/dav/My%20files/", "/dav/Shared/"], Hrefs(root.Body));
+        // no language set: German, the app's first one (the English names stay addresses, as below)
+        Assert.Equal(["/dav/", "/dav/Eigene%20Dateien/", "/dav/Gemeinsam/"], Hrefs(root.Body));
 
         var mine = await k.Send("PROPFIND", "/dav/My%20files", k.A, null, ("Depth", "1"));
         DavKit.Status(HttpStatusCode.MultiStatus, mine);
@@ -266,6 +267,6 @@ public sealed class DavReadTests
         var listed = RawDoors.Of(FilesHost.Options).Where(d => d.Path == "/dav" || d.Path.StartsWith("/dav/"));
         Assert.All(listed, d => Assert.Equal((DoorProof.ScopedKey, "drive"), (d.Proof, d.Scope)));
         Assert.Equal(listed.Select(d => d.Method + " " + d.Path).Order(StringComparer.Ordinal).ToList(), mapped);
-        Assert.Equal(DavPaths.Methods.Length * 2, mapped.Count);
+        Assert.Equal(DavPaths.Methods.Length * 2 + 1, mapped.Count);          // and PUT /dav/inbox/{name}
     }
 }

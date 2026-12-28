@@ -5,18 +5,22 @@ namespace Files.Dav;
 
 /// <summary>
 /// What an address below <c>/dav</c> names: the root of the drive (<see cref="Place"/> null), or a path in My files or Shared ("/" is the place itself). <see cref="Hidden"/>: a name in it starts with a dot; <see cref="SideFile"/>: it is one of macOS' own side files
-/// (<c>._name</c>, <c>.DS_Store</c>) in folders that are not hidden.
+/// (<c>._name</c>, <c>.DS_Store</c>) in folders that are not hidden. <see cref="Folder"/> is the name of the place as the client wrote it: the two folders have a name in each language, and every one of them is an address.
 /// </summary>
 public sealed record DavTarget(string? Place, string Path, bool Hidden = false, bool SideFile = false)
 {
     public const string MineFolder = PlaceAccess.MineName, SharedFolder = PlaceAccess.SharedName;
+    public const string MineFolderDe = "Eigene Dateien", SharedFolderDe = "Gemeinsam";
+
+    public string? Folder { get; init; }
+
+    /// <summary>The names of the two folders in a language: German, or else English.</summary>
+    public static (string Mine, string Shared) FoldersIn(string language) => language == "de" ? (MineFolderDe, SharedFolderDe) : (MineFolder, SharedFolder);
 
     public bool IsRoot => Place is null;
 
     /// <summary>The root or one of the two places: nothing there is made, moved or removed.</summary>
     public bool IsFixed => Place is null || Path == "/";
-
-    public static string? FolderOf(string? place) => place switch { FilePlaces.MineId => MineFolder, FilePlaces.SharedId => SharedFolder, _ => null };
 
     private static readonly UTF8Encoding Strict = new(false, throwOnInvalidBytes: true);
 
@@ -36,13 +40,23 @@ public sealed record DavTarget(string? Place, string Path, bool Hidden = false, 
         }
         if (names.Count == 0 || !names[0].Equals("dav", StringComparison.OrdinalIgnoreCase)) return (403, null);
         if (names.Count == 1) return (0, new DavTarget(null, "/"));
-        var place = names[1] == MineFolder ? FilePlaces.MineId : names[1] == SharedFolder ? FilePlaces.SharedId : null;
+        var place = names[1] is MineFolder or MineFolderDe ? FilePlaces.MineId : names[1] is SharedFolder or SharedFolderDe ? FilePlaces.SharedId : null;
         if (place is null) return (404, null);
         var rest = names.Skip(2).ToList();
         if (RemotePath.Normalize("/" + string.Join('/', rest), null) is not { } path) return (400, null);
         var hidden = rest.Any(n => n.StartsWith('.'));
         var side = hidden && rest.Take(rest.Count - 1).All(n => !n.StartsWith('.')) && (rest[^1].StartsWith("._", StringComparison.Ordinal) || rest[^1] == ".DS_Store");
-        return (0, new DavTarget(place, path, hidden, side));
+        return (0, new DavTarget(place, path, hidden, side) { Folder = names[1] });
+    }
+
+    /// <summary>
+    /// The name of a file sent to <c>/dav/inbox/&lt;name&gt;</c>, read like any segment of the drive; null for what is no plain name of one file.
+    /// </summary>
+    public static string? InboxName(string raw)
+    {
+        var parts = raw.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 3 || raw.Length > RemotePath.MaxLength * 3 || Decode(parts[2]) is not { } name) return null;
+        return name is "." or ".." || name.Contains('/') || name.Any(char.IsControl) || !RemotePath.ValidName(name) ? null : name;
     }
 
     private static string? Decode(string part)

@@ -102,6 +102,7 @@ public static class FilesHost
         app.UseBase();
         app.MapBase();
         app.MapDavDoor();              // /dav, the drive over WebDAV (docs/DRIVE.md)
+        app.MapClientScripts();        // GET /clients/linux.sh, the script that sets a computer up
         app.MapFileDoors();            // the explorer's upload, download and preview (ExplorerPaths.RawDoors)
         app.MapExplorerDoors();        // the JSON doors of the explorer's script, over the same services
         app.MapThumbDoor();            // GET /api/files/thumb (decision 31)
@@ -123,6 +124,10 @@ public static class FilesHost
         services.AddSingleton(new LocalRoots(cfg["BASE_DATA"] ?? "data"));
         services.AddSingleton<FilesSettings>();
         services.AddSingleton(sp => new DavLocks(sp.GetService<TimeProvider>() ?? TimeProvider.System));          // the locks of the drive, in memory
+        services.TryAddSingleton(new InboxTimes());          // TryAdd, so a test shortens the wait
+        services.AddSingleton<InboxStore>();
+        services.AddSingleton<InboxNames>();
+        services.AddSingleton<InboxNotice>();
         services.AddSingleton<FileAudit>();
         services.AddSingleton(sp => new LastListing(sp.GetService<TimeProvider>() ?? TimeProvider.System));       // the folder of the explorer's page for its script (decision 112)
         services.AddSingleton<UsageCache>();         // what one machine's usage door answered lately, 60 s (decision 69)

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Xml.Linq;
+using Base.Web.Notifications;
 using Files.Explorer;
 
 namespace Files.Dav;
@@ -42,8 +43,14 @@ internal static partial class DavDoor
         {
             resources.Add(Resource(c, null, "/", PlaceFolder, ""));
             if (depth == "1")
+            {
+                var names = DavTarget.FoldersIn((await c.Get<PersonTexts>().ForAsync(c.Caller.UserId, c.Ct)).Language);
                 foreach (var place in PlaceAccess.OwnPlaces)
-                    resources.Add(Resource(c, place.Id, "/", PlaceFolder, DavTarget.FolderOf(place.Id)!));
+                {
+                    var name = place.Id == FilePlaces.MineId ? names.Mine : names.Shared;
+                    resources.Add(Resource(c with { Target = new DavTarget(place.Id, "/") { Folder = name } }, place.Id, "/", PlaceFolder, name));
+                }
+            }
         }
         else
         {
@@ -51,7 +58,7 @@ internal static partial class DavDoor
             var (path, entry, refused) = await FindAsync(c, target.Place!, target.Path);
             if (refused is not null) { await Refuse(c, refused); return; }
             if (entry is null) { End(c.Ctx, 404); return; }
-            var self = Resource(c, target.Place, path, entry, path == "/" ? DavTarget.FolderOf(target.Place)! : RemotePath.NameOf(path));
+            var self = Resource(c, target.Place, path, entry, path == "/" ? target.Folder! : RemotePath.NameOf(path));
             resources.Add(self);
             if (depth == "1" && self.Folder)
             {
