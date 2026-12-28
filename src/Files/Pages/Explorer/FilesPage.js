@@ -1,5 +1,5 @@
 // FilesPage.js: what the explorer's pages cannot do by themselves (decision 144). Every folder, sort, view and page is a plain link and the server writes it; this script never draws a list. It adds: files dropped from the computer (with progress),
-// rows dragged onto a folder, a few keys, the renewal of a woken NAS and the "Undo" that the viewer leaves behind. After a change the page loads again where it was.
+// rows dragged onto a folder, a few keys (Escape closes the search), "Copy path" of a row, the renewal of a woken NAS and the "Undo" that the viewer leaves behind. After a change the page loads again where it was.
 import { placeBar } from './BarKeys.js';
 
 placeBar();          // a phone's bar of places (decision 114)
@@ -130,6 +130,34 @@ if (at) {
       });
     }
   }
+
+  // ---------- "Copy path" of a row's menu (its link names the path after "#path=") ----------
+  addEventListener('click', async (ev) => {
+    const link = ev.target.closest?.('a[href^="#path="]');
+    if (!link) return;
+    ev.preventDefault();
+    link.closest('details')?.removeAttribute('open');
+    link.closest('[popover]')?.hidePopover();
+    const path = decodeURIComponent(link.getAttribute('href').slice(6));
+    const toast = document.createElement('div');
+    toast.className = 'toast still fx-note';
+    toast.setAttribute('role', 'status');
+    let copied = true;
+    try { await navigator.clipboard.writeText(path); } catch { copied = false; }
+    toast.textContent = copied ? t('files.fx.path_copied') : path;          // not allowed here: the path stands there to be read
+    document.body.append(toast);
+    setTimeout(() => toast.remove(), copied ? 3000 : 8000);
+  });
+
+  // ---------- Escape in the search closes it: a search that was made leads back to the folder ----------
+  addEventListener('keydown', (ev) => {
+    if (ev.key !== 'Escape' || !ev.target.matches?.('.list-bar-search input')) return;
+    ev.preventDefault();
+    if (new URL(location.href).searchParams.get('q')) { location.assign(`/files?${query({ place, path: dir })}`); return; }
+    ev.target.value = '';
+    ev.target.blur();
+    if (location.hash === '#list-bar-search') location.replace('#');
+  });
 
   // ---------- keys over the list ----------
   addEventListener('keydown', (ev) => {

@@ -63,7 +63,7 @@ public sealed partial class FilesPage
             page.Add(new El(Tag.Div, new MainSide([.. content], [InfoCard(place, chosen)])).Class("fx-info"));
         else foreach (var part in content) page.Add(part);
 
-        if (_folder is not null) page.Add(new ScriptFacts(place, _folder.Path, writable));
+        page.Add(new ScriptFacts(place, _folder?.Path ?? _path, _folder is not null && writable));
         var actions = _folder is null ? [] : Actions(place, writable);
         page.Add(new ActionBar(null, null, [.. actions]) { Pill = true, SelectionForm = Bulk, SelectionActions = choose.PillActions() });
     }
@@ -175,6 +175,7 @@ public sealed partial class FilesPage
             MenuItem.Link("files.fx.open", target, e.IsOpenable ? "folder" : Ic.Eye),
             MenuItem.Link("files.fx.open_tab", target, Ic.External) with { NewTab = true },
             MenuItem.Link("files.fx.details", Folder(_from) + "&info=" + Uri.EscapeDataString(e.Name), Ic.Info),
+            MenuItem.Link("files.fx.copy_path", "#path=" + Uri.EscapeDataString(e.Path), Ic.Copy),          // FilesPage.js puts it on the device's clipboard
             MenuItem.Separator(),
         };
         if (writable) items.Add(MenuItem.Link("files.rename", FileLinks.At("rename", place.Id, e.Path), Ic.Edit));

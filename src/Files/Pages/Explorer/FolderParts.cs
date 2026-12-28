@@ -89,7 +89,7 @@ internal sealed class Counted(string key, long count) : IComponent
 /// <summary>What <c>FilesPage.js</c> needs to know of the folder: where it is, whether it may be written, and the words it says (I18N-01).</summary>
 internal sealed class ScriptFacts(FilePlace place, string path, bool writable) : IComponent
 {
-    private static readonly string[] Words = ["files.fx.uploading", "files.fx.replace_text", "files.fx.replace_gone", "files.fx.trashed_n", "files.fx.undo"];
+    private static readonly string[] Words = ["files.fx.uploading", "files.fx.replace_text", "files.fx.replace_gone", "files.fx.trashed_n", "files.fx.undo", "files.fx.path_copied"];
     private static readonly Attr DataPlace = Attr.Data("place"), DataDir = Attr.Data("dir"), DataWrite = Attr.Data("write"), DataOwn = Attr.Data("own"), DataNas = Attr.Data("nas");
 
     public void Write(ref Html h)
