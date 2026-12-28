@@ -132,7 +132,7 @@ public sealed partial class FilesPage(ReadPlaces places, OpenFolder open, ListFo
 
     public override void Define(PageBody page)
     {
-        page.SideSlot(new SidePlaces(_places.Places, _view.Length == 0 ? _place : "", _view.Length == 0 ? _path : "/", _pins, _view));
+        page.SideSlot(new SidePlaces(_places.Places, _view.Length == 0 ? _place : "", _view.Length == 0 ? _folder?.Path ?? _path : "/", _pins, _view, Subfolders(), _folder?.Truncated == true));
         page.Layout("stack fx-page");
         switch (_view)
         {
@@ -142,6 +142,10 @@ public sealed partial class FilesPage(ReadPlaces places, OpenFolder open, ListFo
             default: DefineFolder(page); break;
         }
     }
+
+    /// <summary>The folders in the open one for the side list's tree, by name; taken from the listing the page has, never read again.</summary>
+    private List<RemoteEntry>? Subfolders() => _folder is null ? null : [.. _folder.Entries.Where(e => e.IsOpenable && (_look.Hidden || !e.Name.StartsWith('.')))
+        .OrderBy(e => Files.Drive.DriveShared.NameKey(_place, e.Path) is null ? 1 : 0).ThenBy(e => e.Name, Comparer<string>.Create(RemotePath.NaturalCompare))];
 
     private static readonly Choice[] AccessChoices = [new(FilePlace.Writes, "files.access_write"), new(FilePlace.Reads, "files.access_read")];
 

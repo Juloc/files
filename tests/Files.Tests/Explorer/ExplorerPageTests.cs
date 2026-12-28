@@ -33,6 +33,23 @@ public sealed class ExplorerPageTests
     }
 
     [Fact]
+    public async Task The_side_list_unfolds_the_way_and_the_folders_of_the_open_one()
+    {
+        await using var h = await ExplorerHost.StartAsync();
+        for (var i = 1; i <= 41; i++) h.MineFile(h.AdminId, $"a/b/sub{i}/x.txt", "x");
+        h.MineFile(h.AdminId, "a/other/x.txt", "x");
+        string Tree(string body) => body[body.IndexOf("id=\"fx-side\"", StringComparison.Ordinal)..body.IndexOf("view=trash", StringComparison.Ordinal)];
+
+        var side = Tree((await h.GetAsync("/files?place=mine&path=%2Fa%2Fb")).Body);
+        Assert.Contains("path=%2Fa\"", side);                        // the way, by name only
+        Assert.DoesNotContain("path=%2Fa%2Fother", side);           // a level above is not listed
+        Assert.Equal(40, Regex.Matches(side, "path=%2Fa%2Fb%2Fsub[0-9]+\"").Count);
+        Assert.DoesNotContain("sub41\"", side);
+        Assert.Contains("aria-current=\"page\"", side);
+        Assert.Equal(2, Regex.Matches(side, "path=%2Fa%2Fb\"").Count);   // its own line and "show all"
+    }
+
+    [Fact]
     public async Task A_row_deletes_into_the_bin_at_once_and_undo_brings_it_back_to_its_folder()
     {
         await using var h = await ExplorerHost.StartAsync();

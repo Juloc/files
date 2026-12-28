@@ -18,7 +18,6 @@ export function headBack(narrow) {
  */
 export function placeBar() {
   const side = document.getElementById('fx-side'), nav = document.querySelector('.shell > .pill .shell-tabs'), home = nav?.querySelector('a.tab');
-  if (side) { for (const row of side.children) row.classList.add('nav-item'); side.hidden = false; }
   if (!side || !home) return;
   side.closest('.side')?.querySelector('.nav:not(.nav-foot) > .nav-item')?.removeAttribute('aria-current');
   const tabs = [...side.querySelectorAll('[data-bar]')].map((row) => {

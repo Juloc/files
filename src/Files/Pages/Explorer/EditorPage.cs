@@ -47,7 +47,7 @@ public sealed class EditorPage(ReadFileText read, SaveText save, ReadPlaces plac
     {
         // the file's name is the heading on a computer and the name in a phone's bar, with base's own way back (the owner, 22 Dec: every page has a heading)
         var back = FileLinks.Folder(_place, FileLinks.Up(_path));
-        page.TitleOf(RemotePath.NameOf(_path) is { Length: > 0 } name ? name : _path).Back(back).HeadMenuSlot().SideSlot(new SidePlaces(_places, _place)).Layout("stack fx-page");
+        page.TitleOf(RemotePath.NameOf(_path) is { Length: > 0 } name ? name : _path).Back(back).HeadMenuSlot().SideSlot(new SidePlaces(_places, _place, FileLinks.Up(_path))).Layout("stack fx-page");
         if (_problem is { } problem) { FileProblems.Show(page, problem, back); return; }
         if (_view.Truncated || _view.Place.Root)
         {

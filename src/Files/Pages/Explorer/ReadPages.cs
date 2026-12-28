@@ -70,7 +70,7 @@ public sealed class ViewPage(ReadEntry read, ReadPlaces places, Assets assets) :
         var (place, entry, config) = (_view.Place, _view.Entry, _view.Config);
         var parent = FileLinks.Up(entry.Path);
         // draft 3C (decisions 88 and 89): base's page head is the heading of a computer, a phone has the name in the top bar (the script fills the slot), the phone's "⋮" takes the script's lines, the details are base's sheet
-        page.TitleOf(entry.Name).Back(FileLinks.Folder(place.Id, parent)).TopBarSlot(new VwSlot()).HeadMenuSlot().SideSlot(new SidePlaces(_places, place.Id)).Layout("stack fx-page");
+        page.TitleOf(entry.Name).Back(FileLinks.Folder(place.Id, parent)).TopBarSlot(new VwSlot()).HeadMenuSlot().SideSlot(new SidePlaces(_places, place.Id, parent)).Layout("stack fx-page");
         var type = FilePreview.ByName(entry.Name);
         var reason = type is null ? "preview_type" : FilePreview.Refuse(entry.Name, entry.Size, place.Root, config.PreviewBytes, config.MaxBytes);
         if (entry.Kind != RemoteKind.File && !(entry.Kind == RemoteKind.Link && entry.Resolved == RemoteKind.File)) reason = "not_a_file";

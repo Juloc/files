@@ -257,6 +257,7 @@ files.fx.trashed_n = {0} in the recycle bin
 files.fx.undo = Undo
 files.fx.delete_forever = Delete for good
 files.fx.nav_trash = Recycle bin
+files.fx.tree_all = Show all
 files.fx.nav_links = Shared links
 files.fx.bin_hint = Emptied by itself after 30 days.
 files.fx.bin_restore = Restore

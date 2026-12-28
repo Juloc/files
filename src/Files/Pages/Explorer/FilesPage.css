@@ -1,10 +1,10 @@
 /* FilesPage.css: the explorer's plain pages (decision 144). Kit tokens only (A1): the colour of the app is the one variable in app.css; spacing steps 4, 8, 12, 16, 24. The page scrolls like any page. */
 
-/* the places in base's side menu; the way to the open folder is indented under its place */
+/* the places in base's side menu; the folder tree stands under its place */
 .fx-side { display: flex; flex-direction: column; gap: 2px; }
-.fx-side .nav-item.fx-l1 { padding-left: var(--s6); }
-.fx-side .nav-item.fx-l2 { padding-left: calc(var(--s6) + var(--s4)); }
-.fx-side .nav-item.fx-l3 { padding-left: calc(var(--s6) + var(--s4) * 2); }
+/* the folder tree: a level is one step in, with its line */
+.fx-tree { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin-left: var(--s3); border-left: 1px solid var(--line-strong); }
+.fx-tree .nav-item { min-width: 0; gap: var(--s2); padding-inline: var(--s2); }
 .fx-side .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-side-h { padding: var(--s3) var(--s3) var(--s1); font-size: 0.75rem; color: var(--text-2); }
 
