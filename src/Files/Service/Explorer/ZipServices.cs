@@ -65,7 +65,7 @@ public sealed class PrepareZip(PlaceAccess access, ZipOrders orders, Zones zones
         if (c.In.Paths is not { Length: > 0 and <= FileLimits.MaxNames } asked) return FileErrors.Of("invalid_path");
         try
         {
-            var opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct);
+            var opened = await access.OpenAsync(c.Caller, c.In.Place, null, null, c.Ct);
             await using var session = opened.Session;
             if (opened.Place.Root) return FileErrors.Of("root_ticket");
             var limits = FileLimits.Default with { MaxBytes = (await access.Settings.ReadAsync(c.Ct)).MaxBytes };
@@ -123,7 +123,7 @@ public sealed class OpenZip(PlaceAccess access, ZipOrders orders) : Service<Guid
         {
             if (orders.Take(c.UserId, c.In) is not { } order) return FileErrors.Of("not_found");
             var limit = (await access.Settings.ReadAsync(c.Ct)).MaxBytes;
-            var opened = await access.OpenAsync(c.UserId, order.Place, null, null, c.Ct);
+            var opened = await access.OpenAsync(c.Caller, order.Place, null, null, c.Ct);
             handed = true;
             return new OpenedZip(opened.Session, order, limit, () => access.Leave(c.UserId, "transfer"), code => access.AuditAsync(c.UserId, opened.Place, "download", order.Name, "failed", code));
         }

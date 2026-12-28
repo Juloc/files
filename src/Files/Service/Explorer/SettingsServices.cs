@@ -39,6 +39,8 @@ public sealed class SetFilesSettings(AuditStore audit) : Service<FilesSettingsIn
         var v = new Validator();
         if (input.MaxMb is { } m && (m < 1 || m > FilesSettings.MaxMbLimit)) v.Fail("max_mb", Validator.OutOfRange);
         if (input.PreviewMb is { } p && (p < 1 || p > FilesSettings.PreviewMbLimit)) v.Fail("preview_mb", Validator.OutOfRange);
+        if (input.ReserveGb is { } g && (g < 0 || g > FilesSettings.ReserveGbLimit)) v.Fail("reserve_gb", Validator.OutOfRange);
+        if (input.ReservePercent is { } r && (r < 0 || r > FilesSettings.ReservePercentLimit)) v.Fail("reserve_percent", Validator.OutOfRange);
         return v.Error;
     }
 
@@ -53,8 +55,13 @@ public sealed class SetFilesSettings(AuditStore audit) : Service<FilesSettingsIn
     {
         await Put(tx, FilesSettings.MaxKey, i.MaxMb?.ToString(), ct);
         await Put(tx, FilesSettings.PreviewKey, i.PreviewMb?.ToString(), ct);
+        if (i.Reserve)
+        {
+            await Put(tx, FilesSettings.ReserveGbKey, i.ReserveGb?.ToString(), ct);
+            await Put(tx, FilesSettings.ReservePercentKey, i.ReservePercent?.ToString(), ct);
+        }
         await audit.AddAsync(tx, caller.Name, "files.settings", address,
-            $"largest file: {(i.MaxMb?.ToString() ?? "default")} MB, largest preview: {(i.PreviewMb?.ToString() ?? "default")} MB", ct);
+            $"largest file: {(i.MaxMb?.ToString() ?? "default")} MB, largest preview: {(i.PreviewMb?.ToString() ?? "default")} MB" + (i.Reserve ? $", kept free: {(i.ReserveGb?.ToString() ?? "default")} GB or {(i.ReservePercent?.ToString() ?? "default")} %" : ""), ct);
     }
 
     /// <summary>The value is a JSON number or boolean written by us from a checked input; null forgets the row.</summary>

@@ -29,7 +29,7 @@ internal static class Shares
     {
         if (!FilePlaces.IsLocal(link.PlaceId)) return null;
         OpenedPlace opened;
-        try { opened = await access.OpenAsync(link.UserId, link.PlaceId, null, null, ct); }
+        try { opened = await access.OpenOnBehalfAsync(link.UserId, link.PlaceId, null, null, ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return null; }
         try
         {

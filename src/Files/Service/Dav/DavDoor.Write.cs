@@ -77,7 +77,8 @@ internal static partial class DavDoor
 
         Stream body = new LimitedBody(request.Body, max);
         if (announced is { } expected) body = new Whole(body, expected);
-        var result = await c.Run<UploadFile, UploadInput, UploadedView>(new UploadInput(place, RemotePath.Parent(path), RemotePath.NameOf(path), Overwrite: ifNone != "*", body, announced));
+        var result = await c.Run<UploadFile, UploadInput, UploadedView>(new UploadInput(place, RemotePath.Parent(path), RemotePath.NameOf(path), Overwrite: ifNone != "*", body, announced,
+            Still: Still(c, () => c.Locks.Blocked(c.Space(place), path, c.Caller.SessionId, member: entry is null))));
         if (!result.Ok)
         {
             var status = StatusOf(result.Error!);
@@ -114,7 +115,8 @@ internal static partial class DavDoor
         if (refused is not null) { await Refuse(c, refused); return; }
         if (entry is null) { End(c.Ctx, 404); return; }
         if (c.Locks.Blocked(c.Space(place), path, c.Caller.SessionId, tree: true, member: true)) { End(c.Ctx, LockedStatus); return; }
-        var deleted = await c.Run<DeleteEntries, DeleteInput, DeleteStarted>(new DeleteInput(place, [path], Recursive: true));
+        var still = Still(c, () => c.Locks.Blocked(c.Space(place), path, c.Caller.SessionId, tree: true, member: true));
+        var deleted = await c.Get<DeleteEntries>().ForAsync(c.Caller, new DeleteInput(place, [path], Recursive: true), c.Ct, still: still);
         if (!deleted.Ok) { await Refuse(c, deleted.Error!); return; }
         c.Locks.Drop(c.Space(place), path);
         End(c.Ctx, 204);
@@ -182,7 +184,9 @@ internal static partial class DavDoor
             if (IsFolder(there) || IsFolder(entry)) { End(c.Ctx, 409); return; }
         }
         var key = c.Caller.SessionId;
-        if ((move && c.Locks.Blocked(c.Space(from.Place), source, key, tree: true, member: true)) || c.Locks.Blocked(c.Space(to.Place), target, key, tree: true, member: there is null)) { End(c.Ctx, LockedStatus); return; }
+        bool Locked() => (move && c.Locks.Blocked(c.Space(from.Place), source, key, tree: true, member: true)) || c.Locks.Blocked(c.Space(to.Place), target, key, tree: true, member: there is null);
+        if (Locked()) { End(c.Ctx, LockedStatus); return; }
+        var still = Still(c, Locked);
 
         var name = RemotePath.NameOf(target);
         var folder = RemotePath.Parent(target);
@@ -191,9 +195,9 @@ internal static partial class DavDoor
         if (!move && IsFolder(entry) && c.Ctx.Request.Headers["Depth"].ToString() == "0")
             error = (await c.Run<MakeFolder, MakeFolderInput, string>(new MakeFolderInput(to.Place, folder, name))).Error;
         else if (move && same)
-            error = (await c.Get<RenameEntry>().ForAsync(c.Caller, new RenameInput(from.Place, source, name, overwrite), c.Ct, intoFolder: folder == RemotePath.Parent(source) ? null : folder)).Error;
+            error = (await c.Get<RenameEntry>().ForAsync(c.Caller, new RenameInput(from.Place, source, name, overwrite), c.Ct, intoFolder: folder == RemotePath.Parent(source) ? null : folder, still: still)).Error;
         else
-            error = (await c.Get<CopyEntries>().ForAsync(c.Caller, new CopyInput(from.Place, [source], to.Place, folder, move, overwrite), c.Ct, newName: name)).Error;
+            error = (await c.Get<CopyEntries>().ForAsync(c.Caller, new CopyInput(from.Place, [source], to.Place, folder, move, overwrite), c.Ct, newName: name, still: still)).Error;
         if (error is not null) { End(c.Ctx, StatusOf(error)); return; }
         if (move) c.Locks.Drop(c.Space(from.Place), source);
         End(c.Ctx, there is null ? 201 : 204);

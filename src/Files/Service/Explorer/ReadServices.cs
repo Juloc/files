@@ -101,7 +101,8 @@ public sealed class OpenFolder(ListFolder list, LastListing last) : Service<Open
     protected override async ValueTask<Result<FolderView>> Run(Call<OpenInput> c)
     {
         var folder = new ListInput(c.In.Place, c.In.Path);
-        if (!c.In.Page) return last.Take(c.UserId, c.In.Place, c.In.Path) is { } kept ? kept : await list.ForAsync(c.Caller, folder, c.Ct, c.In.Head);
+        // the kept list was read for the browser: a drive key opens for itself, so the two places hold for it too
+        if (!c.In.Page) return !PlaceAccess.ByDriveKey(c.Caller) && last.Take(c.UserId, c.In.Place, c.In.Path) is { } kept ? kept : await list.ForAsync(c.Caller, folder, c.Ct, c.In.Head);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(c.Ct);
         limit.CancelAfter(PageWait);
         try
@@ -244,7 +245,7 @@ public sealed class ReadFilesAudit(PlaceAccess access) : Service<AuditInput, IRe
         if (await access.ReleasedAsync(c.Caller, c.Ct) is not { } released) return await c.Sql.QueryAsync(FileAudit.ListSql, FileAudit.Read, c.Ct, c.UserId, limit, Math.Max(0, c.In.From));
         if (!released.Any) return FileErrors.Of("not_released");
         // the AI is told only of what lies in a released folder (decision 93): all the kept lines are looked at, so a page is never emptied by what it may not see
-        var kept = await c.Sql.QueryAsync(FileAudit.PlacedSql, FileAudit.ReadPlaced, c.Ct, c.UserId, FileAudit.KeepPerUser);
+        var kept = await c.Sql.QueryAsync(FileAudit.PlacedSql, FileAudit.ReadPlaced, c.Ct, c.UserId, 2 * FileAudit.KeepPerUser);
         var seen = kept.Where(l => Released(released, l.PlaceId, l.Entry)).Select(l => l.Entry).Skip(Math.Max(0, c.In.From)).Take(limit).ToList();
         return Files.Tools.AiAnswer.Page(seen, 0).Items.ToList();
     }

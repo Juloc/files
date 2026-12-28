@@ -17,7 +17,7 @@ public sealed class DavLocks(TimeProvider clock)
     private readonly object _gate = new();
     private readonly List<DavLock> _locks = [];
 
-    private static string Key(string path) => path.Normalize();
+    private static string Key(string path) => DavNames.Compose(path);
 
     private static bool Under(string folder, string path) => path.StartsWith(folder == "/" ? "/" : folder + "/", StringComparison.Ordinal) && path != folder;
 

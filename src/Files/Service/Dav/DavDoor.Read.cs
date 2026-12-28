@@ -6,12 +6,20 @@ namespace Files.Dav;
 
 internal static partial class DavDoor
 {
-    /// <summary>The body of an XML request: at most <see cref="DavXml.MaxBytes"/>; null when it is larger.</summary>
+    /// <summary>
+    /// The body of an XML request: at most <see cref="DavXml.MaxBytes"/> and all of it within <see cref="DavLimits.BodyTimeout"/>. Null with the status of the refusal (413, 408); a client that stalls does not hold anything for longer.
+    /// </summary>
     private static async Task<byte[]?> BodyAsync(Call c)
     {
         var buffer = new byte[DavXml.MaxBytes + 1];
-        var n = await c.Ctx.Request.Body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, c.Ct);
-        return n > DavXml.MaxBytes ? null : buffer[..n];
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(c.Ct);
+        limit.CancelAfter(c.Get<DavLimits>().BodyTimeout);
+        int n;
+        try { n = await c.Ctx.Request.Body.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, limit.Token); }
+        catch (OperationCanceledException) when (!c.Ct.IsCancellationRequested) { End(c.Ctx, 408); return null; }
+        if (n <= DavXml.MaxBytes) return buffer[..n];
+        End(c.Ctx, 413);
+        return null;
     }
 
     private static DavResource Resource(Call c, string? place, string path, RemoteEntry entry, string name)
@@ -25,7 +33,17 @@ internal static partial class DavDoor
     {
         var depth = c.Ctx.Request.Headers["Depth"].ToString();
         if (depth is not ("0" or "1")) { await Xml(c.Ctx, 403, DavXml.Error("propfind-finite-depth")); return; }
-        if (await BodyAsync(c) is not { } body) { End(c.Ctx, 413); return; }
+        var limits = c.Get<DavLimits>();
+        var access = c.Get<PlaceAccess>();
+        // a listing holds a folder in memory: a person has only so many at once, over all their computers
+        if (!access.Enter(c.Caller.UserId, "drive-list", limits.ListingsAtOnce)) { End(c.Ctx, 503); return; }
+        try { await ListAsync(c, depth, limits); }
+        finally { access.Leave(c.Caller.UserId, "drive-list"); }
+    }
+
+    private static async Task ListAsync(Call c, string depth, DavLimits limits)
+    {
+        if (await BodyAsync(c) is not { } body) return;
         IReadOnlyList<XName>? asked = null;
         var namesOnly = false;
         if (body.Length > 0)
@@ -33,37 +51,50 @@ internal static partial class DavDoor
             if (DavXml.Read(body) is not { } root || root.Name != DavXml.Dav + "propfind") { End(c.Ctx, 400); return; }
             if (root.Element(DavXml.Dav + "prop") is { } prop) asked = [.. prop.Elements().Select(e => e.Name).Distinct()];
             else namesOnly = root.Element(DavXml.Dav + "propname") is not null;
-            if (asked is not null && (asked.Count > DavXml.MaxAsked || asked.Sum(n => n.LocalName.Length + n.NamespaceName.Length) > DavXml.MaxAskedLength)) { End(c.Ctx, 400); return; }
+            if (asked is not null && (asked.Count > DavXml.MaxAsked || DavXml.WrittenLength(asked) > DavXml.MaxAskedLength)) { End(c.Ctx, 400); return; }
         }
 
-        var resources = new List<DavResource>();
         var target = c.Target;
-        if (target.IsRoot)
-        {
-            resources.Add(Resource(c, null, "/", PlaceFolder, ""));
-            if (depth == "1")
-                foreach (var place in PlaceAccess.OwnPlaces)
-                    resources.Add(Resource(c, place.Id, "/", PlaceFolder, DavTarget.FolderOf(place.Id)!));
-        }
-        else
+        DavResource? self = null;
+        IReadOnlyList<RemoteEntry> children = [];
+        var folder = target.Path;
+        if (!target.IsRoot)
         {
             if (target.Hidden) { End(c.Ctx, 404); return; }
             var (path, entry, refused) = await FindAsync(c, target.Place!, target.Path);
             if (refused is not null) { await Refuse(c, refused); return; }
             if (entry is null) { End(c.Ctx, 404); return; }
-            var self = Resource(c, target.Place, path, entry, path == "/" ? DavTarget.FolderOf(target.Place)! : RemotePath.NameOf(path));
-            resources.Add(self);
+            folder = path;
+            self = Resource(c, target.Place, path, entry, path == "/" ? DavTarget.FolderOf(target.Place)! : RemotePath.NameOf(path));
             if (depth == "1" && self.Folder)
             {
                 var list = await c.Run<ListFolder, ListInput, FolderView>(new ListInput(target.Place, path));
                 if (!list.Ok) { await Refuse(c, list.Error!); return; }
-                // what cannot be a part of a path or stand in XML is not listed; a link shows as what it points to, one to anything else not at all
-                foreach (var e in list.Value.Entries)
-                    if (RemotePath.SafeSegment(e.Name) && DavXml.Carries(e.Name) && (e.Kind is RemoteKind.File or RemoteKind.Directory || e is { Kind: RemoteKind.Link, Resolved: RemoteKind.File or RemoteKind.Directory }))
-                        resources.Add(Resource(c, target.Place, RemotePath.Join(path, e.Name), e, e.Name));
+                children = list.Value.Entries;
             }
         }
-        await Xml(c.Ctx, 207, DavXml.MultiStatus(resources, asked, namesOnly, c.Caller.SessionId));
+
+        // made one at a time while the answer is written
+        IEnumerable<DavResource> Resources()
+        {
+            if (self is null)
+            {
+                yield return Resource(c, null, "/", PlaceFolder, "");
+                if (depth == "1") foreach (var place in PlaceAccess.OwnPlaces) yield return Resource(c, place.Id, "/", PlaceFolder, DavTarget.FolderOf(place.Id)!);
+                yield break;
+            }
+            yield return self;
+            // what cannot be a part of a path or stand in XML is not listed; a link shows as what it points to, one to anything else not at all
+            foreach (var e in children)
+                if (RemotePath.SafeSegment(e.Name) && DavXml.Carries(e.Name) && (e.Kind is RemoteKind.File or RemoteKind.Directory || e is { Kind: RemoteKind.Link, Resolved: RemoteKind.File or RemoteKind.Directory }))
+                    yield return Resource(c, target.Place, RemotePath.Join(folder, e.Name), e, e.Name);
+        }
+
+        // measured first, so a too large answer is a refusal and not half an answer
+        if (await DavXml.MultiStatusAsync(Stream.Null, Resources(), asked, namesOnly, c.Caller.SessionId, limits.MaxAnswer, c.Ct) > limits.MaxAnswer) { End(c.Ctx, 507); return; }
+        c.Ctx.Response.StatusCode = 207;
+        c.Ctx.Response.ContentType = "application/xml; charset=utf-8";
+        await DavXml.MultiStatusAsync(c.Ctx.Response.Body, Resources(), asked, namesOnly, c.Caller.SessionId, long.MaxValue, c.Ct);
     }
 
     /// <summary>

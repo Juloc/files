@@ -62,7 +62,8 @@ public sealed class OpenedFile(Stream stream, long length, string name, IAsyncDi
 
 /// <summary>An upload: the raw body streamed to <see cref="Dir"/>/<see cref="Name"/>. <see cref="Length"/> is the announced length when there is one.</summary>
 /// <summary>An upload. <see cref="Final"/>: the person was told that the replaced file is gone for good, so it is replaced also where the bin cannot take it.</summary>
-public sealed record UploadInput(string? Place, string? Dir, string? Name, bool Overwrite, Stream Body, long? Length, bool Final = false);
+/// <summary><see cref="Still"/>: asked after the whole body has arrived, right before the file gets its name (a drive's lock and key); it throws to stop.</summary>
+public sealed record UploadInput(string? Place, string? Dir, string? Name, bool Overwrite, Stream Body, long? Length, bool Final = false, Func<CancellationToken, Task>? Still = null);
 
 public sealed record UploadedView(string Path, long Bytes, bool Replaced);
 
@@ -98,7 +99,8 @@ public sealed record UsageView(string Place, long? FreeBytes, long? TotalBytes, 
 
 public sealed record AuditInput(int Limit = 50, int From = 0);
 
-public sealed record FilesSettingsInput(int? MaxMb, int? PreviewMb);
+/// <summary><see cref="Reserve"/>: the two reserve numbers belong to this change (null: the default); without it they stay as they are (the AI's tool never touches them).</summary>
+public sealed record FilesSettingsInput(int? MaxMb, int? PreviewMb, int? ReserveGb = null, int? ReservePercent = null, bool Reserve = false);
 
 /// <summary>The three reads of a root place (a ticket is for exactly one of them).</summary>
 public static class RootActions

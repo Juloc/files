@@ -14,6 +14,7 @@ public static class FileErrors
         ["not_a_directory"] = ErrorKind.Invalid, ["not_a_file"] = ErrorKind.Invalid, ["connection_lost"] = ErrorKind.BadGateway, ["failed"] = ErrorKind.BadGateway,
         ["too_many_items"] = ErrorKind.TooLarge, ["too_deep"] = ErrorKind.TooLarge, ["too_large"] = ErrorKind.TooLarge,
         ["into_itself"] = ErrorKind.Invalid, ["same_place"] = ErrorKind.Invalid, ["type_mismatch"] = ErrorKind.Conflict, ["target_is_link"] = ErrorKind.Conflict,
+        ["no_space"] = ErrorKind.TooLarge, ["locked"] = ErrorKind.Conflict, ["key_ended"] = ErrorKind.Unauthorized,
         ["root_forbidden"] = ErrorKind.Invalid, ["protected_path"] = ErrorKind.Forbidden,
         ["root_off"] = ErrorKind.Forbidden, ["root_not_permitted"] = ErrorKind.Forbidden, ["root_offline"] = ErrorKind.Conflict, ["root_outdated"] = ErrorKind.Conflict, ["root_paused"] = ErrorKind.Forbidden, ["root_helper"] = ErrorKind.BadGateway,
         ["invalid_name"] = ErrorKind.Invalid, ["invalid_path"] = ErrorKind.Invalid, ["invalid_request"] = ErrorKind.Invalid,
@@ -79,6 +80,7 @@ public static class FileErrors
             RemoteFileError.NotADirectory => "not_a_directory", RemoteFileError.OtherDevice => "trash_other_disk", RemoteFileError.Closed => "connection_lost", _ => "failed",
         },
         OperationCanceledException => "cancelled",
+        IOException { HResult: 28 } => "no_space",          // the disk is full (ENOSPC)
         IOException or InvalidOperationException => "connection_lost",
         _ => "failed",
     };

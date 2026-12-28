@@ -26,7 +26,7 @@ public sealed class MakeSlot(PlaceAccess access, PickApps apps, HubPeople hub, N
         if (await hub.SubOfAsync(c.UserId, c.Ct) is not { Length: > 0 } sub) return FileErrors.Of("pick_no_subject");          // a slot is bound to the hub subject
         if (!RemotePath.ValidName(c.In.Name) || c.In.Size < 0) return FileErrors.Of("invalid_name");
         OpenedPlace opened;
-        try { opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct); }
+        try { opened = await access.OpenAsync(c.Caller, c.In.Place, null, null, c.Ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         await using var session = opened.Session;
         var place = opened.Place;

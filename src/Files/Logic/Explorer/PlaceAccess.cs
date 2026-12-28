@@ -12,7 +12,7 @@ namespace Files.Explorer;
 /// What every service of the explorer shares: the places of a person ("My files", the shared folder and what <see cref="IHostFiles"/> offers), opening one, the rate limits per person and minute, the streams that may be open at once, and the history in its two forms
 /// (the line "started" before a change, fail-closed; the result after). The services decide WHAT may happen; this only gives them the places and writes the lines.
 /// </summary>
-public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSettings settings, FileAudit audit, RateLimit limits, Links.LinkEnder links, Files.Drive.DrivePlace drive, Files.Nas.NasPlaces nas, AiReleases releases, ILogger<PlaceAccess> log)
+public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSettings settings, FileAudit audit, RateLimit limits, Links.LinkEnder links, Files.Drive.DrivePlace drive, Files.Nas.NasPlaces nas, AiReleases releases, DiskReserve reserve, ILogger<PlaceAccess> log)
 {
     public const string MineName = "My files", SharedName = "Shared";
     public const int MaxStreams = 3;
@@ -34,13 +34,26 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
         return list;
     }
 
-    /// <summary>Opens a place of this person. Throws <see cref="PlaceProblem"/> (a code the page has a text for); an id nobody has is <c>connection_not_found</c>.</summary>
-    public async Task<OpenedPlace> OpenAsync(Guid userId, string? placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct, bool carry = true)
+    /// <summary>
+    /// Opens a place for who asks: the person's own, the shared folder, their Google Drive, a machine. EVERY opening with a caller comes through here, so a drive key reaches My files and Shared and nothing else, whatever service a door calls with it.
+    /// </summary>
+    public async Task<OpenedPlace> OpenAsync(Caller caller, string? placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct, bool carry = true)
+    {
+        // no machine, no NAS, no Google Drive for a drive key
+        if (ByDriveKey(caller) && (!FilePlaces.IsLocal(placeId) || logon is not null || !string.IsNullOrEmpty(acceptHostKey))) throw new PlaceProblem("connection_not_found", "No such place.");
+        return await OpenOnBehalfAsync(caller.UserId, placeId, logon, acceptHostKey, ct, carry);
+    }
+
+    /// <summary>
+    /// The same for a door that has NO caller: a stranger with a share link (opened as its maker), a connected app with its ticket or slot. A service with a caller uses <see cref="OpenAsync"/> (a test keeps the list of who uses this).
+    /// Throws <see cref="PlaceProblem"/> (a code the page has a text for); an id nobody has is <c>connection_not_found</c>.
+    /// </summary>
+    public async Task<OpenedPlace> OpenOnBehalfAsync(Guid userId, string? placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct, bool carry = true)
     {
         if (string.IsNullOrEmpty(placeId) || placeId.Length > 64) throw new PlaceProblem("connection_not_found", "No such place.");
         // the folder of "mine" comes from the caller's id and nothing else (decision 15)
-        if (placeId == FilePlaces.MineId) return new OpenedPlace(MinePlace, new LocalFiles(roots.Mine(userId), links, FilePlaces.MineId, userId, releases, carry, userId));
-        if (placeId == FilePlaces.SharedId) return new OpenedPlace(SharedPlace, new LocalFiles(roots.Shared, links, FilePlaces.SharedId, releases: releases, carry: carry, person: userId));
+        if (placeId == FilePlaces.MineId) return new OpenedPlace(MinePlace, new LocalFiles(roots.Mine(userId), links, FilePlaces.MineId, userId, releases, carry, userId, reserve));
+        if (placeId == FilePlaces.SharedId) return new OpenedPlace(SharedPlace, new LocalFiles(roots.Shared, links, FilePlaces.SharedId, releases: releases, carry: carry, person: userId, reserve: reserve));
         if (FilePlaces.IsDrive(placeId)) return await drive.OpenAsync(userId, placeId, ct);          // a connection of the caller and of nobody else
         if (logon is { Password.Length: > 256 } or { Login.Length: > 64 }) throw new PlaceProblem("invalid_request", "The logon is too long.");
         var opened = await hosts.OpenAsync(userId, placeId, logon, acceptHostKey, ct);
@@ -150,15 +163,13 @@ public sealed class PlaceAccess(IHostFiles hosts, LocalRoots roots, FilesSetting
     /// </summary>
     public async Task<OpenedPlace> OpenForAsync(Caller caller, string? placeId, PlaceLogon? logon, string? acceptHostKey, CancellationToken ct, bool job = false, bool asked = false)
     {
-        // the drive is My files and Shared and nothing else: no machine, no NAS, no Google Drive
-        if (ByDriveKey(caller) && (!FilePlaces.IsLocal(placeId) || logon is not null || !string.IsNullOrEmpty(acceptHostKey))) throw new PlaceProblem("connection_not_found", "No such place.");
-        if (!IsAi(caller)) return await OpenAsync(caller.UserId, placeId, logon, acceptHostKey, ct);
+        if (!IsAi(caller)) return await OpenAsync(caller, placeId, logon, acceptHostKey, ct);
         if (logon is not null || !string.IsNullOrEmpty(acceptHostKey)) throw new PlaceProblem("invalid_request", "A logon or a host key is only for the person in the browser.");
         await EnsureNotRootForAiAsync(caller, placeId, ct);
         var released = (await ReleasedAsync(caller, ct))!;
         if (!released.On(placeId)) throw new PlaceProblem("not_released", "Not released for the AI.");
         await EnsureAwakeForAiAsync(caller, placeId, ct);
-        var opened = await OpenAsync(caller.UserId, placeId, logon, acceptHostKey, ct, carry: !job);
+        var opened = await OpenAsync(caller, placeId, logon, acceptHostKey, ct, carry: !job);
         if (opened.Place.Root)
         {
             await opened.Session.DisposeAsync();

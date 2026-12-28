@@ -29,7 +29,7 @@ internal static partial class DavDoor
     private static async Task Lock(Call c)
     {
         if (Fixed(c)) return;
-        if (await BodyAsync(c) is not { } body) { End(c.Ctx, 413); return; }
+        if (await BodyAsync(c) is not { } body) return;
         var place = c.Target.Place!;
         var key = c.Caller.SessionId;
         var space = c.Space(place);
@@ -78,7 +78,7 @@ internal static partial class DavDoor
     private static async Task PropPatch(Call c)
     {
         if (Fixed(c)) return;
-        if (await BodyAsync(c) is not { } body) { End(c.Ctx, 413); return; }
+        if (await BodyAsync(c) is not { } body) return;
         var place = c.Target.Place!;
         var (path, entry, refused) = c.Target.SideFile ? (c.Target.Path, null, null) : await FindAsync(c, place, c.Target.Path);
         if (refused is not null) { await Refuse(c, refused); return; }

@@ -5,6 +5,9 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 ## Unreleased
 
 - Files over WebDAV under `/dav` ("My files" and "Shared"), for a computer's file manager, opened by a key of its own; what is deleted or replaced goes to the recycle bin. The settings page that makes the key is not built yet (docs/DRIVE.md).
+- A part of the server's disk always stays free (5 GB or 5 percent, a setting): an upload or copy that would reach into it says so.
+- Moving between "My files" and "Shared" keeps a copy of what was moved in the recycle bin, and leaves a file that changed during the move where it was.
+- The history keeps deletions, moves and replacements even when many new files are uploaded.
 
 ## 0.2.0-dev.15 (pre-release)
 

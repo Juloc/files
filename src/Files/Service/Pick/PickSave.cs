@@ -43,7 +43,7 @@ public sealed class StoreSave(PlaceAccess access, HubPeople hub, NpgsqlDataSourc
         OpenedPlace? opened = null;
         try
         {
-            try { opened = await access.OpenAsync(slot.UserId, slot.Place, null, null, c.Ct); }
+            try { opened = await access.OpenOnBehalfAsync(slot.UserId, slot.Place, null, null, c.Ct); }
             catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
             var place = opened.Place;
             var session = opened.Session;

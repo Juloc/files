@@ -11,6 +11,8 @@ public interface ILocalFiles : IFileSession
     string? IdentityOf(string path, bool follow);
     /// <summary>The lines of the tree below a folder (<see cref="FileBrowser.Tree"/>).</summary>
     IReadOnlyList<string> TreeOf(string path, int maxItems, int maxDepth, CancellationToken ct);
+    /// <summary>Throws <c>no_space</c> when so many bytes more would reach into the reserve of the disk (<see cref="DiskReserve"/>): asked before the first byte by a step that knows its size.</summary>
+    Task EnsureRoomAsync(long bytes, CancellationToken ct);
     /// <summary>The same place where every opened handle is asked about (<see cref="FileBrowser.Guarded"/>).</summary>
     ILocalFiles Guarded(Func<string, bool> allowed);
 }
@@ -20,14 +22,14 @@ public interface ILocalFiles : IFileSession
 /// hidden names, links followed only inside, the descriptor checked) holds for writes too. Paths are the explorer's absolute ones ("/a/b"); "/" is the root of the folder. Which folder a session is rooted at is decided by <see cref="PlaceAccess"/> from
 /// the caller's id, never from a request.
 /// </summary>
-public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = null, string placeId = "", Guid? owner = null, AiReleases? releases = null, bool carry = true, Guid? person = null) : ILocalFiles
+public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = null, string placeId = "", Guid? owner = null, AiReleases? releases = null, bool carry = true, Guid? person = null, DiskReserve? reserve = null) : ILocalFiles
 {
     /// <summary>What the files this session moved to the bin or is about to replace said about their maker (decision 120): the file that takes the name keeps it.</summary>
     private readonly Dictionary<string, FileSign?> _former = [];
 
     public string HomeDirectory => "/";
 
-    public ILocalFiles Guarded(Func<string, bool> allowed) => new LocalFiles(browser.Guarded(allowed), links, placeId, owner, releases, carry, person);
+    public ILocalFiles Guarded(Func<string, bool> allowed) => new LocalFiles(browser.Guarded(allowed), links, placeId, owner, releases, carry, person, reserve);
 
     private static string Relative(string path) => path.TrimStart('/');
 
@@ -83,7 +85,23 @@ public sealed class LocalFiles(FileBrowser browser, Links.LinkEnder? links = nul
 
     public IReadOnlyList<string> TreeOf(string path, int maxItems, int maxDepth, CancellationToken ct) => browser.Tree(Relative(path), maxItems, maxDepth, ct);
 
-    public Task<Stream> CreateAsync(string path, CancellationToken ct) => Task.FromResult<Stream>(browser.CreateNew(Relative(path)));
+    public async Task<Stream> CreateAsync(string path, CancellationToken ct)
+    {
+        if (reserve is null) return browser.CreateNew(Relative(path));
+        var check = await CheckerAsync(ct);
+        check(0);
+        return DiskReserve.Guard(browser.CreateNew(Relative(path)), check);
+    }
+
+    public async Task EnsureRoomAsync(long bytes, CancellationToken ct)
+    {
+        if (reserve is not null) (await CheckerAsync(ct))(Math.Max(0, bytes));
+    }
+
+    // the settings are read once for this opening, not once for every file of a large copy
+    private Action<long>? _room;
+
+    private async ValueTask<Action<long>> CheckerAsync(CancellationToken ct) => _room ??= await reserve!.CheckerAsync(ct);
 
     // A path may lead through a link to a folder: what is renamed or removed then is the entry where it really lies. So the releases for the AI (decision 93) and the share links (decision 32) are moved or ended at the path as written AND where the
     // entry itself lies, every link above it followed (decision 102). Looked up before the step, while the entry is still there.

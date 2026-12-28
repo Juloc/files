@@ -109,6 +109,7 @@ internal sealed class SwappedPlace(ILocalFiles inner, Action swap) : ILocalFiles
     public string HomeDirectory => inner.HomeDirectory;
     public ValueTask DisposeAsync() => inner.DisposeAsync();
     public ILocalFiles Guarded(Func<string, bool> allowed) => new SwappedPlace(inner.Guarded(allowed), swap);
+    public Task EnsureRoomAsync(long bytes, CancellationToken ct) => inner.EnsureRoomAsync(bytes, ct);
     public string? RealPathOf(string path) => inner.RealPathOf(path);
     public string? IdentityOf(string path, bool follow) => inner.IdentityOf(path, follow);
     public IReadOnlyList<string> TreeOf(string path, int maxItems, int maxDepth, CancellationToken ct) => inner.TreeOf(path, maxItems, maxDepth, ct);

@@ -34,7 +34,7 @@ internal static class FxTexts
     [
         "exists", "not_found", "denied", "invalid_name", "invalid_path", "too_large", "machine_read_only", "rate_limited", "busy", "not_text", "changed", "into_itself", "same_place", "not_empty",
         "type_mismatch", "target_is_link", "connection_lost", "failed", "too_many_items", "protected_path", "not_a_file", "job_not_found", "cancelled", "audit_failed", "too_deep", "link_place", "too_many_links", "trash_other_disk", "trash_place", "trash_lost", "search_place",
-        "drive_connect", "read_only", "login_required", "password_required", "password_unreadable", "logon_failed", "unreachable", "timeout", "sftp_unavailable", "too_many_sessions", "host_key_changed", "connection_not_found"
+        "no_space", "drive_connect", "read_only", "login_required", "password_required", "password_unreadable", "logon_failed", "unreachable", "timeout", "sftp_unavailable", "too_many_sessions", "host_key_changed", "connection_not_found"
     ];
 
     /// <summary>The words of a scripted page as attributes of its root: one attribute per key.</summary>

@@ -227,6 +227,8 @@ public sealed class ReleasedLocalSession : ReleasedSession, ILocalFiles
 
     public ILocalFiles Guarded(Func<string, bool> allowed) => _inner.Guarded(allowed);
 
+    public Task EnsureRoomAsync(long bytes, CancellationToken ct) => _inner.EnsureRoomAsync(bytes, ct);
+
     public string? RealPathOf(string path) => _inner.RealPathOf(path);
 
     public string? IdentityOf(string path, bool follow) => Releases.Covers(_place, path) ? _inner.IdentityOf(path, follow) : null;

@@ -22,3 +22,13 @@ public static class DavPaths
     public static readonly IReadOnlyList<RawDoor> RawDoors =
         [.. new[] { Root, Rest }.SelectMany(path => Methods.Select(m => new RawDoor(m, path, DoorProof.ScopedKey, Scope)))];
 }
+
+/// <summary>What one request of the drive may cost: the largest answer of a listing, how long an XML body may take, how many listings a person has at once.</summary>
+public sealed record DavLimits
+{
+    public long MaxAnswer { get; init; } = 64 * 1024 * 1024;
+
+    public TimeSpan BodyTimeout { get; init; } = TimeSpan.FromSeconds(10);
+
+    public int ListingsAtOnce { get; init; } = 3;
+}

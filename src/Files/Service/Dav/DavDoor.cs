@@ -39,6 +39,8 @@ internal static partial class DavDoor
         // nothing is made beside the two places: a change there is refused, not "not found"
         if (target is null) { End(ctx, status == 404 && ctx.Request.Method is "PUT" or "MKCOL" or "LOCK" ? 403 : status); return; }
         var call = new Call(ctx, scope, caller, target, ctx.RequestServices.GetRequiredService<DavLocks>());
+        // every line of the history written for this request says that it came through the drive, and from which computer
+        using var through = FileAudit.Through(caller.Client ?? "");
         try
         {
             await (ctx.Request.Method.ToUpperInvariant() switch
@@ -81,6 +83,9 @@ internal static partial class DavDoor
     private static int StatusOf(Error e) => e.Code.Split('.')[^1] switch
     {
         "not_found" or "connection_not_found" => 404,
+        "no_space" => 507,
+        "locked" => 423,
+        "key_ended" => 401,
         "exists" => 412,
         "rate_limited" => 429,
         "busy" => 503,
@@ -93,6 +98,21 @@ internal static partial class DavDoor
     };
 
     private static Task Refuse(Call c, Error e) => Done(c.Ctx, StatusOf(e));
+
+    /// <summary>
+    /// What a change asks again on its way, after the request was let in: no other key holds a lock on what it changes, and its own key still holds (not ended, the person not blocked; asked at most once a second in a long transfer). It throws to stop.
+    /// </summary>
+    private static Func<CancellationToken, Task> Still(Call c, Func<bool> locked)
+    {
+        System.Diagnostics.Stopwatch? asked = null;
+        return async ct =>
+        {
+            if (locked()) throw new FileRuleException("locked", "Another key holds a lock.");
+            if (asked is not null && asked.Elapsed < TimeSpan.FromSeconds(1)) return;
+            if (!await c.Scope.CallerStillHoldsAsync(ct)) throw new FileRuleException("key_ended", "The key was ended.");
+            asked = System.Diagnostics.Stopwatch.StartNew();
+        };
+    }
 
     private static Task Options(Call c)
     {
@@ -110,7 +130,8 @@ internal static partial class DavDoor
     private static readonly RemoteEntry PlaceFolder = new("/", "/", RemoteKind.Directory, 0, DateTimeOffset.UnixEpoch, "");
 
     /// <summary>
-    /// The entry at a path of a place, with the path as it is stored: a name sent in the other Unicode form (macOS sends the decomposed one) is found, segment by segment, among the folder's own. Null entry: nothing there.
+    /// The entry at a path of a place, with the path as it is stored: a name sent in the other Unicode form (<see cref="DavNames"/>) is found, segment by segment, among the folder's own. Null entry: nothing there, and the path holds the composed
+    /// form of what would be new.
     /// </summary>
     private static async Task<(string Path, RemoteEntry? Entry, Error? Refused)> FindAsync(Call c, string place, string path)
     {
@@ -126,11 +147,11 @@ internal static partial class DavDoor
             if (there && !(await c.Run<ReadEntry, FileInput, EntryView>(new FileInput(place, next))).Ok)
             {
                 if (!name.All(char.IsAscii) && await c.Run<ListFolder, ListInput, FolderView>(new ListInput(place, current)) is { Ok: true } list
-                    && list.Value.Entries.FirstOrDefault(e => e.Name.Normalize() == name.Normalize()) is { } same)
+                    && list.Value.Entries.FirstOrDefault(e => DavNames.Compose(e.Name) == DavNames.Compose(name)) is { } same)
                     next = RemotePath.Join(current, same.Name);
                 else there = false;
             }
-            current = next;
+            current = there ? next : RemotePath.Join(current, DavNames.Compose(name));
         }
         if (current == path) return (path, null, null);
         var again = await c.Run<ReadEntry, FileInput, EntryView>(new FileInput(place, current));

@@ -81,7 +81,7 @@ public sealed class OpenPreview(PlaceAccess access, RootTickets tickets) : Servi
         OpenedPlace? opened = null;
         try
         {
-            opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct);
+            opened = await access.OpenAsync(c.Caller, c.In.Place, null, null, c.Ct);
             var place = opened.Place;
             var root = place.Root;
             async Task<Result<OpenedFile>> Refuse(string code) { await access.AuditAsync(c.UserId, place, "preview", file, "failed", code); return FileErrors.Of(code); }

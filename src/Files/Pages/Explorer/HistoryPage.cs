@@ -60,6 +60,7 @@ public sealed class HistoryPage(ReadFilesAudit read, ReadPlaces places) : Page
     /// <summary>What the detail says in the person's words: the reason of a failure; the marks of the program itself ("trash", "recursive") say nothing to a person.</summary>
     private static void Detail(ref Html h, FileAuditEntry e)
     {
+        if (e.Via is { Length: > 0 } computer) { h.T("files.audit.via"); h.Text(": " + computer + " "); }
         if (e.Result is "failed" or "denied" && e.Detail is { Length: > 0 } code && FxTexts.ErrorCodes.Contains(code)) h.T("err.files." + code);
         else if (e.Action is "give" or "keep") h.Text(e.Detail ?? "");          // the app it went to or came from
         else if (e.Detail is "overwrite") h.T("files.audit.detail.overwrite");
@@ -104,8 +105,10 @@ public sealed class FilesSettingsPage(ReadFilesSettings read, SetFilesSettings s
     {
         var (max, maxBad) = Number(form.Get("max_mb"));
         var (preview, previewBad) = Number(form.Get("preview_mb"));
-        if (maxBad || previewBad) return PageResult.Again(new Error(ErrorKind.Invalid, "invalid", "Not a number.", new Dictionary<string, string> { [maxBad ? "max_mb" : "preview_mb"] = Validator.NotValid }));
-        var result = await c.Run(set, new FilesSettingsInput(max, preview));
+        var (gb, gbBad) = Number(form.Get("reserve_gb"));
+        var (percent, percentBad) = Number(form.Get("reserve_percent"));
+        if (maxBad || previewBad || gbBad || percentBad) return PageResult.Again(new Error(ErrorKind.Invalid, "invalid", "Not a number.", new Dictionary<string, string> { [maxBad ? "max_mb" : previewBad ? "preview_mb" : gbBad ? "reserve_gb" : "reserve_percent"] = Validator.NotValid }));
+        var result = await c.Run(set, new FilesSettingsInput(max, preview, gb, percent, Reserve: true));
         return result.Ok ? PageResult.Redirect("/files/settings", "files.settings_saved") : PageResult.Again(result.Error!);
     }
 
@@ -121,7 +124,9 @@ public sealed class FilesSettingsPage(ReadFilesSettings read, SetFilesSettings s
                 new ProblemNotice(Form.Problem),
                 new Form("/files/settings",
                     new FormControl("max_mb", "files.setting.max_mb", Form, ControlKind.Number, start: _config.MaxMb.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.setting.max_mb_hint").Hints(inputmode: "numeric"),
-                    new FormControl("preview_mb", "files.setting.preview_mb", Form, ControlKind.Number, start: _config.PreviewMb.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.setting.preview_mb_hint").Hints(inputmode: "numeric")
+                    new FormControl("preview_mb", "files.setting.preview_mb", Form, ControlKind.Number, start: _config.PreviewMb.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.setting.preview_mb_hint").Hints(inputmode: "numeric"),
+                    new FormControl("reserve_gb", "files.setting.reserve_gb", Form, ControlKind.Number, start: _config.ReserveGb.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.setting.reserve_gb_hint").Hints(inputmode: "numeric"),
+                    new FormControl("reserve_percent", "files.setting.reserve_percent", Form, ControlKind.Number, start: _config.ReservePercent.ToString(System.Globalization.CultureInfo.InvariantCulture)).Hint("files.setting.reserve_percent_hint").Hints(inputmode: "numeric")
                     ) { Id = "files-settings", Autosave = true }));         // every change saves at once (the owner, 22 Dec)
     }
 }

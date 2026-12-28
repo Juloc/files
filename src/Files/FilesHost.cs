@@ -50,7 +50,7 @@ public static class FilesHost
         // Google Drive, read only (decision 78): base's outside provider google with the one scope drive.readonly; the person lands on /drive/connect
         Outside = new OutsideOptions([DriveGoogle.Outside()]),
         // the three instance settings of the explorer (decision 4, OPS-03)
-        Settings = [FilesSettings.MaxRule, FilesSettings.PreviewRule, .. FilesLook.Rules],
+        Settings = [FilesSettings.MaxRule, FilesSettings.PreviewRule, FilesSettings.ReserveGbRule, FilesSettings.ReservePercentRule, .. FilesLook.Rules],
         // the widgets for the JulOS desk and a phone's home (SHELL-04, decision 122)
         Widgets =
         [
@@ -122,6 +122,9 @@ public static class FilesHost
     {
         services.AddSingleton(new LocalRoots(cfg["BASE_DATA"] ?? "data"));
         services.AddSingleton<FilesSettings>();
+        services.TryAddSingleton<IDiskSpace, DiskSpace>();          // TryAdd, so a test puts a full disk in before
+        services.AddSingleton<DiskReserve>();
+        services.TryAddSingleton(new DavLimits());          // what one request of the drive may cost; TryAdd, so a test lowers it
         services.AddSingleton(sp => new DavLocks(sp.GetService<TimeProvider>() ?? TimeProvider.System));          // the locks of the drive, in memory
         services.AddSingleton<FileAudit>();
         services.AddSingleton(sp => new LastListing(sp.GetService<TimeProvider>() ?? TimeProvider.System));       // the folder of the explorer's page for its script (decision 112)

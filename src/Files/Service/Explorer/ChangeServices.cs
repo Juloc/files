@@ -68,7 +68,7 @@ public sealed class RenameEntry(PlaceAccess access, TrashBin bin) : Service<Rena
 
     /// <summary>The same step for the browser and for the AI's tool in <c>Files.Tools</c>. <paramref name="version"/>: what the person approved for the entry, compared right before it gets its new name (decision 110).</summary>
     /// <param name="intoFolder">The drive's MOVE within one place: the folder it goes to (null: it stays in its folder). The page and the tools move with <see cref="CopyEntries"/>.</param>
-    internal async Task<Result<string>> ForAsync(Caller caller, RenameInput i, CancellationToken ct, bool asked = false, string? version = null, string? intoFolder = null)
+    internal async Task<Result<string>> ForAsync(Caller caller, RenameInput i, CancellationToken ct, bool asked = false, string? version = null, string? intoFolder = null, Func<CancellationToken, Task>? still = null)
     {
         var user = caller.UserId;
         if (!access.Within(caller, "write", 120)) return FileErrors.Of("rate_limited");
@@ -109,7 +109,9 @@ public sealed class RenameEntry(PlaceAccess access, TrashBin bin) : Service<Rena
                 await Files.Tools.AiVersion.ApproveAsync(session, source, new Dictionary<string, string> { [from] = version }, sent: false, ct);
             }
             Task Take(bool over) => session.RenameAsync(from, to, over, source.Kind == RemoteKind.Link, ct);
-            if (there is not null && FormerVersion.Keeper(bin, session, user, place.Id, final: false, ct) is { } keep) await keep(there, Take); else await Take(i.Overwrite);
+            if (still is not null) await still(ct);
+            // only what was seen may be replaced: a name that was free is taken without replacing, so a file that came meanwhile stays and the step is "exists"
+            if (there is not null && FormerVersion.Keeper(bin, session, user, place.Id, final: false, ct) is { } keep) await keep(there, Take); else await Take(there is not null && i.Overwrite);
             await access.AuditAsync(user, place, "rename", label, "ok", there is not null ? "overwrite" : null, 1);
             return to;
         }
@@ -137,7 +139,7 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
     /// The same step for the browser and for the AI's tool in <c>Files.Tools</c>. <paramref name="versions"/>: per cleaned path what the person approved (<see cref="Files.Tools.AiVersion"/>), compared right before each entry goes; on a machine nothing goes that was
     /// not in it (decision 110).
     /// </summary>
-    internal async Task<Result<DeleteStarted>> ForAsync(Caller caller, DeleteInput i, CancellationToken ct, IReadOnlyDictionary<string, string>? versions = null, bool asked = false)
+    internal async Task<Result<DeleteStarted>> ForAsync(Caller caller, DeleteInput i, CancellationToken ct, IReadOnlyDictionary<string, string>? versions = null, bool asked = false, Func<CancellationToken, Task>? still = null)
     {
         var user = caller.UserId;
         if (!access.Within(caller, "write", 120)) return FileErrors.Of("rate_limited");
@@ -155,7 +157,7 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
         var recursive = i.Recursive;
         if (await access.StartedAsync(user, place, "delete", describe, null, Changes.Level(place)) is { } stopped) { await opened.Session.DisposeAsync(); return stopped; }
         // a drive deletes one entry after the other and reads each answer: no job (two at once would be "busy"), and a failure is the answer
-        if (PlaceAccess.ByDriveKey(caller)) return await ToTrashNow(user, ct, (ILocalFiles)opened.Session, place, paths, describe, recursive);
+        if (PlaceAccess.ByDriveKey(caller)) return await ToTrashNow(user, ct, (ILocalFiles)opened.Session, place, paths, describe, recursive, still);
         if (opened.Session is ILocalFiles local && !i.Permanent) return await ToTrash(user, ct, local, place, paths, describe, recursive, versions);
         var limits = FileLimits.Default with { MaxBytes = config.MaxBytes };
         var job = jobs.Start(user, "delete", place.Name, async (j, ct) =>
@@ -215,13 +217,17 @@ public sealed class DeleteEntries(PlaceAccess access, FileJobs jobs, TrashBin bi
     }
 
     /// <summary>Always into the bin: a drive never deletes for good. A bin on another disk refuses (<c>trash_other_disk</c>).</summary>
-    private async ValueTask<Result<DeleteStarted>> ToTrashNow(Guid user, CancellationToken ct, ILocalFiles local, FilePlace place, string[] paths, string describe, bool recursive)
+    private async ValueTask<Result<DeleteStarted>> ToTrashNow(Guid user, CancellationToken ct, ILocalFiles local, FilePlace place, string[] paths, string describe, bool recursive, Func<CancellationToken, Task>? still)
     {
         await using var session = local;
         var ids = new List<Guid>();
         try
         {
-            foreach (var p in paths) ids.Add((await TrashOne(user, ct, local, place, p, recursive, null)).Id);
+            foreach (var p in paths)
+            {
+                if (still is not null) await still(ct);
+                ids.Add((await TrashOne(user, ct, local, place, p, recursive, null)).Id);
+            }
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
@@ -257,11 +263,12 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, TrashBin bin,
     /// approved (<see cref="Files.Tools.AiVersion"/>), compared in the job right before each entry (decision 110).</summary>
     /// <param name="newName">The drive's COPY and MOVE: the one entry arrives under this name.</param>
     /// <remarks>For a drive key the transfer runs in the call (its answer is the outcome) and neither replaces nor merges a folder.</remarks>
-    internal async Task<Result<Guid>> ForAsync(Caller caller, CopyInput i, CancellationToken ct, bool marked = false, bool asked = false, IReadOnlyDictionary<string, string>? versions = null, string? newName = null)
+    internal async Task<Result<Guid>> ForAsync(Caller caller, CopyInput i, CancellationToken ct, bool marked = false, bool asked = false, IReadOnlyDictionary<string, string>? versions = null, string? newName = null, Func<CancellationToken, Task>? still = null)
     {
         var user = caller.UserId;
         var now = PlaceAccess.ByDriveKey(caller);
-        if (!access.Within(caller, "write", 120)) return FileErrors.Of("rate_limited");
+        // a copy writes bytes: whoever asks counts in the same minute (a drive too)
+        if (!access.Within(user, "write", 120)) return FileErrors.Of("rate_limited");
         var action = i.Move ? "move" : "copy";
         OpenedPlace src;
         try { src = await access.OpenForAsync(caller, i.Place, null, null, ct, job: true, asked: asked); }
@@ -295,6 +302,7 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, TrashBin bin,
                 if ((at == target.Place.Id ? target : src).Session is ReleasedSession guard && !await guard.MayChangeAsync(path!, ct)) return await Fail(FileErrors.Of("asks_there"));
         }
         catch (Exception e) when (e is not OperationCanceledException) { return await Fail(FileErrors.Of(e)); }
+        var replaces = false;
         if (now)
         {
             try
@@ -308,6 +316,7 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, TrashBin bin,
                     if (there.Kind == RemoteKind.Link) return await Fail(FileErrors.Of("target_is_link"));
                     if (there.Kind != RemoteKind.File || from.Kind == RemoteKind.Directory) return await Fail(FileErrors.Of("type_mismatch"));
                     if (!i.Overwrite) return await Fail(FileErrors.Of("exists"));
+                    replaces = true;
                 }
             }
             catch (Exception e) when (e is not OperationCanceledException) { return await Fail(FileErrors.Of(e)); }
@@ -330,7 +339,9 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, TrashBin bin,
                 var keep = overwrite ? FormerVersion.Keeper(bin, target.Session, user, target.Place.Id, final: false, ct) : null;          // in an own place nothing is replaced for good (decision 127)
                 Func<RemoteEntry, Task<Approved>>? approve = versions is null ? null : e => Files.Tools.AiVersion.ApproveAsync(src.Session, e, versions, sent: true, ct);
                 var shapes = marked ? await Files.Tools.AiMarks.ShapesAsync(src.Session, paths, dir, ct) : null;
-                result = move ? await FileTransfer.MoveAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, progress, ct, approve, keep, newName)
+                // what a move between two places takes from an own place is not deleted for good: it is in the bin too
+                Func<RemoteEntry, Task>? discard = !same && src.Session is ILocalFiles own ? e => bin.TrashAsync(own, user, src.Place.Id, e.Path, e, ct) : null;
+                result = move ? await FileTransfer.MoveAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, progress, ct, approve, keep, newName, discard)
                               : await FileTransfer.CopyAsync(src.Session, target.Session, paths, dir, same, overwrite, limits, progress, ct, approve, keep, newName);
                 if (shapes is not null) await marks.KeepAsync(user, id, target.Session, shapes, ct);
             }
@@ -348,10 +359,13 @@ public sealed class CopyEntries(PlaceAccess access, FileJobs jobs, TrashBin bin,
             if (!access.Enter(user, "drive-copy", PlaceAccess.MaxStreams)) { await access.AuditAsync(user, src.Place, action, label, "failed", "busy", null, place); return await Fail(FileErrors.Of("busy")); }
             try
             {
-                var done = await Transfer(Guid.Empty, new TransferProgress(), ct);
+                var progress = new TransferProgress { Still = still };
+                var done = await Transfer(Guid.Empty, progress, ct);
+                // a source that changed while it was copied stays where it was: said, not hidden behind a "moved"
+                if (progress.Left > 0) { await access.AuditAsync(user, src.Place, action, label, "failed", "changed", done.Files + done.Directories, place); return FileErrors.Of("changed"); }
                 // a link is never copied: nothing arrived, so nothing is said to have
                 if (done.Files + done.Directories == 0 && done.Skipped > 0) { await access.AuditAsync(user, src.Place, action, label, "failed", "denied", 0, place); return FileErrors.Of("denied"); }
-                await access.AuditAsync(user, src.Place, action, label, "ok", overwrite ? "overwrite" : null, done.Files + done.Directories, place);
+                await access.AuditAsync(user, src.Place, action, label, "ok", replaces ? "overwrite" : null, done.Files + done.Directories, place);
                 return Guid.Empty;
             }
             catch (Exception e) when (e is not OperationCanceledException)
@@ -388,9 +402,9 @@ public sealed class ReadTaken(PlaceAccess access) : Service<CopyInput, TakenView
         var same = string.IsNullOrEmpty(c.In.TargetPlace) || c.In.TargetPlace == c.In.Place;
         try
         {
-            var from = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct);
+            var from = await access.OpenAsync(c.Caller, c.In.Place, null, null, c.Ct);
             await using var src = from.Session;
-            var to = same ? from : await access.OpenAsync(c.UserId, c.In.TargetPlace, null, null, c.Ct);
+            var to = same ? from : await access.OpenAsync(c.Caller, c.In.TargetPlace, null, null, c.Ct);
             await using var dst = same ? null : to.Session;
             if (RemotePath.Normalize(c.In.TargetDir, to.Session.HomeDirectory) is not { } dir) return FileErrors.Of("invalid_path");
             var (files, first, merges) = await FileTransfer.TakenAsync(src, to.Session, paths, dir, same, FileLimits.Default, c.Ct);
@@ -408,13 +422,12 @@ public sealed record TakenView(int Files, string? First, bool Merges, bool Bin);
 /// </summary>
 internal static class FormerVersion
 {
-    public static Task<long> ReplaceAsync(TrashBin bin, IFileSession session, Guid user, string placeId, string path, Stream body, long maxBytes, bool final, CancellationToken ct, bool dropEmpty = false) =>
-        FileTransfer.WriteAtomicAsync(session, path, body, overwrite: true, maxBytes, FileLimits.Default.BufferSize, null, ct, keep: Keeper(bin, session, user, placeId, final, ct, dropEmpty));
+    public static Task<long> ReplaceAsync(TrashBin bin, IFileSession session, Guid user, string placeId, string path, Stream body, long maxBytes, bool final, CancellationToken ct, bool dropEmpty = false, Func<long, Task>? last = null) =>
+        FileTransfer.WriteAtomicAsync(session, path, body, overwrite: true, maxBytes, FileLimits.Default.BufferSize, null, ct, last, keep: Keeper(bin, session, user, placeId, final, ct, dropEmpty));
 
     /// <summary>What keeps a replaced file of a place (upload, editor, paste, rename); null for a machine, which has no bin.</summary>
     public static KeepFormer? Keeper(TrashBin bin, IFileSession session, Guid user, string placeId, bool final, CancellationToken ct, bool dropEmpty = false) => session is not ILocalFiles local ? null : async (former, take) =>
     {
-        if (dropEmpty && former.Size == 0) { await take(true); return; }
         Guid? kept = null;
         try { kept = await bin.TrashAsync(local, user, placeId, former.Path, former, ct); }
         catch (RemoteFileException e) when (final && e.Error == RemoteFileError.OtherDevice) { /* the person knows: replaced for good */ }
@@ -424,6 +437,9 @@ internal static class FormerVersion
             if ((await bin.FindAsync(user, [kept.Value], CancellationToken.None)).FirstOrDefault() is { } row) await bin.RestoreAsync(local, user, row, CancellationToken.None);
             throw;
         }
+        // nothing to keep only when what really lies in the bin is empty: an earlier look ("it had no bytes") may be old by now
+        if (dropEmpty && kept is not null && (await bin.FindAsync(user, [kept.Value], CancellationToken.None)).FirstOrDefault() is { IsDir: false } empty
+            && bin.BytesOf(empty) is { } bytes && new FileInfo(bytes).Length == 0) await bin.PurgeAsync(user, [empty], CancellationToken.None);
     };
 }
 
@@ -460,11 +476,15 @@ public sealed class UploadFile(PlaceAccess access, TrashBin bin) : Service<Uploa
             if (there is null) return FileErrors.Of("not_found");
             if (there.Kind != RemoteKind.Directory) return FileErrors.Of("not_a_directory");
             var existed = await session.StatAsync(target, follow: false, c.Ct) is not null;
-            if (await access.StartedAsync(c.UserId, place, "upload", target, 1, Changes.Level(place)) is { } stopped) return stopped;
+            if (session is ILocalFiles room) await room.EnsureRoomAsync(c.In.Length ?? 0, c.Ct);
+            // a replacing upload is marked from its first line on: the history keeps it as long as a deletion
+            if (await access.StartedAsync(c.UserId, place, "upload", target, 1, Changes.Level(place) ?? (existed ? "overwrite" : null)) is { } stopped) return stopped;
+            // asked again after the whole body is here, right before it gets the name
+            Func<long, Task>? last = c.In.Still is { } still ? _ => still(c.Ct) : null;
             // with "replace" the former file is looked for again when the new one is whole: one that came meanwhile is kept too, not replaced for good.
             // A drive makes an empty file first and writes it after (LOCK, or Windows' PUT of nothing): an empty former one holds nothing to keep
-            var bytes = c.In.Overwrite ? await FormerVersion.ReplaceAsync(bin, session, c.UserId, place.Id, target, c.In.Body, config.MaxBytes, c.In.Final, c.Ct, dropEmpty: PlaceAccess.ByDriveKey(c.Caller))
-                : await FileTransfer.WriteAtomicAsync(session, target, c.In.Body, overwrite: false, config.MaxBytes, FileLimits.Default.BufferSize, null, c.Ct);
+            var bytes = c.In.Overwrite ? await FormerVersion.ReplaceAsync(bin, session, c.UserId, place.Id, target, c.In.Body, config.MaxBytes, c.In.Final, c.Ct, dropEmpty: PlaceAccess.ByDriveKey(c.Caller), last)
+                : await FileTransfer.WriteAtomicAsync(session, target, c.In.Body, overwrite: false, config.MaxBytes, FileLimits.Default.BufferSize, null, c.Ct, last);
             await access.AuditAsync(c.UserId, place, "upload", target, "ok", existed ? "overwrite" : null, 1);
             return new UploadedView(target, bytes, existed);
         }
@@ -493,7 +513,7 @@ public sealed class SaveText(PlaceAccess access, TrashBin bin) : Service<SaveTex
         var bytes = new System.Text.UTF8Encoding(false).GetBytes(c.In.Text ?? "");
         if (bytes.Length > FileLimits.Default.MaxPreview) return FileErrors.Of("too_large");
         OpenedPlace opened;
-        try { opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct); }
+        try { opened = await access.OpenAsync(c.Caller, c.In.Place, null, null, c.Ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         await using var session = opened.Session;
         var place = opened.Place;

@@ -53,9 +53,36 @@ internal static class DavXml
     /// <summary>Whether a name can stand in an answer at all.</summary>
     public static bool Carries(string name) => Clean(name).Length == name.Length;
 
-    /// <summary>The 207 of a PROPFIND. <paramref name="asked"/>: the properties by name (null: all of them); <paramref name="namesOnly"/> for propname.</summary>
-    public static byte[] MultiStatus(IEnumerable<DavResource> resources, IReadOnlyList<XName>? asked, bool namesOnly, Guid holder) => Write(w =>
+    /// <summary>The bytes the asked names take each time they are written into the answer (encoded, with their namespaces).</summary>
+    public static int WrittenLength(IReadOnlyList<XName> asked) => Write(w =>
     {
+        w.WriteStartElement("D", "prop", D);
+        foreach (var name in asked)
+        {
+            w.WriteStartElement(name.LocalName, name.NamespaceName);
+            w.WriteEndElement();
+        }
+        w.WriteEndElement();
+    }).Length;
+
+    private const int Piece = 32 * 1024;
+
+    /// <summary>
+    /// The 207 of a PROPFIND, written to <paramref name="to"/> in pieces as the resources come, so an answer of many thousand entries never stands in memory as a whole. Returns its length; stops soon after <paramref name="max"/> bytes (the length returned is then above it).
+    /// With <see cref="Stream.Null"/> this measures the answer before the first byte goes out. <paramref name="asked"/>: the properties by name (null: all of them); <paramref name="namesOnly"/> for propname.
+    /// </summary>
+    public static async Task<long> MultiStatusAsync(Stream to, IEnumerable<DavResource> resources, IReadOnlyList<XName>? asked, bool namesOnly, Guid holder, long max, CancellationToken ct)
+    {
+        var buffer = new MemoryStream();
+        long length = 0;
+        using var w = XmlWriter.Create(buffer, new XmlWriterSettings { Encoding = new UTF8Encoding(false) });
+        async Task SendAsync()
+        {
+            w.Flush();
+            length += buffer.Length;
+            await to.WriteAsync(buffer.GetBuffer().AsMemory(0, (int)buffer.Length), ct);
+            buffer.SetLength(0);
+        }
         w.WriteStartElement("D", "multistatus", D);
         foreach (var r in resources)
         {
@@ -67,9 +94,14 @@ internal static class DavXml
             var unknown = names.Except(known).ToList();
             if (unknown.Count > 0) Propstat(w, "404 Not Found", unknown, _ => { });
             w.WriteEndElement();
+            w.Flush();
+            if (buffer.Length >= Piece) await SendAsync();
+            if (length > max) return length;
         }
         w.WriteEndElement();
-    });
+        await SendAsync();
+        return length;
+    }
 
     /// <summary>The 207 of a PROPPATCH: every property is "set" and nothing is kept (Windows sends the times and attributes of a file after every copy and takes anything else for a failure).</summary>
     public static byte[] Patched(string href, IReadOnlyList<XName> names) => Write(w =>

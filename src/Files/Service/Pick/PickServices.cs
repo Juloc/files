@@ -66,7 +66,7 @@ public sealed class GivePick(PlaceAccess access, PickApps apps, HubPeople hub, N
         if (paths is null || paths.Contains("/")) return FileErrors.Of("invalid_path");
         var accept = PickAccept.Parse(c.In.Accept);
         OpenedPlace opened;
-        try { opened = await access.OpenAsync(c.UserId, c.In.Place, null, null, c.Ct); }
+        try { opened = await access.OpenAsync(c.Caller, c.In.Place, null, null, c.Ct); }
         catch (Exception e) when (e is not OperationCanceledException) { return FileErrors.Of(e); }
         await using var session = opened.Session;
         if (opened.Place.Root) return FileErrors.Of("pick_root");
