@@ -72,7 +72,7 @@ public sealed class EditorPage(ReadFileText read, SaveText save, ReadPlaces plac
         if (FilePlaces.IsLocal(place.Id)) acts.Add(FileActs.Share(place.Id, _path));
         if (writable)
         {
-            acts.Add(new LinkButton(FileLinks.At("rename", place.Id, _path), "files.rename", ButtonKind.Quiet) { IconName = Ic.Edit });
+            acts.Add(new LinkButton(FileLinks.At("rename", place.Id, _path), "files.rename", ButtonKind.Quiet) { IconName = Ic.Edit, InMenu = true });
             acts.Add(FileActs.Move());
         }
         acts.Add(FileActs.Copy());

@@ -91,7 +91,7 @@ public sealed class ViewPage(ReadEntry read, ReadPlaces places, Assets assets) :
 
     /// <summary>
     /// The acts of the file in the page's ONE bar, only those its kind has. Previous and next are links the script points at the neighbours (it reads the folder once anyway); zoom, fit, the page of a PDF and full screen are the script's own
-    /// (<c>data-vw</c>); rename, move, delete and share are named as the folder page names them.
+    /// (<c>data-vw</c>); rename, move, delete and share are named as the folder page names them. What is about the file and not about looking at it (rename, move, copy, details) stands behind the dots, so the keys in front keep their words.
     /// </summary>
     private ActionBar Acts(FilePlace place, RemoteEntry entry, PreviewKind kind)
     {
@@ -120,10 +120,10 @@ public sealed class ViewPage(ReadEntry read, ReadPlaces places, Assets assets) :
         }
         if (kind == PreviewKind.Image) acts.Add(FileActs.Script("actual", "files.vw.actual_short", "square", iconOnly: true));
         if (kind != PreviewKind.Audio) acts.Add(FileActs.Script("full", "files.vw.full", "fullscreen", iconOnly: true));
-        if (writable) acts.Add(FileActs.Script("rename", "files.rename", Ic.Edit));
+        if (writable) acts.Add(FileActs.Script("rename", "files.rename", Ic.Edit, inMenu: true));
         if (writable) acts.Add(FileActs.Move());
         acts.Add(FileActs.Copy());
-        acts.Add(new LinkButton("#details", "files.vw.details", ButtonKind.Quiet) { IconName = Ic.Info });
+        acts.Add(new LinkButton("#details", "files.vw.details", ButtonKind.Quiet) { IconName = Ic.Info, InMenu = true });
         acts.Add(new LinkButton(FileLinks.Preview(place.Id, entry.Path, _ticket), "files.vw.open_tab", ButtonKind.Quiet) { IconName = Ic.External, NewTab = true, InMenu = true });
         if (writable) acts.Add(FileActs.Script("delete", "files.delete", Ic.Trash, ButtonKind.QuietDanger));
         return new ActionBar(null, null, [.. acts]) { Place = ActionPlace.Under, IconsWhenNarrow = true };
@@ -134,15 +134,15 @@ public sealed class ViewPage(ReadEntry read, ReadPlaces places, Assets assets) :
 internal static class FileActs
 {
     /// <summary>A key the page's script answers (<c>data-vw</c>); without script it is not drawn.</summary>
-    public static LinkButton Script(string act, string labelKey, string icon, ButtonKind kind = ButtonKind.Quiet, bool iconOnly = false) =>
-        new("#vw-" + act, labelKey, kind) { IconName = icon, IconOnly = iconOnly, Data = [("data-vw", act)] };
+    public static LinkButton Script(string act, string labelKey, string icon, ButtonKind kind = ButtonKind.Quiet, bool iconOnly = false, bool inMenu = false) =>
+        new("#vw-" + act, labelKey, kind) { IconName = icon, IconOnly = iconOnly, InMenu = inMenu, Data = [("data-vw", act)] };
 
     /// <summary>The page "Share with a link"; on a device that shares files the viewer's script offers the file itself too.</summary>
     public static LinkButton Share(string place, string path, ButtonKind kind = ButtonKind.Quiet) =>
         new(FileLinks.At("link", place, path), "files.fx.share", kind) { IconName = "share", Data = [("data-vw", "share")] };
 
-    public static Button Move() => new("files.fx.move_to", ButtonKind.Quiet) { IconName = "arrows", FormId = "file-move" };
-    public static Button Copy() => new("files.fx.copy_to", ButtonKind.Quiet) { IconName = Ic.Copy, FormId = "file-copy" };
+    public static Button Move() => new("files.fx.move_to", ButtonKind.Quiet) { IconName = "arrows", FormId = "file-move", InMenu = true };
+    public static Button Copy() => new("files.fx.copy_to", ButtonKind.Quiet) { IconName = Ic.Copy, FormId = "file-copy", InMenu = true };
 
     /// <summary>The forms the keys "Move to", "Copy to" and (editor) "Delete" send: the folder page's bulk post for this one file.</summary>
     public static IComponent Posts(FilePlace place, string path)
