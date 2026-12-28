@@ -11,7 +11,7 @@ namespace Files.Explorer;
 /// </summary>
 [Page(FileLinks.Root + "/bulk", Permissions.Session, MaxBody = 256 * 1024, PostOnly = true)]
 [Budget(Calls = 40, Trips = 6, Kb = 100)]
-public sealed class BulkPage(ReadPlaces places, ListFolder list, DeleteEntries delete, CopyEntries copy, PrepareZip zip, SetPin pin, SetAiRelease release, ReadJob read, LastDelete last) : Page
+public sealed class BulkPage(ReadPlaces places, ListFolder list, DeleteEntries delete, CopyEntries copy, ReadTaken taken, PrepareZip zip, SetPin pin, SetAiRelease release, ReadJob read, LastDelete last) : Page
 {
     /// <summary>How long the page waits for a job before it shows the job's own page.</summary>
     private static readonly TimeSpan JobWait = TimeSpan.FromSeconds(3);
@@ -19,6 +19,7 @@ public sealed class BulkPage(ReadPlaces places, ListFolder list, DeleteEntries d
     private string _place = "";
     private string _dir = "/";
     private int _page = 1;
+    private bool _paste;
     private string _do = "";
     private List<string> _paths = [];
     private PlacesView _places = new([], new FilesConfig(0, 0));
@@ -30,7 +31,8 @@ public sealed class BulkPage(ReadPlaces places, ListFolder list, DeleteEntries d
 
     public override ValueTask Load(PageContext c) => ValueTask.CompletedTask;
 
-    private string Back => FileLinks.Folder(_place, _dir) + (_page > 1 ? "&page=" + _page : "");
+    /// <summary>Where the question and its answer lead: the folder the entries were chosen in, or for a paste (Ctrl+V, "Einfügen") the folder they are pasted into.</summary>
+    private string Back => _paste ? FileLinks.Folder(_targetPlace, _targetDir) : FileLinks.Folder(_place, _dir) + (_page > 1 ? "&page=" + _page : "");
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
@@ -43,6 +45,9 @@ public sealed class BulkPage(ReadPlaces places, ListFolder list, DeleteEntries d
         var go = form.Get("go") == "1";
         if (verb.EndsWith("_go", StringComparison.Ordinal)) (verb, go) = (verb[..^3], true);
         _do = verb;
+        _targetPlace = form.Get("at") is { Length: > 0 } at ? at : form.Get("target_place") is { Length: > 0 } t ? t : _place;
+        _targetDir = form.Get("at") is { Length: > 0 } ? "/" : form.Get("into") is { Length: > 0 } into ? into : form.Get("target_dir") is { Length: > 0 } d ? d : _dir;
+        _paste = form.Get("paste") == "1" && _do is "copy" or "move";
         if (_do is not ("copy" or "move" or "delete" or "zip" or "pin" or "unpin" or "ai" or "unai")) return PageResult.Redirect(Back);
         if (_paths.Count == 0) return PageResult.Redirect(Back, "files.none_chosen");
         switch (_do)
@@ -82,16 +87,27 @@ public sealed class BulkPage(ReadPlaces places, ListFolder list, DeleteEntries d
                 : PageResult.Redirect(Back, "files.fx.trashed_hint", [("n", trash.Count)], new HintAction("/files?do=undo&batch=" + batch, "files.fx.undo", Post: true));
         }
 
-        _targetPlace = form.Get("at") is { Length: > 0 } at ? at : form.Get("target_place") is { Length: > 0 } t ? t : _place;
-        _targetDir = form.Get("at") is { Length: > 0 } ? "/" : form.Get("into") is { Length: > 0 } into ? into : form.Get("target_dir") is { Length: > 0 } d ? d : _dir;
         if (go)
         {
-            var copied = await c.Run(copy, new CopyInput(_place, [.. _paths], _targetPlace, _targetDir, _do == "move", form.Get("overwrite") == "1"));
+            var move = _do == "move";
+            var input = new CopyInput(_place, [.. _paths], _targetPlace, _targetDir, move, form.Get("overwrite") == "1") { Beside = _paste };
+            if (_paste && move && _targetPlace == _place && RemotePath.Normalize(_targetDir, "/") is { } target)
+            {
+                // what already lies there is left out; with nothing else, nothing happens and the page says so
+                _paths = [.. _paths.Where(p => RemotePath.Normalize(p, "/") is { } full && FileLinks.Up(full) != target)];
+                if (_paths.Count == 0) return PageResult.Redirect(Back, "files.fx.paste_same");
+                input = input with { Paths = [.. _paths] };
+            }
+            // a paste asks about names that exist before anything is written (decision 127); what cannot be looked at is said by the job itself
+            var asks = _paste && !input.Overwrite && await c.Run(taken, input) is { Ok: true } there && (there.Value.Files > 0 || (move && there.Value.Merges));
+            var copied = asks ? FileErrors.Of("exists") : await c.Run(copy, input);
             if (copied.Ok)
             {
                 var end = await Await(c, copied.Value);
-                if (end is not { State: "done", Skipped: 0, SkippedExisting: 0, Left: 0 }) return PageResult.Redirect(FileLinks.Job(copied.Value, _place, _dir));
-                return PageResult.Redirect(Back, _do == "move" ? "files.fx.moved_hint" : "files.fx.copied_hint", [("n", _paths.Count)]);
+                // "cut=1" tells the script that what was cut is gone, so it forgets it
+                var cut = _paste && move && end is not { State: "failed" or "cancelled" } ? "&cut=1" : "";
+                if (end is not { State: "done", Skipped: 0, SkippedExisting: 0, Left: 0 }) return PageResult.Redirect(FileLinks.Job(copied.Value, _paste ? _targetPlace : _place, _paste ? _targetDir : _dir) + cut);
+                return PageResult.Redirect(Back + cut, move ? "files.fx.moved_hint" : "files.fx.copied_hint", [("n", _paths.Count)]);
             }
             _problem = copied.Error;
         }
@@ -123,6 +139,7 @@ public sealed class BulkPage(ReadPlaces places, ListFolder list, DeleteEntries d
         const string id = "bulk-form";
         var body = new List<IComponent> { new ProblemNotice(_problem), new Muted(new Say("files.bulk." + _do + "_text", ("count", _paths.Count.ToString()))), new NameList(_paths) };
         var children = new List<IComponent>();
+        if (_paste) children.Add(new HiddenField("paste", "1"));
         foreach (var p in _paths) children.Add(new HiddenField("p", p));
         children.Add(new HiddenField("do", _do));
         IComponent go;

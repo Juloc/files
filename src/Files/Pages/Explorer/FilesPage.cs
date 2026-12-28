@@ -8,7 +8,7 @@ namespace Files.Explorer;
 
 /// <summary>
 /// The file explorer (decision 144): plain pages. A folder, a place, a step of the way, the sort, the view, a page of a long folder, the start page, the recycle bin and the shared links are each an address the server writes; the browser's Back, reload and phone view
-/// work as on any web site. The acts are links to pages of their own or posts of forms; <c>FilesPage.js</c> only adds what a page cannot do (files dropped in, rows dragged onto a folder, a few keys, a woken NAS kept awake).
+/// work as on any web site. The acts are links to pages of their own or posts of forms; <c>FilesPage.js</c> only adds what a page cannot do (files dropped in, rows dragged onto a folder, a few keys, copy, cut and paste, a woken NAS kept awake).
 /// Everything a person may do in a place is the place's and its own choice (decision 139); this page only offers it and shows a refusal in words. A place that asks for a password or a host key is asked here (decision 7).
 /// </summary>
 [Page(FileLinks.Root, Permissions.Session, Workspace = Workspace.Files, MaxBody = 64 * 1024)]
@@ -19,6 +19,7 @@ public sealed partial class FilesPage(ReadPlaces places, OpenFolder open, ListFo
 {
     private const int PageRows = 100;
 
+    private Guid _session;          // the sign-in: what was copied or cut belongs to it (FilesPage.js)
     private PlacesView _places = new([], new FilesConfig(FilesSettings.DefaultMaxMb, FilesSettings.DefaultPreviewMb));
     private IReadOnlyList<PinView> _pins = [];
     private IReadOnlyList<AiRelease> _released = [];
@@ -55,6 +56,7 @@ public sealed partial class FilesPage(ReadPlaces places, OpenFolder open, ListFo
         var all = await c.Run(places, default);
         if (!all.Ok) { c.Fail(all.Error!); return false; }
         _places = all.Value;
+        _session = c.Caller?.SessionId ?? Guid.Empty;
         var kept = await c.Run(own, default);
         var saved = kept.Ok ? kept.Value : new Dictionary<string, string>();
         _look = FolderLook.Of(k => c.Query(k), k => saved.GetValueOrDefault("files.look." + k) is { } json ? System.Text.Json.JsonSerializer.Deserialize<string>(json) : null);

@@ -1,8 +1,10 @@
 // FilesPage.js: what the explorer's pages cannot do by themselves (decision 144). Every folder, sort, view and page is a plain link and the server writes it; this script never draws a list. It adds: files dropped from the computer (with progress),
-// rows dragged onto a folder, a few keys (Escape closes the search), "Copy path" of a row, the renewal of a woken NAS and the "Undo" that the viewer leaves behind. After a change the page loads again where it was.
+// rows dragged onto a folder, a few keys (Escape closes the search, Ctrl+C, X and V), copy, cut and paste (Taken.js), "Copy path" of a row, the renewal of a woken NAS and the "Undo" that the viewer leaves behind. After a change the page loads again where it was.
 import { placeBar, windowKeys } from './BarKeys.js';
+import { KEY, make, pathsOf, kindOf, stored, store, forgetCut } from './Taken.js';
 
 placeBar();          // a phone's bar of places (decision 114)
+forgetCut();
 
 const at = document.getElementById('fx-at');          // what the server says about the folder: its place, path, whether it may be written, the words
 if (at) {
@@ -15,7 +17,7 @@ if (at) {
 
   // ---------- a form post as the page's own forms do it: the chosen paths, the token, the server's checks ----------
   function post(action, fields) {
-    const token = bulk()?.querySelector('input[name="_token"]');
+    const token = document.querySelector('form input[name="_token"]');          // every form of this page carries the same one; an empty folder has no table
     if (!token) return;
     const form = document.createElement('form');
     form.method = 'post';
@@ -31,6 +33,95 @@ if (at) {
 
   // "Copy to" and "Move to" (of the chosen rows and of one row) ask in a window over the folder; so does "Delete" where there is no recycle bin
   windowKeys(['copy', 'move', ...(at.dataset.own === '1' ? [] : ['delete'])].flatMap((v) => [`button[form="bulk-p"][value="${v}"]`, `button[form="bulk-p"][value^="${v}:"]`]).join(', '));
+
+  function say(words, ms = 3000) {
+    document.querySelector('.fx-said')?.remove();
+    const toast = document.createElement('div');
+    toast.className = 'toast still fx-note fx-said';
+    toast.setAttribute('role', 'status');
+    toast.textContent = words;
+    document.body.append(toast);
+    setTimeout(() => toast.remove(), ms);
+  }
+
+  // ---------- copy, cut and paste (Taken.js): the paste is the post of "Copy to" and "Move to" ----------
+  const who = at.dataset.who;
+  const rowOf = (node) => node?.closest?.('tr.t-row, li.fx-tile');
+  const boxOf = (row) => row?.querySelector('input.t-check[name="p"]');
+  let pointed = null;          // the row last right-clicked
+  addEventListener('contextmenu', (ev) => { pointed = rowOf(ev.target) ?? null; }, true);
+  addEventListener('pointerdown', (ev) => { if (ev.button === 0 && !rowOf(ev.target)) pointed = null; });
+
+  /** The chosen rows, else the row with the focus, else the one last right-clicked. */
+  function chosenOrPointed(row) {
+    if (row) return [boxOf(row)].filter(Boolean);
+    const chosen = boxes().filter((b) => b.checked);
+    return chosen.length ? chosen : [boxOf(rowOf(document.activeElement)) ?? boxOf(pointed)].filter(Boolean);
+  }
+
+  function take(cut, taken) {
+    if (!taken.length) return false;
+    if (cut && !writable) { say(t('files.fx.cut_no')); return true; }
+    const entry = make({ who, place, dir, paths: taken.map((b) => b.value), cut, folders: taken.some((b) => rowOf(b).querySelector('[data-dir]')) }, Date.now());
+    if (!store(entry)) { say(t('err.files.failed')); return true; }
+    const kind = kindOf(entry), n = entry.names.length;
+    say(cut
+      ? { one: t('files.fx.took_cut_one'), n: t('files.fx.took_cut_n', n), folder: t('files.fx.took_cut_folder'), items: t('files.fx.took_cut_items', n) }[kind]
+      : { one: t('files.fx.took_copy_one'), n: t('files.fx.took_copy_n', n), folder: t('files.fx.took_copy_folder'), items: t('files.fx.took_copy_items', n) }[kind]);
+    paint();
+    return true;
+  }
+
+  function paste() {
+    const e = stored(who);
+    if (!e) { paint(); return false; }
+    if (!writable) { say(at.dataset.why ?? t('err.files.failed'), 5000); return true; }
+    post(`/files/bulk?${query({ place: e.place, dir: e.dir })}`, [['do', e.cut ? 'move' : 'copy'], ['go', '1'], ['paste', '1'], ['target_place', place], ['target_dir', dir], ...pathsOf(e).map((p) => ['p', p])]);
+    return true;
+  }
+
+  /** The keys "Paste (3)" and "Don't paste" of the page's bar show while something is taken; rows that are cut look paler. */
+  function paint() {
+    const e = stored(who);
+    document.documentElement.classList.toggle('fx-taken', !!e);
+    for (const key of document.querySelectorAll('a[href="#paste"]')) {
+      const label = key.querySelector('.act-label, .grow') ?? [...key.childNodes].find((c) => c.nodeType === Node.TEXT_NODE && c.textContent.trim());
+      const words = t('files.fx.paste_n', e?.names.length ?? 0);
+      if (label) label.textContent = words;
+      if (key.title) key.title = words;
+      if (key.ariaLabel) key.ariaLabel = words;
+      key.dataset.n = e?.names.length ?? '';          // the phone's top bar shows the sign alone, so the number stands on it
+    }
+    const gone = new Set(e?.cut && e.place === place ? pathsOf(e) : []);
+    for (const b of boxes()) rowOf(b)?.classList.toggle('fx-cut', gone.has(b.value));
+    dispatchEvent(new Event('resize'));          // base fits its bar to the keys again
+  }
+  addEventListener('storage', (ev) => { if (ev.key === KEY || ev.key === null) paint(); });          // another tab or window
+  addEventListener('pageshow', paint);
+  document.addEventListener('submit', (ev) => { if (ev.target.getAttribute?.('action')?.startsWith('/sign-out')) store(null); }, true);
+  addEventListener('click', (ev) => {
+    const link = ev.target.closest?.('a[href^="#take="], a[href="#paste"], a[href="#paste-clear"]');
+    const button = ev.target.closest?.('button[value^="take-"]');
+    if (!link && !button) return;
+    ev.preventDefault();
+    const href = link?.getAttribute('href') ?? '';
+    // a row's menu names no path: its row is the one it stands in, or the one it was opened from at the pointer
+    if (href.startsWith('#take=')) take(href.endsWith('cut'), chosenOrPointed(rowOf(link) ?? pointed));
+    else if (button) take(button.value === 'take-cut', boxes().filter((b) => b.checked));
+    else if (href === '#paste') paste();
+    else { store(null); paint(); }
+    (link ?? button).closest('details')?.removeAttribute('open');
+    (link ?? button).closest('[popover]')?.hidePopover();
+  });
+  addEventListener('keydown', (ev) => {
+    const key = ev.key.toLowerCase();
+    if (!(ev.ctrlKey || ev.metaKey) || ev.shiftKey || ev.altKey || ev.repeat || !['c', 'x', 'v'].includes(key)) return;
+    // a field, marked text and a window over the page keep the browser's own
+    if (ev.target.closest?.('input:not(.t-check), textarea, select, [contenteditable], dialog') || document.querySelector('dialog[open]')) return;
+    if (key !== 'v' && getSelection()?.toString()) return;
+    if (key === 'v' ? paste() : take(key === 'x', chosenOrPointed())) ev.preventDefault();
+  });
+  paint();
 
   // ---------- upload: files dropped into the folder or onto one of its folders ----------
   const note = document.createElement('div');
@@ -142,14 +233,9 @@ if (at) {
     link.closest('details')?.removeAttribute('open');
     link.closest('[popover]')?.hidePopover();
     const path = decodeURIComponent(link.getAttribute('href').slice(6));
-    const toast = document.createElement('div');
-    toast.className = 'toast still fx-note';
-    toast.setAttribute('role', 'status');
     let copied = true;
     try { await navigator.clipboard.writeText(path); } catch { copied = false; }
-    toast.textContent = copied ? t('files.fx.path_copied') : path;          // not allowed here: the path stands there to be read
-    document.body.append(toast);
-    setTimeout(() => toast.remove(), copied ? 3000 : 8000);
+    say(copied ? t('files.fx.path_copied') : path, copied ? 3000 : 8000);          // not allowed here: the path stands there to be read
   });
 
   // ---------- Escape in the search closes it: a search that was made leads back to the folder ----------

@@ -63,7 +63,7 @@ public sealed partial class FilesPage
             page.Add(new El(Tag.Div, new MainSide([.. content], [InfoCard(place, chosen)])).Class("fx-info"));
         else foreach (var part in content) page.Add(part);
 
-        page.Add(new ScriptFacts(place, _folder?.Path ?? _path, _folder is not null && writable));
+        page.Add(new ScriptFacts(place, _folder?.Path ?? _path, _folder is not null && writable, _session));
         var actions = _folder is null ? [] : Actions(place, writable);
         page.Add(new ActionBar(null, null, [.. actions]) { Pill = true, SelectionForm = Bulk, SelectionActions = choose.PillActions() });
     }
@@ -72,7 +72,10 @@ public sealed partial class FilesPage
 
     private TableSelection<RemoteEntry> Choose(FilePlace place, bool writable, int page)
     {
-        var actions = new List<BulkAction> { new("files.fx.copy_to", "copy", Ic.Copy) };
+        // "take-" is FilesPage.js's own: it remembers the chosen rows for a paste (without script the post just leads back)
+        var actions = new List<BulkAction> { new("files.fx.copy", "take-copy", Ic.Copy) };
+        if (writable) actions.Add(new("files.fx.cut", "take-cut", Ic.Scissors));
+        actions.Add(new("files.fx.copy_to", "copy", Ic.Copy));
         if (writable) actions.Add(new("files.fx.move_to", "move", "arrows"));
         if (!place.Root) actions.Add(new("files.fx.download_zip", "zip", "download"));
         if (writable) actions.Add(new("files.delete", "delete", Ic.Trash, ButtonKind.QuietDanger));
@@ -179,6 +182,8 @@ public sealed partial class FilesPage
             MenuItem.Separator(),
         };
         if (writable) items.Add(MenuItem.Link("files.rename", FileLinks.At("rename", place.Id, e.Path), Ic.Edit));
+        items.Add(MenuItem.Link("files.fx.copy", "#take=copy", Ic.Copy));          // of this row: FilesPage.js, as "Copy path"
+        if (writable) items.Add(MenuItem.Link("files.fx.cut", "#take=cut", Ic.Scissors));
         items.Add(MenuItem.Submit("files.fx.copy_to", "one", "copy:" + e.Path, Ic.Copy, Bulk));
         if (writable) items.Add(MenuItem.Submit("files.fx.move_to", "one", "move:" + e.Path, "arrows", Bulk));
         if (e.Kind == RemoteKind.File && !place.Root) items.Add(MenuItem.Link("files.download", FileLinks.Download(place.Id, e.Path), "download"));
@@ -253,6 +258,9 @@ public sealed partial class FilesPage
         if (writable)
         {
             actions.Add(new LinkButton(FileLinks.At("upload", place.Id, _path, "dir"), "files.upload", ButtonKind.Primary) { IconName = "upload" });
+            // shown by FilesPage.js while something is taken (copied or cut), with the number
+            actions.Add(new LinkButton("#paste", "files.fx.paste", ButtonKind.Tonal) { IconName = Ic.Clipboard });
+            actions.Add(new LinkButton("#paste-clear", "files.fx.paste_clear", ButtonKind.Quiet) { IconName = Ic.X, IconOnly = true });
             actions.Add(new LinkButton(FileLinks.At("new-folder", place.Id, _path, "dir"), "files.new_folder", ButtonKind.Quiet) { IconName = "folder" });
             actions.Add(new LinkButton(FileLinks.At("new-folder", place.Id, _path, "dir") + "&kind=file", "files.fx.new_file", ButtonKind.Quiet) { IconName = "file" });
         }

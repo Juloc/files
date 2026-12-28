@@ -92,3 +92,9 @@
 
 /* the search, the view's switch and the order side by side: room enough that the search keeps its words */
 @media (min-width: 640px) { .fx-page .t-explorer .table-bar > .list-bar { flex-basis: 420px; max-width: 460px; } }
+
+/* copy, cut and paste (FilesPage.js): the two keys of the bar show only while something is taken; cut rows are pale */
+html:not(.fx-taken) a[href="#paste"], html:not(.fx-taken) a[href="#paste-clear"] { display: none !important; }
+tr.fx-cut td > *, li.fx-cut > a { opacity: .45; }
+.shell-head a[href="#paste"] { position: relative; }
+.shell-head a[href="#paste"]::after { content: attr(data-n); position: absolute; top: 0; right: 0; font: 700 11px/1 var(--font, sans-serif); }
