@@ -1,0 +1,31 @@
+src/Files/Pages/Explorer/EditorPage.css	.btn[data-vw=""][aria-pressed=""]
+src/Files/Pages/Explorer/EditorPage.css	.ed-find .input
+src/Files/Pages/Explorer/EditorPage.css	[data-vw]:not([data-vw=""]) !important
+src/Files/Pages/Explorer/EditorPage.css	[data-vw][hidden] !important
+src/Files/Pages/Explorer/EditorPage.css	body .shell .shell-main:has(#ed)
+src/Files/Pages/Explorer/FilesPage.css	.fgrid > .fx-tile .fx-ico .icon
+src/Files/Pages/Explorer/FilesPage.css	.fgrid > .fx-tile > .t-check
+src/Files/Pages/Explorer/FilesPage.css	.fx-bar > .list-bar
+src/Files/Pages/Explorer/FilesPage.css	.fx-ico .icon
+src/Files/Pages/Explorer/FilesPage.css	.fx-info .main-side-side
+src/Files/Pages/Explorer/FilesPage.css	.fx-page .t-explorer .table-bar
+src/Files/Pages/Explorer/FilesPage.css	.fx-page .t-explorer .table-bar > .list-bar
+src/Files/Pages/Explorer/FilesPage.css	.fx-page .t-explorer .table-bar > .table-status
+src/Files/Pages/Explorer/FilesPage.css	.fx-page .t-explorer:not(.t-pinned) .table-wrap
+src/Files/Pages/Explorer/FilesPage.css	.fx-page .table td.c-act .t-acts
+src/Files/Pages/Explorer/FilesPage.css	.fx-page .table-panel.t-explorer:not(.t-pinned)
+src/Files/Pages/Explorer/FilesPage.css	.fx-page :is(.fx-bar, .t-explorer .table-bar) .list-bar-row > b-menu > .menu-wrap
+src/Files/Pages/Explorer/FilesPage.css	.fx-page :is(.fx-bar, .t-explorer .table-bar) .list-bar-row.list-bar-row
+src/Files/Pages/Explorer/FilesPage.css	.fx-page :is(.fx-bar, .t-explorer .table-bar) > .list-bar.list-bar
+src/Files/Pages/Explorer/FilesPage.css	.fx-page :is(.fx-bar, .t-explorer .table-bar):has(.list-bar-search:target, .list-bar-search:focus-within, input[type=""][value]:not([value=""])) > .list-bar.list-bar
+src/Files/Pages/Explorer/FilesPage.css	.fx-page :is(.fx-bar, .t-explorer .table-bar):not(:has(.list-bar-search:target, .list-bar-search:focus-within, input[type=""][value]:not([value=""]))) .list-bar-search
+src/Files/Pages/Explorer/FilesPage.css	.fx-side .grow
+src/Files/Pages/Explorer/FilesPage.css	.fx-tree .nav-item
+src/Files/Pages/Explorer/FilesPage.css	html:not(.fx-taken) a[href=""], html:not(.fx-taken) a[href=""] !important
+src/Files/Pages/Explorer/ViewPage.css	.btn[data-vw=""], .menu-item[data-vw=""]
+src/Files/Pages/Explorer/ViewPage.css	.btn[data-vw=""], .menu-item[data-vw=""] !important
+src/Files/Pages/Explorer/ViewPage.css	.vw-tab4 .icon
+src/Files/Pages/Explorer/ViewPage.css	.vw-table td.num
+src/Files/Pages/Explorer/ViewPage.css	[data-vw]:not([data-vw=""]) !important
+src/Files/Pages/Explorer/ViewPage.css	[data-vw][hidden] !important
+src/Files/Pages/Explorer/ViewPage.css	body .shell .shell-main:has(#vw)
