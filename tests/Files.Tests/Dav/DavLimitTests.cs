@@ -37,10 +37,11 @@ public sealed class DavLimitTests
     {
         await using var k = await DavKit.StartAsync();
         k.H.MineFile(k.PersonA, "a.txt", "a");
+        // 120 a minute; the clock may step into the next minute once while this runs (it takes seconds), so the refusal comes after 240 at the latest
         var answers = new List<int>();
-        for (var i = 0; i < 125; i++) answers.Add((int)(await k.Copy("/dav/My%20files/a.txt", $"/dav/My%20files/c{i}.txt", k.A)).Status);
+        for (var i = 0; i < 245 && !answers.Contains(429); i++) answers.Add((int)(await k.Copy("/dav/My%20files/a.txt", $"/dav/My%20files/c{i}.txt", k.A)).Status);
         Assert.Contains(429, answers);
-        Assert.InRange(answers.Count(s => s == 201), 1, 120);
+        Assert.InRange(answers.Count(s => s == 201), 1, 240);
     }
 
     [Fact]
