@@ -2,20 +2,20 @@ using Base.Accounts;
 using Base.Core;
 using Base.Service;
 using Base.Ui;
-using Base.Web;
-using Base.Web.Notifications;
 using Files.Dav;
 using Files.Explorer;
 
 namespace Files.Computers;
 
 /// <summary>
-/// "Use as a drive" (docs/DRIVE.md): the computers a person has connected, one key each. "Connect a computer" (<c>?new=1</c>) asks for a name and answers the post with the command and the key, which is shown this once; "Disconnect"
-/// (<c>?end=id</c>) asks first. A new computer is told in a notification, so a person hears of one that is not theirs. Every person sees and ends only their own keys (the base's <see cref="ListOwnKeys"/>, <see cref="CreateOwnKey"/>, <see cref="RevokeOwnKey"/>). Without an https address of the app, or when the page is open at another address than the stored one, no command is shown.
+/// "Use as a drive" (docs/DRIVE.md): the computers a person has connected, one key each. On top the one way to connect: a command, then "Allow" on the card, here or on the phone (<see cref="AllowComputerPage"/>); a computer of the person's own network that
+/// waits right now stands here as that card. Under "Connect another way": <c>?new=1</c> asks for a name and answers the post with the command and a key to paste, shown this once. "Disconnect" (<c>?end=id</c>) asks first.
+/// A new computer is told in a notification (<see cref="ComputerNotice"/>), so a person hears of one that is not theirs. Every person sees and ends only their own keys (the base's <see cref="ListOwnKeys"/>, <see cref="CreateOwnKey"/>,
+/// <see cref="RevokeOwnKey"/>). Without an https address of the app, or when the page is open at another address than the stored one, no command is shown.
 /// </summary>
 [Page(Route, Permissions.Session, MaxBody = 4096)]
 [Budget(Calls = 3, Trips = 3, Kb = 100)]
-public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeOwnKey revoke, PasskeySite site, Permissions permissions, TimeProvider clock, Notifier notifier, PersonTexts texts) : Page
+public sealed class ComputersPage(ListOwnKeys list, ListComputerRequests waiting, CreateOwnKey create, RevokeOwnKey revoke, PasskeySite site, Permissions permissions, TimeProvider clock, ComputerNotice notice) : Page
 {
     public const string Route = "/files/computers";
 
@@ -25,6 +25,7 @@ public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeO
     private static readonly TimeSpan Soon = TimeSpan.FromDays(14);
 
     private IReadOnlyList<OwnKey> _keys = [];
+    private IReadOnlyList<ComputerCardView> _waiting = [];
     private AccessTokenCreated? _made;
     private OwnKey? _ending;
     private string? _address;
@@ -43,7 +44,13 @@ public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeO
         _canSetUp = permissions.Has(c.Caller!.Role, BasePermissions.Settings);
         _new = c.Query("new") == "1" && _address is not null;
         if (Guid.TryParse(c.Query("end"), out var end)) _ending = _keys.FirstOrDefault(k => k.Id == end);
+        if (_address is null || Asks || ComputerDoors.OwnAddress(c.Request.HttpContext) is not { } yours) return;
+        var asking = await c.Run(waiting, yours);
+        if (asking.Ok) _waiting = asking.Value.Cards;
     }
+
+    /// <summary>A window of the page is open: nothing else asks then, and the page does not load itself again (the key is shown once).</summary>
+    private bool Asks => _made is not null || _new || _ending is not null;
 
     public override async ValueTask<PageResult> Post(PageContext c, FormData form)
     {
@@ -58,16 +65,9 @@ public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeO
         var made = await c.Run(create, new NewOwnKey(DavPaths.Scope, form.Get("name"), Days));
         if (!made.Ok) return PageResult.Again(made.Error!);
         _made = made.Value;
-        await TellAsync(c.Caller!.UserId, made.Value, c.Ct);
+        await notice.TellAsync(c.Caller!.UserId, made.Value, c.Ct);
         await Load(c);          // the answer is this page itself, which the base does not load again
         return PageResult.Render();
-    }
-
-    /// <summary>"A new computer is connected", on every device of the person; the key is made whether this arrives or not.</summary>
-    private async Task TellAsync(Guid person, AccessTokenCreated made, CancellationToken ct)
-    {
-        var words = await texts.ForAsync(person, ct);
-        await notifier.SendAsync(person, new NotificationDraft("files.computer", PersonTexts.Plain(words, "files.computers.told", ("name", made.Name)), PersonTexts.Plain(words, "files.computers.told_text"), Route, "info", made.Id.ToString("N")), ct);
     }
 
     private bool EndsSoon(OwnKey k) => k.ExpiresAt - _now < Soon;
@@ -76,6 +76,7 @@ public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeO
     {
         page.Title("files.computers.title").Back("/settings");
         var parts = new List<IComponent> { new El(Tag.P, new T("files.computers.intro")) };
+        parts.AddRange(_waiting.Select(w => new ComputerCard(w, AllowComputerPage.Route + "?r=" + w.Id.ToString("D"))));          // what needs an answer stands first
         if (_address is null)
         {
             parts.Add(Notice.Warn(_elsewhere ? "files.computers.other_address" : _canSetUp ? "files.computers.no_address" : "files.computers.no_address_other"));
@@ -83,7 +84,19 @@ public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeO
         }
         foreach (var k in _keys.Where(EndsSoon))
             parts.Add(Notice.Warn(new Said("files.computers.ends_soon", k.Name, k.ExpiresAt)));
-        if (_address is not null && _keys.Count > 0) parts.Add(new ActionRow(Connect()));
+        if (_address is not null)
+        {
+            var steps = new List<IComponent>
+            {
+                Step("files.computers.step1", ClientScripts.LinuxCommand(_address), "files.computers.copy_command"),
+                new El(Tag.P, new T("files.computers.then_allow")),
+                new FoldCard("files.computers.other_way",
+                    new Muted("files.computers.other_way_text"),
+                    new ActionRow(new LinkButton(Route + "?new=1", "files.computers.with_key", ButtonKind.Neutral) { IconName = Ic.Key })) { Quiet = true },
+            };
+            if (!Asks) steps.Add(new LooksOnReturn());
+            parts.Add(new Card("files.computers.connect", new El(Tag.Div, [.. steps]).Class("stack")));
+        }
 
         // on a phone the two dates stand under the name, each with its word (the header that says it on a computer is not there)
         var columns = new Column<OwnKey>[]
@@ -104,7 +117,7 @@ public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeO
         parts.Add(new Table<OwnKey>(_keys, columns, "files.computers.empty")
         {
             LabelKey = "files.computers.list", ShowActionsOnPhone = true,
-            Empty = new EmptyState("laptop", "files.computers.empty", null, _address is null ? null : Route + "?new=1", _address is null ? null : "files.computers.connect"),
+            Empty = new EmptyState("laptop", "files.computers.empty"),
             Actions = static (ref Html h, OwnKey k) => new LinkButton(Route + "?end=" + k.Id.ToString("D"), "files.computers.end", ButtonKind.QuietDanger) { IconName = Ic.X }.Write(ref h),
         });
         page.Add(new El(Tag.Div, [.. parts]).Class("stack"));
@@ -114,7 +127,7 @@ public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeO
             page.Add(new DialogCard("files.computers.made_title",  Route,
                 [
                     new El(Tag.Div,
-                        Step("files.computers.step1", ClientScripts.LinuxCommand(_address), "files.computers.copy_command"),
+                        Step("files.computers.step1", ClientScripts.LinuxCommand(_address, withKey: true), "files.computers.copy_command"),
                         Step("files.computers.step2", made.Token, "files.computers.copy_key"),
                         Notice.Warn("files.computers.once"),
                         new ShownThisOnce()).Class("stack"),
@@ -124,7 +137,7 @@ public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeO
         else if (_new)
         {
             const string id = "computer-form";
-            page.Add(new DialogCard("files.computers.connect", Route,
+            page.Add(new DialogCard("files.computers.with_key", Route,
                 [
                     new ProblemNotice(Form.Problem),
                     new Form(Route + "?new=1", new FormControl("name", "files.computers.name", Form, maxLength: 60).Hint("files.computers.name_hint").Hints("off").Required().Autofocus()) { Id = id, Confirms = CreateOwnKey.Purpose },
@@ -146,9 +159,7 @@ public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeO
 
     /// <summary>One step: what to do, the text to do it with and the key that copies it.</summary>
     private static El Step(string textKey, string text, string copyKey) =>
-        new El(Tag.Div, new El(Tag.P, new T(textKey)), new CopyText(text, copyKey) { Form = PartForm.B });
-
-    private static LinkButton Connect() => new(Route + "?new=1", "files.computers.connect", ButtonKind.Primary) { IconName = Ic.Plus };
+        new El(Tag.Div, new El(Tag.P, new T(textKey)), new CopyText(text, copyKey) { Form = PartForm.B }).Class("stack");
 
     /// <summary>The word in front of a date where the table is narrow and has no header (Assets/app.css).</summary>
     private static void Word(ref Html h, string key)
@@ -166,6 +177,14 @@ public sealed class ComputersPage(ListOwnKeys list, CreateOwnKey create, RevokeO
             h.Use("p/ComputersPage.js");
             h.Open(Tag.Span); h.Set(Once, Route); h.Close(Tag.Span);
         }
+    }
+
+    /// <summary>The person starts the command in a terminal and comes back: its script loads the page again then, so the card of the computer that waits is there.</summary>
+    private sealed class LooksOnReturn : IComponent
+    {
+        private static readonly Attr Mark = Attr.Data("computers-look");
+
+        public void Write(ref Html h) { h.Open(Tag.Span); h.Set(Mark, ""); h.Flag(Attr.Hidden); h.Close(Tag.Span); }
     }
 
     /// <summary>A sentence with a name and a day in the person's own form.</summary>

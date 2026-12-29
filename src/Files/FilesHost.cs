@@ -106,6 +106,7 @@ public static class FilesHost
         app.MapBase();
         app.MapDavDoor();              // /dav, the drive over WebDAV (docs/DRIVE.md)
         app.MapClientScripts();        // GET /clients/linux.sh, the script that sets a computer up
+        app.MapComputerDoors();        // POST /clients/connect and /clients/connect/ask, connecting a computer with one tap
         app.MapFileDoors();            // the explorer's upload, download and preview (ExplorerPaths.RawDoors)
         app.MapExplorerDoors();        // the JSON doors of the explorer's script, over the same services
         app.MapThumbDoor();            // GET /api/files/thumb (decision 31)
@@ -135,6 +136,7 @@ public static class FilesHost
         services.AddSingleton<InboxStore>();
         services.AddSingleton<InboxNames>();
         services.AddSingleton<InboxNotice>();
+        services.AddSingleton<ComputerNotice>();
         services.AddSingleton<FileAudit>();
         services.AddSingleton(sp => new LastDelete(sp.GetService<TimeProvider>() ?? TimeProvider.System));       // the ids of a person's last delete, for "Undo" on the next page
         services.AddSingleton<UsageCache>();         // what one machine's usage door answered lately, 60 s (decision 69)

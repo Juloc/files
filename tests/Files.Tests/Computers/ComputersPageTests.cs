@@ -65,7 +65,8 @@ public sealed class ComputersPageTests
         var made = await Connect(h, h.Member, "Work laptop");
         Assert.Equal(HttpStatusCode.OK, made.Status);
         var shown = WebUtility.HtmlDecode(Regex.Replace(made.Body, "<wbr[^>]*>", ""));
-        Assert.Contains(ClientScripts.LinuxCommand(Stored), shown);
+        Assert.Contains(ClientScripts.LinuxCommand(Stored, withKey: true), shown);
+        Assert.EndsWith(" files --key", ClientScripts.LinuxCommand(Stored, withKey: true));
         Assert.Contains("u=https://files.example.com/clients/linux.sh;", shown);
         Assert.Contains("curl -fsS --proto =https", shown);
         Assert.DoesNotContain("curl -fsSL", shown);
@@ -80,6 +81,21 @@ public sealed class ComputersPageTests
         var list = await GetAsync(h, Page, h.Member);
         Assert.Contains("Work laptop", list.Body);
         Assert.DoesNotContain("The key is shown only now.", list.Body);
+    }
+
+    [Fact]
+    public async Task The_page_shows_the_one_way_without_a_key_and_the_other_one_behind_a_fold()
+    {
+        await using var h = await StartAsync();
+        var page = await GetAsync(h, Page, h.Member);
+        var shown = WebUtility.HtmlDecode(Regex.Replace(page.Body, "<wbr[^>]*>", ""));
+        Assert.Contains(ClientScripts.LinuxCommand(Stored), shown);
+        Assert.DoesNotContain("--key", shown);
+        Assert.Contains("Then allow it here or on your phone", shown);
+        Assert.Contains("href=\"/files/computers?new=1\"", page.Body);
+        // a page that shows a key never loads itself again
+        Assert.Contains("data-computers-look", page.Body);
+        Assert.DoesNotContain("data-computers-look", (await Connect(h, h.Member, "Work laptop")).Body);
     }
 
     [Fact]

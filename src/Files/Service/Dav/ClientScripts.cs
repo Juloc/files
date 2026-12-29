@@ -29,12 +29,14 @@ public static partial class ClientScripts
     public static bool IsOpenAt(string address, HttpRequest request) => PasskeySite.Normalize(request.Scheme + "://" + request.Host.Value) == address;
 
     /// <summary>
-    /// The one line a person types to set a Linux computer up. It fetches the script (curl, else wget; no redirect) and runs it only when a script came; else it says that the key must NOT be pasted here, so the key does not end up
-    /// in the shell's history.
+    /// The one line a person types to set a Linux computer up. It fetches the script (curl, else wget; no redirect) and runs it only when a script came; else it says that it failed. Without more words the script asks for the person's "Allow";
+    /// <paramref name="withKey"/> is the way with a key to paste, where a failure says that the key must NOT be pasted here, so it does not end up in the shell's history.
     /// </summary>
-    public static string LinuxCommand(string address) =>
+    public static string LinuxCommand(string address, bool withKey = false) =>
         $"sh -c 'u={address}{DavPaths.LinuxScript}; if command -v curl >/dev/null; then s=$(curl -fsS --proto =https \"$u\"); else s=$(wget -qO- --max-redirect=0 \"$u\"); fi; "
-        + "case $s in \"#!/bin/sh\"*) exec sh -c \"$s\" \"$0\" \"$@\" ;; esac; echo \"Fehlgeschlagen. Den Schlüssel hier NICHT einfügen. / Failed: do NOT paste the key here.\" >&2; exit 1' files";
+        + "case $s in \"#!/bin/sh\"*) exec sh -c \"$s\" \"$0\" \"$@\" ;; esac; echo \""
+        + (withKey ? "Fehlgeschlagen. Den Schlüssel hier NICHT einfügen. / Failed: do NOT paste the key here." : "Fehlgeschlagen. Versuche es noch einmal. / Failed: try again.")
+        + "\" >&2; exit 1' files" + (withKey ? " --key" : "");
 
     public static void MapClientScripts(this IEndpointRouteBuilder app) =>
         app.MapGet(DavPaths.LinuxScript, async (HttpContext ctx) =>

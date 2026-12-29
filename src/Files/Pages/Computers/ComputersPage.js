@@ -7,3 +7,10 @@ if (once) {
   addEventListener('pagehide', () => document.querySelectorAll('b-copy').forEach((e) => { e.textContent = ''; }));
   addEventListener('pageshow', (event) => { if (event.persisted) location.replace(page); });
 }
+
+// The command runs in a terminal beside the browser: when the person comes back after a while, the page is loaded again, so the card of the computer that waits is there (docs/DRIVE.md). Never while a window is open.
+let left = 0;
+addEventListener('blur', () => { left = Date.now(); });
+addEventListener('focus', () => {
+  if (left > 0 && Date.now() - left > 2000 && document.querySelector('[data-computers-look]') && !document.querySelector('dialog[open]')) location.reload();
+});

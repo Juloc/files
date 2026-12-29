@@ -17,6 +17,9 @@ public static class DavPaths
     /// <summary>The script that sets a Linux computer up; it holds no secret, only the app's address.</summary>
     public const string LinuxScript = "/clients/linux.sh";
 
+    /// <summary>Connecting with one tap: a computer starts a request, then asks how far it is and fetches its key once (<c>Service/Computers</c>).</summary>
+    public const string ConnectStart = "/clients/connect", ConnectAsk = "/clients/connect/ask";
+
     /// <summary>One key has this many calls a minute at the door (base answers 429 beyond it).</summary>
     public const int CallsPerMinute = 1200;
 
@@ -30,6 +33,8 @@ public static class DavPaths
         .. new[] { Root, Rest }.SelectMany(path => Methods.Select(m => new RawDoor(m, path, DoorProof.ScopedKey, Scope))),
         new RawDoor("PUT", Inbox, DoorProof.ScopedKey, Scope),
         new RawDoor("GET", LinuxScript, DoorProof.None),
+        new RawDoor("POST", ConnectStart, DoorProof.None),
+        new RawDoor("POST", ConnectAsk, DoorProof.Code),          // the secret the computer got at the start; it gives the key once
     ];
 }
 
