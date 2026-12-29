@@ -58,6 +58,8 @@
 # Google Drive (decisions 78 and 79): the connect window and the pick window of Drive, without a Google client; the walkthrough's person has no hub subject, so the pick window says to connect with JulOS
 /drive/connect
 /pick?app=mail&source=drive
-# the drive (docs/DRIVE.md): connect a computer, disconnect one
+# the drive (docs/DRIVE.md): allow a computer that waits, a request that is gone, connect one with a key, disconnect one
+/files/computers/allow?c=0123456789abcdef
+/files/computers/allow
 /files/computers?new=1
 /files/computers?end=00000000-0000-7000-8000-0000000000e6

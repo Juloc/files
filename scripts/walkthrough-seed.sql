@@ -37,6 +37,10 @@ from (values
 ) as t(n, id, name, ends, used)
 cross join (select id from users order by created_at limit 1) as u;
 
+-- A computer that waits to be connected (docs/DRIVE.md), for /files/computers/allow: the code of its link is 0123456789abcdef, the secret of the computer is nothing anybody has.
+insert into files_computer_requests (id, device_hash, code_hash, number, name, client, address, created_at, ends_at) values
+  ('00000000-0000-7000-8000-0000000000e8', repeat('a', 64), '9f9f5111f7b27a781f1f1ddde5ebc2dd2b796bfc7365c9c28b548e564176929f', '4821', 'Alter Rechner im Büro unter dem Dach', '192.0.2.20', '192.0.2.20', now(), now() + interval '1 day');
+
 -- Notifications of the first person (SHELL-05, decision 399): three apps, one read, a warning and a danger one, a link and one without, one long body, so the page, the centre and the sheet are walked with a list in it. Made-up text.
 insert into notifications (user_id, app, kind, title, body, link, level, created_at, read_at)
 select u.id, t.app, t.kind, t.title, t.body, t.link, t.level, now() - t.ago, t.read_at

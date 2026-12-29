@@ -7,6 +7,8 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 - Folders are real pages: the address names the folder, back and forward work, a tree at the side; upload, copy and move are windows; copy, cut and paste with Ctrl+C, X and V
 - **Copy, cut and paste:** Ctrl+C, Ctrl+X and Ctrl+V, or "Copy" and "Cut" in a row's menu and in the selection bar, then "Paste" in any folder, on another machine or in another tab. A name that exists is asked about first.
 - Use as a drive: connect a Linux computer, open your files in its file manager and send files with a right click
+- **Connect a computer with one tap:** start the command on the computer, open its link on your phone, compare the number, press "Allow". No key is typed or shown any more; the way with a key is under "Connect another way". The computer says whose files it is connected to, and an old command with a key needs `--key` at its end.
+- Base 2.0.1-dev.160.
 - **Use as a drive** (settings): connect a Linux computer with one command. Your files stand in its file manager as a drive, and "Send to Files" in the right-click menu sends files into your folder "Inbox" with a notification. Every computer can be disconnected, and a new one is told in a notification. The two folders of the drive are named in your language. What is deleted or replaced over the drive goes to the recycle bin (docs/DRIVE.md). Windows is not set up yet.
 - A part of the server's disk always stays free (5 GB or 5 percent, a setting): an upload or copy that would reach into it says so.
 - Moving between "My files" and "Shared" keeps a copy of what was moved in the recycle bin, and leaves a file that changed during the move where it was.
