@@ -10,9 +10,9 @@ namespace Files.Computers;
 internal sealed class ComputerCard(ComputerCardView view, string action, FormState state) : IComponent
 {
     public void Write(ref Html h) =>
-        new Card(null, new El(Tag.Div, new El(Tag.Div,
+        new Card(null, new El(Tag.Div, new El(Tag.Div, [
             new El(Tag.P, new Say("files.computers.ask", ("name", view.Name))).Class("computer-asks"),
-            new El(Tag.Div, Compare()).Class("computer-compare"),
+            .. Compare(),
             new El(Tag.Div,
                 Origin(),
                 new Muted("files.computers.may"),
@@ -20,18 +20,19 @@ internal sealed class ComputerCard(ComputerCardView view, string action, FormSta
                     [.. Asked(),
                     new Button("files.computers.allow", ButtonKind.Primary) { Name = "do", Value = "allow", IconName = Ic.Check, Wide = true },
                     new Button("files.computers.deny", ButtonKind.Neutral) { Name = "do", Value = "deny", IconName = Ic.X, Wide = true }])
-                { Id = "computer-" + view.Id.ToString("N"), Confirms = CreateOwnKey.Purpose, Layout = "computer-keys" }).Class("stack")).Class("computer-card")).Class("computer-room"))
+                { Id = "computer-" + view.Id.ToString("N"), Confirms = CreateOwnKey.Purpose, Layout = "computer-keys" }).Class("stack")]).Class(view.Number is null ? "stack" : "computer-card")).Class("computer-room"))
         .Write(ref h);
 
-    /// <summary>The number to compare; for a request from elsewhere only the word where to read it, because it is typed then.</summary>
-    private IComponent[] Compare() => view.Number is { } number
-        ? [new El(Tag.P, new Text(number)).Class("computer-number"), new Muted("files.computers.compare")]
-        : [new El(Tag.P, new T("files.computers.type_number"))];
+    /// <summary>The number to compare. Nothing for a request from elsewhere: there it is typed, and the field says where to read it.</summary>
+    private IEnumerable<IComponent> Compare()
+    {
+        if (view.Number is { } number) yield return new El(Tag.Div, new El(Tag.P, new Text(number)).Class("computer-number"), new Muted("files.computers.compare")).Class("computer-compare");
+    }
 
     /// <summary>What the person fills in before "Allow": the number for a request that is not surely from their own network, and whether a computer of the same name gives way.</summary>
     private IEnumerable<IComponent> Asked()
     {
-        if (view.Number is null) yield return new El(Tag.Div, new FormControl("number", "files.computers.number", state, maxLength: 8).Hints("off", "numeric").Required()).Class("computer-wide");
+        if (view.Number is null) yield return new El(Tag.Div, new FormControl("number", "files.computers.number", state, maxLength: 8).Hint("files.computers.number_hint").Hints("off", "numeric").Required()).Class("computer-wide");
         if (view.Again) yield return new El(Tag.Div, new FormCheck("replace", "files.computers.replace", state, start: true)).Class("computer-wide");
     }
 

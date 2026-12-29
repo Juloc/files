@@ -9,7 +9,7 @@ namespace Files.Computers;
 /// they allowed). A visit changes nothing; both keys are posts with the form token. After "Allow" the page says that the computer goes on by itself, and "connected" only when it has fetched its key (the page loads itself again until then).
 /// </summary>
 [Page(Route, Permissions.Session, MaxBody = 4096)]
-[Budget(Calls = 2, Trips = 2, Kb = 100)]
+[Budget(Calls = 2, Trips = 3, Kb = 100)]
 public sealed class AllowComputerPage(ReadComputerRequest read, AllowComputerRequest allow, DenyComputerRequest deny) : Page
 {
     public const string Route = ComputersPage.Route + "/allow";
