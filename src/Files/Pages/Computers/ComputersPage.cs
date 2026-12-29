@@ -76,7 +76,7 @@ public sealed class ComputersPage(ListOwnKeys list, ListComputerRequests waiting
     {
         page.Title("files.computers.title").Back("/settings");
         var parts = new List<IComponent> { new El(Tag.P, new T("files.computers.intro")) };
-        parts.AddRange(_waiting.Select(w => new ComputerCard(w, AllowComputerPage.Route + "?r=" + w.Id.ToString("D"))));          // what needs an answer stands first
+        parts.AddRange(_waiting.Select(w => new ComputerCard(w, AllowComputerPage.Route + "?r=" + w.Id.ToString("D"), Form)));          // what needs an answer stands first
         if (_address is null)
         {
             parts.Add(Notice.Warn(_elsewhere ? "files.computers.other_address" : _canSetUp ? "files.computers.no_address" : "files.computers.no_address_other"));

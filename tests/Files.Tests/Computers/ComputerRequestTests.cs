@@ -85,9 +85,11 @@ public sealed class ComputerRequestTests
         return h.SendAsync(request);
     }
 
-    private static async Task<ExplorerHost.R> PressAsync(ExplorerHost h, string url, string token, string what, bool confirms = true, bool form = true, string from = Home)
+    private static async Task<ExplorerHost.R> PressAsync(ExplorerHost h, string url, string token, string what, bool confirms = true, bool form = true, string from = Home, string? number = null, bool replace = false)
     {
         var fields = new List<KeyValuePair<string, string>> { new("do", what) };
+        if (number is not null) fields.Add(new("number", number));
+        if (replace) fields.Add(new("replace", "1"));
         if (form) fields.Add(new("_token", WebUtility.HtmlDecode(Regex.Match((await OpenAsync(h, "/account", token)).Body, "name=\"_token\"[^>]*value=\"([^\"]*)\"").Groups[1].Value)));
         if (confirms) fields.Add(new("_confirms", CreateOwnKey.Purpose));
         var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new FormUrlEncodedContent(fields) };
@@ -243,7 +245,7 @@ public sealed class ComputerRequestTests
         Assert.DoesNotContain("Members laptop", (await OpenAsync(h, ComputersPage.Route, h.Admin)).Body);
 
         // with it: the key opens the files of who allowed, and the computer is told whose they are
-        await PressAsync(h, Card(a), h.Admin, "allow");
+        await PressAsync(h, Card(a), h.Admin, "allow", number: a.Number);
         // somebody else sees nothing of it any more and cannot take it over
         Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(h, Card(a), h.Member)).Status);
         await PressAsync(h, Card(a), h.Member, "allow");
@@ -307,6 +309,7 @@ public sealed class ComputerRequestTests
         Assert.Equal(HttpStatusCode.TooManyRequests, locked.Status);
         Assert.True(int.Parse(locked.Headers["Retry-After"]) > 0);
         Assert.Equal("state waiting\n", (await AskAsync(h, a.Device)).Body);          // another address is not held up
+        Assert.Equal("state waiting\n", (await AskAsync(h, a.Device, Away)).Body);          // nor is the right secret of this one
         // the code of the link is not the secret, nor is the hash that is stored
         Assert.Equal("state expired\n", (await AskAsync(h, a.Code)).Body);
         Assert.Equal("state expired\n", (await AskAsync(h, ComputerRequestRules.Hash(a.Device))).Body);
@@ -477,5 +480,69 @@ public sealed class ComputerRequestTests
     {
         var listed = RawDoors.Of(FilesHost.Options).Where(d => d.Path.StartsWith("/clients/")).Select(d => $"{d.Method} {d.Path} {d.Proof}");
         Assert.Equal(["GET /clients/linux.sh None", "POST /clients/connect None", "POST /clients/connect/ask Code"], listed);
+    }
+
+    [Fact]
+    public async Task From_another_network_the_link_alone_opens_nothing_the_number_is_typed()
+    {
+        await using var h = await StartAsync();
+        var a = await BeginAsync(h, "Laptop of a stranger", from: Away);
+        var card = await OpenAsync(h, Card(a), h.Member);
+        Assert.Contains("name=\"number\"", card.Body);
+        Assert.DoesNotContain(a.Number, Regex.Replace(card.Body, "<svg.*?</svg>|nonce=\"[^\"]*\"|value=\"[^\"]*\"", "", RegexOptions.Singleline));          // it stands only on the computer
+        var wrong = ((int.Parse(a.Number) + 1) % 10_000).ToString("D4");
+        foreach (var typed in new[] { null, "", wrong })
+        {
+            var refused = await PressAsync(h, Card(a), h.Member, "allow", number: typed);
+            Assert.Contains("not the number the computer shows", refused.Body);
+            Assert.Equal("state waiting\n", (await AskAsync(h, a.Device, Away)).Body);
+        }
+        Assert.Equal(Card(a), (await PressAsync(h, Card(a), h.Member, "allow", number: " " + a.Number[..2] + " " + a.Number[2..])).Location);
+        Assert.Equal("key", Line(await AskAsync(h, a.Device, Away), "state"));
+
+        // trying them all is slowed down
+        var b = await BeginAsync(h, from: Away);
+        wrong = ((int.Parse(b.Number) + 1) % 10_000).ToString("D4");
+        for (var i = 0; i < 7; i++) await PressAsync(h, Card(b), h.Member, "allow", number: wrong);
+        await PressAsync(h, Card(b), h.Member, "allow", number: b.Number);
+        Assert.Equal("state waiting\n", (await AskAsync(h, b.Device, Away)).Body);
+    }
+
+    [Fact]
+    public async Task Allowed_can_be_taken_back_until_the_key_is_fetched()
+    {
+        await using var h = await StartAsync();
+        var a = await BeginAsync(h);
+        await PressAsync(h, Card(a), h.Member, "allow");
+        await PressAsync(h, Card(a), h.Admin, "deny", confirms: false);          // not by somebody else
+        Assert.Contains("value=\"deny\"", (await OpenAsync(h, Card(a), h.Member)).Body);
+        Assert.StartsWith(ComputersPage.Route, (await PressAsync(h, Card(a), h.Member, "deny", confirms: false)).Location);
+        Assert.Equal("state denied\n", (await AskAsync(h, a.Device)).Body);
+        Assert.Equal(0, await Keys(h, h.MemberId));
+    }
+
+    [Fact]
+    public async Task The_same_computer_again_takes_the_place_of_the_old_one_only_when_the_person_says_so()
+    {
+        await using var h = await StartAsync();
+        async Task<string> ConnectAsync(string name, string token, bool replace)
+        {
+            var a = await BeginAsync(h, name);
+            await PressAsync(h, Card(a), token, "allow", replace: replace);
+            return Line(await AskAsync(h, a.Device), "key");
+        }
+        var other = await ConnectAsync("work-laptop", h.Admin, false);
+        var first = await ConnectAsync("work-laptop", h.Member, false);
+        var desk = await ConnectAsync("desk", h.Member, true);
+        var again = await BeginAsync(h, "Work-Laptop");
+        Assert.Contains("name=\"replace\"", (await OpenAsync(h, Card(again), h.Member)).Body);
+        await PressAsync(h, Card(again), h.Member, "allow", replace: true);
+        Assert.Equal(207, await DriveAsync(h, first));          // the old one works until the new one has its key
+        var second = Line(await AskAsync(h, again.Device), "key");
+        Assert.Equal((401, 207, 207, 207), (await DriveAsync(h, first), await DriveAsync(h, second), await DriveAsync(h, desk), await DriveAsync(h, other)));
+        Assert.Equal(1, await h.CountAsync("select count(*) from account_audit where event = 'token.revoke'"));
+        await h.Kit.Data.ExecAsync("update files_computer_requests set created_at = created_at - interval '11 minutes'", CancellationToken.None);
+        await ConnectAsync("work-laptop", h.Member, false);
+        Assert.Equal(3, await Keys(h, h.MemberId));          // not asked for: side by side
     }
 }

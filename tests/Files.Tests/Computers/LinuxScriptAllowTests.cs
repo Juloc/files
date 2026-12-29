@@ -189,6 +189,20 @@ public sealed partial class LinuxScriptTests
     }
 
     [Fact]
+    public async Task A_folder_that_may_not_be_written_after_the_key_came_says_what_to_do()
+    {
+        await using var c = await Computer.StartAsync();
+        await using var server = await StandIn.StartAsync(c.Certificate, (200, $"state key\nkey {Fetched}\nname x\nperson Pia\n"));
+        Directory.CreateDirectory(c.In(".config"));
+        File.WriteAllText(c.In(".config/files-drive"), "");          // where the folder should be
+        var run = await c.AllowAsync(server.Address, "");
+        Assert.NotEqual(0, run.Exit);
+        Assert.Contains("ließ sich nichts speichern", run.Output);
+        Assert.Contains("Trenne den neuen Computer in Dateien", run.Output);
+        Clean(c, run.Output);
+    }
+
+    [Fact]
     public async Task A_word_it_does_not_know_is_not_repeated_and_nothing_is_asked()
     {
         await using var c = await Computer.StartAsync();

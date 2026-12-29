@@ -35,7 +35,7 @@ public sealed class AllowComputerPage(ReadComputerRequest read, AllowComputerReq
         switch (form.Get("do"))
         {
             case "allow":
-                var allowed = await c.Run(allow, Handle(c));
+                var allowed = await c.Run(allow, new ComputerAllow(Handle(c), form.Get("number"), form.Get("replace") == "1"));
                 return allowed.Ok ? PageResult.Redirect(c.Here) : PageResult.Again(allowed.Error!);
             case "deny":
                 var denied = await c.Run(deny, Handle(c));
@@ -58,12 +58,13 @@ public sealed class AllowComputerPage(ReadComputerRequest read, AllowComputerReq
         switch (view.State)
         {
             case ComputerCardState.Waiting:
-                page.Add(new ComputerCard(view, _here));
+                page.Add(new ComputerCard(view, _here, Form));
                 break;
             case ComputerCardState.Allowed:
                 page.Add(new Card(null, new El(Tag.Div,
                     new El(Tag.P, new Say("files.computers.allowed", ("name", view.Name))).Class("computer-asks"),
                     new Muted("files.computers.allowed_text"),
+                    new Form(_here, new Button("files.computers.deny", ButtonKind.Neutral) { Name = "do", Value = "deny", IconName = Ic.X, Wide = true }) { Id = "computer-back", Layout = "computer-keys" },
                     new LooksAgain(), new NoScriptRefresh(3)).Class("stack")));
                 break;
             default:

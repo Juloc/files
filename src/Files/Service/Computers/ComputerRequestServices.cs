@@ -50,10 +50,11 @@ public sealed class AskComputerRequest(AccessTokenStore tokens, ISessionGate gat
     protected override async ValueTask<Result<ComputerAsked>> Run(Call<string> c)
     {
         var limit = "ip:files-computer:" + c.Client.Address;
-        if (limiter.WaitSeconds(limit) is > 0 and var wait) return Error.TooMany(wait);
         var now = clock.GetUtcNow();
+        // the right secret is never held up by wrong ones of the same address (a shared line): only a secret that finds nothing is counted and slowed down
         if (await ComputerRequestStore.HoldByDeviceAsync(c.Tx, ComputerRequestRules.Hash(c.In), c.Ct) is not { } request)
         {
+            if (limiter.WaitSeconds(limit) is > 0 and var wait) return Error.TooMany(wait);
             limiter.Fail(limit);
             return new ComputerAsked(ComputerAnswer.Expired);
         }
@@ -80,7 +81,11 @@ public sealed class AskComputerRequest(AccessTokenStore tokens, ISessionGate gat
         // the check every write of that session gets (AUTH-12), at this moment
         var caller = new Caller(person, role, name, Caller.DefaultLanguage, Caller.DefaultTheme, null, session, "", ViaHub: false);
         if (!await gate.HoldsAsync(c.Tx, caller, c.Ct) || !permissions.Has(role, DavPaths.Key.Permission)) return null;
-        if (await tokens.LockOwnAsync(c.Tx, person, DavPaths.Scope, c.Ct) >= AccessTokenStore.OwnLimit) return null;
+        var live = await tokens.LockOwnAsync(c.Tx, person, DavPaths.Scope, c.Ct);
+        IReadOnlyList<Guid> old = request.Replaces ? await ComputerRequestStore.SameNameAsync(c.Tx, person, request.Name, c.Ct) : [];
+        if (live - old.Count >= AccessTokenStore.OwnLimit) return null;
+        foreach (var id in old)
+            if (await tokens.RevokeOwnAsync(c.Tx, id, person, now, c.Ct) is { } ended) await audit.AddAsync(c.Tx, name, "token.revoke", c.Client.Address, ended, c.Ct);
         var made = await tokens.CreateAsync(c.Tx, person, person, request.Name, AccessTokenStore.MaxDays, readOnly: false, now, c.Ct, DavPaths.Scope);
         if (made is not null) await audit.AddAsync(c.Tx, name, "token.create", c.Client.Address, $"{made.Name} ({DavPaths.Scope}, {AccessTokenStore.MaxDays} days)", c.Ct);
         return made;
@@ -95,10 +100,22 @@ public sealed record ComputerRequestHandle(string? Code, Guid? Id, string? Addre
 public enum ComputerCardState { Waiting, Allowed, Connected }
 
 /// <summary>What a card shows.</summary>
-public sealed record ComputerCardView(Guid Id, string Name, string Number, string? Address, CameFrom From, ComputerCardState State)
+/// <param name="Number">Null when the person has to type it (<see cref="ComputerRequestRules.NeedsNumber"/>): then it stands only on the computer.</param>
+/// <param name="Again">The person has a computer of this name already: the card asks whether this one takes its place.</param>
+public sealed record ComputerCardView(Guid Id, string Name, string? Number, string? Address, CameFrom From, ComputerCardState State, bool Again = false)
 {
-    internal static ComputerCardView Of(ComputerRequest r, string? yours, ComputerCardState state) => new(r.Id, r.Name, r.Number, r.Address, ComputerRequestRules.From(r.Address, yours), state);
+    internal static async ValueTask<ComputerCardView> OfAsync(Base.Data.ISqlRead sql, ComputerRequest r, Guid person, string? yours, ComputerCardState state, CancellationToken ct)
+    {
+        var from = ComputerRequestRules.From(r.Address, yours);
+        var again = state == ComputerCardState.Waiting && (await ComputerRequestStore.SameNameAsync(sql, person, r.Name, ct)).Count > 0;
+        return new(r.Id, r.Name, ComputerRequestRules.NeedsNumber(from) ? null : r.Number, r.Address, from, state, again);
+    }
 }
+
+/// <summary>"Allow", as it was pressed.</summary>
+/// <param name="Number">What was typed, where the card asks for it.</param>
+/// <param name="Replace">The computer of the same name gives up its key when this one gets its own.</param>
+public sealed record ComputerAllow(ComputerRequestHandle Handle, string? Number, bool Replace);
 
 /// <summary>What the services of the card share: finding the request, with wrong codes counted per person.</summary>
 internal static class ComputerCards
@@ -139,7 +156,7 @@ public sealed class ReadComputerRequest(LoginLimiter limiter, TimeProvider clock
     {
         var (request, problem) = await ComputerCards.FindAsync(c.Sql, c.In, c.UserId, limiter, hold: false, c.Ct);
         if (request is null) return problem!;
-        return ComputerCards.StateFor(request, c.UserId, clock.GetUtcNow()) is { } state ? ComputerCardView.Of(request, c.In.Address, state) : ComputerCards.Gone;
+        return ComputerCards.StateFor(request, c.UserId, clock.GetUtcNow()) is { } state ? await ComputerCardView.OfAsync(c.Sql, request, c.UserId, c.In.Address, state, c.Ct) : ComputerCards.Gone;
     }
 }
 
@@ -157,33 +174,48 @@ public sealed class ListComputerRequests(TimeProvider clock) : Service<string, C
     protected override async ValueTask<Result<ComputerCardList>> Run(Call<string> c)
     {
         var waiting = await ComputerRequestStore.WaitingAsync(c.Sql, clock.GetUtcNow(), c.Ct);
-        return new ComputerCardList([.. waiting.Where(r => ComputerRequestRules.From(r.Address, c.In) == CameFrom.YourNetwork).Take(Most).Select(r => ComputerCardView.Of(r, c.In, ComputerCardState.Waiting))]);
+        var cards = new List<ComputerCardView>(Most);
+        foreach (var r in waiting.Where(r => ComputerRequestRules.From(r.Address, c.In) == CameFrom.YourNetwork).Take(Most)) cards.Add(await ComputerCardView.OfAsync(c.Sql, r, c.UserId, c.In, ComputerCardState.Waiting, c.Ct));
+        return new ComputerCardList(cards);
     }
 }
 
 /// <summary>
 /// The person allows a computer to be connected with THEIR files. The same step-up as making a key by hand (<see cref="CreateOwnKey"/>, AUTH-15): only the press of the card's button in their own browser session. No key is made here: the request only names
-/// the person and the session, and <see cref="AskComputerRequest"/> makes the key when the computer fetches it.
+/// the person and the session, and <see cref="AskComputerRequest"/> makes the key when the computer fetches it. A request that is not surely from the person's own network needs the number typed; wrong ones are counted per person.
 /// </summary>
 [NoTool("an AI never lets a computer in")]
-public sealed class AllowComputerRequest(AccessTokenStore tokens, Permissions permissions, LoginLimiter limiter, TimeProvider clock) : Service<ComputerRequestHandle, None>
+public sealed class AllowComputerRequest(AccessTokenStore tokens, Permissions permissions, LoginLimiter limiter, TimeProvider clock) : Service<ComputerAllow, None>
 {
+    private static readonly Error WrongNumber = Error.Invalid("files.computers_number", "This is not the number the computer shows.") with { Fields = new Dictionary<string, string> { ["number"] = "files.computers_number" } };
+
     public override ServiceInfo Info => new(Op.Write, Permissions.Session) { StepUp = CreateOwnKey.Purpose };
 
-    protected override async ValueTask<Result<None>> Run(Call<ComputerRequestHandle> c)
+    protected override async ValueTask<Result<None>> Run(Call<ComputerAllow> c)
     {
         if (!permissions.Has(c.Caller.Role, DavPaths.Key.Permission)) return Error.Forbidden();
-        var (request, problem) = await ComputerCards.FindAsync(c.Tx, c.In, c.UserId, limiter, hold: true, c.Ct);
+        var (request, problem) = await ComputerCards.FindAsync(c.Tx, c.In.Handle, c.UserId, limiter, hold: true, c.Ct);
         if (request is null) return problem!;
         if (ComputerCards.StateFor(request, c.UserId, clock.GetUtcNow()) is not { } state) return ComputerCards.Gone;
         if (state != ComputerCardState.Waiting) return new None();          // the second press of the same person
-        if (await tokens.LockOwnAsync(c.Tx, c.UserId, DavPaths.Scope, c.Ct) >= AccessTokenStore.OwnLimit) return Error.Conflict("key.too_many", "There are too many keys of this kind. Take one back first.");
-        await ComputerRequestStore.AllowAsync(c.Tx, request.Id, c.UserId, c.Caller.SessionId, c.Ct);
+        if (ComputerRequestRules.NeedsNumber(ComputerRequestRules.From(request.Address, c.In.Handle.Address)))
+        {
+            var limit = "ip:files-computer-number:" + c.UserId.ToString("N");
+            if (limiter.WaitSeconds(limit) is > 0 and var wait) return Error.TooMany(wait);
+            if (!ComputerRequestRules.IsNumber(c.In.Number, request.Number))
+            {
+                limiter.Fail(limit);
+                return WrongNumber;
+            }
+        }
+        var ends = c.In.Replace ? (await ComputerRequestStore.SameNameAsync(c.Tx, c.UserId, request.Name, c.Ct)).Count : 0;
+        if (await tokens.LockOwnAsync(c.Tx, c.UserId, DavPaths.Scope, c.Ct) - ends >= AccessTokenStore.OwnLimit) return Error.Conflict("key.too_many", "There are too many keys of this kind. Take one back first.");
+        await ComputerRequestStore.AllowAsync(c.Tx, request.Id, c.UserId, c.Caller.SessionId, c.In.Replace, c.Ct);
         return new None();
     }
 }
 
-/// <summary>The person refuses a request: the computer hears it at its next question.</summary>
+/// <summary>The person refuses a request: the computer hears it at its next question. Whoever allowed it may still take that back until the computer has fetched its key.</summary>
 [NoTool("connecting a computer is a step the person takes in their own browser")]
 public sealed class DenyComputerRequest(LoginLimiter limiter, TimeProvider clock) : Service<ComputerRequestHandle, None>
 {
@@ -193,7 +225,7 @@ public sealed class DenyComputerRequest(LoginLimiter limiter, TimeProvider clock
     {
         var (request, problem) = await ComputerCards.FindAsync(c.Tx, c.In, c.UserId, limiter, hold: true, c.Ct);
         if (request is null) return problem!;
-        if (ComputerCards.StateFor(request, c.UserId, clock.GetUtcNow()) != ComputerCardState.Waiting) return ComputerCards.Gone;
+        if (ComputerCards.StateFor(request, c.UserId, clock.GetUtcNow()) is not (ComputerCardState.Waiting or ComputerCardState.Allowed)) return ComputerCards.Gone;
         await ComputerRequestStore.DenyAsync(c.Tx, request.Id, c.Ct);
         return new None();
     }

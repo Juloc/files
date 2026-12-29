@@ -13,6 +13,8 @@ create table files_computer_requests (
   -- who allowed it, and in which session: when that session has ended, there is no key
   user_id     uuid references users (id) on delete cascade,
   session_id  uuid,
+  -- the person chose that this computer takes the place of the one of the same name: the old key ends in the moment the new one is made
+  replaces    boolean not null default false,
   created_at  timestamptz not null,
   ends_at     timestamptz not null,
   asked_at    timestamptz,

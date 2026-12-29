@@ -1,11 +1,12 @@
 using Base.Data;
+using Files.Dav;
 using Npgsql;
 
 namespace Files.Computers;
 
 /// <summary>One request of a computer to be connected (a row of <c>files_computer_requests</c>, without the hashes).</summary>
 /// <param name="Address">Where it came from, null when that is not known to be the computer's own address.</param>
-public sealed record ComputerRequest(Guid Id, string Name, string Number, string? Address, ComputerRequestState State, Guid? Person, Guid? Session, DateTimeOffset Ends, DateTimeOffset? Asked);
+public sealed record ComputerRequest(Guid Id, string Name, string Number, string? Address, ComputerRequestState State, Guid? Person, Guid? Session, DateTimeOffset Ends, DateTimeOffset? Asked, bool Replaces = false);
 
 /// <summary>
 /// The requests of computers that want to be connected (table <c>files_computer_requests</c>, migration 019). A request belongs to nobody until a person allows it; from then on it names that person. Found by the hash of the computer's secret, by the hash
@@ -13,12 +14,12 @@ public sealed record ComputerRequest(Guid Id, string Name, string Number, string
 /// </summary>
 public static class ComputerRequestStore
 {
-    private const string Columns = "id, name, number, address, state, user_id, session_id, ends_at, asked_at";
+    private const string Columns = "id, name, number, address, state, user_id, session_id, ends_at, asked_at, replaces";
 
     private static ComputerRequest Read(NpgsqlDataReader r) =>
         new(r.GetGuid(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3),
             r.GetString(4) switch { "allowed" => ComputerRequestState.Allowed, "denied" => ComputerRequestState.Denied, "used" => ComputerRequestState.Used, _ => ComputerRequestState.Waiting },
-            r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? null : r.GetGuid(6), r.GetFieldValue<DateTimeOffset>(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8));
+            r.IsDBNull(5) ? null : r.GetGuid(5), r.IsDBNull(6) ? null : r.GetGuid(6), r.GetFieldValue<DateTimeOffset>(7), r.IsDBNull(8) ? null : r.GetFieldValue<DateTimeOffset>(8), r.GetBoolean(9));
 
     /// <summary>Lets one start at a time through until the commit, so two at once cannot both pass a limit; drops the old rows, then counts: what this client started since <paramref name="since"/>, and what is open now.</summary>
     public static async Task<(long Client, long Open)> CountAsync(SqlTx tx, string client, DateTimeOffset now, DateTimeOffset since, DateTimeOffset old, CancellationToken ct)
@@ -44,8 +45,12 @@ public static class ComputerRequestStore
     public static ValueTask<List<ComputerRequest>> WaitingAsync(ISqlRead sql, DateTimeOffset now, CancellationToken ct) =>
         sql.QueryAsync($"select {Columns} from files_computer_requests where state = 'waiting' and ends_at > $1 and address is not null order by created_at desc, id limit {ComputerRequestRules.OpenAtMost}", Read, ct, now);
 
-    public static ValueTask<int> AllowAsync(SqlTx tx, Guid id, Guid person, Guid session, CancellationToken ct) =>
-        tx.ExecAsync("update files_computer_requests set state = 'allowed', user_id = $2, session_id = $3 where id = $1 and state = 'waiting'", ct, id, person, session);
+    public static ValueTask<int> AllowAsync(SqlTx tx, Guid id, Guid person, Guid session, bool replaces, CancellationToken ct) =>
+        tx.ExecAsync("update files_computer_requests set state = 'allowed', user_id = $2, session_id = $3, replaces = $4 where id = $1 and state = 'waiting'", ct, id, person, session, replaces);
+
+    /// <summary>The person's live keys of the drive that carry this name: the computer they connected before under it (more than one when they were made side by side).</summary>
+    public static ValueTask<List<Guid>> SameNameAsync(ISqlRead sql, Guid person, string name, CancellationToken ct) =>
+        sql.QueryAsync("select id from access_tokens where user_id = $1 and scope = $2 and lower(name) = lower($3) and revoked_at is null and expires_at > now()", static r => r.GetGuid(0), ct, person, DavPaths.Scope, name);
 
     public static ValueTask<int> DenyAsync(SqlTx tx, Guid id, CancellationToken ct) =>
         tx.ExecAsync("update files_computer_requests set state = 'denied' where id = $1 and state in ('waiting', 'allowed')", ct, id);

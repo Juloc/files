@@ -259,6 +259,11 @@ case $code in
     *) not_kept; fail "Dateien hat mit Fehler $code geantwortet. Versuche es später noch einmal." "Files answered with error $code. Try again later." ;;
 esac
 
+# the key was fetched and is not kept yet: whatever stops the script here (a full disk, a folder that may not be written) says what to do
+unkept() { [ "$kept" = 1 ] || { say 'Einrichten ging nicht: Auf diesem Computer ließ sich nichts speichern (Platte voll, oder ein Ordner ist nicht beschreibbar).' 'Setting up failed: nothing could be saved on this computer (the disk is full, or a folder may not be written).' >&2; not_kept; }; }
+kept=0
+trap 'unkept' EXIT
+
 # ---- the folders this script makes are written down, so --remove takes them away ----
 umask 077
 made=''
@@ -287,7 +292,6 @@ fi
 printf '%s\n' "$APP" >"$cfg/address"
 
 # ---- the key is kept ----
-kept=0
 if command -v secret-tool >/dev/null 2>&1; then
     if printf '%s' "$key" | secret-tool store --label='Files' files-drive "$APP" >/dev/null 2>&1 &&
         [ "$(secret-tool lookup files-drive "$APP" 2>/dev/null)" = "$key" ]; then
@@ -307,7 +311,8 @@ if [ "$kept" = 0 ]; then
 fi
 
 # the key is where it belongs: from here on an interruption loses nothing, the command can simply be started again
-trap - INT TERM HUP
+kept=1
+trap - EXIT INT TERM HUP
 
 # a text as one word of a shell script
 quoted() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
