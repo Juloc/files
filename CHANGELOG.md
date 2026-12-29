@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Connect a computer with one tap: start the command there, open the link on your phone and allow it.
 - Folders are real pages: the address names the folder, back and forward work, a tree at the side; upload, copy and move are windows; copy, cut and paste with Ctrl+C, X and V
 - **Copy, cut and paste:** Ctrl+C, Ctrl+X and Ctrl+V, or "Copy" and "Cut" in a row's menu and in the selection bar, then "Paste" in any folder, on another machine or in another tab. A name that exists is asked about first.
 - Use as a drive: connect a Linux computer, open your files in its file manager and send files with a right click
