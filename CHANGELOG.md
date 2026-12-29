@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Language, light or dark, colour, density and time zone come from JulOS; each may still be set here
 - New framework: calmer pages; in JulOS on a phone a reload brings back this page
 - Connect a computer with one tap: start the command there, open the link on your phone and allow it.
 - Folders are real pages: the address names the folder, back and forward work, a tree at the side; upload, copy and move are windows; copy, cut and paste with Ctrl+C, X and V
