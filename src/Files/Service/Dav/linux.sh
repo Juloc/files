@@ -1,14 +1,16 @@
 #!/bin/sh
 # Files: set this computer up, for the person who runs it (no administrator rights).
 #
-#   the command of the page "Use as a drive"                set up
-#   the same command with  --remove  at its end            take everything away again
+#   the command of the page "Use as a drive"                set up: it shows a link and a number, you allow it in Files (on your phone)
+#   the same command with  --name "Work laptop"  at its end how this computer is called in Files (else its own name)
+#   the same command with  --key  at its end                the other way: paste a key from the page
+#   the same command with  --remove  at its end             take everything away again
 #
-# It asks for the key of this computer (never a parameter, never in the history of the shell), keeps it in the keyring
-# (secret-tool) or else in ~/.config/files-drive/key, readable only by you, and adds:
+# It fetches the key of this computer once you allowed it, or asks for it (never a parameter, never in the history of the shell),
+# keeps it in the keyring (secret-tool) or else in ~/.config/files-drive/key, readable only by you, and adds:
 #   - "Send to Files" in the right-click menu of Thunar, Nautilus and Nemo
 #   - the drive (gio mount), a bookmark in the side bar and the reconnect at sign-in
-# curl gets the key on its standard input only, so it never shows in the list of processes.
+# curl gets the key and the secret of the request on its standard input only, so they never show in the list of processes.
 set -eu
 
 APP='@APP_ADDRESS@'
@@ -20,9 +22,6 @@ case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in de*) de=1 ;; *) de=0 ;; esac
 t() { if [ "$de" = 1 ]; then printf '%s' "$1"; else printf '%s' "$2"; fi; }
 say() { printf '%s\n' "$(t "$1" "$2")"; }
 fail() { printf '%s\n' "$(t "$1" "$2")" >&2; exit 1; }
-# as long as the key was not asked for: a person must not paste it into the shell
-stop() { fail "$1 Den Schlüssel hier nicht einfügen." "$2 Do not paste the key here."; }
-
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 conf=${XDG_CONFIG_HOME:-$HOME/.config}
 own=$data/files-drive
@@ -89,7 +88,23 @@ remove_all() {
     done
 }
 
-if [ "$0" = --remove ] || [ "${1:-}" = --remove ]; then
+# the words behind the command; the first one stands in $0 when the script was started as  sh -c "$script" --remove
+case $0 in --*) set -- "$0" "$@" ;; esac
+way=allow
+name=''
+while [ "$#" -gt 0 ]; do
+    case $1 in
+        --remove) way=remove ;;
+        --key) way=key ;;
+        --name) name=${2:-}; if [ "$#" -gt 1 ]; then shift; fi ;;
+        --name=*) name=${1#--name=} ;;
+        # not repeated: it may be a key that was pasted here
+        *) fail 'Hinter dem Befehl gibt es nur --name, --key und --remove. Einen Schlüssel dort nie einfügen.' 'Behind the command there are only --name, --key and --remove. Never paste a key there.' ;;
+    esac
+    shift
+done
+
+if [ "$way" = remove ]; then
     remove_all
     if [ -n "$problems" ]; then
         say 'Nicht alles ließ sich entfernen:' 'Not everything could be removed:' >&2
@@ -102,34 +117,146 @@ if [ "$0" = --remove ] || [ "${1:-}" = --remove ]; then
     exit 0
 fi
 
-command -v curl >/dev/null 2>&1 || stop 'curl fehlt. Installiere das Paket „curl“ und starte noch einmal.' 'curl is missing. Install the package "curl" and start again.'
-
-# ---- the key: typed unseen, checked before anything is written ----
-unset key
-t 'Schlüssel aus Dateien einfügen (er bleibt unsichtbar), dann Enter: ' 'Paste the key from Files (it stays hidden), then Enter: ' >&2
-if [ -t 0 ]; then
-    shown=$(stty -g)
-    trap 'stty "$shown"' EXIT
-    trap 'exit 130' INT TERM
-    stty -echo
-    IFS= read -r key || key=''
-    stty "$shown"
-    trap - EXIT INT TERM
-else
-    IFS= read -r key || key=''
+if ! command -v curl >/dev/null 2>&1; then
+    # the key was not asked for yet: a person must not paste it into the shell
+    if [ "$way" = key ]; then say 'Den Schlüssel hier nicht einfügen.' 'Do not paste the key here.' >&2; fi
+    fail 'curl fehlt. Installiere das Paket „curl“ und starte noch einmal.' 'curl is missing. Install the package "curl" and start again.'
 fi
-printf '\n' >&2
-key=$(printf '%s' "$key" | tr -d ' \t\r')
-case $key in
-    '' | *[!A-Za-z0-9_.~+=/-]*) fail 'Das ist kein Schlüssel.' 'That is no key.' ;;
-esac
 
+unset key device answer code
+key=''
+
+# ---- the way with a key: typed unseen ----
+paste_key() {
+    t 'Schlüssel aus Dateien einfügen (er bleibt unsichtbar), dann Enter: ' 'Paste the key from Files (it stays hidden), then Enter: ' >&2
+    if [ -t 0 ]; then
+        shown=$(stty -g)
+        trap 'stty "$shown"' EXIT
+        trap 'exit 130' INT TERM
+        stty -echo
+        IFS= read -r key || key=''
+        stty "$shown"
+        trap - EXIT INT TERM
+    else
+        IFS= read -r key || key=''
+    fi
+    printf '\n' >&2
+    key=$(printf '%s' "$key" | tr -d ' \t\r')
+    case $key in
+        '' | *[!A-Za-z0-9_.~+=/-]*) fail 'Das ist kein Schlüssel.' 'That is no key.' ;;
+    esac
+}
+
+# ---- the way with "Allow": a request, a link and a number, then one question every few seconds until the person answered ----
+
+# posts one field (its name, its value) to a door of Files: the lines of the answer in $answer, the status in $code. The value goes through standard input; no redirect is followed
+post() {
+    answer=$(printf 'data-urlencode = "%s=%s"\n' "$2" "$3" |
+        curl -q -s -K - --proto '=https' --connect-timeout 20 --max-time 60 --max-filesize 65536 -w '\n%{http_code}' -X POST "$APP$1") || { answer=''; code=000; return 0; }
+    code=$(printf '%s\n' "$answer" | sed -n '$p')
+    answer=$(printf '%s\n' "$answer" | sed '$d')
+}
+
+# the first line of the answer that begins with this word, without it, and without anything a terminal would obey
+line() { printf '%s\n' "$answer" | sed -n "s/^$1 //p" | sed -n 1p | tr -d '\000-\037\177'; }
+
+# the link as a QR code, only where it can be read: a terminal wide enough that shows UTF-8. Dark on light, whatever the colours of the terminal are
+draw_qr() {
+    [ -t 1 ] || return 0
+    case "${TERM:-dumb}" in dumb | linux) return 0 ;; esac
+    case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in *[Uu][Tt][Ff]8* | *[Uu][Tt][Ff]-8*) ;; *) return 0 ;; esac
+    code_lines=$(printf '%s\n' "$answer" | sed -n 's/^qr \([0-3]\{1,\}\)$/\1/p')
+    [ -n "$code_lines" ] || return 0
+    size=$(stty size 2>/dev/null </dev/tty) || return 0
+    first=${code_lines%%
+*}
+    [ "${size#* }" -ge "$((${#first} + 2))" ] || return 0
+    printf '\n'
+    printf '%s\n' "$code_lines" | sed -e 's/0/ /g' -e 's/1/▀/g' -e 's/2/▄/g' -e 's/3/█/g' | while IFS= read -r row; do printf '  \033[38;5;16;48;5;231m%s\033[0m\n' "$row"; done
+}
+
+ask_to_allow() {
+    [ -n "$name" ] || name=$(uname -n 2>/dev/null) || name=''
+    # a quote or a backslash would end the value in curl's configuration
+    name=$(printf '%s' "$name" | tr -d '\000-\037\177"\\')
+    [ -n "$name" ] || name=Computer
+    post /clients/connect name "$name"
+    case $code in
+        200) ;;
+        000) fail "Keine Verbindung zu $APP." "No connection to $APP." ;;
+        429) fail 'Von hier kamen gerade zu viele Anfragen. Warte zehn Minuten und starte noch einmal.' 'Too many requests came from here just now. Wait ten minutes and start again.' ;;
+        503) fail 'Gerade warten zu viele Computer. Versuche es später noch einmal, oder nimm in Dateien „Anders verbinden“.' 'Too many computers are waiting right now. Try again later, or use "Connect another way" in Files.' ;;
+        *) fail "Dateien hat mit Fehler $code geantwortet. Versuche es später noch einmal." "Files answered with error $code. Try again later." ;;
+    esac
+    device=$(line device)
+    number=$(line number)
+    link=$(line link)
+    wait=$(line wait)
+    case $device in '' | *[!A-Za-z0-9_-]*) odd ;; esac
+    case $number in [0-9][0-9][0-9][0-9]) ;; *) odd ;; esac
+    case $link in "$APP"/*) ;; *) odd ;; esac
+    case $link in *[!A-Za-z0-9:/.?=_-]*) odd ;; esac
+    case $wait in [1-9] | [1-5][0-9]) ;; *) wait=5 ;; esac
+
+    say 'Öffne diesen Link am Handy (oder hier im Browser):' 'Open this link on your phone (or here in the browser):'
+    printf '\n  %s\n' "$link"
+    draw_qr
+    printf '\n'
+    say "Vergleiche die Nummer: $number" "Compare the number: $number"
+    say 'Tippe dann auf „Erlauben“. Ich warte zehn Minuten (Abbrechen: Strg+C).' 'Then tap "Allow". I wait for ten minutes (to stop: Ctrl+C).'
+
+    trap 'printf "\n" >&2; fail "Abgebrochen. Dieser Computer ist nicht verbunden." "Stopped. This computer is not connected."' INT TERM HUP
+    lost=0
+    waited=0
+    while :; do
+        sleep "$wait"
+        # the server ends it after ten minutes; this only for a server that never does
+        waited=$((waited + wait))
+        [ "$waited" -le 1200 ] || odd
+        post /clients/connect/ask device "$device"
+        case $code in
+            200) lost=0 ;;
+            429) wait=$((wait + 5)); continue ;;
+            # the line may be gone for a moment
+            000 | 5??)
+                lost=$((lost + 1))
+                [ "$lost" -lt 10 ] || fail "Die Verbindung zu $APP ist weg. Starte noch einmal." "The connection to $APP is lost. Start again."
+                continue
+                ;;
+            *) odd ;;
+        esac
+        case $(line state) in
+            waiting) ;;
+            slower) wait=$((wait + 1)) ;;
+            key) break ;;
+            denied) fail 'Nicht erlaubt. Dieser Computer ist nicht verbunden.' 'Not allowed. This computer is not connected.' ;;
+            expired) fail 'Die zehn Minuten sind um, ohne dass es jemand erlaubt hat. Starte noch einmal.' 'The ten minutes are over and nobody allowed it. Start again.' ;;
+            used) fail "Der Zugang wurde schon einmal abgeholt und kam hier nicht an. Trenne den neuen Computer in Dateien und starte noch einmal." 'The access was already fetched once and did not arrive here. Disconnect the new computer in Files and start again.' ;;
+            *) odd ;;
+        esac
+    done
+    key=$(line key)
+    person=$(line person)
+    answer=''
+    device=''
+    trap 'printf "\n" >&2; fail "Abgebrochen. Trenne den neuen Computer in Dateien und starte noch einmal." "Stopped. Disconnect the new computer in Files and start again."' INT TERM HUP
+    case $key in '' | *[!A-Za-z0-9_-]*) odd ;; esac
+    say "Erlaubt. Dieser Computer ist jetzt mit den Dateien von „$person“ verbunden. Bist du das nicht, starte den Befehl noch einmal mit --remove am Ende." \
+        "Allowed. This computer is now connected to the files of \"$person\". If that is not you, start the command again with --remove at its end."
+}
+odd() { fail 'Dateien hat unerwartet geantwortet. Versuche es später noch einmal.' 'Files gave an answer I do not understand. Try again later.'; }
+
+if [ "$way" = key ]; then paste_key; else ask_to_allow; fi
+
+# ---- the key is checked before anything is written ----
+# a key that was fetched and is not kept stays in the list of Files: say so
+not_kept() { [ "$way" = key ] || say 'Trenne den neuen Computer in Dateien, bevor du noch einmal startest.' 'Disconnect the new computer in Files before you start again.' >&2; }
 code=$(printf 'user = "files:%s"\n' "$key" | curl -q -sS -K - --proto '=https' --connect-timeout 20 -o /dev/null -w '%{http_code}' -X PROPFIND -H 'Depth: 0' "$APP/dav") || code=000
 case $code in
     207) ;;
-    401) fail 'Der Schlüssel stimmt nicht oder gilt nicht mehr.' 'The key is wrong or no longer valid.' ;;
-    000) fail "Keine Verbindung zu $APP." "No connection to $APP." ;;
-    *) fail "Dateien hat mit Fehler $code geantwortet. Versuche es später noch einmal." "Files answered with error $code. Try again later." ;;
+    401) not_kept; fail 'Der Schlüssel stimmt nicht oder gilt nicht mehr.' 'The key is wrong or no longer valid.' ;;
+    000) not_kept; fail "Keine Verbindung zu $APP." "No connection to $APP." ;;
+    *) not_kept; fail "Dateien hat mit Fehler $code geantwortet. Versuche es später noch einmal." "Files answered with error $code. Try again later." ;;
 esac
 
 # ---- the folders this script makes are written down, so --remove takes them away ----
@@ -178,6 +305,9 @@ if [ "$kept" = 0 ]; then
             "The keyring did not take the key. It is in the protected file $cfg/key, readable only by you."
     fi
 fi
+
+# the key is where it belongs: from here on an interruption loses nothing, the command can simply be started again
+trap - INT TERM HUP
 
 # a text as one word of a shell script
 quoted() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }

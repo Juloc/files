@@ -21,7 +21,7 @@ namespace Files.Tests.Computers;
 /// <c>notify-send</c> are stand-ins that write down what they were asked: the real home and the real keyring are never touched.
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("linux")]
-public sealed class LinuxScriptTests
+public sealed partial class LinuxScriptTests
 {
     private sealed class Computer : IAsyncDisposable
     {
@@ -32,6 +32,7 @@ public sealed class LinuxScriptTests
         public string Bin => Path.Combine(Box, "bin");
         public string Calls => Path.Combine(Box, "calls");
         public string Key { get; private set; } = "";
+        public required X509Certificate2 Certificate { get; init; }
         private string Ca => Path.Combine(Box, "ca.pem");
 
         public static async Task<Computer> StartAsync(bool keyring = false, bool gvfs = true)
@@ -45,13 +46,13 @@ public sealed class LinuxScriptTests
             var h = await ExplorerHost.StartAsync(configure: b => b.WebHost.UseKestrel(o => o.Listen(IPAddress.Loopback, 0, l => l.UseHttps(certificate))));
             var port = new Uri(h.Kit.App.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single()).Port;
             var box = Path.Combine(Path.GetTempPath(), "files-scripttest-" + Guid.NewGuid().ToString("N"));
-            var computer = new Computer { H = h, Box = box, App = "https://localhost:" + port };
+            var computer = new Computer { H = h, Box = box, App = "https://localhost:" + port, Certificate = certificate };
             h.Kit.App.Services.GetRequiredService<PasskeySite>().Apply("\"" + computer.App + "\"");
             await h.Kit.App.Services.GetRequiredService<SettingsStore>().SetAsync(h.MemberId, "lang", "\"de\"");
             Directory.CreateDirectory(computer.Home);
             Directory.CreateDirectory(computer.Bin);
             File.WriteAllText(computer.Ca, certificate.ExportCertificatePem());
-            foreach (var tool in new[] { "sh", "curl", "od", "tr", "sed", "awk", "mktemp", "cat", "chmod", "rm", "mkdir", "rmdir", "dirname", "sort", "tail", "wc", "stty", "sleep", "iconv", "mv" })
+            foreach (var tool in new[] { "sh", "curl", "od", "tr", "sed", "awk", "mktemp", "cat", "chmod", "rm", "mkdir", "rmdir", "dirname", "sort", "tail", "wc", "stty", "sleep", "iconv", "mv", "uname" })
                 File.CreateSymbolicLink(Path.Combine(computer.Bin, tool), new[] { "/usr/bin/", "/bin/" }.Select(d => d + tool).First(File.Exists));
             computer.Shim("notify-send", "printf '%s\\n' \"notify-send $*\" >>\"$CALLS\"\n");
             // "mounted" while the file $CALLS.mounted is there; $CALLS.busy keeps it from being ejected
@@ -107,9 +108,12 @@ public sealed class LinuxScriptTests
             return (process.ExitCode, all);
         }
 
-        /// <summary>The line of the page, with the key typed when it asks.</summary>
+        /// <summary>The line of the page without a key: the script waits until the person allowed it.</summary>
+        public Task<(int Exit, string Output)> AllowAsync(string address, string argument = "") => RunAsync(Info("/bin/sh", "-c", ClientScripts.LinuxCommand(address) + " " + argument));
+
+        /// <summary>The line of "Connect with a key", with the key typed when it asks.</summary>
         public Task<(int Exit, string Output)> SetUpAsync(string? key = null, string argument = "", string? address = null) =>
-            RunAsync(Info("/bin/sh", "-c", ClientScripts.LinuxCommand(address ?? App) + " " + argument), (key ?? Key) + "\n");
+            RunAsync(Info("/bin/sh", "-c", ClientScripts.LinuxCommand(address ?? App, withKey: true) + " " + argument), (key ?? Key) + "\n");
 
         public Task<(int Exit, string Output)> ShellAsync(string line) => RunAsync(Info("/bin/sh", "-c", line));
 
