@@ -82,7 +82,7 @@ public class SftpPoolTests
         var e = await Assert.ThrowsAsync<PlaceProblem>(() => pool.AcquireAsync(u, M, "k", default));
         Assert.Equal("too_many_sessions", e.Code);
         using var cts = new CancellationTokenSource(50);
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pool.AcquireAsync(u, M, "k", cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pool.AcquireAsync(u, M, "k", cts.Token, TimeSpan.FromMinutes(1)));      // its own wait is far away: only the cancel can end it, however busy the machine is
         pool.Return(held);
         var again = await pool.AcquireAsync(u, M, "k", default);    // neither waiter keeps the connection
         Assert.Same(held, again.Session);
