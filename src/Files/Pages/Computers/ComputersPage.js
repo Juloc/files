@@ -8,9 +8,10 @@ if (once) {
   addEventListener('pageshow', (event) => { if (event.persisted) location.replace(page); });
 }
 
-// The command runs in a terminal beside the browser: when the person comes back after a while, the page is loaded again, so the card of the computer that waits is there (docs/DRIVE.md). Never while a window is open.
+// The command runs in a terminal beside the browser: when the person comes back after a while, the page is loaded again, so the card of the computer that waits is there (docs/DRIVE.md). Never while a window is open or a number is being typed.
 let left = 0;
 addEventListener('blur', () => { left = Date.now(); });
 addEventListener('focus', () => {
-  if (left > 0 && Date.now() - left > 2000 && document.querySelector('[data-computers-look]') && !document.querySelector('dialog[open]')) location.reload();
+  if (left > 0 && Date.now() - left > 2000 && document.querySelector('[data-computers-look]') && !document.querySelector('dialog[open]')
+    && ![...document.querySelectorAll('input[name="number"]')].some((field) => field.value)) location.reload();
 });

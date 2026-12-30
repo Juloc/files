@@ -4,7 +4,7 @@ using Base.Ui;
 namespace Files.Computers;
 
 /// <summary>
-/// The card of a computer that waits to be connected: who asks, the number to compare, where it comes from, what it may do then, and the two keys. "Allow" is the press the step needs (AUTH-15), as "Connect" is for a key made by hand.
+/// The card of a computer that waits to be connected: who asks, the field for the number the computer shows, where it comes from, what it may do then, and the two keys. "Allow" is the press the step needs (AUTH-15), as "Connect" is for a key made by hand.
 /// The name is the computer's own word for itself, so it stands in quotes and is cleaned (<see cref="ComputerRequestRules.CleanName"/>).
 /// </summary>
 internal sealed class ComputerCard(ComputerCardView view, string action, FormState state) : IComponent
@@ -12,7 +12,6 @@ internal sealed class ComputerCard(ComputerCardView view, string action, FormSta
     public void Write(ref Html h) =>
         new Card(null, new El(Tag.Div, new El(Tag.Div, [
             new El(Tag.P, new Say("files.computers.ask", ("name", view.Name))).Class("computer-asks"),
-            .. Compare(),
             new El(Tag.Div,
                 Origin(),
                 new Muted("files.computers.may"),
@@ -20,19 +19,14 @@ internal sealed class ComputerCard(ComputerCardView view, string action, FormSta
                     [.. Asked(),
                     new Button("files.computers.allow", ButtonKind.Primary) { Name = "do", Value = "allow", IconName = Ic.Check, Wide = true },
                     new Button("files.computers.deny", ButtonKind.Neutral) { Name = "do", Value = "deny", IconName = Ic.X, Wide = true }])
-                { Id = "computer-" + view.Id.ToString("N"), Confirms = CreateOwnKey.Purpose, Layout = "computer-keys" }).Class("stack")]).Class(view.Number is null ? "stack" : "computer-card")).Class("computer-room"))
+                { Id = "computer-" + view.Id.ToString("N"), Confirms = CreateOwnKey.Purpose, Layout = "computer-keys" }).Class("stack")]).Class("stack")).Class("computer-room"))
         .Write(ref h);
 
-    /// <summary>The number to compare. Nothing for a request from elsewhere: there it is typed, and the field says where to read it.</summary>
-    private IEnumerable<IComponent> Compare()
-    {
-        if (view.Number is { } number) yield return new El(Tag.Div, new El(Tag.P, new Text(number)).Class("computer-number"), new Muted("files.computers.compare")).Class("computer-compare");
-    }
-
-    /// <summary>What the person fills in before "Allow": the number for a request that is not surely from their own network, and whether a computer of the same name gives way.</summary>
+    /// <summary>What the person fills in before "Allow": the number the computer shows, and whether a computer of the same name gives way.</summary>
     private IEnumerable<IComponent> Asked()
     {
-        if (view.Number is null) yield return new El(Tag.Div, new FormControl("number", "files.computers.number", state, maxLength: 8).Hint("files.computers.number_hint").Hints("off", "numeric").Required()).Class("computer-wide");
+        // a page may hold several cards: the field's id names the request
+        yield return new El(Tag.Div, new FormControl("number", "files.computers.number", state, maxLength: 8).Id("f-number-" + view.Id.ToString("N")).Hint("files.computers.number_hint").Hints("off", "numeric").Required()).Class("computer-wide");
         if (view.Again) yield return new El(Tag.Div, new FormCheck("replace", "files.computers.replace", state, start: true)).Class("computer-wide");
     }
 

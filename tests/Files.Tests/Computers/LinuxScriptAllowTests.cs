@@ -108,7 +108,7 @@ public sealed partial class LinuxScriptTests
 
         Assert.True(run.Exit == 0, run.Output);
         Assert.Contains($"  {server.Address}/files/computers/allow?c=0123456789abcdef\n", run.Output);
-        Assert.Contains("Vergleiche die Nummer: 4821", run.Output);
+        Assert.Contains("Gib dort diese Nummer ein: 4821", run.Output);
         Assert.Contains("mit den Dateien von „Pia[31m Beispiel“ verbunden", run.Output);          // nothing a terminal would obey
         Assert.DoesNotContain("Schlüssel", run.Output);
         Assert.Equal(Fetched, File.ReadAllText(c.Calls + ".keyring"));
@@ -224,7 +224,7 @@ public sealed partial class LinuxScriptTests
         await c.H.Kit.Data.ExecAsync("update files_computer_requests set state = 'allowed', user_id = $1, session_id = (select id from sessions where user_id = $1)", CancellationToken.None, c.H.MemberId);
         var run = await running;
         Assert.True(run.Exit == 0, run.Output);
-        Assert.Contains("Vergleiche die Nummer: " + waiting.Single(), run.Output);
+        Assert.Contains("Gib dort diese Nummer ein: " + waiting.Single(), run.Output);
         Assert.Matches(Regex.Escape(c.App + AllowComputerPage.Route) + "\\?c=[0-9a-f]{16}\n", run.Output);
         Assert.Contains("mit den Dateien von „Files Member“ verbunden", run.Output);
         var key = File.ReadAllText(c.In(".config/files-drive/key")).Trim();

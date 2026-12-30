@@ -118,12 +118,7 @@ public static class ComputerRequestRules
         return Outbound.IsPrivate(a) ? CameFrom.PrivateNetwork : CameFrom.Elsewhere;
     }
 
-    /// <summary>
-    /// Whether "Allow" needs the number typed: for every request that is not surely from the person's own network. A link alone, sent by a stranger, then opens nothing: the person has to read the number on the computer in front of them.
-    /// </summary>
-    public static bool NeedsNumber(CameFrom from) => from != CameFrom.YourNetwork;
-
-    /// <summary>Whether what was typed is the number (blanks are let through).</summary>
+    /// <summary>Whether what was typed is the number (blanks are let through). "Allow" asks for it for every request, wherever it comes from: the person has to read it on the computer in front of them.</summary>
     public static bool IsNumber(string? typed, string number) => string.Concat((typed ?? "").Where(static c => !char.IsWhiteSpace(c))) == number;
 
     private static bool SameNetwork(IPAddress a, IPAddress b)

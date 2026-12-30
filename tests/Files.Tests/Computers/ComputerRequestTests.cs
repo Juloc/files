@@ -125,11 +125,11 @@ public sealed class ComputerRequestTests
         var card = await OpenAsync(h, Card(a), h.Member);
         Assert.Equal(HttpStatusCode.OK, card.Status);
         Assert.Contains("work-laptop", card.Body);
-        Assert.Contains(a.Number, card.Body);
+        Assert.Contains("name=\"number\"", card.Body);
         Assert.Contains("the same network as this device", card.Body);
         Assert.Equal("state waiting\n", (await AskAsync(h, a.Device)).Body);
 
-        var pressed = await PressAsync(h, Card(a), h.Member, "allow");
+        var pressed = await PressAsync(h, Card(a), h.Member, "allow", number: a.Number);
         Assert.Equal(Card(a), pressed.Location);
         // allowed, and still no key anywhere: it is made when it is fetched
         Assert.Equal(0, await Keys(h, h.MemberId));
@@ -176,7 +176,7 @@ public sealed class ComputerRequestTests
     {
         await using var h = await StartAsync();
         var a = await BeginAsync(h);
-        await PressAsync(h, Card(a), h.Member, "allow");
+        await PressAsync(h, Card(a), h.Member, "allow", number: a.Number);
         var answers = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => SendAsync(h, DavPaths.ConnectAsk, "device", a.Device, Home)));
         Assert.Single(answers, r => r.Body.Contains("bat_"));
         Assert.All(answers.Where(r => !r.Body.Contains("bat_")), r => Assert.Equal("state used\n", r.Body));
@@ -192,18 +192,18 @@ public sealed class ComputerRequestTests
         Assert.Equal(ComputersPage.Route, (await PressAsync(h, Card(no), h.Member, "deny", confirms: false)).Location?.Split('?')[0]);
         Assert.Equal("state denied\n", (await AskAsync(h, no.Device)).Body);
         Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(h, Card(no), h.Member)).Status);
-        await PressAsync(h, Card(no), h.Member, "allow");
+        await PressAsync(h, Card(no), h.Member, "allow", number: no.Number);
         Assert.Equal("state denied\n", (await AskAsync(h, no.Device)).Body);
 
         // over before it was allowed, and allowed but fetched too late
         var late = await BeginAsync(h);
         var slow = await BeginAsync(h);
-        await PressAsync(h, Card(slow), h.Member, "allow");
+        await PressAsync(h, Card(slow), h.Member, "allow", number: slow.Number);
         await h.Kit.Data.ExecAsync("update files_computer_requests set ends_at = now() - interval '1 second'", CancellationToken.None);
         var gone = await OpenAsync(h, Card(late), h.Member);
         Assert.Equal(HttpStatusCode.NotFound, gone.Status);
         Assert.Contains("no longer there", gone.Body);
-        await PressAsync(h, Card(late), h.Member, "allow");
+        await PressAsync(h, Card(late), h.Member, "allow", number: late.Number);
         Assert.Equal("state expired\n", (await AskAsync(h, late.Device)).Body);
         Assert.Equal("state expired\n", (await AskAsync(h, slow.Device)).Body);
         Assert.Equal(0, await Keys(h, h.MemberId));
@@ -216,8 +216,8 @@ public sealed class ComputerRequestTests
         var a = await BeginAsync(h);
         await OpenAsync(h, Card(a) + "&do=allow&_confirms=key.create", h.Member);
         Assert.Equal("state waiting\n", (await AskAsync(h, a.Device)).Body);
-        Assert.Equal(HttpStatusCode.Forbidden, (await PressAsync(h, Card(a), h.Member, "allow", form: false)).Status);
-        Assert.True(ExplorerHost.IsReally(await PressAsync(h, Card(a), h.Member, "allow", confirms: false)));
+        Assert.Equal(HttpStatusCode.Forbidden, (await PressAsync(h, Card(a), h.Member, "allow", form: false, number: a.Number)).Status);
+        Assert.True(ExplorerHost.IsReally(await PressAsync(h, Card(a), h.Member, "allow", confirms: false, number: a.Number)));
         Assert.Equal("state waiting\n", (await AskAsync(h, a.Device)).Body);
 
         // nobody signed in: the way leads to the sign-in and comes back to the card
@@ -239,7 +239,7 @@ public sealed class ComputerRequestTests
         Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(h, AllowComputerPage.Route + "?r=" + id, h.Admin)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(h, AllowComputerPage.Route + "?c=0123456789abcdef", h.Admin)).Status);
         Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(h, AllowComputerPage.Route, h.Admin)).Status);
-        await PressAsync(h, AllowComputerPage.Route + "?r=" + id, h.Admin, "allow");
+        await PressAsync(h, AllowComputerPage.Route + "?r=" + id, h.Admin, "allow", number: a.Number);
         await PressAsync(h, AllowComputerPage.Route + "?r=" + id, h.Admin, "deny");
         Assert.Equal("state waiting\n", (await AskAsync(h, a.Device)).Body);
         Assert.DoesNotContain("Members laptop", (await OpenAsync(h, ComputersPage.Route, h.Admin)).Body);
@@ -248,7 +248,7 @@ public sealed class ComputerRequestTests
         await PressAsync(h, Card(a), h.Admin, "allow", number: a.Number);
         // somebody else sees nothing of it any more and cannot take it over
         Assert.Equal(HttpStatusCode.NotFound, (await OpenAsync(h, Card(a), h.Member)).Status);
-        await PressAsync(h, Card(a), h.Member, "allow");
+        await PressAsync(h, Card(a), h.Member, "allow", number: a.Number);
         await PressAsync(h, Card(a), h.Member, "deny");
         var got = await AskAsync(h, a.Device);
         Assert.Equal("Files Admin", Line(got, "person"));
@@ -272,7 +272,7 @@ public sealed class ComputerRequestTests
     {
         await using var h = await StartAsync();
         var a = await BeginAsync(h);
-        await PressAsync(h, Card(a), h.Member, "allow");
+        await PressAsync(h, Card(a), h.Member, "allow", number: a.Number);
         await h.Kit.Data.ExecAsync(sql, CancellationToken.None, h.MemberId);
         Assert.Equal("state denied\n", (await AskAsync(h, a.Device)).Body);
         Assert.Equal("state denied\n", (await AskAsync(h, a.Device)).Body);
@@ -321,7 +321,7 @@ public sealed class ComputerRequestTests
         await using var h = await StartAsync();
         var a = await BeginAsync(h);
         Assert.Equal("state waiting\n", (await SendAsync(h, DavPaths.ConnectAsk, "device", a.Device, Home)).Body);
-        await PressAsync(h, Card(a), h.Member, "allow");
+        await PressAsync(h, Card(a), h.Member, "allow", number: a.Number);
         await h.Kit.Data.ExecAsync("update files_computer_requests set asked_at = now()", CancellationToken.None);
         Assert.Equal("state slower\n", (await SendAsync(h, DavPaths.ConnectAsk, "device", a.Device, Home)).Body);
         Assert.Equal(0, await Keys(h, h.MemberId));
@@ -357,7 +357,7 @@ public sealed class ComputerRequestTests
         Assert.Contains(ComputerRequestRules.Hash(a.Device), rows.Single());
         Assert.Contains(ComputerRequestRules.Hash(a.Code), rows.Single());
 
-        await PressAsync(h, Card(a), h.Member, "allow");
+        await PressAsync(h, Card(a), h.Member, "allow", number: a.Number);
         var key = Line(await AskAsync(h, a.Device), "key");
         Assert.StartsWith("bat_", key);
         await SendAsync(h, DavPaths.ConnectAsk, "device", a.Device, Home);
@@ -399,7 +399,7 @@ public sealed class ComputerRequestTests
             Assert.Contains("&lt;b id=", page.Body);
             Assert.DoesNotContain("<b id=\"evil\"", page.Body);
         }
-        await PressAsync(h, Card(a), h.Member, "allow");
+        await PressAsync(h, Card(a), h.Member, "allow", number: a.Number);
         Assert.DoesNotContain("<b id=\"evil\"", (await OpenAsync(h, Card(a), h.Member)).Body);
         await AskAsync(h, a.Device);
         Assert.DoesNotContain("<b id=\"evil\"", (await OpenAsync(h, Card(a), h.Member)).Body);
@@ -416,7 +416,7 @@ public sealed class ComputerRequestTests
         Assert.DoesNotContain("evil", started.Body);
         var a = await BeginAsync(h);
         var url = Card(a) + "&next=https%3A%2F%2Fevil.example.net&back=%2F%2Fevil.example.net";
-        Assert.StartsWith("/files/computers", (await PressAsync(h, url, h.Member, "allow")).Location);
+        Assert.StartsWith("/files/computers", (await PressAsync(h, url, h.Member, "allow", number: a.Number)).Location);
         Assert.StartsWith("/files/computers", (await PressAsync(h, Card(await BeginAsync(h)) + "&next=%2F%2Fevil.example.net", h.Member, "deny")).Location);
     }
 
@@ -428,16 +428,16 @@ public sealed class ComputerRequestTests
         await BeginAsync(h, "Laptop of a stranger", from: Away);
         var page = await OpenAsync(h, ComputersPage.Route, h.Member);
         Assert.Contains("Laptop at home", page.Body);
-        Assert.Contains(a.Number, page.Body);
+        Assert.Contains("name=\"number\"", page.Body);
         Assert.DoesNotContain("Laptop of a stranger", page.Body);
         Assert.DoesNotContain(a.Code, page.Body);
         Assert.DoesNotContain("Laptop at home", (await OpenAsync(h, ComputersPage.Route, h.Member, from: Away)).Body);
 
         var action = Regex.Match(page.Body, "action=\"(/files/computers/allow\\?r=[^\"]+)\"").Groups[1].Value;
         // the same id from elsewhere reaches nothing
-        await PressAsync(h, action, h.Member, "allow", from: Away);
+        await PressAsync(h, action, h.Member, "allow", from: Away, number: a.Number);
         Assert.Equal("state waiting\n", (await AskAsync(h, a.Device)).Body);
-        Assert.Equal(action, (await PressAsync(h, action, h.Member, "allow")).Location);
+        Assert.Equal(action, (await PressAsync(h, action, h.Member, "allow", number: a.Number)).Location);
         Assert.Contains("now connects by itself", (await OpenAsync(h, action, h.Member)).Body);
         Assert.Equal("key", Line(await AskAsync(h, a.Device), "state"));
         Assert.Contains("Connected.", (await OpenAsync(h, action, h.Member, from: Away)).Body);          // who allowed it sees it from anywhere
@@ -462,7 +462,7 @@ public sealed class ComputerRequestTests
         await using var h = await StartAsync();
         var a = await BeginAsync(h);
         await h.Kit.Data.ExecAsync("insert into access_tokens (id, user_id, name, hash, read_only, created_at, created_by, expires_at, scope) select gen_random_uuid(), $1, 'pc ' || n, encode(sha256(n::text::bytea), 'hex'), false, now(), $1, now() + interval '9 days', 'drive' from generate_series(1, 10) n", CancellationToken.None, h.MemberId);
-        var full = await PressAsync(h, Card(a), h.Member, "allow");
+        var full = await PressAsync(h, Card(a), h.Member, "allow", number: a.Number);
         Assert.Contains("too many keys", full.Body, StringComparison.OrdinalIgnoreCase);
         Assert.Equal("state waiting\n", (await AskAsync(h, a.Device)).Body);
     }
@@ -480,6 +480,22 @@ public sealed class ComputerRequestTests
     {
         var listed = RawDoors.Of(FilesHost.Options).Where(d => d.Path.StartsWith("/clients/")).Select(d => $"{d.Method} {d.Path} {d.Proof}");
         Assert.Equal(["GET /clients/linux.sh None", "POST /clients/connect None", "POST /clients/connect/ask Code"], listed);
+    }
+
+    [Fact]
+    public async Task From_the_own_network_too_the_number_is_typed()
+    {
+        await using var h = await StartAsync();
+        var a = await BeginAsync(h);
+        foreach (var url in new[] { Card(a), ComputersPage.Route })
+        {
+            var card = await OpenAsync(h, url, h.Member);
+            Assert.Contains("name=\"number\"", card.Body);
+            Assert.DoesNotContain(a.Number, Regex.Replace(card.Body, "<svg.*?</svg>|nonce=\"[^\"]*\"|value=\"[^\"]*\"", "", RegexOptions.Singleline));
+        }
+        Assert.Contains("not the number the computer shows", (await PressAsync(h, Card(a), h.Member, "allow")).Body);
+        Assert.Equal("state waiting\n", (await AskAsync(h, a.Device)).Body);
+        Assert.Equal(Card(a), (await PressAsync(h, Card(a), h.Member, "allow", number: a.Number)).Location);
     }
 
     [Fact]
@@ -513,7 +529,7 @@ public sealed class ComputerRequestTests
     {
         await using var h = await StartAsync();
         var a = await BeginAsync(h);
-        await PressAsync(h, Card(a), h.Member, "allow");
+        await PressAsync(h, Card(a), h.Member, "allow", number: a.Number);
         await PressAsync(h, Card(a), h.Admin, "deny", confirms: false);          // not by somebody else
         Assert.Contains("value=\"deny\"", (await OpenAsync(h, Card(a), h.Member)).Body);
         Assert.StartsWith(ComputersPage.Route, (await PressAsync(h, Card(a), h.Member, "deny", confirms: false)).Location);
@@ -528,7 +544,7 @@ public sealed class ComputerRequestTests
         async Task<string> ConnectAsync(string name, string token, bool replace)
         {
             var a = await BeginAsync(h, name);
-            await PressAsync(h, Card(a), token, "allow", replace: replace);
+            await PressAsync(h, Card(a), token, "allow", replace: replace, number: a.Number);
             return Line(await AskAsync(h, a.Device), "key");
         }
         var other = await ConnectAsync("work-laptop", h.Admin, false);
@@ -536,7 +552,7 @@ public sealed class ComputerRequestTests
         var desk = await ConnectAsync("desk", h.Member, true);
         var again = await BeginAsync(h, "Work-Laptop");
         Assert.Contains("name=\"replace\"", (await OpenAsync(h, Card(again), h.Member)).Body);
-        await PressAsync(h, Card(again), h.Member, "allow", replace: true);
+        await PressAsync(h, Card(again), h.Member, "allow", replace: true, number: again.Number);
         Assert.Equal(207, await DriveAsync(h, first));          // the old one works until the new one has its key
         var second = Line(await AskAsync(h, again.Device), "key");
         Assert.Equal((401, 207, 207, 207), (await DriveAsync(h, first), await DriveAsync(h, second), await DriveAsync(h, desk), await DriveAsync(h, other)));

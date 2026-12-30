@@ -202,7 +202,7 @@ ask_to_allow() {
     printf '\n  %s\n' "$link"
     draw_qr
     printf '\n'
-    say "Vergleiche die Nummer: $number" "Compare the number: $number"
+    say "Gib dort diese Nummer ein: $number" "Type this number there: $number"
     say 'Tippe dann auf „Erlauben“. Ich warte zehn Minuten (Abbrechen: Strg+C).' 'Then tap "Allow". I wait for ten minutes (to stop: Ctrl+C).'
 
     trap 'printf "\n" >&2; fail "Abgebrochen. Dieser Computer ist nicht verbunden." "Stopped. This computer is not connected."' INT TERM HUP

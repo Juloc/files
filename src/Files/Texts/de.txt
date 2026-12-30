@@ -700,7 +700,6 @@ files.computers.other_way = Anders verbinden
 files.computers.other_way_text = Du bekommst einen Schlüssel und fügst ihn auf dem Computer selbst ein. Das hilft, wenn der Weg oben nicht geht.
 files.computers.with_key = Mit Schlüssel verbinden
 files.computers.ask = Der Computer „{name}“ möchte sich mit deinen Dateien verbinden.
-files.computers.compare = Steht auf dem Computer dieselbe Nummer? Nur dann erlauben.
 files.computers.number = Nummer vom Computer
 files.computers.number_hint = Sie steht auf dem Bildschirm des Computers, der sich verbinden möchte.
 files.computers.replace = Den bisherigen Zugang dieses Computers beenden (gleicher Name)

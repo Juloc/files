@@ -100,20 +100,19 @@ public sealed record ComputerRequestHandle(string? Code, Guid? Id, string? Addre
 public enum ComputerCardState { Waiting, Allowed, Connected }
 
 /// <summary>What a card shows.</summary>
-/// <param name="Number">Null when the person has to type it (<see cref="ComputerRequestRules.NeedsNumber"/>): then it stands only on the computer.</param>
 /// <param name="Again">The person has a computer of this name already: the card asks whether this one takes its place.</param>
-public sealed record ComputerCardView(Guid Id, string Name, string? Number, string? Address, CameFrom From, ComputerCardState State, bool Again = false)
+public sealed record ComputerCardView(Guid Id, string Name, string? Address, CameFrom From, ComputerCardState State, bool Again = false)
 {
     internal static async ValueTask<ComputerCardView> OfAsync(Base.Data.ISqlRead sql, ComputerRequest r, Guid person, string? yours, ComputerCardState state, CancellationToken ct)
     {
         var from = ComputerRequestRules.From(r.Address, yours);
         var again = state == ComputerCardState.Waiting && (await ComputerRequestStore.SameNameAsync(sql, person, r.Name, ct)).Count > 0;
-        return new(r.Id, r.Name, ComputerRequestRules.NeedsNumber(from) ? null : r.Number, r.Address, from, state, again);
+        return new(r.Id, r.Name, r.Address, from, state, again);
     }
 }
 
 /// <summary>"Allow", as it was pressed.</summary>
-/// <param name="Number">What was typed, where the card asks for it.</param>
+/// <param name="Number">What was typed: the number that stands on the computer.</param>
 /// <param name="Replace">The computer of the same name gives up its key when this one gets its own.</param>
 public sealed record ComputerAllow(ComputerRequestHandle Handle, string? Number, bool Replace);
 
@@ -182,7 +181,7 @@ public sealed class ListComputerRequests(TimeProvider clock) : Service<string, C
 
 /// <summary>
 /// The person allows a computer to be connected with THEIR files. The same step-up as making a key by hand (<see cref="CreateOwnKey"/>, AUTH-15): only the press of the card's button in their own browser session. No key is made here: the request only names
-/// the person and the session, and <see cref="AskComputerRequest"/> makes the key when the computer fetches it. A request that is not surely from the person's own network needs the number typed; wrong ones are counted per person.
+/// the person and the session, and <see cref="AskComputerRequest"/> makes the key when the computer fetches it. Every request needs the number typed that the computer shows; wrong ones are counted per person.
 /// </summary>
 [NoTool("an AI never lets a computer in")]
 public sealed class AllowComputerRequest(AccessTokenStore tokens, Permissions permissions, LoginLimiter limiter, TimeProvider clock) : Service<ComputerAllow, None>
@@ -198,15 +197,12 @@ public sealed class AllowComputerRequest(AccessTokenStore tokens, Permissions pe
         if (request is null) return problem!;
         if (ComputerCards.StateFor(request, c.UserId, clock.GetUtcNow()) is not { } state) return ComputerCards.Gone;
         if (state != ComputerCardState.Waiting) return new None();          // the second press of the same person
-        if (ComputerRequestRules.NeedsNumber(ComputerRequestRules.From(request.Address, c.In.Handle.Address)))
+        var limit = "ip:files-computer-number:" + c.UserId.ToString("N");
+        if (limiter.WaitSeconds(limit) is > 0 and var wait) return Error.TooMany(wait);
+        if (!ComputerRequestRules.IsNumber(c.In.Number, request.Number))
         {
-            var limit = "ip:files-computer-number:" + c.UserId.ToString("N");
-            if (limiter.WaitSeconds(limit) is > 0 and var wait) return Error.TooMany(wait);
-            if (!ComputerRequestRules.IsNumber(c.In.Number, request.Number))
-            {
-                limiter.Fail(limit);
-                return WrongNumber;
-            }
+            limiter.Fail(limit);
+            return WrongNumber;
         }
         var ends = c.In.Replace ? (await ComputerRequestStore.SameNameAsync(c.Tx, c.UserId, request.Name, c.Ct)).Count : 0;
         if (await tokens.LockOwnAsync(c.Tx, c.UserId, DavPaths.Scope, c.Ct) - ends >= AccessTokenStore.OwnLimit) return Error.Conflict("key.too_many", "There are too many keys of this kind. Take one back first.");

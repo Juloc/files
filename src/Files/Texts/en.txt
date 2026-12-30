@@ -700,7 +700,6 @@ files.computers.other_way = Connect another way
 files.computers.other_way_text = You get a key and paste it on the computer yourself. This helps when the way above does not work.
 files.computers.with_key = Connect with a key
 files.computers.ask = The computer "{name}" wants to connect to your files.
-files.computers.compare = Does the computer show the same number? Allow it only then.
 files.computers.number = Number on the computer
 files.computers.number_hint = It stands on the screen of the computer that wants to connect.
 files.computers.replace = End the access this computer had before (same name)
