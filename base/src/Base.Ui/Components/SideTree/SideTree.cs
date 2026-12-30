@@ -24,12 +24,18 @@ public sealed record SideRow(string Href, string Icon, string? TextKey = null)
 
     public bool Bar { get; init; }
 
-    /// <summary>Its own actions: a right click, a long press or the menu key on the line opens them at the pointer (<see cref="PointerMenu"/>).</summary>
-    public IReadOnlyList<MenuItem>? Menu { get; init; }
+    /// <summary>The name of its menu in <see cref="SideTree.Menus"/>: a right click, a long press or the menu key on the line opens it at the pointer. Null: none.</summary>
+    public string? Menu { get; init; }
+
+    /// <summary>What stands for <c>{v}</c> in the lines of that menu for this line (a path): as it is in values, encoded in addresses.</summary>
+    public string Value { get; init; } = "";
+
+    /// <summary>What stands for <c>{n}</c> (a name).</summary>
+    public string Name { get; init; } = "";
 }
 
 /// <summary>
-/// The places of a side menu as a tree: lines of the menu's own look (<c>nav-item</c>), each level a step in with a line at its side, a long name cut with dots. A line may carry a menu that a right click opens. It stands in the side menu of the shell
+/// The places of a side menu as a tree: lines of the menu's own look (<c>nav-item</c>), each level a step in with a line at its side, a long name cut with dots. A line may carry a menu that a right click opens: the menus are written ONCE (<see cref="Menus"/>), each line fills in its own value. It stands in the side menu of the shell
 /// (<see cref="SideSlot"/>). Without script the lines are plain links.
 /// </summary>
 public sealed class SideTree(IReadOnlyList<SideRow> rows) : IComponent
@@ -38,6 +44,9 @@ public sealed class SideTree(IReadOnlyList<SideRow> rows) : IComponent
 
     /// <summary>The id of the box, for a script that reads its lines.</summary>
     public string? Id { get; init; }
+
+    /// <summary>The menus of the lines by name, each written once; <c>{v}</c> and <c>{n}</c> in an address or a value are the line's <see cref="SideRow.Value"/> and <see cref="SideRow.Name"/>.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<MenuItem>> Menus { get; init; } = new Dictionary<string, IReadOnlyList<MenuItem>>();
 
     public void Write(ref Html h)
     {
@@ -52,13 +61,13 @@ public sealed class SideTree(IReadOnlyList<SideRow> rows) : IComponent
             h.Open(Tag.A); h.Class("nav-item"u8); h.Set(Attr.Href, row.Href); if (row.TextKey is null) h.Set(Attr.Title, row.Text); if (row.Current) h.Set(Attr.AriaCurrent, "page");
             if (row.On) h.Set(DataOn, "1");
             if (row.Bar) { if (row.BarKey is { Length: > 0 }) h.AttrT(DataBar, row.BarKey); else h.Set(DataBar, ""); }
-            if (row.Menu is { Count: > 0 }) PointerMenu.Host(ref h);
+            if (row.Menu is not null) PointerMenu.Host(ref h, row.Menu, row.Value, row.Name);
             Icon.Write(ref h, row.Icon);
             h.Open(Tag.Span); h.Class("grow"u8); if (row.TextKey is not null) h.T(row.TextKey); else h.Text(row.Text); h.Close(Tag.Span);
             h.Close(Tag.A);
-            if (row.Menu is { Count: > 0 } menu) PointerMenu.Template(ref h, menu);
         }
         while (open-- > 0) h.Close(Tag.Div);
+        foreach (var (name, lines) in Menus) PointerMenu.Template(ref h, lines, name);
         h.Close(Tag.Div);
     }
 }

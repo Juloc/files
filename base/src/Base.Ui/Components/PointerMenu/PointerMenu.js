@@ -18,6 +18,20 @@ function chosenOf(host) {
   return boxes.length > 1 ? bulkButtons(form, null) : null;
 }
 
+/** A copy of a waiting menu with the host's value and name where {v} and {n} stand (in an address they are encoded there as %7Bv%7D). */
+function filled(template, host) {
+  const copy = template.content.firstElementChild.cloneNode(true);
+  const values = [['v', host.dataset.menuValue ?? ''], ['n', host.dataset.menuName ?? '']];
+  for (const el of [copy, ...copy.querySelectorAll('*')]) {
+    for (const a of el.attributes) {
+      let v = a.value;
+      for (const [mark, value] of values) v = v.replaceAll(`%7B${mark}%7D`, encodeURIComponent(value)).replaceAll(`{${mark}}`, value);
+      if (v !== a.value) a.value = v;
+    }
+  }
+  return copy;
+}
+
 /** Opens the menu that belongs to `target` at (x, y); false: there is none, the browser's own stays. */
 function open(target, x, y) {
   const host = target.closest(HOST);
@@ -26,8 +40,9 @@ function open(target, x, y) {
     if (chosen?.length) { openSelectionMenu(chosen, x, y); return true; }
     const own = host.querySelector(':scope b-menu > details');
     if (own) { openMenuAt(own, x, y); return true; }
-    const waiting = host.querySelector(':scope > template[data-menu]');
-    if (waiting) { openFloating(waiting.content.firstElementChild.cloneNode(true), x, y); return true; }
+    const name = host.dataset.menuHost;
+    const waiting = name && document.querySelector(`template[data-menu="${CSS.escape(name)}"]`);
+    if (waiting) { openFloating(filled(waiting, host), x, y); return true; }
     return false;
   }
   const room = surface();
@@ -72,6 +87,8 @@ if (!window.basePointerMenu) {
   }, true);
   addEventListener('pointermove', (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > SLOP) cancel(); }, true);
   for (const name of ['pointerup', 'pointercancel', 'scroll']) addEventListener(name, cancel, true);
+  // the release must not make the mouse events a tap makes: they would move the focus to the entry under the finger, and the menu that lost it would close
+  addEventListener('touchend', (e) => { if (swallow && e.cancelable) e.preventDefault(); }, { capture: true, passive: false });
   addEventListener('click', (e) => {
     if (!swallow) return;
     swallow = false;

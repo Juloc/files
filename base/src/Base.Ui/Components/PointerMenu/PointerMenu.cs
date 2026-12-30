@@ -7,20 +7,23 @@ namespace Base.Ui;
 /// </summary>
 internal static class PointerMenu
 {
-    private static readonly Attr Mark = Attr.Data("menu-host"), Menu = Attr.Data("menu"), Surface = Attr.Data("menu-surface");
+    private static readonly Attr Mark = Attr.Data("menu-host"), Menu = Attr.Data("menu"), Surface = Attr.Data("menu-surface"), Value = Attr.Data("menu-value"), Name = Attr.Data("menu-name");
 
     /// <summary>Marks the element that is open in the tag being written as one with a menu of its own.</summary>
-    public static void Host(ref Html h)
+    public static void Host(ref Html h, string? menu = null, string value = "", string name = "")
     {
         h.Use("c/PointerMenu.js");
-        h.Set(Mark, "");
+        h.Set(Mark, menu ?? "");
+        if (menu is null) return;
+        if (value.Length > 0) h.Set(Value, value);
+        if (name.Length > 0) h.Set(Name, name);
     }
 
-    /// <summary>A menu that waits (nothing of it shows or is read) until the pointer asks for it; inside its host.</summary>
-    public static void Template(ref Html h, IReadOnlyList<MenuItem> items, bool surface = false)
+    /// <summary>A menu that waits (nothing of it shows or is read) until the pointer asks for it; a host names it.</summary>
+    public static void Template(ref Html h, IReadOnlyList<MenuItem> items, string menu = "", bool surface = false)
     {
         h.Use("c/Menu.js");
-        h.Open(Tag.Template); h.Set(Menu, ""); if (surface) h.Set(Surface, "");
+        h.Open(Tag.Template); h.Set(Menu, menu); if (surface) h.Set(Surface, "");
         h.Open(Tag.BMenu); Ui.Menu.Begin(ref h, false);
         h.Open(Tag.Summary); h.Flag(Attr.Hidden); h.Close(Tag.Summary);
         Ui.Menu.Items(ref h, [.. items]);

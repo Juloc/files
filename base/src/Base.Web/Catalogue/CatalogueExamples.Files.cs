@@ -11,12 +11,13 @@ internal static partial class CatalogueExamples
         // show
         return new SideTree(
         [
-            new SideRow("/base/catalog", "folder") { Text = "My files", Current = true, Menu = [MenuItem.Link("file.actions", "/base/catalog", "folder")] },
-            new SideRow("/base/catalog", "folder") { Text = "Projects with a name that is far longer than the menu is wide", Depth = 1, Menu = [MenuItem.Link("file.actions", "/base/catalog", "folder")] },
+            new SideRow("/base/catalog", "folder") { Text = "My files", Current = true, Menu = "folder", Value = "my" },
+            new SideRow("/base/catalog", "folder") { Text = "Projects with a name that is far longer than the menu is wide", Depth = 1, Menu = "folder", Value = "projects" },
             new SideRow("/base/catalog", "folder") { Text = "Garden", Depth = 2 },
             new SideRow("", "") { HeadKey = "file.actions" },
             new SideRow("/base/catalog", "star") { Text = "Receipts" },
-        ]);
+        ])
+        { Menus = new Dictionary<string, IReadOnlyList<MenuItem>> { ["folder"] = [MenuItem.Link("file.actions", "/base/catalog?open={v}", "folder")] } };
         // end
     }
 
@@ -24,7 +25,7 @@ internal static partial class CatalogueExamples
     private static IComponent FileMarkExample()
     {
         // show
-        static IComponent Line(FileMark mark, string name) => new FileLine(mark, name);
+        static IComponent Line(FileMark mark, string name) => new FileMarkLine(mark, name);
         return new El(Tag.Div,
             Line(new FileMark { Folder = true }, "Holiday pictures"),
             Line(new FileMark { Kind = "pdf", Ending = "pdf" }, "Invoice.pdf"),
@@ -42,6 +43,8 @@ internal static partial class CatalogueExamples
             new EmptyState("folder", "file.actions", "file.actions")) { Names = names };
         return new El(Tag.Div,
             new ListTray(new Toolbar("file.actions", "/base/catalog"), new Text("3 entries"), Tiles(false)),
+            // on one of several chosen entries the pointer's menu holds these keys of the selection
+            new Button("file.actions") { FormId = "catalog-tiles", Name = "do", Value = "zip" },
             Tiles(true)).Class("stack");
         // end
     }
@@ -101,7 +104,7 @@ internal static partial class CatalogueExamples
         // end
     }
 
-    private sealed class FileLine(FileMark mark, string name) : IComponent
+    private sealed class FileMarkLine(FileMark mark, string name) : IComponent
     {
         public void Write(ref Html h) => mark.Entry(ref h, (ref Html h) => h.Text(name));
     }
