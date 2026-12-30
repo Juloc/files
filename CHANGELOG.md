@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- Whoever loses access loses it here at once: devices, keys, links and what runs in the background
 - A person whose access ends loses their share links, open choices for other apps and running copies at once
 
 - A computer that asks to be connected as a drive: type the number it shows before "Allow", also when it is in your own network
