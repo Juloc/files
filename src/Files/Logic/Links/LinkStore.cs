@@ -66,7 +66,7 @@ public static class LinkStore
         var rows = await db.QueryAsync("""
             select l.id, l.user_id, l.place_id, l.path, l.expires_at, l.size, l.modified_at
             from files_links l join users u on u.id = l.user_id
-            where l.token_hash = $1 and l.expires_at > $2 and u.state = 'active'
+            where l.token_hash = $1 and l.expires_at > $2 and u.state = 'active' and u.hub_ended_at is null
             """, static r => new LinkRow(r.GetGuid(0), r.GetGuid(1), r.GetString(2), r.GetString(3), r.GetFieldValue<DateTimeOffset>(4), r.GetInt64(5), r.GetFieldValue<DateTimeOffset>(6)), ct, FileRules.HashOf(token!), now);
         return rows.Count == 1 ? rows[0] : null;
     }

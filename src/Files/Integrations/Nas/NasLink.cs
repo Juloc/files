@@ -33,7 +33,7 @@ public sealed class NasLink(NpgsqlDataSource db, AppConnections connections) : I
         var nas = rows.FirstOrDefault(r => r.Kind == ConnectionKind.App && r.Scopes.Any(s => s is NasScopes.Status or NasScopes.Wake));
         if (nas is null) return FileErrors.Of(NasCodes.NotConnected);
         string? person = null;
-        if (userId is { } id) person = (await db.QueryAsync("select hub_sub from users where id = $1 and state = 'active'", static r => r.IsDBNull(0) ? null : r.GetString(0), ct, id)).FirstOrDefault();
+        if (userId is { } id) person = (await db.QueryAsync("select hub_sub from users where id = $1 and state = 'active' and hub_ended_at is null", static r => r.IsDBNull(0) ? null : r.GetString(0), ct, id)).FirstOrDefault();
         return From(person, await connections.GetAsync(nas.Origin, ct), scope);
     }
 

@@ -54,7 +54,7 @@ public sealed class AiReleases(NpgsqlDataSource db, TimeProvider clock, ILogger<
 
     /// <summary>Nothing for a person who is not active: a blocked person's releases count for nothing, also for a job that is running (decision 97).</summary>
     public Task<List<AiRelease>> ListAsync(Guid person, CancellationToken ct) =>
-        db.QueryAsync("select place_id, path, account, folder_id, no_ask from files_ai_releases r join users u on u.id = r.user_id and u.state = 'active' where r.user_id = $1 order by place_id, path",
+        db.QueryAsync("select place_id, path, account, folder_id, no_ask from files_ai_releases r join users u on u.id = r.user_id and u.state = 'active' and u.hub_ended_at is null where r.user_id = $1 order by place_id, path",
             static r => new AiRelease(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), r.GetBoolean(4)), ct, person);
 
     /// <summary>False when the person has the most releases there may be.</summary>

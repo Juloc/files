@@ -21,7 +21,7 @@ public sealed class JulosLink(NpgsqlDataSource db, AppConnections connections) :
 {
     public async ValueTask<Result<JulosAccess>> OpenAsync(Guid userId, string scope, CancellationToken ct)
     {
-        var sub = (await db.QueryAsync("select hub_sub from users where id = $1 and state = 'active'", static r => r.IsDBNull(0) ? null : r.GetString(0), ct, userId)).FirstOrDefault();
+        var sub = (await db.QueryAsync("select hub_sub from users where id = $1 and state = 'active' and hub_ended_at is null", static r => r.IsDBNull(0) ? null : r.GetString(0), ct, userId)).FirstOrDefault();
         if (string.IsNullOrWhiteSpace(sub)) return Fail(JulosCodes.NotConnected);
         // the one connection of kind "hub" is JulOS: its origin is known from the stored row, its key and granted rights come from AppConnections
         var hub = (await db.QueryAsync(AppConnectionStore.HubSql, AppConnectionStore.Read, ct)).FirstOrDefault();
