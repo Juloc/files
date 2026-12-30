@@ -46,13 +46,9 @@ public sealed partial class FilesPage
         else
         {
             // the tray of the tiles and the list of names: the bar and the count in one line, the entries under it (no text stands bare on the page's ground)
-            var tray = new List<IComponent>
-            {
-                new El(Tag.Div, SearchBar(place), new El(Tag.Div, Count(entries.Count)).Class("fx-count")).Class("fx-bar"),
-                new Tiles(rows.Select(e => TileOf(place, e, writable)).ToList(), _look.As == "list"),
-                new Form($"/files/bulk?{BulkQuery(place, at)}", [.. choose.Actions.Select(a => (IComponent)new Button(a.LabelKey, a.Kind) { IconName = a.Icon, Name = TableSelection<RemoteEntry>.ActionField, Value = a.Value })]) { Id = Bulk, Layout = "cluster fx-bulk" },
-            };
-            content.Add(new El(Tag.Div, [.. tray]).Class("fx-tray"));
+            content.Add(new ListTray(SearchBar(place), Count(entries.Count),
+                new EntryTiles(rows.Select(e => TileOf(place, e, writable)).ToList(), "files.title", Bulk, "p", new EmptyState("folder", "files.empty_folder", "files.empty_folder_text")) { Names = _look.As == "list" },
+                new Form($"/files/bulk?{BulkQuery(place, at)}", [.. choose.Actions.Select(a => (IComponent)new Button(a.LabelKey, a.Kind) { IconName = a.Icon, Name = TableSelection<RemoteEntry>.ActionField, Value = a.Value })]) { Id = Bulk, Layout = "cluster script-hides" }));
         }
         if (pages > 1) content.Add(new PageLinks(n => Folder(n), at, pages));
         if (_folder?.Truncated == true) content.Add(new Notice("warn", new T("files.truncated")));
@@ -60,10 +56,12 @@ public sealed partial class FilesPage
         if (_folder?.Hidden > 0) content.Add(new Muted("files.hidden"));
 
         if (_folder is not null && _info.Length > 0 && _folder.Entries.FirstOrDefault(e => e.Name == _info) is { } chosen)
-            page.Add(new El(Tag.Div, new MainSide([.. content], [InfoCard(place, chosen)])).Class("fx-info"));
+            page.Add(new MainSide([.. content], [InfoCard(place, chosen)]) { SideFirst = true });
         else foreach (var part in content) page.Add(part);
 
         page.Add(new ScriptFacts(place, _folder?.Path ?? _path, _folder is not null && writable, _session));
+        page.Add(new FileMoves());
+        if (_folder is not null) page.Add(new SurfaceMenu(SurfaceItems(place, writable)));
         var actions = _folder is null ? [] : Actions(place, writable);
         page.Add(new ActionBar(null, null, [.. actions]) { Pill = true, SelectionForm = Bulk, SelectionActions = choose.PillActions() });
     }
@@ -131,7 +129,7 @@ public sealed partial class FilesPage
         var empty = searching ? new EmptyState("search", "files.search_none", "files.search_none_text") : new EmptyState("folder", "files.empty_folder", "files.empty_folder_text");
         return new Table<RemoteEntry>(rows, [.. columns], searching ? "files.search_none" : "files.empty_folder")
         {
-            Explorer = true, LabelKey = "files.title", Key = "files", Empty = empty, Selection = choose,
+            Explorer = true, FileList = true, LabelKey = "files.title", Key = "files", Empty = empty, Selection = choose,
             Head = SearchBar(place), Status = new TableStatus(Count(all)),
             Sort = new TableSort(_look.Sort, _look.Descending, Folder()),
             Actions = (ref Html h, RemoteEntry e) => RowActions(ref h, place, e, writable),
@@ -145,63 +143,60 @@ public sealed partial class FilesPage
         if (by is { } id && _folder?.People.GetValueOrDefault(id) is { } person) { h.Text(" · "); h.Text(person); }
     }
 
-    private static readonly Attr DataDir = Attr.Data("dir");
-
-    private void Picture(ref Html h, FilePlace place, RemoteEntry e)
+    private FileMark Mark(FilePlace place, RemoteEntry e)
     {
-        var badge = EntryKinds.Badge(e.Name);
-        h.Open(Tag.Span); h.Class("fx-ico"u8);
-        if (e.IsOpenable) Icon.Write(ref h, "folder");
-        else if (EntryKinds.HasThumb(e)) { h.Class("fx-thumb"u8); h.Open(Tag.Img); h.Set(Attr.Src, EntryKinds.Thumb(place.Id, e.Path)); h.Set(Attr.Alt, ""); h.Set(Attr.Of("loading"), "lazy"); h.Set(Attr.Width, "20"); h.Set(Attr.Height, "20"); h.Close(Tag.Img); }
-        else if (badge.Length > 0) { h.Class("fx-badge"u8); h.Class("fx-b-" + badge); h.Text(EntryKinds.Extension(e.Name) is var x && x.Length > 4 ? x[..4] : x); }
-        else Icon.Write(ref h, "file");
-        h.Close(Tag.Span);
+        var badge = e.IsOpenable || EntryKinds.HasThumb(e) ? "" : EntryKinds.Badge(e.Name);
+        return new FileMark { Folder = e.IsOpenable, Thumb = !e.IsOpenable && EntryKinds.HasThumb(e) ? EntryKinds.Thumb(place.Id, e.Path) : null, Kind = badge, Ending = badge.Length > 0 ? EntryKinds.Extension(e.Name) : "" };
     }
 
-    private void Name(ref Html h, FilePlace place, RemoteEntry e)
-    {
-        h.Open(Tag.Span); h.Class("fx-entry"u8); if (e.Name.StartsWith('.')) h.Class("dim"u8);
-        if (e.IsOpenable) h.Set(DataDir, e.Path);          // a row dragged onto it, or files dropped on it (FilesPage.js)
-        Picture(ref h, place, e);
-        h.Open(Tag.Span); h.Class("fx-nm"u8); Files.Drive.DriveShared.WriteName(ref h, place.Id, e.Path, e.Name); h.Close(Tag.Span);
-        if (e.Kind == RemoteKind.Link) Badge.Write(ref h, "files.link", "");
-        if (e.IsOpenable && _released.Any(r => r.Place == place.Id && r.Path == e.Path)) { h.Open(Tag.Span); h.Class("muted"u8); h.AttrT(Attr.Title, "files.fx.ai_on"); Icon.WriteSmall(ref h, "bot"); h.Close(Tag.Span); }
-        h.Close(Tag.Span);
-    }
+    private void Name(ref Html h, FilePlace place, RemoteEntry e) =>
+        Mark(place, e).Entry(ref h, (ref Html h) => Files.Drive.DriveShared.WriteName(ref h, place.Id, e.Path, e.Name), (ref Html h) =>
+        {
+            if (e.Kind == RemoteKind.Link) Badge.Write(ref h, "files.link", "");
+            if (e.IsOpenable && _released.Any(r => r.Place == place.Id && r.Path == e.Path)) { h.Open(Tag.Span); h.Class("muted"u8); h.AttrT(Attr.Title, "files.fx.ai_on"); Icon.WriteSmall(ref h, "bot"); h.Close(Tag.Span); }
+        }, e.IsOpenable ? e.Path : null, e.Name.StartsWith('.'));          // a row dragged onto a folder, or files dropped on it (FilesPage.js)
 
-    /// <summary>The acts of one entry, as the menu of its row has them (a right click and a long press open it, Table.js).</summary>
-    private MenuItem[] ItemsOf(FilePlace place, RemoteEntry e, bool writable)
+    /// <summary>
+    /// The acts of one entry, as the menu of its row, its tile and its line of the side tree has them (a right click and a long press open it). <paramref name="tree"/>: a line of the side tree, which is no row, so the link says its path;
+    /// <paramref name="listed"/> false there: a folder on the way to the open one, which is not moved, renamed or deleted from under the view.
+    /// </summary>
+    private MenuItem[] ItemsOf(FilePlace place, RemoteEntry e, bool writable, bool tree = false, bool listed = true, FolderState? state = null)
     {
         var target = EntryKinds.Target(place, e);
         var items = new List<MenuItem>
         {
             MenuItem.Link("files.fx.open", target, e.IsOpenable ? "folder" : Ic.Eye),
             MenuItem.Link("files.fx.open_tab", target, Ic.External) with { NewTab = true },
-            MenuItem.Link("files.fx.details", Folder(_from) + "&info=" + Uri.EscapeDataString(e.Name), Ic.Info),
             MenuItem.Link("files.fx.copy_path", "#path=" + Uri.EscapeDataString(e.Path), Ic.Copy),          // FilesPage.js puts it on the device's clipboard
             MenuItem.Separator(),
         };
-        if (writable) items.Add(MenuItem.Link("files.rename", FileLinks.At("rename", place.Id, e.Path), Ic.Edit));
-        items.Add(MenuItem.Link("files.fx.copy", "#take=copy", Ic.Copy));          // of this row: FilesPage.js, as "Copy path"
-        if (writable) items.Add(MenuItem.Link("files.fx.cut", "#take=cut", Ic.Scissors));
+        if (listed) items.Insert(2, MenuItem.Link("files.fx.details", Folder(_from) + "&info=" + Uri.EscapeDataString(e.Name), Ic.Info));
+        var at = tree ? "&p=" + Uri.EscapeDataString(e.Path) : "";
+        if (writable && listed) items.Add(MenuItem.Link("files.rename", FileLinks.At("rename", place.Id, e.Path), Ic.Edit));
+        items.Add(MenuItem.Link("files.fx.copy", "#take=copy" + at, Ic.Copy));          // of this row: FilesPage.js, as "Copy path"
+        if (writable && listed) items.Add(MenuItem.Link("files.fx.cut", "#take=cut" + at, Ic.Scissors));
+        if (writable && e.IsOpenable) items.Add(MenuItem.Link("files.fx.paste", "#paste-into=" + Uri.EscapeDataString(e.Path), Ic.Clipboard));          // shown while something is taken
         items.Add(MenuItem.Submit("files.fx.copy_to", "one", "copy:" + e.Path, Ic.Copy, Bulk));
-        if (writable) items.Add(MenuItem.Submit("files.fx.move_to", "one", "move:" + e.Path, "arrows", Bulk));
+        if (writable && listed) items.Add(MenuItem.Submit("files.fx.move_to", "one", "move:" + e.Path, "arrows", Bulk));
         if (e.Kind == RemoteKind.File && !place.Root) items.Add(MenuItem.Link("files.download", FileLinks.Download(place.Id, e.Path), "download"));
         else if (e.IsOpenable && !place.Root) items.Add(MenuItem.Submit("files.fx.download_zip", "one", "zip:" + e.Path, "download", Bulk));
         if (e.Kind == RemoteKind.File && FilePlaces.IsLocal(place.Id)) items.Add(MenuItem.Link("files.fx.share", FileLinks.At("link", place.Id, e.Path), "upload"));
         if (e.IsOpenable)
         {
-            var pinned = _pins.Any(p => p.Place == place.Id && p.Path == e.Path);
+            var (pinned, released, inside) = state ?? new(_pins.Any(p => p.Place == place.Id && p.Path == e.Path), _released.Any(r => r.Place == place.Id && r.Path == e.Path),
+                _released.Any(r => r.Place == place.Id && r.Path != e.Path && RemotePath.IsInside(r.Path, e.Path)));
             items.Add(MenuItem.Submit(pinned ? "files.fx.unpin" : "files.fx.pin", "one", (pinned ? "unpin:" : "pin:") + e.Path, "star", Bulk));
-            if (!place.Root && !_released.Any(r => r.Place == place.Id && r.Path != e.Path && RemotePath.IsInside(r.Path, e.Path)))
+            if (!place.Root && !inside)
             {
-                var released = _released.Any(r => r.Place == place.Id && r.Path == e.Path);
                 items.Add(MenuItem.Submit(released ? "files.fx.ai_end" : "files.fx.ai_release", "one", (released ? "unai:" : "ai:") + e.Path, "bot", Bulk));
             }
         }
-        if (writable) { items.Add(MenuItem.Separator()); items.Add(MenuItem.Submit("files.delete", "one", "delete:" + e.Path, Ic.Trash, Bulk, danger: true)); }
+        if (writable && listed) { items.Add(MenuItem.Separator()); items.Add(MenuItem.Submit("files.delete", "one", "delete:" + e.Path, Ic.Trash, Bulk, danger: true)); }
         return [.. items];
     }
+
+    /// <summary>What the menu of a folder depends on: pinned, released for the AI, or holding a released folder.</summary>
+    private readonly record struct FolderState(bool Pinned, bool Released, bool HoldsReleased);
 
     /// <summary>A wide table shows download, rename and delete as icons, and every row has its menu (the owner, 22 Dec).</summary>
     private void RowActions(ref Html h, FilePlace place, RemoteEntry e, bool writable)
@@ -210,7 +205,7 @@ public sealed partial class FilesPage
         if (writable)
         {
             IconLink(ref h, FileLinks.At("rename", place.Id, e.Path), "files.rename", Ic.Edit);
-            h.Open(Tag.Button); h.Class("btn"u8); h.Class("tbl"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Class("danger-ink"u8); h.Class("fx-wide"u8);
+            h.Open(Tag.Button); h.Class("btn"u8); h.Class("tbl"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Class("danger-ink"u8); h.Class("row-wide"u8);
             h.Set(Attr.Type, "submit"); h.Set(Attr.FormId, Bulk); h.Set(Attr.NameOf, "one"); h.Set(Attr.Value, "delete:" + e.Path); h.AttrT(Attr.AriaLabel, "files.delete"); h.AttrT(Attr.Title, "files.delete");
             Icon.WriteSmall(ref h, Ic.Trash);
             h.Close(Tag.Button);
@@ -222,12 +217,56 @@ public sealed partial class FilesPage
 
     private static void IconLink(ref Html h, string href, string labelKey, string icon)
     {
-        h.Open(Tag.A); h.Class("btn"u8); h.Class("tbl"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Class("fx-wide"u8); h.Set(Attr.Href, href); h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey);
+        h.Open(Tag.A); h.Class("btn"u8); h.Class("tbl"u8); h.Class("quiet"u8); h.Class("icon-only"u8); h.Class("row-wide"u8); h.Set(Attr.Href, href); h.AttrT(Attr.AriaLabel, labelKey); h.AttrT(Attr.Title, labelKey);
         Icon.WriteSmall(ref h, icon);
         h.Close(Tag.A);
     }
 
-    private Tile TileOf(FilePlace place, RemoteEntry e, bool writable) => new(EntryKinds.Target(place, e), e, place, Bulk, new Menu("table.row_menu", ItemsOf(place, e, writable)), Picture);
+    private EntryTile TileOf(FilePlace place, RemoteEntry e, bool writable) =>
+        new(EntryKinds.Target(place, e), e.Path, e.Name, Mark(place, e), (ref Html h) => Files.Drive.DriveShared.WriteName(ref h, place.Id, e.Path, e.Name), new Menu("table.row_menu", ItemsOf(place, e, writable))) { Dir = e.IsOpenable ? e.Path : null };
+
+    /// <summary>
+    /// The menu of a line of the side tree: a folder of the open place has the acts of an entry (written once for all folders alike, <c>{v}</c> the path, <c>{n}</c> the name), anything else only opening (null).
+    /// A folder on the way to the open one is not renamed, moved or deleted from under the view.
+    /// </summary>
+    private (string Key, Func<MenuItem[]> Lines)? TreeActs(string placeId, string folder, bool listed)
+    {
+        if (_folder is null || folder == "/" || placeId != _folder.Place.Id) return null;
+        var place = _folder.Place;
+        var writable = Writable;
+        var pinned = _pins.Any(p => p.Place == placeId && p.Path == folder);
+        var released = _released.Any(r => r.Place == placeId && r.Path == folder);
+        var inside = _released.Any(r => r.Place == placeId && r.Path != folder && RemotePath.IsInside(r.Path, folder));
+        return ($"folder-{(listed ? 1 : 0)}{(pinned ? 1 : 0)}{(released ? 1 : 0)}{(inside ? 1 : 0)}",
+            () => ItemsOf(place, new RemoteEntry("{n}", "{v}", RemoteKind.Directory, 0, DateTimeOffset.UnixEpoch, ""), writable, tree: true, listed, new(pinned, released, inside)));
+    }
+
+    /// <summary>The menu of the empty room of the folder: the acts of the folder's bar.</summary>
+    private MenuItem[] SurfaceItems(FilePlace place, bool writable)
+    {
+        var here = FileLinks.Folder(place.Id, _path);
+        var items = new List<MenuItem>();
+        if (writable)
+        {
+            items.Add(MenuItem.Link("files.fx.paste", "#paste", Ic.Clipboard));
+            items.Add(MenuItem.Link("files.fx.paste_clear", "#paste-clear", Ic.X));
+            items.Add(MenuItem.Link("files.upload", FileLinks.At("upload", place.Id, _path, "dir"), "upload", dialog: true));
+            items.Add(MenuItem.Link("files.new_folder", FileLinks.At("new-folder", place.Id, _path, "dir"), "folder", dialog: true));
+            items.Add(MenuItem.Link("files.fx.new_file", FileLinks.At("new-folder", place.Id, _path, "dir") + "&kind=file", "file", dialog: true));
+        }
+        if (_path != "/")
+        {
+            var pinned = _pins.Any(p => p.Place == place.Id && p.Path == _path);
+            items.Add(MenuItem.Post(pinned ? "files.fx.unpin" : "files.fx.pin", here, "star", false, ("do", pinned ? "unpin" : "pin")));
+        }
+        if (!place.Root)
+        {
+            var exact = _released.Any(r => r.Place == place.Id && r.Path == _path);
+            if (exact || !_released.Any(r => r.Place == place.Id && RemotePath.IsInside(r.Path, _path)))
+                items.Add(MenuItem.Post(exact ? "files.fx.ai_end" : "files.fx.ai_release", here, "bot", false, ("do", exact ? "unai" : "ai")));
+        }
+        return [.. items];
+    }
 
     /// <summary>The details of one entry beside the list (above it on a phone): the picture, the facts and the acts, all of them links and forms.</summary>
     private IComponent InfoCard(FilePlace place, RemoteEntry e)
@@ -247,7 +286,7 @@ public sealed partial class FilesPage
         buttons.Add(new LinkButton(FileLinks.Entry(place.Id, e.Path), "files.more", ButtonKind.Quiet) { IconName = Ic.More });
         buttons.Add(new LinkButton(Folder(_from), "common.close", ButtonKind.Quiet) { IconName = Ic.X });
         parts.Add(new ActionRow([.. buttons]));
-        return new Card(null, [new El(Tag.H2, new Text(e.Name)).Class("ct fx-d-name"), .. parts]);
+        return new Card(null, [new El(Tag.H2, new Text(e.Name)).Class("ct wrap-anywhere"), .. parts]);
     }
 
     /// <summary>The acts of the folder itself, in the page's one bar.</summary>

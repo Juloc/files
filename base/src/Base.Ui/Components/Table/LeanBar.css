@@ -1,0 +1,26 @@
+/* A lean list bar (ListTray, Table.FileList): below 900 px the count, the order and "Choose" stand in one line of the tray. Base hides a list bar's tools there; the order (with the views) stays in the line. The search takes its own line only when the
+   bar's "⋮" opened it or words are in it */
+@media (max-width: 899px) {
+  .lean-bar:is(.list-tray-bar, .table-bar) > .list-bar.list-bar { display: flex; flex: none; width: auto; margin: 0; }
+  .lean-bar:is(.list-tray-bar, .table-bar) .list-bar-row.list-bar-row { display: flex; }
+  .lean-bar:is(.list-tray-bar, .table-bar) .list-bar-row > b-menu { display: contents; }
+  .lean-bar:is(.list-tray-bar, .table-bar) .list-bar-row > b-menu > .menu-wrap { display: inline-block; }
+  .lean-bar:is(.list-tray-bar, .table-bar):not(:has(.list-bar-search:target, .list-bar-search:focus-within, input[type="search"][value]:not([value=""]))) { flex-wrap: nowrap; align-items: center; }
+  .lean-bar:is(.list-tray-bar, .table-bar):not(:has(.list-bar-search:target, .list-bar-search:focus-within, input[type="search"][value]:not([value=""]))) .list-bar-search { display: none; }
+  .lean-bar:is(.list-tray-bar, .table-bar):has(.list-bar-search:target, .list-bar-search:focus-within, input[type="search"][value]:not([value=""])) { flex-wrap: wrap; }
+  .lean-bar:is(.list-tray-bar, .table-bar):has(.list-bar-search:target, .list-bar-search:focus-within, input[type="search"][value]:not([value=""])) > .list-bar.list-bar { flex: 1 1 100%; max-width: none; order: -2; }
+  .t-explorer .table-bar.lean-bar > .table-status { flex: 1; justify-content: flex-start; order: -1; margin: 0; padding-inline: var(--s2); }
+  .list-tray-bar.lean-bar > .list-tray-count { flex: 1; order: -1; margin: 0; }
+}
+
+/* a table of files (Table.FileList): the search, the view's switch and the order side by side: room enough that the search keeps its words */
+@media (min-width: 640px) { .t-explorer .table-bar.lean-bar > .list-bar { flex-basis: 420px; max-width: 460px; } }
+.t-files .table td.c-act .t-acts { gap: 2px; }
+/* a key of a row that only a wide window has room for (the same acts stand in the row's menu) */
+@media (max-width: 899px) { .t-files .row-wide { display: none; } }
+/* a phone: the table's tray is taken away there, and the count would stand bare on the ground */
+@media (max-width: 639px) {
+  .table-panel.t-explorer.t-files:not(.t-pinned) { background: var(--tray-fill); box-shadow: var(--set-in); }
+  .t-explorer.t-files:not(.t-pinned) .table-wrap { margin-inline: 0; }
+  .t-explorer.t-files .table-bar { padding: var(--s1) var(--s2); }
+}

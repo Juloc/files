@@ -252,3 +252,6 @@ b-marked.marked-field { display: block; min-width: 0; }
 .textarea.as-rows[rows="14"] { min-height: calc(14lh + 24px); }
 .textarea.as-rows[rows="15"] { min-height: calc(15lh + 24px); }
 .textarea.as-rows[rows="16"] { min-height: calc(16lh + 24px); }
+/* a short field in a find bar; on a phone it takes its own line */
+.input.find-field { height: 32px; width: 180px; }
+@media (max-width: 899px) { .input.find-field { width: 100%; flex: 1 1 100%; } }

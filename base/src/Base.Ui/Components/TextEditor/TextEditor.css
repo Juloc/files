@@ -1,12 +1,9 @@
-/* EditorPage.css: the text editor (decision 16). Kit tokens only; fixed spacing steps; the editor fills the page and nothing moves when the script takes over (SHELL-02). */
-.fx-page { --ed-h: calc(100dvh - var(--s6) - var(--s5)); }
-.ed { height: var(--ed-h); min-height: 320px; display: flex; flex-direction: column; }
+/* TextEditor: the editor fills the page and nothing moves when the script takes over (SHELL-02) */
+.ed { height: var(--ed-h, calc(100dvh - var(--s6) - var(--s5))); min-height: 320px; display: flex; flex-direction: column; }
 /* the first state has the room of the script state, so nothing moves when the script takes over; a longer first state scrolls inside */
 .ed:not(.ed-on) { overflow: auto; }
 .ed-view { display: flex; flex-direction: column; gap: var(--s2); flex: 1; min-height: 0; }
 .ed-find { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; padding: var(--s2); border-radius: var(--r-m); background: var(--surface-1); }
-.ed-find[hidden], .ed-note[hidden] { display: none; }
-.ed-find .input { height: 32px; width: 180px; }
 .ed-case { display: inline-flex; align-items: center; gap: var(--s1); font-size: var(--text-xs); color: var(--text-2); }
 .ed-count { min-width: 64px; font-size: var(--text-xs); color: var(--text-2); }
 .ed-note { padding: var(--s2) var(--s3); border-radius: var(--r-m); background: var(--danger-soft); color: var(--on-danger-soft); font-size: var(--text-s); }
@@ -16,12 +13,6 @@
 .ed-status { display: flex; gap: var(--s4); padding: 0 var(--s2); font-size: var(--text-xs); color: var(--text-2); }
 .ed-status.bad .ed-json { color: var(--danger); }
 .ed-status-r { margin-left: auto; color: var(--text-3); }
-@media (max-width: 899px) {
-  .fx-page { --ed-h: calc(100dvh - 56px - var(--s6) - env(safe-area-inset-bottom)); }
-  .ed-find .input { width: 100%; flex: 1 1 100%; }
-}
-.btn[data-vw="wrap"][aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
-[data-vw][hidden] { display: none !important; }
-@media (scripting: none) { [data-vw]:not([data-vw="share"]) { display: none !important; } }
+@media (max-width: 899px) { .ed { height: var(--ed-h, calc(100dvh - 56px - var(--s6) - env(safe-area-inset-bottom))); } }
 /* the pill stands at the foot of the window: the room base keeps there for a floating one is not needed */
-@media (min-width: 900px) { body .shell .shell-main:has(#ed) { padding-bottom: var(--s3); } }
+@media (min-width: 900px) { body .shell .shell-main:has(.ed) { padding-bottom: var(--s3); } }

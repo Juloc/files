@@ -15,6 +15,7 @@
 //  8. (decision 882, TablePanel.Under) A click or Enter on a row follows the address of its chevron (the list with ?panel=<id>, or without it for the open row): the server writes the details under the row (decision 1091).
 import { h, icon, word } from './dom.js';
 import { openMenuAt } from './menu-at.js';
+import { browsersOwn, bulkButtons, openSelectionMenu } from './selection-menu.js';
 import { subscribe } from './stream.js';
 import { selectionBar } from './selection-bar.js';
 
@@ -44,7 +45,6 @@ class BTable extends HTMLElement {
   };
 
   #last = null;
-  #bulk = null;
   #filled = new WeakSet();          // the cells that have their copy of the row menu
   #iconWatch = null;
   #timer = 0;
@@ -91,7 +91,6 @@ class BTable extends HTMLElement {
     this.removeEventListener('b-updated', this.#updated);
     document.removeEventListener('keydown', this.#onKey);
     this.#cancel();
-    this.#closeBulk();
     this.#closeCols();
     if (this.#live) { this.#live(); this.#live = null; }
     this.#closeBar();
@@ -197,6 +196,7 @@ class BTable extends HTMLElement {
   #rowMenu(row) { return row?.querySelector('td.c-act b-menu > details'); }
 
   #contextmenu = (e) => {
+    if (browsersOwn(e)) return;
     if (this.#colMenu(e)) return;
     const row = e.target.closest('tr.t-row');
     if (!row || !this.contains(row) || e.target.closest('.menu')) return;
@@ -220,43 +220,16 @@ class BTable extends HTMLElement {
     this.#last = box;
   };
 
-  // the bulk buttons of the selection's form: the page's pill (ActionBar.SelectionForm) or the table's own bulk bar, once each
-  #bulkButtons(form) {
-    const seen = new Set(), out = [];
-    const all = form ? [...document.querySelectorAll('button[form][name]')].filter((b) => b.getAttribute('form') === form && !b.closest('b-table tbody, .menu, .selection-bar')) : [];
-    for (const b of all.length ? all : [...this.querySelectorAll('.bulk-actions button[name]')]) {
-      const k = b.name + '=' + b.value;
-      if (!seen.has(k)) { seen.add(k); out.push(b); }
-    }
-    return out;
-  }
-
   #bulkMenu(row, e) {
     const mine = row.querySelector('input.t-check');
     const chosen = this.#boxes().filter((b) => b.checked);
     if (!mine?.checked || chosen.length < 2) return false;
-    const buttons = this.#bulkButtons(mine.getAttribute('form'));
+    const buttons = bulkButtons(mine.getAttribute('form'), this);
     if (!buttons.length) return false;
     e.preventDefault();
-    this.#closeBulk();
-    const items = buttons.map((b) => {
-      const item = h('button', { class: 'menu-item' + (b.classList.contains('dgo') || b.classList.contains('danger') ? ' danger' : ''), type: 'submit', role: 'menuitem', name: b.name, value: b.value });
-      const form = b.getAttribute('form'); if (form) item.setAttribute('form', form);
-      const ic = b.querySelector('.icon'); if (ic) item.append(ic.cloneNode(true));
-      item.append(h('span', { class: 'grow' }, b.textContent.trim()));
-      return item;
-    });
-    const summary = h('summary', { hidden: '' });
-    const details = h('details', { class: 'menu-wrap' }, summary, h('div', { class: 'menu', role: 'menu' }, ...items));
-    this.#bulk = h('b-menu', { class: 't-bulk-menu' }, details);
-    document.body.append(this.#bulk);
-    details.addEventListener('toggle', () => { if (!details.open) this.#closeBulk(); });
-    const x = e.clientX || row.getBoundingClientRect().left + 24, y = e.clientY || row.getBoundingClientRect().bottom;
-    openMenuAt(details, x, y);
+    openSelectionMenu(buttons, e.clientX || row.getBoundingClientRect().left + 24, e.clientY || row.getBoundingClientRect().bottom);
     return true;
   }
-
-  #closeBulk() { const m = this.#bulk; this.#bulk = null; if (m) setTimeout(() => m.remove()); }
 
   #menuKey = (e) => {
     if (!(e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10'))) return;
@@ -290,8 +263,11 @@ class BTable extends HTMLElement {
       const [x, y] = this.#from;
       this.#cancel();
       const box = row.querySelector('input.t-check');
+      const files = this.classList.contains('t-files');
       if (box && this.#select) { this.#setSelecting(true); box.checked = true; this.#changed(); }
-      else if (this.#rowMenu(row)) this.#open(this.#rowMenu(row), x, y);
+      // a list of files (Table.FileList) opens its menu as well: the row's own, or the chosen ones' when several are chosen
+      if (files && this.#bulkMenu(row, { preventDefault() {}, clientX: x, clientY: y })) return;
+      if (this.#rowMenu(row) && (files || !(box && this.#select))) this.#open(this.#rowMenu(row), x, y);
     }, LONG_PRESS);
   };
 

@@ -10,8 +10,8 @@ namespace Files.Computers;
 internal sealed class ComputerCard(ComputerCardView view, string action, FormState state) : IComponent
 {
     public void Write(ref Html h) =>
-        new Card(null, new El(Tag.Div, new El(Tag.Div, [
-            new El(Tag.P, new Say("files.computers.ask", ("name", view.Name))).Class("computer-asks"),
+        new Card(null, new AskBox(new El(Tag.Div, [
+            new AskQuestion(new Say("files.computers.ask", ("name", view.Name))),
             new El(Tag.Div,
                 Origin(),
                 new Muted("files.computers.may"),
@@ -19,15 +19,15 @@ internal sealed class ComputerCard(ComputerCardView view, string action, FormSta
                     [.. Asked(),
                     new Button("files.computers.allow", ButtonKind.Primary) { Name = "do", Value = "allow", IconName = Ic.Check, Wide = true },
                     new Button("files.computers.deny", ButtonKind.Neutral) { Name = "do", Value = "deny", IconName = Ic.X, Wide = true }])
-                { Id = "computer-" + view.Id.ToString("N"), Confirms = CreateOwnKey.Purpose, Layout = "computer-keys" }).Class("stack")]).Class("stack")).Class("computer-room"))
+                { Id = "computer-" + view.Id.ToString("N"), Confirms = CreateOwnKey.Purpose, Layout = "ask-keys" }).Class("stack")]).Class("stack")))
         .Write(ref h);
 
     /// <summary>What the person fills in before "Allow": the number the computer shows, and whether a computer of the same name gives way.</summary>
     private IEnumerable<IComponent> Asked()
     {
         // a page may hold several cards: the field's id names the request
-        yield return new El(Tag.Div, new FormControl("number", "files.computers.number", state, maxLength: 8).Id("f-number-" + view.Id.ToString("N")).Hint("files.computers.number_hint").Hints("off", "numeric").Required()).Class("computer-wide");
-        if (view.Again) yield return new El(Tag.Div, new FormCheck("replace", "files.computers.replace", state, start: true)).Class("computer-wide");
+        yield return new El(Tag.Div, new FormControl("number", "files.computers.number", state, maxLength: 8).Id("f-number-" + view.Id.ToString("N")).Hint("files.computers.number_hint").Hints("off", "numeric").Required()).Class("ask-wide");
+        if (view.Again) yield return new El(Tag.Div, new FormCheck("replace", "files.computers.replace", state, start: true)).Class("ask-wide");
     }
 
     /// <summary>Where the request comes from: a quiet line for the person's own network, a warning for everything else.</summary>

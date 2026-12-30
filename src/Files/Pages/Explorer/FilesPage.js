@@ -37,7 +37,7 @@ if (at) {
   function say(words, ms = 3000) {
     document.querySelector('.fx-said')?.remove();
     const toast = document.createElement('div');
-    toast.className = 'toast still fx-note fx-said';
+    toast.className = 'toast still at-foot fx-said';
     toast.setAttribute('role', 'status');
     toast.textContent = words;
     document.body.append(toast);
@@ -46,7 +46,7 @@ if (at) {
 
   // ---------- copy, cut and paste (Taken.js): the paste is the post of "Copy to" and "Move to" ----------
   const who = at.dataset.who;
-  const rowOf = (node) => node?.closest?.('tr.t-row, li.fx-tile');
+  const rowOf = (node) => node?.closest?.('tr.t-row, li.etile');
   const boxOf = (row) => row?.querySelector('input.t-check[name="p"]');
   let pointed = null;          // the row last right-clicked
   addEventListener('contextmenu', (ev) => { pointed = rowOf(ev.target) ?? null; }, true);
@@ -59,10 +59,10 @@ if (at) {
     return chosen.length ? chosen : [boxOf(rowOf(document.activeElement)) ?? boxOf(pointed)].filter(Boolean);
   }
 
-  function take(cut, taken) {
-    if (!taken.length) return false;
+  const take = (cut, taken) => taken.length > 0 && takePaths(cut, taken.map((b) => b.value), taken.some((b) => rowOf(b).querySelector('[data-dir]')));
+  function takePaths(cut, paths, folders) {
     if (cut && !writable) { say(t('files.fx.cut_no')); return true; }
-    const entry = make({ who, place, dir, paths: taken.map((b) => b.value), cut, folders: taken.some((b) => rowOf(b).querySelector('[data-dir]')) }, Date.now());
+    const entry = make({ who, place, dir, paths, cut, folders }, Date.now());
     if (!store(entry)) { say(t('err.files.failed')); return true; }
     const kind = kindOf(entry), n = entry.names.length;
     say(cut
@@ -72,18 +72,18 @@ if (at) {
     return true;
   }
 
-  function paste() {
+  function paste(into = dir) {
     const e = stored(who);
     if (!e) { paint(); return false; }
     if (!writable) { say(at.dataset.why ?? t('err.files.failed'), 5000); return true; }
-    post(`/files/bulk?${query({ place: e.place, dir: e.dir })}`, [['do', e.cut ? 'move' : 'copy'], ['go', '1'], ['paste', '1'], ['target_place', place], ['target_dir', dir], ...pathsOf(e).map((p) => ['p', p])]);
+    post(`/files/bulk?${query({ place: e.place, dir: e.dir })}`, [['do', e.cut ? 'move' : 'copy'], ['go', '1'], ['paste', '1'], ['target_place', place], ['target_dir', into], ...pathsOf(e).map((p) => ['p', p])]);
     return true;
   }
 
   /** The keys "Paste (3)" and "Don't paste" of the page's bar show while something is taken; rows that are cut look paler. */
   function paint() {
     const e = stored(who);
-    document.documentElement.classList.toggle('fx-taken', !!e);
+    document.documentElement.classList.toggle('has-taken', !!e);
     for (const key of document.querySelectorAll('a[href="#paste"]')) {
       const label = key.querySelector('.act-label, .grow') ?? [...key.childNodes].find((c) => c.nodeType === Node.TEXT_NODE && c.textContent.trim());
       const words = t('files.fx.paste_n', e?.names.length ?? 0);
@@ -93,20 +93,23 @@ if (at) {
       key.dataset.n = e?.names.length ?? '';          // the phone's top bar shows the sign alone, so the number stands on it
     }
     const gone = new Set(e?.cut && e.place === place ? pathsOf(e) : []);
-    for (const b of boxes()) rowOf(b)?.classList.toggle('fx-cut', gone.has(b.value));
+    for (const b of boxes()) rowOf(b)?.classList.toggle('is-cut', gone.has(b.value));
     dispatchEvent(new Event('resize'));          // base fits its bar to the keys again
   }
   addEventListener('storage', (ev) => { if (ev.key === KEY || ev.key === null) paint(); });          // another tab or window
   addEventListener('pageshow', paint);
   document.addEventListener('submit', (ev) => { if (ev.target.getAttribute?.('action')?.startsWith('/sign-out')) store(null); }, true);
   addEventListener('click', (ev) => {
-    const link = ev.target.closest?.('a[href^="#take="], a[href="#paste"], a[href="#paste-clear"]');
+    const link = ev.target.closest?.('a[href^="#take="], a[href="#paste"], a[href^="#paste-into="], a[href="#paste-clear"]');
     const button = ev.target.closest?.('button[value^="take-"]');
     if (!link && !button) return;
     ev.preventDefault();
     const href = link?.getAttribute('href') ?? '';
     // a row's menu names no path: its row is the one it stands in, or the one it was opened from at the pointer
-    if (href.startsWith('#take=')) take(href.endsWith('cut'), chosenOrPointed(rowOf(link) ?? pointed));
+    const taking = new URLSearchParams(href.slice(1)), path = taking.get('p');
+    if (path) takePaths(taking.get('take') === 'cut', [path], true);          // a line of the side tree
+    else if (href.startsWith('#take=')) take(href.endsWith('cut'), chosenOrPointed(rowOf(link) ?? pointed));
+    else if (href.startsWith('#paste-into=')) paste(decodeURIComponent(href.slice(12)));
     else if (button) take(button.value === 'take-cut', boxes().filter((b) => b.checked));
     else if (href === '#paste') paste();
     else { store(null); paint(); }
@@ -125,7 +128,7 @@ if (at) {
 
   // ---------- upload: files dropped into the folder or onto one of its folders ----------
   const note = document.createElement('div');
-  note.className = 'toast still fx-note';
+  note.className = 'toast still at-foot';
   note.setAttribute('role', 'status');
   const bar = document.createElement('progress');
   bar.max = 100;
@@ -174,7 +177,7 @@ if (at) {
   const MOVE = 'application/x-fx';
   /** The folder a point of the page stands for: a folder row or tile, a step of the way or a place at the side; else the open folder itself over the list. */
   function folderAt(node) {
-    const row = node.closest?.('tr.t-row, li.fx-tile');
+    const row = node.closest?.('tr.t-row, li.etile');
     const entry = row?.querySelector('[data-dir]');
     if (entry) return { place, path: entry.dataset.dir, mark: row };
     const link = node.closest?.('.crumbs a, #fx-side a');
@@ -187,7 +190,7 @@ if (at) {
     return main ? { place, path: dir, mark: main, own: true } : null;
   }
   let marked = null;
-  const mark = (node) => { marked?.classList.remove('fx-drop'); marked = node; node?.classList.add('fx-drop'); };
+  const mark = (node) => { marked?.classList.remove('drop-target'); marked = node; node?.classList.add('drop-target'); };
 
   addEventListener('dragover', (ev) => {
     const files = ev.dataTransfer.types.includes('Files'), rows = ev.dataTransfer.types.includes(MOVE);
@@ -214,7 +217,7 @@ if (at) {
   });
   if (writable && !matchMedia('(pointer: coarse)').matches) {          // a finger held down chooses (base), it never drags
     for (const box of boxes()) {
-      const row = box.closest('tr.t-row, li.fx-tile');
+      const row = box.closest('tr.t-row, li.etile');
       row.draggable = true;
       row.addEventListener('dragstart', (ev) => {
         // the chosen rows go together; a row that is not chosen goes alone
@@ -277,7 +280,7 @@ if (at) {
     sessionStorage.removeItem('files.undo');
     if (gone?.ids?.length && Date.now() - gone.at < 60000) {
       const toast = document.createElement('div');
-      toast.className = 'toast still fx-note';
+      toast.className = 'toast still at-foot';
       toast.setAttribute('role', 'status');
       const text = document.createElement('span');
       text.textContent = t('files.fx.trashed_n', gone.ids.length);

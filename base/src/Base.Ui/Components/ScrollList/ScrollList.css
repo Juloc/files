@@ -1,0 +1,2 @@
+/* ScrollList: where to copy or move to */
+.scroll-list { display: flex; flex-direction: column; max-height: 40vh; overflow: auto; }

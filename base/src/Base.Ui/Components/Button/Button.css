@@ -202,3 +202,7 @@ b-copy.copied > .btn.copy-btn { --own: var(--tile-ok); --btn-ink: var(--on-tile)
   .btn.short-phone { padding-inline: 12px; }
   .btn.short-phone > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* a key that stays pressed where it stands in a pill or a bar (data-pressable); a key only a script answers is not drawn without it (data-needs-script); a key that only shows a figure, not to be pressed (data-readout) */
+.btn[data-pressable][aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); }
+@media (scripting: none) { [data-needs-script] { display: none !important; } }
+.btn[data-readout], .menu-item[data-readout] { pointer-events: none; background: transparent !important; box-shadow: none !important; color: var(--text-2); font-variant-numeric: tabular-nums; }

@@ -109,7 +109,7 @@ public sealed class ViewPage(ReadEntry read, ReadPlaces places, Assets assets) :
         if (kind == PreviewKind.Pdf)
         {
             acts.Add(FileActs.Script("pgup", "files.vw.page_prev", "up", iconOnly: true));
-            acts.Add(new LinkButton("#vw-pageno", "files.vw.page_short", ButtonKind.Quiet) { Data = [("data-vw", "pageno")], Words = [("page", "1"), ("pages", "…")] });
+            acts.Add(new LinkButton("#vw-pageno", "files.vw.page_short", ButtonKind.Quiet) { Data = [("data-vw", "pageno"), ("data-needs-script", ""), ("data-readout", "")], Words = [("page", "1"), ("pages", "…")] });
             acts.Add(FileActs.Script("pgdown", "files.vw.page_next", "down", iconOnly: true));
         }
         if (zooms)
@@ -135,7 +135,8 @@ internal static class FileActs
 {
     /// <summary>A key the page's script answers (<c>data-vw</c>); without script it is not drawn.</summary>
     public static LinkButton Script(string act, string labelKey, string icon, ButtonKind kind = ButtonKind.Quiet, bool iconOnly = false, bool inMenu = false) =>
-        new("#vw-" + act, labelKey, kind) { IconName = icon, IconOnly = iconOnly, InMenu = inMenu, Data = [("data-vw", act)] };
+        // without script it is not drawn (data-needs-script); "wrap" stays pressed
+        new("#vw-" + act, labelKey, kind) { IconName = icon, IconOnly = iconOnly, InMenu = inMenu, Data = act == "wrap" ? [("data-vw", act), ("data-needs-script", ""), ("data-pressable", "")] : [("data-vw", act), ("data-needs-script", "")] };
 
     /// <summary>The page "Share with a link"; on a device that shares files the viewer's script offers the file itself too.</summary>
     public static LinkButton Share(string place, string path, ButtonKind kind = ButtonKind.Quiet) =>
@@ -182,15 +183,15 @@ internal sealed class VwRoot(string libraries, string place, string path, string
         "files.vw.name_required", "files.vw.delete_ask", "files.vw.delete_forever", "files.vw.trashed_n", "files.vw.undo", "files.vw.restored_n",
     ];
 
-    public void Write(ref Html h)
+    public void Write(ref Html h) => new FileStage(Attributes, first).Write(ref h);
+
+    private void Attributes(ref Html h)
     {
-        h.Open(Tag.Div); h.Set(Attr.Id, "vw"); h.Class("vw"u8); h.Set(Attr.Data("vw"), "1"); h.Set(Attr.Data("icons"), h.Icons.File); h.Set(Attr.Data("libs"), libraries);
+        h.Set(Attr.Id, "vw"); h.Set(Attr.Data("vw"), "1"); h.Set(Attr.Data("icons"), h.Icons.File); h.Set(Attr.Data("libs"), libraries);
         h.Set(Attr.Data("place"), place); h.Set(Attr.Data("path"), path); h.Set(Attr.Data("name"), name); h.Set(Attr.Data("kind"), kind); h.Set(Attr.Data("src"), src); h.Set(Attr.Data("back"), back); h.Set(Attr.Data("download"), download);
         if (root) h.Set(Attr.Data("root"), "1");
         FxTexts.Write(ref h, Keys);
         FxTexts.Write(ref h, FxTexts.ErrorCodes.Select(c => "err.files." + c));
-        foreach (var c in first) c.Write(ref h);
-        h.Close(Tag.Div);
     }
 }
 

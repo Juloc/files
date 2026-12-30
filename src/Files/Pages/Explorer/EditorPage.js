@@ -45,8 +45,8 @@ import { gearLines, headBack, keys, pillRoom, placeBar, setLines, windowKeys } f
   const note = el('div', { class: 'ed-note', role: 'alert', hidden: true });
   let wrap = localStorage.getItem('files.wrap') !== '0';
 
-  const findIn = el('input', { type: 'search', class: 'input', placeholder: t('files.edit.find_ph'), 'aria-label': t('files.edit.find'), autocomplete: 'off' });
-  const replIn = el('input', { type: 'text', class: 'input', placeholder: t('files.edit.replace_ph'), 'aria-label': t('files.edit.replace'), autocomplete: 'off' });
+  const findIn = el('input', { type: 'search', class: 'input find-field', placeholder: t('files.edit.find_ph'), 'aria-label': t('files.edit.find'), autocomplete: 'off' });
+  const replIn = el('input', { type: 'text', class: 'input find-field', placeholder: t('files.edit.replace_ph'), 'aria-label': t('files.edit.replace'), autocomplete: 'off' });
   const caseBox = el('input', { type: 'checkbox', 'aria-label': t('files.edit.case') });
   const count = el('span', { class: 'ed-count' });
   const findBar = el('div', { class: 'ed-find', hidden: true },

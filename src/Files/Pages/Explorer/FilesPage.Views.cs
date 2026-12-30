@@ -50,15 +50,18 @@ public sealed partial class FilesPage
         page.Title("files.fx.nav_start");
         // the start page's one act (draft 1A): into the person's own files
         page.Add(new ActionBar(null, null, new LinkButton(FileLinks.At("upload", FilePlaces.MineId, "/", "dir"), "files.upload", ButtonKind.Primary) { IconName = "upload" }) { Pill = true });
-        var tiles = new List<IComponent>();
+        var tiles = new List<PlaceTile>();
         foreach (var p in _places.Places)
         {
             var usage = _usage.FirstOrDefault(u => u.Place == p.Id);
-            tiles.Add(new StartTile(p.Asleep ? "/files/wake?place=" + Uri.EscapeDataString(p.Id) : FileLinks.Folder(p.Id), SidePlaces.IconOf(p), PlaceText(p.Id), usage, p.Asleep ? "files.fx.asleep" : null));
+            tiles.Add(new PlaceTile(p.Asleep ? "/files/wake?place=" + Uri.EscapeDataString(p.Id) : FileLinks.Folder(p.Id), SidePlaces.IconOf(p), PlaceText(p.Id))
+            {
+                Free = usage?.FreeBytes, Total = usage?.TotalBytes, Used = usage?.UsedBytes, Line = usage?.Line, LineKey = p.Asleep ? "files.fx.asleep" : null,
+            });
         }
-        if (_driveOffer) tiles.Add(new StartTile(Files.Drive.DriveConnectPage.Manage, "cloud", new T("files.drive.connect"), null, null) { OwnWindow = true });
-        tiles.Add(new StartTile("/files/machines/add", Ic.Plus, new T("files.fx.machine_add"), null, "files.fx.machine_add_sub"));
-        page.Add(new TileList("files.fx.start_places", tiles));
+        if (_driveOffer) tiles.Add(new PlaceTile(Files.Drive.DriveConnectPage.Manage, "cloud", new T("files.drive.connect")) { OwnWindow = true });
+        tiles.Add(new PlaceTile("/files/machines/add", Ic.Plus, new T("files.fx.machine_add")) { LineKey = "files.fx.machine_add_sub" });
+        page.Add(new PlaceTiles("files.fx.start_places", tiles));
         if (_places.Places.Any(p => !FilePlaces.IsLocal(p.Id) && !FilePlaces.IsDrive(p.Id) && !p.Asleep) && !_asked)
             page.Add(new Row(new LinkButton("/files?view=start&space=1", "files.fx.ask_space", ButtonKind.Quiet) { IconName = Ic.Refresh }));
         var known = _places.Places.ToDictionary(p => p.Id);
@@ -120,7 +123,14 @@ public sealed partial class FilesPage
             new("files.fx.col_size", static (ref Html h, (string Place, TrashView Item) r) => { if (!r.Item.IsDir) h.Bytes(r.Item.Size); }) { End = true, Width = ColumnWidth.Narrow },
             new("files.fx.col_deleted", static (ref Html h, (string Place, TrashView Item) r) => h.At(r.Item.Deleted)) { Width = ColumnWidth.Medium },
         };
-        page.Add(new Table<(string Place, TrashView Item)>(_bin, columns, "files.fx.bin_none") { Explorer = true, LabelKey = "files.fx.nav_trash", Selection = choose, Empty = new EmptyState("trash", "files.fx.bin_none", "files.fx.bin_hint") });
+        page.Add(new Table<(string Place, TrashView Item)>(_bin, columns, "files.fx.bin_none")
+        {
+            Explorer = true, LabelKey = "files.fx.nav_trash", Selection = choose, Empty = new EmptyState("trash", "files.fx.bin_none", "files.fx.bin_hint"),
+            // a right click and a long press: the two acts of this row (no "⋯", the bar has them for the chosen ones)
+            RowMenu = new TableMenu<(string Place, TrashView Item)>(static r => r.Item.Id,
+                MenuItem.Post("files.fx.bin_restore", here, "undo", false, ("do", "restore"), ("id", "{id}")),
+                MenuItem.Post("files.fx.delete_forever", here, Ic.Trash, true, ("do", "purge"), ("id", "{id}"))) { Button = false },
+        });
         if (_bin.Count > 0)
         {
             page.Add(new Muted("files.fx.bin_hint"));
@@ -160,6 +170,7 @@ public sealed partial class FilesPage
         {
             Explorer = true, LabelKey = "files.fx.nav_links", Empty = new EmptyState("globe", "files.fx.links_none", "files.fx.links_hint"),
             Actions = static (ref Html h, LinkView l) => IconLink(ref h, "/files?view=links&end=" + l.Id.ToString("D"), "files.fx.links_end", Ic.X),
+            RowMenu = new TableMenu<LinkView>(static l => l.Id, MenuItem.Link("files.fx.links_end", "/files?view=links&end={id}", Ic.X, danger: true)) { Button = false },
         });
     }
 
@@ -205,37 +216,5 @@ public sealed partial class FilesPage
             default:
                 return PageResult.Redirect(FileLinks.Root);
         }
-    }
-}
-
-/// <summary>A tile of the start page (decision 84): a place, its used and free space, or a way to add one.</summary>
-internal sealed class StartTile(string href, string icon, IComponent name, UsageView? usage, string? lineKey) : IComponent
-{
-    public bool OwnWindow { get; init; }
-
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Li); h.Open(Tag.A); h.Class("fx-drive"u8); h.Set(Attr.Href, href); if (OwnWindow) h.NewTab();
-        h.Open(Tag.Span); h.Class("fx-drive-head"u8); Icon.Write(ref h, icon); h.Open(Tag.B); name.Write(ref h); h.Close(Tag.B); h.Close(Tag.Span);
-        if (usage is { FreeBytes: { } free, TotalBytes: { } total and > 0 })
-        {
-            new Meter((int)Math.Clamp((total - free) * 100 / total, 0, 100), 100) { LabelKey = "files.fx.free_label" }.Write(ref h);
-            h.Open(Tag.Span); h.Class("rm"u8); h.Bytes(free); h.Text(" "); h.T("files.fx.free_word"); h.Text(" / "); h.Bytes(total); h.Close(Tag.Span);
-        }
-        else if (usage?.UsedBytes is { } used) { h.Open(Tag.Span); h.Class("rm"u8); h.Bytes(used); h.Close(Tag.Span); }
-        else if (usage?.Line is { Length: > 0 } line) { h.Open(Tag.Span); h.Class("rm"u8); h.Text(line); h.Close(Tag.Span); }
-        else if (lineKey is not null) { h.Open(Tag.Span); h.Class("rm"u8); h.T(lineKey); h.Close(Tag.Span); }
-        h.Close(Tag.A); h.Close(Tag.Li);
-    }
-}
-
-internal sealed class TileList(string titleKey, IReadOnlyList<IComponent> tiles) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Use("c/Meter.css");
-        h.Open(Tag.Ul); h.Class("fx-drives"u8); h.AttrT(Attr.AriaLabel, titleKey);
-        foreach (var t in tiles) t.Write(ref h);
-        h.Close(Tag.Ul);
     }
 }

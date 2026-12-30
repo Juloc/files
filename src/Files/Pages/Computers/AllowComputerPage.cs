@@ -62,16 +62,16 @@ public sealed class AllowComputerPage(ReadComputerRequest read, AllowComputerReq
                 break;
             case ComputerCardState.Allowed:
                 page.Add(new Card(null, new El(Tag.Div,
-                    new El(Tag.P, new Say("files.computers.allowed", ("name", view.Name))).Class("computer-asks"),
+                    new AskQuestion(new Say("files.computers.allowed", ("name", view.Name))),
                     new Muted("files.computers.allowed_text"),
-                    new Form(_here, new Button("files.computers.deny", ButtonKind.Neutral) { Name = "do", Value = "deny", IconName = Ic.X, Wide = true }) { Id = "computer-back", Layout = "computer-keys" },
+                    new Form(_here, new Button("files.computers.deny", ButtonKind.Neutral) { Name = "do", Value = "deny", IconName = Ic.X, Wide = true }) { Id = "computer-back", Layout = "ask-keys" },
                     new LooksAgain(), new NoScriptRefresh(3)).Class("stack")));
                 break;
             default:
                 page.Add(new Card(null, new El(Tag.Div,
                     Notice.Ok(new Say("files.computers.connected", ("name", view.Name))),
                     new Muted("files.computers.connected_text"),
-                    new El(Tag.Div, new LinkButton(ComputersPage.Route, "files.computers.done", ButtonKind.Primary) { IconName = Ic.Check, Wide = true }).Class("computer-keys")).Class("stack")));
+                    new AskBox(new El(Tag.Div, new LinkButton(ComputersPage.Route, "files.computers.done", ButtonKind.Primary) { IconName = Ic.Check, Wide = true }).Class("ask-keys"))).Class("stack")));
                 break;
         }
     }

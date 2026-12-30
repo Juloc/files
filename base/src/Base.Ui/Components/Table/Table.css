@@ -382,3 +382,6 @@ b-table.has-under .table.rich tr.t-under > td { height: auto; padding: 0 var(--s
   .t-explorer.t-showq .table.rich tr.t-row .t-acts { display: inline-flex; }
   .t-explorer.t-showq .table.rich tr.t-row .t-acts > :not(.t-more) { grid-area: auto; }
 }
+/* Column.NarrowWord: the word in front of a cell where the table is narrow and has no header */
+.t-word { display: none; }
+@container t-table (max-width: 639px) { .t-word { display: inline; } }

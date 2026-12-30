@@ -23,79 +23,77 @@ internal static class FxTexts
 }
 
 /// <summary>
-/// The places in base's side menu (decisions 132 and 144): the person's own files, Shared, each Google Drive, the machines, the favourites, the shared links and the bin, as plain links. Under the place that is open the way to the open folder is unfolded, and under that folder its subfolders (at most <see cref="Shown"/>), one indent with a line per level; every line is a link.
-/// The levels above show only the names on the way, so the tree costs no read of its own: the subfolders are the ones the page has listed already.
+/// The places in base's side menu (decisions 132 and 144) as base's <see cref="SideTree"/>: the person's own files, Shared, each Google Drive, the machines, the favourites, the shared links and the bin. Under the place that is open the way to the open folder is unfolded, and under that folder its subfolders (at most <see cref="Shown"/>), one step per level.
+/// The levels above show only the names on the way, so the tree costs no read of its own: the subfolders are the ones the page has listed already. Every place and folder has a menu for the right click; the explorer gives it the acts of the folder, the other pages open and open in a new tab.
 /// <c>data-bar</c> marks what a phone's bar of places holds, with its short name (<c>BarKeys.js</c> draws it).
 /// </summary>
 internal sealed class SidePlaces(IReadOnlyList<FilePlace> places, string current, string path = "/", IReadOnlyList<PinView>? pins = null, string view = "",
-    IReadOnlyList<RemoteEntry>? folders = null, bool cut = false) : IComponent
+    IReadOnlyList<RemoteEntry>? folders = null, bool cut = false, Func<string, string, bool, (string Key, Func<MenuItem[]> Lines)?>? acts = null) : IComponent
 {
-    private static readonly Attr DataBar = Attr.Data("bar");
     private const int Shown = 40, Indents = 6;          // deeper than this the lines no longer step in: the side list is narrow
+
+    private readonly Dictionary<string, IReadOnlyList<MenuItem>> _menus = [];
 
     public void Write(ref Html h)
     {
         var machine = places.FirstOrDefault(IsNas) ?? places.FirstOrDefault(p => !FilePlaces.IsLocal(p.Id) && !FilePlaces.IsDrive(p.Id));
-        h.Open(Tag.Div); h.Set(Attr.Id, "fx-side"); h.Class("fx-side"u8);
+        var rows = new List<SideRow>();
         foreach (var p in places)
         {
-            var icon = IconOf(p);
-            Row(ref h, p.Asleep ? "/files/wake?place=" + Uri.EscapeDataString(p.Id) : FileLinks.Folder(p.Id), icon, FilePlaces.NameKey(p.Id), p.Name, p.Id == current && path == "/", FilePlaces.IsLocal(p.Id) || p == machine, p.Id == current);
-            if (p.Id == current) Tree(ref h, p.Id);
+            var href = p.Asleep ? "/files/wake?place=" + Uri.EscapeDataString(p.Id) : FileLinks.Folder(p.Id);
+            var key = FilePlaces.NameKey(p.Id);
+            var bar = FilePlaces.IsLocal(p.Id) || p == machine;
+            rows.Add(Menu(new SideRow(href, IconOf(p), key) { Text = p.Name, Current = p.Id == current && path == "/", On = p.Id == current, Bar = bar, BarKey = key == "files.place_mine" ? "files.fx.tab_mine" : "" }, p.Asleep ? null : p.Id, "/", false));
+            if (p.Id == current) Tree(rows, p.Id);
         }
         if (pins is { Count: > 0 })
         {
-            h.Open(Tag.Div); h.Class("fx-side-h"u8); h.T("files.fx.nav_favorites"); h.Close(Tag.Div);
+            rows.Add(new SideRow("", "") { HeadKey = "files.fx.nav_favorites" });
             foreach (var pin in pins.Where(pin => places.Any(p => p.Id == pin.Place)))
             {
                 var name = RemotePath.NameOf(pin.Path) is { Length: > 0 } n ? n : places.First(p => p.Id == pin.Place).Name;
-                Row(ref h, FileLinks.Folder(pin.Place, pin.Path), "star", Files.Drive.DriveShared.NameKey(pin.Place, pin.Path), name, false, false);
+                rows.Add(Menu(new SideRow(FileLinks.Folder(pin.Place, pin.Path), "star", Files.Drive.DriveShared.NameKey(pin.Place, pin.Path)) { Text = name }, pin.Place, pin.Path, false));
             }
         }
-        Row(ref h, "/files?view=links", "globe", "files.fx.nav_links", "", view == "links", false);
-        Row(ref h, "/files?view=trash", Ic.Trash, "files.fx.nav_trash", "", view == "trash", true);
-        Row(ref h, "/files/machines/add", Ic.Plus, "files.fx.machine_add", "", false, false);
-        h.Close(Tag.Div);
+        rows.Add(Menu(new SideRow("/files?view=links", "globe", "files.fx.nav_links") { Current = view == "links" }), null, "/files?view=links", false));
+        rows.Add(Menu(new SideRow("/files?view=trash", Ic.Trash, "files.fx.nav_trash") { Current = view == "trash", Bar = true }), null, "/files?view=trash", false));
+        rows.Add(Menu(new SideRow("/files/machines/add", Ic.Plus, "files.fx.machine_add")), null, "/files/machines/add", false));
+        new SideTree(rows) { Id = "fx-side", Menus = _menus }.Write(ref h);
     }
 
-    /// <summary>The way to the open folder and the folders in it, each level inside the one above.</summary>
-    private void Tree(ref Html h, string place)
+    /// <summary>The way to the open folder and the folders in it, each level a step under the one above.</summary>
+    private void Tree(List<SideRow> rows, string place)
     {
         var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        var open = 0;
-        void Deeper(ref Html h)
-        {
-            if (open >= Indents) return;
-            h.Open(Tag.Div); h.Class("fx-tree"u8); open++;
-        }
         var built = "";
         for (var i = 0; i < parts.Length; i++)
         {
             built += "/" + parts[i];
-            Deeper(ref h);
-            Row(ref h, FileLinks.Folder(place, built), "folder", Files.Drive.DriveShared.NameKey(place, built), parts[i], i == parts.Length - 1, false);
+            rows.Add(Menu(new SideRow(FileLinks.Folder(place, built), "folder", Files.Drive.DriveShared.NameKey(place, built)) { Text = parts[i], Current = i == parts.Length - 1, Depth = Math.Min(i + 1, Indents) }, place, built, false));
         }
-        if (folders is { Count: > 0 })
+        if (folders is not { Count: > 0 }) return;
+        var depth = Math.Min(parts.Length + 1, Indents);
+        foreach (var f in folders.Take(Shown)) rows.Add(Menu(new SideRow(FileLinks.Folder(place, f.Path), "folder", Files.Drive.DriveShared.NameKey(place, f.Path)) { Text = f.Name, Depth = depth }, place, f.Path, true));
+        if (folders.Count > Shown || cut) rows.Add(Menu(new SideRow(FileLinks.Folder(place, built.Length == 0 ? "/" : built), Ic.More, "files.fx.tree_all") { Depth = depth }, null, FileLinks.Folder(place, built.Length == 0 ? "/" : built), false));
+    }
+
+    /// <summary>
+    /// The line with its menu. A folder (<paramref name="place"/>) has the acts the explorer gives (<c>{v}</c> its path, <c>{n}</c> its name); anything else (<paramref name="place"/> null: <paramref name="path"/> is its address) only opens.
+    /// Lines with the same acts share one menu.
+    /// </summary>
+    private SideRow Menu(SideRow row, string? place, string path, bool listed)
+    {
+        if (place is not null && acts?.Invoke(place, path, listed) is { } own)
         {
-            Deeper(ref h);
-            foreach (var f in folders.Take(Shown)) Row(ref h, FileLinks.Folder(place, f.Path), "folder", Files.Drive.DriveShared.NameKey(place, f.Path), f.Name, false, false);
-            if (folders.Count > Shown || cut) Row(ref h, FileLinks.Folder(place, built.Length == 0 ? "/" : built), Ic.More, "files.fx.tree_all", "", false, false);
+            if (!_menus.ContainsKey(own.Key)) _menus[own.Key] = own.Lines();
+            return row with { Menu = own.Key, Value = path, Name = RemotePath.NameOf(path) };
         }
-        while (open-- > 0) h.Close(Tag.Div);
+        _menus.TryAdd("open", [MenuItem.Link("files.fx.open", "{v}", "folder"), MenuItem.Link("files.fx.open_tab", "{v}", Ic.External) with { NewTab = true }]);
+        return row with { Menu = "open", Value = place is null ? path : FileLinks.Folder(place, path) };
     }
 
     public static string IconOf(FilePlace p) => p.Id == FilePlaces.SharedId ? "user" : FilePlaces.IsLocal(p.Id) ? "folder" : FilePlaces.IsDrive(p.Id) ? "cloud" : IsNas(p) ? "database" : Ic.Monitor;
 
     /// <summary>A NAS: said so, or by what JulOS says of its system.</summary>
     private static bool IsNas(FilePlace p) => p.Nas || p.Sub is { } sub && (sub.Contains("synology", StringComparison.OrdinalIgnoreCase) || sub.Contains("nas", StringComparison.OrdinalIgnoreCase));
-
-    private static void Row(ref Html h, string href, string icon, string? key, string name, bool here, bool bar, bool on = false)
-    {
-        h.Open(Tag.A); h.Class("nav-item"u8); h.Set(Attr.Href, href); if (key is null) h.Set(Attr.Title, name); if (here) h.Set(Attr.AriaCurrent, "page");
-        if (on) h.Set(Attr.Data("on"), "1");          // the place of the open folder, marked in the phone's bar
-        if (bar) { if (key == "files.place_mine") h.AttrT(DataBar, "files.fx.tab_mine"); else h.Set(DataBar, ""); }
-        Icon.Write(ref h, icon);
-        h.Open(Tag.Span); h.Class("grow"u8); if (key is not null) h.T(key); else h.Text(name); h.Close(Tag.Span);
-        h.Close(Tag.A);
-    }
 }

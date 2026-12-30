@@ -197,6 +197,9 @@ public readonly record struct Column<TRow>(string HeaderKey, Cell<TRow> Write)
     /// <summary>Opt-in: the text this column writes in the second line of a phone row instead of its cell (a progress column writes "45 %" there); null (the default), or null for a row, writes the cell as on a wide table. The text is encoded.</summary>
     public Func<TRow, string?>? PhoneText { get; init; }
 
+    /// <summary>Opt-in: the text key of a word written before the cell where the table is narrow and shows no header ("used" before a date); null (the default): nothing.</summary>
+    public string? NarrowWord { get; init; }
+
     /// <summary>The column holds a <see cref="StateTag"/> (<c>StateTag.Write</c>): on a wide table it is as wide as the fixed tag plus the cell's padding, so a tag is never cut by a narrow column (UI-08, decision 429).</summary>
     public bool State { get; init; }
 
@@ -411,6 +414,12 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
     public bool Explorer { get; init; }
 
     /// <summary>
+    /// An <see cref="Explorer"/> table that lists files: below 900 px the count, the order and "Choose" stand in one line of the tray (which stays on a phone), the search only when opened; the keys of a row stand closer and a key with the class
+    /// <c>row-wide</c> only where the window is wide (the same acts are in the row's menu). <see cref="ListTray"/> is the same tray for a list that is no table.
+    /// </summary>
+    public bool FileList { get; init; }
+
+    /// <summary>
     /// For an explorer with many columns that must all stay (decision 941): on 640 px and wider the table scrolls sideways inside its card, the check box and the first column stay at the left and the row actions at the right. The app sets
     /// the table's least width with the CSS property <c>--t-min</c> (default 100%). Not for a table that fits. The head cannot stick to the window here, since it stands inside a box that scrolls. Without <see cref="Explorer"/> it does nothing.
     /// </summary>
@@ -539,6 +548,7 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
         if (Variant is { } v) h.Class(Look.ListClasses[(int)v]);
         if (Explorer) { h.Class("t-explorer"u8); }
         if (Explorer && Pinned) h.Class("t-pinned"u8);
+        if (Explorer && FileList) { h.Use("c/LeanBar.css"); h.Class("t-files"u8); }
         if (rowLink) h.Class("rowlink"u8);
         if (Detail is not null) h.Class("has-folds"u8);
         if (ShowActionsOnPhone || (RowMenu is null && Actions is not null && HasNewTabLink(columns))) h.Class("t-showq"u8);
@@ -686,7 +696,7 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
     /// <summary>The one bar of an explorer: the page's search and chips, the "Select" toggle (script only, a phone's way to choose rows) and the status at the right end.</summary>
     private void WriteBar(ref Html h)
     {
-        h.Open(Tag.Div); h.Class("table-bar"u8);
+        h.Open(Tag.Div); h.Class("table-bar"u8); if (FileList) h.Class("lean-bar"u8);
         Head?.Write(ref h);
         if (Selection is not null)
         {
@@ -973,6 +983,7 @@ public sealed class Table<TRow> : IComponent, IMarksFrame
 
     private static void WriteCell(ref Html h, Column<TRow> col, TRow row, bool withLink)
     {
+        if (col.NarrowWord is { } word) { h.Open(Tag.Span); h.Class("t-word"u8); h.T(word); h.Text(" "); h.Close(Tag.Span); }
         if (withLink && col.Link is { } link) { h.Open(Tag.A); link(ref h, row); if (col.NewTab) h.NewTab(); col.Write(ref h, row); h.Close(Tag.A); }
         else col.Write(ref h, row);
     }

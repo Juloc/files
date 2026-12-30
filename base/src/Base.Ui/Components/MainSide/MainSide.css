@@ -6,3 +6,6 @@
 /* an extra of a very wide window (WideOnly) */
 @media (max-width: 1999.9px) { .main-side-grid.wide > .main-side-side { display: none; } }
 @media (min-width: 2000px) { .main-side-grid.wide { grid-template-columns: minmax(0, 1460px) minmax(380px, 640px); gap: var(--s5); } }
+/* MainSide.SideFirst: stacked, the side column stands above the main one */
+.main-side-grid.side-first > .main-side-side { order: -1; }
+@container main-side (min-width: 1000px) { .main-side-grid.side-first > .main-side-side { order: 0; } }

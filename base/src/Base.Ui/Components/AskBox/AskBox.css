@@ -1,0 +1,6 @@
+/* AskBox: who asks, where from, what it may do then, the number to type and the two keys */
+.ask-room { container: ask / inline-size; }
+.ask-q { margin: 0; font-size: var(--text-l); font-weight: 600; overflow-wrap: anywhere; }
+.ask-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; max-width: 540px; margin-top: 4px; }
+.ask-wide { grid-column: 1 / -1; }
+@container ask (max-width: 540px) { .ask-keys { max-width: none; } }

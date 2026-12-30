@@ -16,6 +16,7 @@ public sealed class FileRow(string name, string? meta, bool folder, params MenuI
 
     public void Write(ref Html h)
     {
+        if (actions.Length > 0) h.Use("c/PointerMenu.js");          // a right click and a long press open the row's menu
         IComponent[] end = actions.Length == 0 ? [] : [new Menu(ActionsKey, actions)];
         new ListRow(new Lead(IconName(), Tone()), new Text(name), meta is null ? null : new Text(meta), end) { Href = actions.Length == 0 ? Href : null }.Write(ref h);
     }
@@ -60,7 +61,7 @@ public sealed class FileTile(string name, string? meta = null) : IComponent
 
     public void Write(ref Html h)
     {
-        h.Open(Tag.Li);
+        h.Open(Tag.Li); if (Actions is not null) PointerMenu.Host(ref h);
         var link = Actions is null ? Href is null ? Tag.Div : Tag.A : Href is null ? Tag.Span : Tag.A;
         if (Actions is null) h.Open(link); else h.Open(Tag.Div);
         h.Class("ftile"u8);

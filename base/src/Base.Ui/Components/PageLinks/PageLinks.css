@@ -1,0 +1,2 @@
+/* PageLinks: the pages of a long list */
+.page-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--s2); }

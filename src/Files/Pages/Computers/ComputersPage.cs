@@ -104,15 +104,13 @@ public sealed class ComputersPage(ListOwnKeys list, ListComputerRequests waiting
             new("files.computers.col.name", static (ref Html h, OwnKey k) => h.Text(k.Name)) { Wrap = true },
             new("files.computers.col.used", static (ref Html h, OwnKey k) =>
             {
-                Word(ref h, "files.computers.col.used");
                 if (k.LastUsedAt is { } at) h.Stamp(at); else h.T("files.computers.never");
-            }) { Width = ColumnWidth.Medium, OwnLine = true },
+            }) { Width = ColumnWidth.Medium, OwnLine = true, NarrowWord = "files.computers.col.used" },
             new("files.computers.col.ends", (ref Html h, OwnKey k) =>
             {
-                Word(ref h, "files.computers.col.ends");
                 h.On(k.ExpiresAt);
                 if (EndsSoon(k)) { h.Text(" "); Badge.Wait("files.computers.soon").Write(ref h); }
-            }) { Width = ColumnWidth.Medium, OwnLine = true },
+            }) { Width = ColumnWidth.Medium, OwnLine = true, NarrowWord = "files.computers.col.ends" },
         };
         parts.Add(new Table<OwnKey>(_keys, columns, "files.computers.empty")
         {
@@ -160,12 +158,6 @@ public sealed class ComputersPage(ListOwnKeys list, ListComputerRequests waiting
     /// <summary>One step: what to do, the text to do it with and the key that copies it.</summary>
     private static El Step(string textKey, string text, string copyKey) =>
         new El(Tag.Div, new El(Tag.P, new T(textKey)), new CopyText(text, copyKey) { Form = PartForm.B }).Class("stack");
-
-    /// <summary>The word in front of a date where the table is narrow and has no header (Assets/app.css).</summary>
-    private static void Word(ref Html h, string key)
-    {
-        h.Open(Tag.Span); h.Class("row-word"u8); h.T(key); h.Text(" "); h.Close(Tag.Span);
-    }
 
     /// <summary>Its script (<c>ComputersPage.js</c>) keeps the answer with the key out of "Back".</summary>
     private sealed class ShownThisOnce : IComponent

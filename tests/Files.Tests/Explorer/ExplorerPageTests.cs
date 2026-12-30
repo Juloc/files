@@ -6,7 +6,7 @@ namespace Files.Tests.Explorer;
 /// <summary>The explorer is plain pages (decision 144): every folder, sort, page and view is a link the server answers, the acts are forms, and no script draws the list. Everything is made up (SEC-06).</summary>
 public sealed class ExplorerPageTests
 {
-    private static string[] Names(ExplorerHost.R page) => [.. Regex.Matches(page.Body, "<span class=\"fx-nm\">([^<]*)</span>").Select(m => WebUtility.HtmlDecode(m.Groups[1].Value))];
+    private static string[] Names(ExplorerHost.R page) => [.. Regex.Matches(page.Body, "<span class=\"fname-text\">([^<]*)</span>").Select(m => WebUtility.HtmlDecode(m.Groups[1].Value))];
 
     [Fact]
     public async Task Folders_the_way_back_the_sort_and_the_pages_of_a_long_folder_are_plain_links()

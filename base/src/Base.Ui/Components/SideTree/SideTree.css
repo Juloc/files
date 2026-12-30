@@ -1,0 +1,6 @@
+/* SideTree: the places of the side menu; a level is one step in, with its line */
+.side-tree { display: flex; flex-direction: column; gap: 2px; }
+.side-branch { display: flex; flex-direction: column; gap: 2px; min-width: 0; margin-left: var(--s3); border-left: 1px solid var(--line-strong); }
+.side-branch .nav-item { min-width: 0; gap: var(--s2); padding-inline: var(--s2); }
+.side-tree .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-head { padding: var(--s3) var(--s3) var(--s1); font-size: 0.75rem; color: var(--text-2); }

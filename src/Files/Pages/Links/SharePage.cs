@@ -34,21 +34,9 @@ public sealed class SharePage(ReadShare read) : Page
         {
             new Muted(new SizeAndEnd(_view.Size, _view.Expires)),
         };
-        if (_view.Picture) parts.Add(new El(Tag.Div, new SharedPicture(file + "?inline=1", _view.Name)).Class("share-pic"));
+        if (_view.Picture) parts.Add(new Figure(file + "?inline=1", _view.Name) { Whole = true });
         parts.Add(new LinkButton(file, "share.download", ButtonKind.Primary) { IconName = Ic.Down, Wide = true });
         page.Door().Title("share.title").Add(new AuthCard(File, "share.title", new Text(_view.Name), null, 0, 0, [.. parts]));
-    }
-}
-
-/// <summary>The picture of a shared file: an image of this server (the CSP allows no other), with the file's name as its description, as the browser loads it from the inline door.</summary>
-internal sealed class SharedPicture(string src, string alt) : IComponent
-{
-    public void Write(ref Html h)
-    {
-        h.Open(Tag.Img);
-        h.Set(Attr.Src, src);
-        h.Set(Attr.Alt, alt);
-        h.Close(Tag.Img);
     }
 }
 

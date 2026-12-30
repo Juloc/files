@@ -134,7 +134,7 @@ public sealed partial class FilesPage(ReadPlaces places, OpenFolder open, ListFo
 
     public override void Define(PageBody page)
     {
-        page.SideSlot(new SidePlaces(_places.Places, _view.Length == 0 ? _place : "", _view.Length == 0 ? _folder?.Path ?? _path : "/", _pins, _view, Subfolders(), _folder?.Truncated == true));
+        page.SideSlot(new SidePlaces(_places.Places, _view.Length == 0 ? _place : "", _view.Length == 0 ? _folder?.Path ?? _path : "/", _pins, _view, Subfolders(), _folder?.Truncated == true, TreeActs));
         page.Layout("stack fx-page");
         switch (_view)
         {

@@ -1,9 +1,6 @@
-/* ViewPage.css: the viewer (decisions 16 and 88). Kit tokens only; the top bar, the pill, the sheet, the dialogs, notes, menus, player and buttons are base's. What stays here is the stage and what is drawn on it,
- * which base has no part for yet. */
-/* the room of the first state, under the top bar; with script ViewPage.js measures the room the stage really has */
-.fx-page { --vw-h: calc(100dvh - var(--head-h) - var(--s1) * 2 - 4px - var(--s5) - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
-@media (min-width: 900px) { .fx-page { --vw-h: calc(100dvh - var(--head-h) - var(--s2) * 2 - var(--s4) - var(--s5) - env(safe-area-inset-bottom)); } }
-.vw { height: var(--vw-h); min-height: 320px; display: flex; flex-direction: column; gap: var(--s3); }
+/* FileStage: the stage of a viewer and what is drawn on it */
+.vw { height: var(--vw-h, calc(100dvh - var(--head-h) - var(--s1) * 2 - 4px - var(--s5) - env(safe-area-inset-top) - env(safe-area-inset-bottom))); min-height: 320px; display: flex; flex-direction: column; gap: var(--s3); }
+@media (min-width: 900px) { .vw { height: var(--vw-h, calc(100dvh - var(--head-h) - var(--s2) * 2 - var(--s4) - var(--s5) - env(safe-area-inset-bottom))); } }
 /* the first state has the room of the script state, so nothing moves when the script takes over; a longer first state scrolls inside */
 .vw:not(.vw-on) { overflow: auto; }
 .vw-view { display: flex; flex-direction: column; gap: var(--s2); flex: 1; min-height: 0; }
@@ -39,7 +36,6 @@
   /* the way to the details under the file; on a black stage it stands on black like the stage */
   .vw-tab4 { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; min-width: 44px; padding: var(--s1) 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: var(--text-xs); text-decoration: none; cursor: pointer; }
   .vw-tab4 .icon { width: 22px; height: 22px; }
-  .vw-tab4[hidden] { display: none; }
   .vw-dark .vw-view { background: oklch(0 0 0); border-radius: var(--r-l); overflow: hidden; }
   .vw-dark .vw-tab4 { color: oklch(0.96 0 0); }
   .vw-dark .vw-stage.vw-black { border-radius: 0; }
@@ -49,10 +45,5 @@
 @media (min-width: 900px) { .vw-head { display: flex; align-items: baseline; gap: var(--s3); min-width: 0; } }
 .vw-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vw-of { font-weight: 400; flex: none; color: var(--text-2); font-size: var(--text-s); white-space: nowrap; }
-/* a key the script answers is not drawn without it, and not while there is nothing for it to do; the page of a PDF is a quiet label, not a key */
-[data-vw][hidden] { display: none !important; }
-@media (scripting: none) { [data-vw]:not([data-vw="share"]) { display: none !important; } }
-.btn[data-vw="pageno"], .menu-item[data-vw="pageno"] { pointer-events: none; background: transparent !important; box-shadow: none !important; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.vw-of[hidden] { display: none; }
 /* the pill stands at the foot of the window: the room base keeps there for a floating one is not needed */
-@media (min-width: 900px) { body .shell .shell-main:has(#vw) { padding-bottom: var(--s3); } }
+@media (min-width: 900px) { body .shell .shell-main:has(.vw) { padding-bottom: var(--s3); } }

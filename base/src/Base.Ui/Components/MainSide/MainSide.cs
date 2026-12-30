@@ -11,10 +11,13 @@ public sealed class MainSide(IComponent[] main, IComponent[] side) : IComponent
     /// (a window). False (default): 320 px beside the main column from 1000 px of the page, under it otherwise.</summary>
     public bool WideOnly { get; init; }
 
+    /// <summary>While stacked, the side column stands above the main one (the details of the chosen entry of a list, which must be seen when it is chosen).</summary>
+    public bool SideFirst { get; init; }
+
     public void Write(ref Html h)
     {
         h.Open(Tag.Div); h.Class("main-side"u8);
-        h.Open(Tag.Div); h.Class("main-side-grid"u8); if (WideOnly) h.Class("wide"u8);
+        h.Open(Tag.Div); h.Class("main-side-grid"u8); if (WideOnly) h.Class("wide"u8); if (SideFirst) h.Class("side-first"u8);
         Column(ref h, "main-side-main"u8, main);
         Column(ref h, "main-side-side"u8, side);
         h.Close(Tag.Div);

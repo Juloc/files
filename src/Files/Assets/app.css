@@ -2,17 +2,3 @@
  * The colour of the app is ONE variable (COLOR-01): --accent-hue (an angle on the colour wheel, 0 to 360) or --accent-color (any colour, e.g. #00e5ff). */
 /* the light folder yellow of the app's icon, in light and dark (the owner's choice of 2026-12-22); the base makes the readable ink and fills from it */
 :root { --accent-color: #f2bf62; }
-
-/* the picture on the public page of a share link (decision 32): as wide as the card, never wider */
-.share-pic img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: calc(14px * var(--r-k)); }
-
-/* "Use as a drive": the words in front of the dates, only where the table is narrow and shows no header */
-.row-word { display: none; }
-@container t-table (max-width: 639px) { .row-word { display: inline; } }
-
-/* the card of a computer that waits to be connected: who asks, where from, what it may do, the number to type and the two keys */
-.computer-room { container: computer / inline-size; }
-.computer-asks { margin: 0; font-size: var(--text-l); font-weight: 600; overflow-wrap: anywhere; }
-.computer-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px; max-width: 540px; margin-top: 4px; }
-.computer-wide { grid-column: 1 / -1; }
-@container computer (max-width: 540px) { .computer-keys { max-width: none; } }

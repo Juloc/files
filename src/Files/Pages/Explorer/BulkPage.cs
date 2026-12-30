@@ -184,10 +184,16 @@ internal sealed class TargetPicker(IReadOnlyList<FilePlace> places, string place
         }
         h.Close(Tag.Div);
         h.Open(Tag.P); h.Class("muted"u8); h.T("files.bulk.target_dir"); h.Text(": "); h.Open(Tag.Code); h.Text(dir); h.Close(Tag.Code); h.Close(Tag.P);
-        h.Open(Tag.Div); h.Class("fx-folders"u8);
-        if (dir != "/") Folder(ref h, FileLinks.Up(dir), "..", "up");
-        foreach (var f in folders.Take(Shown)) Folder(ref h, f.Path, f.Name, "folder");
-        h.Close(Tag.Div);
+        new ScrollList(new Choices(dir, folders)).Write(ref h);
+    }
+
+    private sealed class Choices(string dir, IReadOnlyList<RemoteEntry> folders) : IComponent
+    {
+        public void Write(ref Html h)
+        {
+            if (dir != "/") Folder(ref h, FileLinks.Up(dir), "..", "up");
+            foreach (var f in folders.Take(Shown)) Folder(ref h, f.Path, f.Name, "folder");
+        }
     }
 
     private static void Folder(ref Html h, string path, string name, string icon)
