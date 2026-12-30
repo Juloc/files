@@ -4,6 +4,7 @@ Versions follow SemVer. The version stands in `Directory.Build.props`.
 
 ## Unreleased
 
+- A right click, on a phone a long press, opens our own menu on rows, tiles, folders in the side list and the empty room of a folder, with "Paste" into a folder
 - Whoever loses access loses it here at once: devices, keys, links and what runs in the background
 - A person whose access ends loses their share links, open choices for other apps and running copies at once
 

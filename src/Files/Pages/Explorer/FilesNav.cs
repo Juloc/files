@@ -55,9 +55,9 @@ internal sealed class SidePlaces(IReadOnlyList<FilePlace> places, string current
                 rows.Add(Menu(new SideRow(FileLinks.Folder(pin.Place, pin.Path), "star", Files.Drive.DriveShared.NameKey(pin.Place, pin.Path)) { Text = name }, pin.Place, pin.Path, false));
             }
         }
-        rows.Add(Menu(new SideRow("/files?view=links", "globe", "files.fx.nav_links") { Current = view == "links" }), null, "/files?view=links", false));
-        rows.Add(Menu(new SideRow("/files?view=trash", Ic.Trash, "files.fx.nav_trash") { Current = view == "trash", Bar = true }), null, "/files?view=trash", false));
-        rows.Add(Menu(new SideRow("/files/machines/add", Ic.Plus, "files.fx.machine_add")), null, "/files/machines/add", false));
+        rows.Add(Menu(new SideRow("/files?view=links", "globe", "files.fx.nav_links") { Current = view == "links" }, null, "/files?view=links", false));
+        rows.Add(Menu(new SideRow("/files?view=trash", Ic.Trash, "files.fx.nav_trash") { Current = view == "trash", Bar = true }, null, "/files?view=trash", false));
+        rows.Add(Menu(new SideRow("/files/machines/add", Ic.Plus, "files.fx.machine_add"), null, "/files/machines/add", false));
         new SideTree(rows) { Id = "fx-side", Menus = _menus }.Write(ref h);
     }
 
