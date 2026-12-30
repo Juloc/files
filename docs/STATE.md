@@ -11,7 +11,7 @@ Version 0.2.0-dev.23 (`Directory.Build.props`).
 
 - The drive is not set up for Windows ([PLAN-DRIVE.md](PLAN-DRIVE.md)).
 - The AI cannot search on machines; the history does not mark the AI's steps; the start page leaves a very wide screen mostly empty.
-- The owner's yes for the installation, then Google Drive with the real Google, then each app connected to Files.
+- Google Drive with the real Google; then each app connected to Files.
 - Waiting for base: thumbnails by path, a frame with places at the bottom of a phone, a shared search part ([PLAN-SEARCH.md](PLAN-SEARCH.md)).
 - Later: copies out of Google Drive, a search index over content, upload links, password links, sharing with one person, ZIP unpacking, folder upload, labels, duplicates.
 
