@@ -27,7 +27,7 @@ export function openSelectionMenu(buttons, x, y) {
     const item = h('button', { class: 'menu-item' + (b.classList.contains('dgo') || b.classList.contains('danger') ? ' danger' : ''), type: 'submit', role: 'menuitem', name: b.name, value: b.value });
     const form = b.getAttribute('form'); if (form) item.setAttribute('form', form);
     const ic = b.querySelector('.icon'); if (ic) item.append(ic.cloneNode(true));
-    item.append(h('span', { class: 'grow' }, b.textContent.trim()));
+    item.append(h('span', { class: 'grow' }, b.textContent.trim() || b.title || b.getAttribute('aria-label') || ''));          // a key of the pill may show its sign alone
     return item;
   });
   const box = h('b-menu', { class: 't-bulk-menu' }, h('details', { class: 'menu-wrap' }, h('summary', { hidden: '' }), h('div', { class: 'menu', role: 'menu' }, ...items)));

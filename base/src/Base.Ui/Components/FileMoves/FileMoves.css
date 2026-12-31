@@ -2,7 +2,7 @@
 /* a row being dragged onto a folder, and files dropped from the computer */
 .drop-target { outline: 2px dashed var(--accent-ink); outline-offset: -2px; }
 /* the two keys of the bar show only while something is taken; cut rows are pale */
-html:not(.has-taken) a[href="#paste"], html:not(.has-taken) a[href="#paste-clear"] { display: none !important; }
+html:not(.has-taken) a[href="#paste"], html:not(.has-taken) a[href^="#paste-into="], html:not(.has-taken) a[href="#paste-clear"] { display: none !important; }
 tr.is-cut td > *, li.is-cut > a { opacity: .45; }
 .shell-head a[href="#paste"] { position: relative; }
 .shell-head a[href="#paste"]::after { content: attr(data-n); position: absolute; top: 0; right: 0; font: 700 11px/1 var(--font, sans-serif); }
