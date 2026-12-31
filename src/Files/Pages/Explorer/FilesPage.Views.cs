@@ -125,7 +125,7 @@ public sealed partial class FilesPage
         };
         page.Add(new Table<(string Place, TrashView Item)>(_bin, columns, "files.fx.bin_none")
         {
-            Explorer = true, LabelKey = "files.fx.nav_trash", Selection = choose, Empty = new EmptyState("trash", "files.fx.bin_none", "files.fx.bin_hint"),
+            Explorer = true, FileList = true, LabelKey = "files.fx.nav_trash", Selection = choose, Empty = new EmptyState("trash", "files.fx.bin_none", "files.fx.bin_hint"),
             // a right click and a long press: the two acts of this row (no "⋯", the bar has them for the chosen ones)
             RowMenu = new TableMenu<(string Place, TrashView Item)>(static r => r.Item.Id,
                 MenuItem.Post("files.fx.bin_restore", here, "undo", false, ("do", "restore"), ("id", "{id}")),
@@ -168,7 +168,7 @@ public sealed partial class FilesPage
         };
         page.Add(new Table<LinkView>(_allLinks, columns, "files.fx.links_none")
         {
-            Explorer = true, LabelKey = "files.fx.nav_links", Empty = new EmptyState("globe", "files.fx.links_none", "files.fx.links_hint"),
+            Explorer = true, FileList = true, LabelKey = "files.fx.nav_links", Empty = new EmptyState("globe", "files.fx.links_none", "files.fx.links_hint"),
             Actions = static (ref Html h, LinkView l) => IconLink(ref h, "/files?view=links&end=" + l.Id.ToString("D"), "files.fx.links_end", Ic.X),
             RowMenu = new TableMenu<LinkView>(static l => l.Id, MenuItem.Link("files.fx.links_end", "/files?view=links&end={id}", Ic.X, danger: true)) { Button = false },
         });

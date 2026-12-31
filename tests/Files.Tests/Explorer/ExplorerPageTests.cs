@@ -46,7 +46,7 @@ public sealed class ExplorerPageTests
         Assert.Equal(40, Regex.Matches(side, "path=%2Fa%2Fb%2Fsub[0-9]+\"").Count);
         Assert.DoesNotContain("sub41\"", side);
         Assert.Contains("aria-current=\"page\"", side);
-        Assert.Equal(2, Regex.Matches(side, "path=%2Fa%2Fb\"").Count);   // its own line and "show all"
+        Assert.Equal(2, Regex.Matches(side, "href=\"[^\"]*path=%2Fa%2Fb\"").Count);   // its own line and "show all"
     }
 
     [Fact]
