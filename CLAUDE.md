@@ -36,6 +36,6 @@ Built on the shared framework.
 
 ## Run and check
 
-- Run: `docker compose up -d --build`; without Docker see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+- Run: `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`; without Docker see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 - Test what you changed: `devq nice -n 10 dotnet test --project tests/Files.Tests/Files.Tests.csproj -- --filter-class "*<Name>*"` with `BASE_TEST_DB` set. All checks run on GitHub on every push to `dev`.
 - Quick to the dev server, tests run beside it on GitHub; only what touches data, database, sign-in or rights, and a release, waits for green.

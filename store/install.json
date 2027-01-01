@@ -1,6 +1,9 @@
 {
   "label": "Files",
-  "labels": { "de": "Dateien", "en": "Files" },
+  "labels": {
+    "de": "Files",
+    "en": "Files"
+  },
   "image": "ghcr.io/juloc/files",
   "compose": "services:\n  init:\n    image: postgres:18.7\n    user: \"0:0\"\n    restart: \"no\"\n    entrypoint:\n      - sh\n      - -c\n      - |\n        set -e\n        mkdir -p /vol/postgres /vol/app /vol/db-secret\n        if [ ! -s /vol/db-secret/password ]; then (umask 077; head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \\n' > /vol/db-secret/password); fi\n        chown 1654:1654 /vol/app /vol/db-secret /vol/db-secret/password\n        chmod 700 /vol/app /vol/db-secret\n        chmod 400 /vol/db-secret/password\n    volumes:\n      - data:/vol\n    security_opt:\n      - no-new-privileges:true\n    cap_drop:\n      - ALL\n    cap_add:\n      - CHOWN\n      - DAC_OVERRIDE\n      - FOWNER\n  db:\n    image: postgres:18.7\n    restart: unless-stopped\n    depends_on:\n      init:\n        condition: service_completed_successfully\n    environment:\n      POSTGRES_DB: app\n      POSTGRES_USER: app\n      POSTGRES_PASSWORD_FILE: /run/db-secret/password\n    volumes:\n      - type: volume\n        source: data\n        target: /var/lib/postgresql\n        volume:\n          subpath: postgres\n      - type: volume\n        source: data\n        target: /run/db-secret\n        read_only: true\n        volume:\n          subpath: db-secret\n    networks:\n      - default\n    healthcheck:\n      test: [\"CMD-SHELL\", \"pg_isready -U app -d app\"]\n      interval: 5s\n      timeout: 3s\n      retries: 20\n  files:\n    image: {{image}}\n    pull_policy: missing\n    restart: unless-stopped\n    depends_on:\n      db:\n        condition: service_healthy\n    environment:\n      BASE_PROXY_TRUSTED: caddy\n      BASE_DB: Host=db;Database=app;Username=app\n      BASE_DB_PASSWORD_FILE: /run/db-secret/password\n    volumes:\n      - type: volume\n        source: data\n        target: /data\n        volume:\n          subpath: app\n      - type: volume\n        source: data\n        target: /run/db-secret\n        read_only: true\n        volume:\n          subpath: db-secret\n    networks:\n      - default\n      - proxy\n    security_opt:\n      - no-new-privileges:true\n    cap_drop:\n      - ALL\n    read_only: true\n    tmpfs:\n      - /tmp\nvolumes:\n  data:\nnetworks:\n  proxy:\n    external: true\n",
   "service": "files",
@@ -20,5 +23,60 @@
     "hosts",
     "vault",
     "google"
+  ],
+  "category": "Dateien und Fotos",
+  "icon": "docs/pictures/icon.svg",
+  "homepage": "https://github.com/Juloc/files",
+  "description": {
+    "de": "Alle deine Dateien in einem Fenster, egal wo sie liegen.",
+    "en": "All your files, wherever they are, in one window."
+  },
+  "features": [
+    {
+      "de": "Server, NAS, deine Rechner und Google Drive nebeneinander",
+      "en": "Server, NAS, your computers and Google Drive side by side"
+    },
+    {
+      "de": "Fotos, PDF, Word und Filme direkt ansehen",
+      "en": "Photos, PDFs, Word files and films open right there"
+    },
+    {
+      "de": "Gelöschtes liegt 30 Tage im Papierkorb",
+      "en": "Deleted files wait in the bin for 30 days"
+    },
+    {
+      "de": "Teilen per Link, der von selbst endet",
+      "en": "Share with a link that ends by itself"
+    },
+    {
+      "de": "Auf dem Handy genauso",
+      "en": "The same on your phone"
+    }
+  ],
+  "screenshots": [
+    {
+      "src": "store/pictures/dateien.webp",
+      "caption": "Deine Dateien"
+    },
+    {
+      "src": "store/pictures/orte.webp",
+      "caption": "Alle Orte"
+    },
+    {
+      "src": "store/pictures/foto.webp",
+      "caption": "Direkt ansehen"
+    },
+    {
+      "src": "store/pictures/handy.webp",
+      "caption": "Am Handy"
+    },
+    {
+      "src": "store/pictures/teilen.webp",
+      "caption": "Teilen per Link"
+    },
+    {
+      "src": "store/pictures/dunkel.webp",
+      "caption": "Im Dunkeln"
+    }
   ]
 }
